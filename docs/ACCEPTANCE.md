@@ -6584,147 +6584,34 @@ foreign signer identity.
 
 ## v0.27.0 candidate
 
-Assessed on 2026-12-20 (JST) at `0d059876`, the release summary commit above the
-version bump `c94efc7c`, which sits on top of `9d8a82bc`. `mise run check`, `git
-diff --check`, `mise run goreleaser-check`, `mise run release-evidence` (all 42
-full mutation checks) and `mise run release-smoke` passed, and the Desktop
-module's `go vet ./...` and `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...`
-passed.
+The full record is in git at `fa759188` (tag `v0.28.0`); this is its summary.
 
-`mise run audit` passed: the vulnerability scan found none, and the fingerprint
-test read Claude 2.1.353 and Copilot 1.0.129 with no drift. Codex fingerprints
-are excluded by design, and agy, cursor and OpenCode are not fingerprinted
-because switching is stopped or out of scope. `mise run naming-agreement`
-matched all seven cases.
+Assessed on 2026-12-20 (JST) at `0d059876` (the release summary above the version
+bump `c94efc7c`, on `9d8a82bc`). `mise run check`, `git diff --check`,
+`mise run goreleaser-check`, `mise run release-evidence` (all 42 full mutation
+checks), `mise run release-smoke`, `mise run audit` (no vulnerabilities; Claude
+2.1.353 and Copilot 1.0.129 fingerprints without drift) and `mise run
+naming-agreement` (seven cases) passed, as did the Desktop module's vet and tests.
+A read-only operator session with the CLI and Desktop app built from `9d8a82bc`
+matched `kae ls` and the panel, kept readings across reopening, and showed
+`kae quota watch` refusing with `lock_busy` while the app collected. An offline
+proof at `123b66a6` ran the release workflow's Desktop jobs locally (rehearsal,
+GoReleaser without publishing, `--desktop-pair`, refusals of mismatched inputs)
+with nothing tagged or pushed.
 
-### Operator session acceptance
-
-Observed 2026-12-20 on the operator's Mac (macOS 27.3), with the kae CLI and the
-Desktop app both built from `9d8a82bc` (the candidate without the version bump, so
-the CLI still reports `v0.26.0`), with the live accounts, read-only:
-
-- `kae ls` and `kae doctor` exit `0`; for opencode and agy, `kae doctor` reports
-  only the `unsupported` warning, with no `upstream_version` warning.
-- The Desktop panel shows the same accounts and percentages as `kae ls`
-  (claude 3, codex 2, copilot 1) and no cursor row.
-- With the Desktop app collecting, `kae quota watch` alone exits `4` with
-  `lock_busy`, as designed.
-- Manual refresh and the scheduled tick: the record age went from six minutes
-  to the latest reading, and `kae quota history --json` holds a managed SDK
-  observation every ten minutes, with a gap only across a reboot.
-- Closing and reopening the panel keeps the readings. An account's details show
-  the weekly forecast matching `kae ls` (about 10h to the limit in both) and the
-  history chart with its period and cumulative/pace toggles.
-
-Not run in this pass: an account switch, a relogin, session adoption after a
-switch, the previous-period comparison, the stopped-tool and `other_sessions`
-refusals on live stores, and `install.sh --with-app` (no release publishes the
-app ZIP yet). The `other_sessions` refusals are covered by Go tests only. The
-opencode and agy refusals are also asserted by § Smoke Checks (built binary,
-isolated env), which passed at `d09d5e14` on 2026-12-20.
-
-### Desktop release publication offline proof
-
-Run on 2026-12-20 (JST) at `123b66a6`, which adds the release workflow's
-Desktop jobs ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md) § Desktop release
-publication) above the candidate. Nothing was tagged, pushed or published.
-
-| Check | Exit | Observation |
-|---|---|---|
-| `mise run check`, `mise run docs-check`, `git diff --check` | 0 | |
-| Desktop module `go vet ./...`, `LC_ALL=C.UTF-8 TZ=UTC go test -count=1 ./...` and `go build ./...` | 0 | |
-| `mise run goreleaser-check`, `mise run release-smoke` | 0 | |
-| `bash scripts/desktop-rehearsal.sh` into a new directory, the `desktop` job's step | 0 | Signed CLI `74f0fab3…`; ZIP, declaration and launcher staged |
-| `goreleaser release --clean --skip=publish,announce` with local release notes, in a clone of `123b66a6` with an unpushed local `v0.27.0` tag and `KAE_DESKTOP_RELEASE` naming the rehearsal's outputs | 0 | `checksums.txt` listed the three CLI archives, `kagikae-0.27.0.zip` and the launcher archive; the darwin/arm64 executable equalled the signed CLI, mode 0755 |
-| `--desktop-pair` of that ZIP, extracted with `ditto`, against GoReleaser's darwin/arm64 archive | 0 | `desktop_cli_sha256` was the signed CLI |
-| `goreleaser release --snapshot --clean --skip=publish` without `KAE_DESKTOP_RELEASE` | 0 | Only the three CLI archives |
-| The build hook alone: a release without inputs, another version, an edited CLI, ZIP or launcher | 1 each | Refused; a snapshot without inputs and a Linux target were left as built |
-| `PACKSLIP_BIN=… go test -count=1 -run '^TestSignerCLI' ./scripts/releaseverify` with Packslip 1.12.1 | 0 | A key-signed launcher statement passed the Desktop spec and failed the CLI spec |
-
-The workflow files parsed as YAML; actionlint is not one of this repository's
-checks and was not run. Not shown before a tag: the `desktop` job on the
-`macos-latest` runner, the artifact hand-off to the release job, GoReleaser's
-hook on Ubuntu, the attestation of the ZIP and the launcher archive, the
-Action's OIDC signature as the Desktop project, the two `--packslip-desktop-*`
-modes against a real release, and `release-verify` of the published Desktop
-assets. CI's Signing test runs the launcher case with the pinned 1.11.5 signer;
-it has not run on this branch yet.
-
-### v0.27.0 publication
-
-The tag is on `ff0e5242`, which follows the candidate with a test fix: `main`'s
-CI had been red on Linux since `b788c354`, because the verified-copy task test
-ran the macOS-only `/usr/bin/xattr`. That CI run passed every job, including
-the Signing test. The release workflow for `v0.27.0` passed its check,
-`desktop`, release and both signing jobs, which shows the items listed above
-as not shown before a tag. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify
--- v0.27.0` returned `success` with zero minimum release age, using Packslip
-1.12.1 and mise 2026.12.2, including the Desktop ZIP, the launcher archive, its
-signature as the Desktop project and the pairing on Apple Silicon; it is not a
-default-policy pass.
-
-On 2026-12-20 (JST), `sh scripts/install.sh --version v0.27.0 --with-app`
-installed the published release on Apple Silicon macOS, first into new
-`--install-dir` and `--app-dir` directories and then over the v0.26.0 CLI and
-app at the defaults, with the running app quit first. Both runs exited 0 and
-matched the CLI archive and `kagikae-0.27.0.zip` against `checksums.txt`; the
-placed app passed `codesign --verify --deep --strict` with no quarantine
-attribute, and the CLI and the app's helper were the same bytes as
-`desktop_cli_sha256`. The first run kept the real state directory, so its
-installation receipt (keyed by the destination path, [DATA-MODEL.md](DATA-MODEL.md))
-landed there; that receipt was removed. After the replacement no permission dialog appeared, and the menu-bar
-icon opened the panel (operator).
-
-With that v0.27.0 CLI on the live accounts the same day: `kae ls` and `kae
-doctor` exited 0, and `kae doctor opencode` and `kae doctor agy` reported only
-the `unsupported` warning with exit 0. `kae use opencode`, `kae use agy`, `kae
-add opencode`, `kae relogin opencode` and `kae relogin agy` each exited 5 with
-`unsupported`; `config.toml` and `state.json` were unchanged, while the
-running app's collection kept writing its own records. The browser download path
-was emulated, not run in a browser: the release's ZIP, given a Safari-style
-`com.apple.quarantine` attribute, matched `checksums.txt`; `ditto` carried the
-attribute to the app's files, `spctl` rejected the ad-hoc signed app as
-expected, and after `xattr -dr com.apple.quarantine` no attribute remained and
-`codesign --verify --deep --strict` passed; that copy was not launched.
-
-A Codex round trip followed, with the operator's approval and the kae-opened
-ChatGPT app quit first: `kae use codex side` and then `kae use codex main`
-each exited 0, rewrote `~/.codex/auth.json` (back to the starting bytes after
-the second), moved the active account in `kae ls` and restarted the managed
-daemon (`daemon` `differs`/`restarted`). The `session` resident stayed
-`absent`, which is correct: a `codex resume` client of the daemon was running,
-and that kind counts only codex on a terminal outside the managed daemon. That
-client stayed alive across both restarts. `kae sessions codex` then listed the
-daemon's three idle threads as `pending`; after the operator sent one turn in
-the `codex resume` pane and got a reply, that thread read `adopted` with
-evidence at the turn, and the two unused threads stayed `pending`. `kae app
-open codex` reopened the shared ChatGPT app. (The account names above are
-placeholders for the operator's two Codex accounts.)
-
-With the operator's approval, a Claude round trip from the active account to
-another and back ran within one script, so the agent's own Claude Code session
-made no request in between: both `kae use claude` runs exited 0 with
-`session_adoption` `pending`, rewrote `~/.claude.json` `/oauthAccount` and
-`~/.claude/settings.json` `/env/CLAUDE_SECURESTORAGE_CONFIG_DIR` to that
-account's managed store, and moved the active account in `kae ls`; afterwards
-`settings.json` was back to its starting bytes and `/oauthAccount` named the
-starting account again. `kae relogin claude side --yes` (an inactive account,
-shared-config scope) opened the account's dedicated Chrome profile with the
-official sign-in tab; the first run was interrupted with SIGINT when the
-operator asked for the sign-in again, and that interrupted run exited 1 with
-`unsafe_refused` (`browser_verification_failed`); the second exited 0 with `status`
-`applied` after the operator signed in, updating that account's
-`shared_config_login_at` in `kae ls`.
-
-The previous-period comparison needs no full week: `kae quota history` for the
-active Claude account already held a previous period for both windows. Read
-within fifteen minutes of the Desktop app's latest observation, the five-hour
-window carried `if_previous_period_repeats` anchored at that observation. The
-seven-day window carried none, as its contract requires: history for the
-previous seven-day period starts on its fifth day, so it has no observations at
-the current period's elapsed time (about 2.6 days). An empty
-`quota_previous_periods` in `kae ls` is unrelated; that array fills missing
-standard periods from saved observations.
+The tag is on `ff0e5242`, the candidate plus a test fix for `main`'s Linux CI
+(the verified-copy task test ran the macOS-only `/usr/bin/xattr`). CI and the
+release workflow passed every job, and `KAE_RELEASE_VERIFY_FRESH=1 mise run
+release-verify -- v0.27.0` returned `success` with zero minimum release age
+(Packslip 1.12.1, mise 2026.12.2), including the Desktop ZIP, launcher signature
+and pairing; it is not a default-policy pass. The same day, `install.sh --with-app`
+installed and replaced the release on Apple Silicon (checksums, `codesign` and
+`desktop_cli_sha256` matched), the stopped tools refused with `unsupported`
+leaving `config.toml` and `state.json` unchanged, and operator-approved Codex
+and Claude round trips plus a `kae relogin claude` returned to the starting
+accounts. The five-hour window carried `if_previous_period_repeats`; the seven-day
+window carried none, because its previous period had no history at the current
+elapsed time.
 
 ## v0.24.1 candidate
 

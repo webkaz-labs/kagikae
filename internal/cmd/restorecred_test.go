@@ -77,7 +77,7 @@ func assertRolledBack(t *testing.T, app *App, wantToken string) {
 
 // codex's refresh token does not rotate single-use (rotatesSingleUse), so `kae run -s
 // codex` always puts the pre-child login back, whichever account was active and
-// whatever the child left. claude's `run -s` restores nothing: it copies nothing.
+// whatever the child left. claude's skip is TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin.
 func TestRunSharedCodexRestoresThePreviousLoginWhateverTheChildLeft(t *testing.T) {
 	for _, tc := range []struct {
 		name, target string
@@ -111,7 +111,7 @@ func TestRunSharedCodexRestoresThePreviousLoginWhateverTheChildLeft(t *testing.T
 			if !strings.Contains(stderr, "previous auth state restored") {
 				t.Fatalf("the restore must be reported: %q", stderr)
 			}
-			// The single-use skip is claude's alone, and claude no longer reaches it.
+			// The single-use skip is claude's alone.
 			if strings.Contains(stderr, "was already the active account") {
 				t.Fatalf("codex has no single-use refresh token to protect: %q", stderr)
 			}

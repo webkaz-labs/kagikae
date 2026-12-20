@@ -209,6 +209,19 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
+// readFileOrAbsent is readFile with "<absent>" for a file that does not exist.
+func readFileOrAbsent(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "<absent>"
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func mustExit(t *testing.T, want, got int, output string) {
 	t.Helper()
 	if got != want {

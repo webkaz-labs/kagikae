@@ -17,8 +17,9 @@ import (
 
 // `run -s`'s own recapture goes through the guards the switch-away recapture
 // applies: the owner comparison (codex_attribution_test.go), the mixed-login check
-// (credential_conflict_test.go) and the two below. claude's `run -s` copies nothing,
-// so only codex reaches them (docs/CLI.md § kae run Semantics).
+// (credential_conflict_test.go) and the two below. claude's `run -s` copies nothing on
+// macOS and its copied plan reaches them elsewhere; these cases use codex (docs/CLI.md
+// § kae run Semantics).
 //
 // The healthy case is first on purpose: it is the positive control that makes the
 // refusals mean something. Without it, a recapture that simply never ran would

@@ -1066,6 +1066,9 @@ export KAE_CLAUDE_DRIVER=file
 /tmp/kae init
 printf 'default_profile = "main"\n[security]\nsecret_backend = "file"\n[profiles.main]\naccounts = { claude = "main" }\n' \
   > "$XDG_CONFIG_HOME/kagikae/config.toml"
+[ "$(uname)" = Darwin ] || printf '[tools.cursor]\nenabled = false\n' >> "$XDG_CONFIG_HOME/kagikae/config.toml"
+                              # off macOS: cursor is unsupported, an error that makes
+                              #   every `kae doctor` below exit 1 (CLI.md § Exit Codes)
 NOW=$(date +%s); SOON=$(( (NOW + 3*86400) * 1000 )); FAR=$(( (NOW + 60*86400) * 1000 ))
 # expiresAt is the access token (rolls forward, routinely in the past in a snapshot);
 # refreshTokenExpiresAt is the login's absolute expiry and is the deadline kae judges.
@@ -1083,7 +1086,16 @@ cred 1609459200000;      /tmp/kae add --no-login claude dead      # expired in 2
                                                             #  a second run of it
 grep -q '"code": "credential_expiring"' "$HOME/A.json"      # assert: "soon" is reported,
 grep -qF 'snapshot \"soon\" needs an interactive re-login in' "$HOME/A.json"
-grep -q 'kae add --restore claude soon' "$HOME/A.json"      #  named with its remedy
+REMEDY='kae relogin claude soon'; [ "$(uname)" = Darwin ] || REMEDY='kae add --restore claude soon'
+grep -qF "$REMEDY" "$HOME/A.json"                           #  named with its remedy: the
+                                                            #  managed relogin on macOS, the
+                                                            #  global login for an inactive
+                                                            #  account elsewhere (CLI.md
+                                                            #  § Named Claude relogin). The
+                                                            #  macOS branch assumes no Claude
+                                                            #  authentication override
+                                                            #  (checkClaudeNativeLaunchEnvironment)
+                                                            #  and no system-managed policy
 grep -qE 'needs an interactive re-login in [0-9]+ day' "$HOME/A.json"
                                                             #  and with its day count
 grep -qF 'snapshot \"dead\" is stale' "$HOME/A.json"           # assert: credential_stale
@@ -1096,13 +1108,21 @@ test "$(grep -c healthy "$HOME/A.json")" -eq 0              # assert: NO credent
 # --- B. the inventory column (ls / accounts / status) ---
 cd "$HOME"                             # bare ls also lists places from cwd: not the checkout
 /tmp/kae ls --no-color > "$HOME/B.txt"
-grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B.txt"   # assert: a Credential
-grep -qE '^claude +healthy .+ ok( {2,}.*)?$'                "$HOME/B.txt"   #   column reading
-grep -qE '^claude +soon .+[0-9]+ day\(s\) left( {2,}.*)?$'  "$HOME/B.txt"   #   these three
-grep -qE '^Tool +Account +Active +Credential$' "$HOME/B.txt"   # assert: piped default has
-                                                                     #   no Identity / Driver
+grep -qE '^Tool +Account +Global selection +Login ends by$' "$HOME/B.txt"   # assert: piped default
+                                                     #   has no Identity / Driver; --full replaces
+                                                     #   Login ends by with Saved credential
+grep -qE '^claude +soon +Login deadline unverified$' "$HOME/B.txt"
+                                                     # assert: the Login ends by cell. It is not the
+                                                     #   snapshot's deadline: with neither a global
+                                                     #   nor a managed-login estimate the cell
+                                                     #   reports an unverified deadline (CLI.md
+                                                     #   § Claude shared-config relogin), so this
+                                                     #   fixture can only reach that
 /tmp/kae ls --full --no-color > "$HOME/B-full.txt"
-grep -qE '^Tool +Account +Identity +Active +Driver +Credential$' "$HOME/B-full.txt"
+grep -qE '^Tool +Account +Identity +Global selection +Driver +Saved credential$' "$HOME/B-full.txt"
+grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B-full.txt"   # assert: a Saved
+grep -qE '^claude +healthy .+ ok( {2,}.*)?$'                "$HOME/B-full.txt"   #   credential column
+grep -qE '^claude +soon .+[0-9]+ day\(s\) left( {2,}.*)?$'  "$HOME/B-full.txt"   #   reading these three
 /tmp/kae accounts --no-color > "$HOME/B-acc.txt"
 grep -qE '^Tool +Account +Active +Credential +Captured$' "$HOME/B-acc.txt"
 /tmp/kae accounts -f --no-color > "$HOME/B-acc-full.txt"   # assert: -f puts both back
@@ -1601,6 +1621,15 @@ no longer newer than anything. Token names never prefix one another, because
 go build -o /tmp/kae .
 . scripts/smoke-env.sh
 export KAE_CLAUDE_DRIVER=file
+export MISE_SHELL=bash                  # an activated mise shell, whatever the caller's: kae pin
+                                        #   reads only this to choose its handoff line, and
+                                        #   without it adds two `kae:` lines that the stderr
+                                        #   counts below would count
+unless_macos() { [ "$(uname)" = Darwin ] || "$@"; }
+                                        # G–J switch claude (a shared switch, `run -s`); on
+                                        #   macOS that needs a managed login (see the text)
+macos_refuses() { [ "$(uname)" != Darwin ] || { "$@" 2> "$HOME/refusal.err"; test $? -eq 10 && grep -q 'has no managed login kae can use yet' "$HOME/refusal.err"; }; }
+                                        # assert on macOS: 10 and the managed-login message
 OLD=1767225600000; NEW=1798761600000; LATER=1814400000000   # expiresAt: 2026-01-01, 2027-01-01, 2027-07-01
 cred() { printf '{"claudeAiOauth":{"accessToken":"%s","refreshToken":"rt-%s","expiresAt":%s,"refreshTokenExpiresAt":1830384000000}}' "$1" "$1" "$2"; }
 ident() { printf '{"oauthAccount":{"accountUuid":"u-%s","emailAddress":"%s@example.com"}}' "$1" "$1"; }
@@ -1622,6 +1651,9 @@ reset_main() { cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident mai
 
 mkdir -p "$XDG_CONFIG_HOME/kagikae" "$HOME/.claude"
 printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
+[ "$(uname)" = Darwin ] || printf '[tools.cursor]\nenabled = false\n' >> "$XDG_CONFIG_HOME/kagikae/config.toml"
+                                        # off macOS: cursor is unsupported, an error that
+                                        #   makes F's `kae doctor --json` exit 1
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 /tmp/kae add --no-login --identity you@example.com claude main
 cred SIDE-OLD $OLD > "$HOME/.claude/.credentials.json"; ident side > "$HOME/.claude.json"
@@ -1952,42 +1984,44 @@ cd "$HOME"
 # --- G. run -s on the account that is ALREADY active keeps the child's refresh ---
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 forget_main; /tmp/kae add --no-login --identity you@example.com claude main
-/tmp/kae run -s claude main -- "$HOME/child.sh" MAIN-NEW $NEW main 2> "$HOME/G.err"
-grep -q 'was already the active account' "$HOME/G.err"
-test "$(grep -c 'previous auth state restored' "$HOME/G.err")" -eq 0
+unless_macos /tmp/kae run -s claude main -- "$HOME/child.sh" MAIN-NEW $NEW main 2> "$HOME/G.err"
+macos_refuses /tmp/kae run -s claude main -- "$HOME/child.sh" MAIN-NEW $NEW main
+unless_macos grep -q 'was already the active account' "$HOME/G.err"
+unless_macos test "$(grep -c 'previous auth state restored' "$HOME/G.err")" -eq 0
 #   nothing was restored, so it is not claimed; the line above is the positive control
-grep MAIN-NEW "$HOME/.claude/.credentials.json"   # assert: the real home still runs the
+unless_macos grep MAIN-NEW "$HOME/.claude/.credentials.json"   # assert: the real home still runs the
                                         #         copy that can refresh; MAIN-OLD here would
                                         #         be a logged-out session reported as a
                                         #         successful restore
-snap main | grep MAIN-NEW                # assert: the post-child recapture has it too,
+[ "$(uname)" = Darwin ] || snap main | grep MAIN-NEW   # assert: the post-child recapture has it too,
                                         #         so `kae use claude main` applies it
 
 # --- H. the same run, except the child logged in as somebody else ---
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 forget_main; /tmp/kae add --no-login --identity you@example.com claude main
-/tmp/kae run -s claude main -- "$HOME/child.sh" FOREIGN $LATER other 2> "$HOME/H.err"
-grep -q 'previous auth state restored' "$HOME/H.err"
-test "$(grep -c 'already the active account' "$HOME/H.err")" -eq 0
+unless_macos /tmp/kae run -s claude main -- "$HOME/child.sh" FOREIGN $LATER other 2> "$HOME/H.err"
+macos_refuses /tmp/kae run -s claude main -- "$HOME/child.sh" FOREIGN $LATER other
+unless_macos grep -q 'previous auth state restored' "$HOME/H.err"
+unless_macos test "$(grep -c 'already the active account' "$HOME/H.err")" -eq 0
 #   a later deadline is not evidence of whose login it is
-grep MAIN-OLD "$HOME/.claude/.credentials.json"   # assert: restored. Keeping FOREIGN
+unless_macos grep MAIN-OLD "$HOME/.claude/.credentials.json"   # assert: restored. Keeping FOREIGN
                                         #         would leave the real home running one
                                         #         account while kae records another
-grep -q 'probably logged in again outside kae' "$HOME/H.err"
-grep -q 'kae add --no-login claude' "$HOME/H.err"
+unless_macos grep -q 'probably logged in again outside kae' "$HOME/H.err"
+unless_macos grep -q 'kae add --no-login claude' "$HOME/H.err"
 #   the recapture refused, and it says how to keep that login instead of discarding it
 #   silently
-test "$(snap main | grep -c FOREIGN)" -eq 0
+unless_macos test "$(snap main | grep -c FOREIGN)" -eq 0
                                         # assert: 0. run -s's own recapture now applies
                                         #         the same guards the switch-away one
                                         #         does, so the stranger's credential is
                                         #         not filed under the target's name
                                         #         (also TestRunSharedRefusesToRecaptureA…)
-snap main | grep MAIN-OLD                # assert: the snapshot still holds its own copy —
+[ "$(uname)" = Darwin ] || snap main | grep MAIN-OLD   # assert: the snapshot still holds its own copy —
                                         #         the positive half, without which a
                                         #         `grep -c` of 0 also passes for a snap()
                                         #         that reads the wrong path
-/tmp/kae ls --json | grep you@example.com # assert: the recorded login identity survived.
+[ "$(uname)" = Darwin ] || /tmp/kae ls --json | grep you@example.com # assert: the recorded login identity survived.
                                         #         persistSnapshot builds it from
                                         #         plan.Identity, which the run paths never
                                         #         set; this line keeps run -s from
@@ -1996,22 +2030,23 @@ snap main | grep MAIN-OLD                # assert: the snapshot still holds its 
 # --- I. rollback says the credential it restores is already dead, and restores it ---
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 forget_main; /tmp/kae add --no-login --identity you@example.com claude main
-/tmp/kae use claude main                 # a backup whose active_before is main
+unless_macos /tmp/kae use claude main    # a backup whose active_before is main
+macos_refuses /tmp/kae use claude main
 cred MAIN-NEW $NEW > "$HOME/.claude/.credentials.json"   # the tool refreshed in place,
                                         #         with no kae command running
-/tmp/kae rollback 2> "$HOME/I.err"; test $? -eq 0
+unless_macos /tmp/kae rollback 2> "$HOME/I.err"; test $? -eq 0
 #   exit 0 — a warning never moves the exit code. Taken from `kae` itself: `echo $?`
 #   after one of the `grep` assertions below reports *grep's* status and can never fail
-grep -q 'older claude credential for claude/main than the one in the live store' "$HOME/I.err"
-test "$(grep -c 'kae use claude main' "$HOME/I.err")" -eq 0
+unless_macos grep -q 'older claude credential for claude/main than the one in the live store' "$HOME/I.err"
+unless_macos test "$(grep -c 'kae use claude main' "$HOME/I.err")" -eq 0
 #   NOT `kae use claude main`: the snapshot holds the older copy. The live copy is the one
 #   being overwritten, so the backup named below is the only place left holding it
 IDT=$(sed -n 's/.*kae rollback --to \([0-9A-Za-z-]*\).*/\1/p' "$HOME/I.err")
-test -n "$IDT"                          # assert: a `--to <id>` really was printed
-/tmp/kae backup list | grep -q "$IDT"   # assert: and it names a backup that exists —
+unless_macos test -n "$IDT"             # assert: a `--to <id>` really was printed
+[ "$(uname)" = Darwin ] || /tmp/kae backup list | grep -q "$IDT"   # assert: and it names a backup that exists —
                                         #         the id must be the one this rollback
                                         #         just created, not the one it restored
-grep MAIN-OLD "$HOME/.claude/.credentials.json"   # assert: the rollback still happened.
+unless_macos grep MAIN-OLD "$HOME/.claude/.credentials.json"   # assert: the rollback still happened.
                                         #         Going back is what was asked for; the
                                         #         warning is what kae adds
 
@@ -2021,11 +2056,12 @@ grep MAIN-OLD "$HOME/.claude/.credentials.json"   # assert: the rollback still h
 cred MAIN-NEW $NEW > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 /tmp/kae add --no-login --identity you@example.com claude main
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"   # what a rollback leaves behind
-/tmp/kae use claude side 2> "$HOME/J.err"
-grep -q 'snapshot claude/main holds a later claude credential than the live store' "$HOME/J.err"
-grep -q 'snapshot claude/main left unchanged' "$HOME/J.err"
-snap main | grep MAIN-NEW                # assert: the only copy that can refresh survived
-test "$(snap main | grep -c MAIN-OLD)" -eq 0
+unless_macos /tmp/kae use claude side 2> "$HOME/J.err"
+macos_refuses /tmp/kae use claude side
+unless_macos grep -q 'snapshot claude/main holds a later claude credential than the live store' "$HOME/J.err"
+unless_macos grep -q 'snapshot claude/main left unchanged' "$HOME/J.err"
+[ "$(uname)" = Darwin ] || snap main | grep MAIN-NEW   # assert: the only copy that can refresh survived
+unless_macos test "$(snap main | grep -c MAIN-OLD)" -eq 0
                                         # assert: 0 — paired with the positive line above
 ```
 
@@ -2040,6 +2076,15 @@ both depend on the pin-level pass running **before** the stores are materialized
 additionally on the replaced fragment being read before it is rewritten. G is
 discriminated against a control: run against a binary with the skip forced off, it
 leaves `MAIN-OLD` live and prints "previous auth state restored".
+
+**On macOS G–J assert only the refusal.** There a shared claude switch and
+`kae run -s claude` use the account's managed login ([CLI.md](CLI.md) § kae use
+Semantics), which only a browser relogin enrolls and these fixtures cannot. So
+`unless_macos` runs G–J's switches and their assertions off macOS, and
+`macos_refuses` asserts the refusal on macOS instead (exit `10` and the
+managed-login message, not the JSON reason), as the Smoke Checks block does. A green macOS run says
+nothing about the restore and recapture paths G–J pin; run the section on Linux for
+them.
 
 **What G–J does not cover, stated because a green run reads as if it did.** The block
 exports `KAE_CLAUDE_DRIVER=file`, so claude's credential is a JSON-pointer file and its

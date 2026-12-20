@@ -469,8 +469,8 @@ returns before step 2 (no locks, no backup).
 
 ## Run Transaction (`run -s`, the real-home mode)
 
-`kae run -s` extends the switch transaction around a child process. A claude target
-applies nothing: without the user's own `CLAUDE_CONFIG_DIR` it takes the claude
+`kae run -s` extends the switch transaction around a child process. On macOS a claude
+target applies nothing: without the user's own `CLAUDE_CONFIG_DIR` it takes the claude
 isolation lifecycle reader before the tool locks and, after them, the account's run
 lock and native lease as `kae run claude <account>` does (with that value, only the
 native lease, shared), checks the selected managed login as a switch does,
@@ -480,7 +480,10 @@ with kae's claude entry, made before the locks, first on the child's `PATH` for 
 `claude` a descendant starts), backs up only the identity artifacts and recaptures
 nothing. Only under the user's own `CLAUDE_CONFIG_DIR`, which the child keeps, does
 it write the identity back after the child, when it changed, warning then
-([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool.
+([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool,
+and of claude elsewhere, whose restore leaves a login the child refreshed for the
+already active account live ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is
+not unconditional).
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
 

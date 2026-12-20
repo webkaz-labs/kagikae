@@ -1259,7 +1259,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   (`kae rollback --to <id>`, then `kae add --no-login`) rather than leaving them to age
   out.
   The restore then puts every copied tool back as the backup recorded it, so `run -s`
-  never leaves an account applied permanently.
+  never leaves an account applied permanently, except that off macOS a claude login the
+  child refreshed for the already active account stays live, with a warning
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is not unconditional).
 - `-i`: runs the child with the per-account global isolated home
   (`isolation/global/<tool>/<account>/`) injected via the tool's home-isolation
   env var. This home is **shared with `kae use -i`** for the same account; it takes

@@ -84,7 +84,8 @@ func prepareClaudeReferenceHome(t *testing.T, app *App) {
 
 // backupClaudeCredential takes the backup a switch from before the reference took of
 // the live claude state under the active account, so a rollback has a recorded
-// credential to restore. A switch by reference and a claude run -s record none.
+// credential to restore. A switch by reference and a claude run -s on the managed
+// login record none.
 func backupClaudeCredential(t *testing.T, app *App) backup.Meta {
 	t.Helper()
 	ctx := context.Background()

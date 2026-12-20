@@ -56,16 +56,7 @@ func (f runClaudeFixture) generation(t *testing.T, account string) string {
 // credential, ~/.claude.json, the real user settings and main's snapshot.
 func (f runClaudeFixture) global(t *testing.T) string {
 	t.Helper()
-	read := func(path string) string {
-		data, err := os.ReadFile(path)
-		if os.IsNotExist(err) {
-			return "<absent>"
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
+	read := func(path string) string { return readFileOrAbsent(t, path) }
 	be := testBackend(t, f.app)
 	return strings.Join([]string{
 		f.env.readLive(),

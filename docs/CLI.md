@@ -4427,6 +4427,13 @@ When the relogin also pointed the real user settings at the new login
 that `kae rollback` restores.
 Subsequent `kae run claude <account>` and explicit
 `--shared-config` launches use the selected store.
+Before it releases its account leases, the relogin reads the new login's
+sign-in deadline with official `auth status --json` for the selected directory
+and records it as the managed login observation, bound to that login's
+Keychain item revision, so `kae ls` shows it at once instead of a check of
+the login it replaced. When kae cannot read or bind that deadline, the
+relogin keeps its result and exit code and records nothing; the listing then
+shows the estimate as unverified until the next check records one.
 
 `kae ls account --cached-only --json` and `kae quota watch --json` can include
 `shared_config_login_at` (RFC3339) on Claude accounts with a managed selection
@@ -4481,7 +4488,15 @@ be verified. Its optional `reason` can be `shared_selection_unverified`
 (could not obtain the current login revision), `observation_binding_unverified`
 (could not match the observation to the current login), or `clock_reversed`
 (the local clock moved backward). Account listings include the reason when
-available. Eligible scheduled watch reports include it when observations are
+available. Where the human account table shows an `unverified` managed
+estimate with a reason, a line after the table names the account, the reason
+and what clears it: for `observation_binding_unverified` and
+`observation_unusable`, the next check, which a `kae run claude <account>`
+launch or the next pass of [Automatic login maintenance](#automatic-login-maintenance)
+makes; for `login_metadata_unavailable`, running `kae ls` again; for
+`clock_reversed`, running it again once the clock is correct.
+`shared_selection_unverified` names no step. The line does not change the
+exit code. Eligible scheduled watch reports include it when observations are
 enabled and `KAE_CLAUDE_LOGIN_OBSERVATION_REASON=1`. The native app requests
 this capability on its eligible watches. A read checks only local metadata for
 this field. The baseline, stdin-only projections and `quota watch --local-only`

@@ -2420,6 +2420,12 @@ Alongside the slices:
 
 ## Hardening backlog — daily-use robustness
 
+- **A disputed target window that resets after the switch drops out of the Claude
+  adoption match** (recorded 2026-12-21). `claudeTargetWindows` takes a disputed
+  window only while it is open at the reading, though an undisputed one counts
+  until the switch time (CLI.md § Session adoption after a switch). Done when both
+  are filtered at the switch time.
+
 - **Whether the ChatGPT and Codex apps enable `chatgpt_account_switching`** (recorded
   2026-12-19). It is off by default in the CLI and unverified for the apps, and it
   decides how often the `other_sessions` refusal fires

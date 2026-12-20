@@ -6175,7 +6175,11 @@ before a switch**): the session runs in the registry and the switch reaches it,
 its conversation started as an account sign-in other than the real home's live
 login, and the real home's approvals, in the form kae knows, do not cover that
 move. The state stays `pending`, because kae cannot see whether the choice is on
-screen or comes at the next send. What kae cannot judge adds no reason. The
+screen or comes at the next send. These conditions do not depend on the windows:
+a row that meets them reads `pending` with `account_choice` also when the
+windows cannot tell the logins apart (`no_window`, `indistinguishable`), since
+a held conversation has not answered under the new login. A row the windows
+show `adopted` stays `adopted`. What kae cannot judge adds no reason. The
 next action there is to choose in that conversation's own screen; sending
 input does not move it. Human output adds the possibility to the row, and the
 summary line counts such rows.

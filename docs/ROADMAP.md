@@ -2192,38 +2192,27 @@ See [Current-session event trial](#current-session-event-trial).
 
 ## Place navigation and the tree mode
 
-Requested by the operator on 2026-09-29. Listing, opening and moving to places is
-implemented ([CLI.md](CLI.md) § kae ls Semantics and § kae open and kae cd
-Semantics); tree mode is implemented for claude, with its codex slice still gated
-below.
+Open work on tree mode (`kae pin -t`); the shipped claude behaviour is in
+[CLI.md](CLI.md) § kae pin and mise init Semantics and
+[ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`).
 
-1. **Tree mode (`kae pin -t`).** Implemented for claude: [CLI.md](CLI.md) § kae pin
-   and mise init Semantics for the command, [ADAPTERS.md](ADAPTERS.md)
-   § Per-directory tree bind (`kae pin -t`) for what it switches,
-   [DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG) for the store and
-   [CONTEXT.md](CONTEXT.md) for the term. R4, the fragment's `[env]` in nested
-   directories, is [VALIDATION.md](VALIDATION.md) § Tree mode in nested directories
-   (`kae pin -t`, R4). R3, a switch and a claude already running in the tree, is the
-   dated observation in [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind
-   (`kae pin -t`). What remains:
+- **Not scheduled: R3 (a switch with a claude already running in the tree) past a
+  token refresh.** [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`)
+  records it only up to the next token refresh; what it does then is unmeasured.
 
-   - **Not scheduled: R3 past a token refresh.** [ADAPTERS.md](ADAPTERS.md)
-     § Per-directory tree bind (`kae pin -t`) records a claude running across a switch
-     only up to its next token refresh; what it does then is unmeasured.
-
-   - **codex waits for R1 and R2.** codex keeps its credential inside `CODEX_HOME`,
-     so a tree store would hold a per-directory copy. **R1**: whether copies of one
-     codex account invalidate each other through refresh-token rotation (the research
-     entry **Every credential copy kae keeps can be killed by another copy
-     refreshing, and four kae commands do the killing**, and the source reading in
-     § Hardening backlog — daily-use robustness, **Rotation is measured for claude
-     only**, which says separate copies are at risk and one shared file is not).
-     **R2**: what a switch that overwrites the copy in place does to a codex process
-     running in the tree. Until both are measured, `kae pin -t` binds no codex.
-   - **Candidate, not scheduled: bare `kae pin` keeps the directory's existing
-     mode.** Today bare `kae pin` in a tree- or isolated-bound directory falls back
-     to the default `-s` (a mode change). Recorded 2026-09-30 for the operator to
-     decide.
+- **codex waits for R1 and R2.** codex keeps its credential inside `CODEX_HOME`,
+  so a tree store would hold a per-directory copy. **R1**: whether copies of one
+  codex account invalidate each other through refresh-token rotation (the research
+  entry **Every credential copy kae keeps can be killed by another copy
+  refreshing, and four kae commands do the killing**, and the source reading in
+  § Hardening backlog — daily-use robustness, **Rotation is measured for claude
+  only**, which says separate copies are at risk and one shared file is not).
+  **R2**: what a switch that overwrites the copy in place does to a codex process
+  running in the tree. Until both are measured, `kae pin -t` binds no codex.
+- **Candidate, not scheduled: bare `kae pin` keeps the directory's existing
+  mode.** Today bare `kae pin` in a tree- or isolated-bound directory falls back
+  to the default `-s` (a mode change). Recorded 2026-09-30 for the operator to
+  decide.
 
 ## Agent orchestration and remote authentication — deferred exploration
 
@@ -2307,17 +2296,16 @@ recorded as `source_commit` in its `MANIFEST.json`), and `mise run check` and
 `check.yml` verify it against that manifest
 ([VALIDATION.md](VALIDATION.md) § Bundled extern tree check). Refreshing it
 follows § Taking an upstream update there. What remains is the call-site moves
-below.
+below. K0–K2 (the item and its decisions, `runner.Request`, `runnertest.Expect`)
+are done.
 
 **Ownership.** The kagikae session owns stages 6 and 7 as far as they concern
 kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
-   `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
-   § Layering), `adapter.Env.Proc` as the carrier, `keychain` and the test doubles
-   of those calls. Still to move: `desktopapp`, `adapter/cursor`, the `cmd` git and
+1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** The
+   seam is in [ARCHITECTURE.md](ARCHITECTURE.md) § Layering. Still to move: `desktopapp`, `adapter/cursor`, the `cmd` git and
    mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio
    through `proc.Opener`. The exec guard, the lock and lease
    stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
@@ -2380,8 +2368,6 @@ notifies kagikae when a bundled file changes upstream.
 **承認（2026-12-13）:** 上の `/` は、kae が自分のために動かす作業ディレクトリに意味のない OS の道具すべてに広げる（`getconf`、`ps`、`pgrep`、`lsof`、URL を開く `open`、`open -n -a` を含む）。一覧は `runner.SystemDir` のコメントが持つ。
 
 **承認（2026-12-13）:** extern の kagikae 側の作業はこの台帳で追い、dotfiles の段 2 を待たずに K0〜K2 の準備を進める。
-
-K0–K2 (the item and its decisions, `runner.Request`, `runnertest.Expect`) are done.
 
 **承認（2026-12-13）:** 束ねたファイルの更新の知らせは dotfiles の中に閉じる（dotfiles の push 前の警告と、dotfiles の台帳の row）。GitHub の issue は作らない。
 

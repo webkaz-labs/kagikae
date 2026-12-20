@@ -5,8 +5,7 @@ repository uses for the things it switches, and the words that look like synonym
 and are not. It is a glossary and nothing else — it decides no behaviour, and an
 entry that starts to read like a rule belongs in the document that owns the rule.
 
-It is not the only place a name is settled, and saying it was cost this file a
-correction: the **JSON contract tokens** are an enum whose home is
+It is not the only place a name is settled: the **JSON contract tokens** are an enum whose home is
 `internal/constants`, so they are named there and documented in
 [DATA-MODEL.md](DATA-MODEL.md) § Status Vocabulary, and nothing about a status, an
 error code, an artifact kind or a driver id belongs in the tables below. The
@@ -15,11 +14,7 @@ numeric **exit** codes are a third thing again, and theirs is
 
 That constraint is not stylistic. Where a glossary carries a rule, a mismatch
 between it and the code stops being a bug in the code and becomes a document
-with the standing to license the bug — the shape `docs/CLI.md` recorded an
-instance of when its § `kae rollback --json` paragraph quoted a string the
-binary did not contain, while two files that stated the rule correctly cited
-that paragraph as their authority.
-So where a term names something a predicate decides, the entry says which
+with the standing to license the bug. So where a term names something a predicate decides, the entry says which
 predicate, and stops.
 
 Where the answers live:
@@ -38,9 +33,7 @@ When a term in either table below is added or renamed, update the table in [L10N
 
 ## Surface terms
 
-The words a user types or reads. The first five are the ones this file inherited
-from `PRODUCT.md § Terminology`, which now points here so that there is one place
-to change a name.
+The words a user types or reads.
 
 | term | names |
 |------|-------|
@@ -71,7 +64,7 @@ to change a name.
 | **tree** (mode) | the mode in which a bound directory's tree shares one store whichever account runs there (`kae pin -t`); which directories the tree covers is [CLI.md](CLI.md) § kae pin and mise init Semantics, and what it switches is [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`) | Not the **store tree** ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A store tree is history; a fragment is the binding), and not git's **working tree**, a checkout |
 | **bond dir** | the directory a shared-mode binding materializes: symlinks to the real tool home's entries, minus a denylist, plus a private credential. `prepareBond` builds it | The same directory the attribution code calls the **shared config dir** — one thing, two aspects, not a good/bad pair. `bond` survives from the retired mode name; the path segment is `shared` |
 | **credential store** | the per-account directory a bind points a tool's credential variable at, so directories sharing an account share one credential | |
-| **reader** | a config dir currently reading a credential store — `credStoreReaders` enumerates them | Never **witness**. The two were used interchangeably, with the same qualifier on each ("every witness that can speak" beside "a reader that cannot speak"), so no distinction was lost by converging them |
+| **reader** | a config dir currently reading a credential store — `credStoreReaders` enumerates them | Never **witness** |
 | **snapshot** | kae's own stored copy of one account's artifacts | |
 | **identity cache** | the tool's own record of which account is logged in (claude's `/oauthAccount`) | Evidence *about* an account, never a credential — and the two are compared by different predicates, which [ARCHITECTURE.md](ARCHITECTURE.md) § Adapter Interface owns |
 | **harvest** | copying an existing credential somewhere it survives, before a write or a delete would lose it | |

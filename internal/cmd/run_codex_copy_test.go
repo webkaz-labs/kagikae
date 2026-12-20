@@ -656,7 +656,7 @@ func TestCodexOnCopyReadsWhatADirectLaunchReads(t *testing.T) {
 		private, shared []string
 		config          string
 	}{
-		{name: "everything shared", private: []string{codexPluginsItem, codexWriterLocks}, shared: []string{codexSharedConfigFile, codexSharedInstructionsFile, codex.HistoryItem, "rules"}, config: fullAccess},
+		{name: "everything shared", private: []string{codexPluginsItem}, shared: []string{codexSharedConfigFile, codexSharedInstructionsFile, codex.HistoryItem, codexWriterLocks, "rules"}, config: fullAccess},
 		{
 			name: "files of the account", setup: private, config: readOnly,
 			private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", codex.HistoryItem, "rules"},
@@ -971,7 +971,8 @@ func TestCodexOnCopyWaitsForTheFirstLaunchOfTheAccount(t *testing.T) {
 }
 
 // Codex keeps two processes off one conversation by a lock in its home.
-func TestCodexOnCopySharesTheWriterLocksOfTheAccount(t *testing.T) {
+// The copy locks a conversation where the shared home and a direct launch do.
+func TestCodexOnCopySharesTheWriterLocksOfTheSharedHome(t *testing.T) {
 	f := newCodexCopyFixture(t)
 	f.hold(t, "side")
 	for range 2 {
@@ -983,7 +984,7 @@ func TestCodexOnCopySharesTheWriterLocksOfTheAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := filepath.EvalSymlinks(filepath.Join(f.app.codexSharedRunHome("side"), codexWriterLocks))
+	want, err := filepath.EvalSymlinks(filepath.Join(f.app.Env.Home, ".codex", codexWriterLocks))
 	if err != nil || link != want {
 		t.Errorf("writer locks lead to %q, want %q, %v", link, want, err)
 	}

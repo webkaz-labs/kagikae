@@ -644,9 +644,11 @@ The count reads which files a codex process has open. On 2026-12-16 (codex-cli
 0.177.3, macOS) every codex process held `tmp/arg0-macos/codex-arg0*/.lock` in its
 codex home, and one with a conversation also held
 `thread-writer-locks/<thread>.lock` there and the conversation's rollout under
-`sessions/`. The locks name the home. A rollout does not: a `kae run` process had
-its rollouts under the real home's `sessions/`, which its home links, and its
-locks in its own home. The numbered SQLite files of the home (`state_5.sqlite`,
+`sessions/`. The `codex-arg0` lock names the home, since kae never links `tmp/`. A
+rollout does not: a `kae run` process had its rollouts under the real home's
+`sessions/`, which its home links. Its home links `thread-writer-locks/` too
+(§ Codex shared-config launch), so a writer lock names the home only when no
+`codex-arg0` lock is open. The numbered SQLite files of the home (`state_5.sqlite`,
 `logs_2.sqlite`) name it when no lock does. On the same day one terminal
 (codex-cli 0.177.3) connected to a managed daemon (0.178.0) held no writer lock
 and no rollout, so it did not count; that is a single observation. Compare these names again when codex moves to a new
@@ -2205,9 +2207,29 @@ starting Codex or copying the obsolete capture. A refresh written there is
 retained, and deleting
 the private login does not reapply the capture on the next run. The launcher
 links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
-`archived_sessions`, `skills`, `rules`, and `prompts` when supported by the
-effective configuration and the shared denylist. The local Codex home and
-the private home each maintain their own session indexes. The resume
+`archived_sessions`, `thread-writer-locks`, `skills`, `rules`, and `prompts`
+when supported by the effective configuration and the shared denylist. When the
+shared home has no `sessions`, `archived_sessions` or `thread-writer-locks`, kae
+creates it empty there, as Codex would. The local Codex home and the private
+home each maintain their own session indexes.
+
+Codex keeps a second process off a conversation by an exclusive lock on
+`thread-writer-locks/<thread>.lock` in its own home, so the locks go with the
+conversations. With codex 0.179.0 (2026-12-20, two app-servers on two homes
+that shared `sessions`), separate locks let both write one conversation,
+neither saw the other's turn, and a later reading of its history lost a turn;
+shared locks refused the second with `already has an active writer` until the
+first let the conversation go, 60 seconds after its last client left. A
+`thread-writer-locks` directory of `.shared-run`'s own, left by an earlier
+launch, is moved over. Codex takes `.coordination.lock` there, shared, before it
+creates a conversation's lock and exclusively before it removes one, so kae first
+takes it exclusively: while kae holds it, no conversation lock appears or goes.
+When kae can take it and the lock of every conversation, and the directory holds
+nothing but `.lock` files, kae removes them and the directory while it holds the
+locks, then links the shared one. When a lock is held, anything else is there, or
+Codex creates the directory again before the link, the directory stays as any
+local copy does, and kae warns that the account's conversations are not kept off
+those of the shared home. The resume
 preview's record lookup is in [SECURITY.md](SECURITY.md) § Resume record
 lookup. The shared
 instruction sources support the symlink exception in [CLI.md](CLI.md)
@@ -2251,8 +2273,6 @@ else that decides how Codex runs is a link to what a direct launch on `.shared-r
 - `environments.toml`, `hooks.json` and `.env`, which Codex reads from its home and no launch
   shares, are linked to `.shared-run` only when the account has them there. The directories
   `agents` and `plugins` always are; kae creates them there when they are missing.
-- So is `thread-writer-locks`: Codex locks an open conversation in its own home, so two homes
-  with one `sessions` would both write one conversation without it.
 
 Each launch on a copy puts these links right again, by rename. kae starts no Codex there when an
 item in `.shared-run` is one a direct launch refuses, when one changes meanwhile, when a link

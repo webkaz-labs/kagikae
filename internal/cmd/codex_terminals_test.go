@@ -77,6 +77,14 @@ func TestObserveCodexTerminals(t *testing.T) {
 			want:    codexTerminals{OwnLogin: 1},
 		},
 		{
+			// lsof names the file a link leads to.
+			name:    "kae run shares the writer locks of the real home",
+			entries: []processEntry{terminal(1)},
+			files: map[int]codexOpenPaths{1: {paths: append(terminalPaths(run, real, false),
+				real+"/thread-writer-locks/"+terminalThread+".lock", real+"/sessions/2026/12/16/rollout-2026-12-16T10-00-00-"+terminalThread+".jsonl")}},
+			want: codexTerminals{OwnLogin: 1},
+		},
+		{
 			name:    "kae run on a login copy, with the writer locks of another home",
 			entries: []processEntry{terminal(1)},
 			files: map[int]codexOpenPaths{1: {paths: append(terminalPaths(copied, real, false),
@@ -94,6 +102,16 @@ func TestObserveCodexTerminals(t *testing.T) {
 			entries: []processEntry{terminal(1), terminal(2)},
 			files:   map[int]codexOpenPaths{1: {paths: []string{"/dev/ttys001", real + "/sessions/2026/x.jsonl"}}},
 			want:    codexTerminals{Unknown: 2},
+		},
+		{
+			// Without an arg0 lock the writer lock names the home.
+			name:    "no arg0 lock, a writer lock in the real home and databases elsewhere",
+			entries: []processEntry{terminal(1)},
+			files: map[int]codexOpenPaths{1: {paths: []string{
+				"/dev/ttys001", "/data/state_5.sqlite",
+				real + "/thread-writer-locks/" + terminalThread + ".lock", real + "/sessions/2026/12/16/rollout-2026-12-16T10-00-00-" + terminalThread + ".jsonl",
+			}}},
+			want: codexTerminals{Staying: 1},
 		},
 		{
 			name:    "databases elsewhere do not hide the home",

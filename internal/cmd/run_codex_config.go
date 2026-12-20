@@ -30,6 +30,8 @@ import (
 )
 
 const (
+	// codexWriterLocks is where Codex holds a lock per conversation it writes.
+	codexWriterLocks               = "thread-writer-locks"
 	codexSharedRunDir              = ".shared-run"
 	codexSharedConfigFile          = "config.toml"
 	codexSharedAuthFile            = "auth.json"
@@ -44,17 +46,23 @@ const (
 type codexSharedItem struct {
 	name string
 	dir  bool
+	// created: a launch creates the item empty in the shared home when it is
+	// missing there, so that new threads are shared and locked in one place.
+	created bool
 }
 
 var codexSharedItems = []codexSharedItem{
-	{codexSharedConfigFile, false},
-	{codexSharedInstructionsFile, false},
-	{codexSharedInstructionOverride, false},
-	{codex.HistoryItem, true},
-	{"archived_sessions", true},
-	{"skills", true},
-	{"rules", true},
-	{"prompts", true},
+	{codexSharedConfigFile, false, false},
+	{codexSharedInstructionsFile, false, false},
+	{codexSharedInstructionOverride, false, false},
+	{codex.HistoryItem, true, true},
+	{"archived_sessions", true, true},
+	// Codex keeps a second process off a conversation only where both lock it in one
+	// place, so the writer locks go with the conversations.
+	{codexWriterLocks, true, true},
+	{"skills", true, false},
+	{"rules", true, false},
+	{"prompts", true, false},
 }
 
 func codexSharedRunLockName(account string) string { return "codex-shared-run-" + account }
@@ -633,12 +641,31 @@ func refuseOtherCodexLinks(root *os.Root, home string, known func(name string) b
 // linkCodexItems links each item of the shared Codex home into home and returns
 // the names that are links now.
 func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, items []codexSharedItem) (map[string]bool, error) {
-	denied := app.bondDenylistItems(constants.ToolCodex)
+	deniedItems := app.bondDenylistItems(constants.ToolCodex)
 	intended := map[string]bool{}
 	for _, item := range items {
-		target, dest, err := app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, slices.Contains(denied, item.name))
+		denied := slices.Contains(deniedItems, item.name)
+		target, dest, err := app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, denied)
 		if err != nil {
 			return nil, err
+		}
+		if item.name == codexWriterLocks && target == sharedTargetAccount && !denied {
+			released, err := releaseCodexWriterLocks(root)
+			if err != nil {
+				return nil, err
+			}
+			if released {
+				if app.afterCodexWriterLocksReleaseForTest != nil {
+					app.afterCodexWriterLocksReleaseForTest()
+				}
+				// A Codex may have made the directory again by now.
+				if target, dest, err = app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, false); err != nil {
+					return nil, err
+				}
+			}
+			if target == sharedTargetAccount {
+				warnCodexWriterLocksKept(home)
+			}
 		}
 		switch target {
 		case sharedTargetAccount:
@@ -649,9 +676,16 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 				}
 			}
 		case sharedTargetShared:
-			if intended[item.name], err = linkCodexSharedItem(root, shared, item.name, dest); err != nil {
+			linked, err := linkCodexSharedItem(root, shared, item.name, dest)
+			// A Codex made the directory between the check and the link.
+			if item.name == codexWriterLocks && errors.Is(err, fs.ErrExist) {
+				warnCodexWriterLocksKept(home)
+				linked, err = false, nil
+			}
+			if err != nil {
 				return nil, err
 			}
+			intended[item.name] = linked
 		}
 	}
 	return intended, nil
@@ -719,8 +753,7 @@ func (app *App) resolveCodexItem(ctx context.Context, root *os.Root, home string
 	default:
 		_, err = codexSharedEntryAt(sharedRoot, source, item.dir, false)
 	}
-	// The history items are created empty so that new threads are shared.
-	if errors.Is(err, fs.ErrNotExist) && (item.name == codex.HistoryItem || item.name == "archived_sessions") {
+	if errors.Is(err, fs.ErrNotExist) && item.created {
 		if err := createCodexItemDir(sharedRoot, item.name); err != nil {
 			return fail(err)
 		}

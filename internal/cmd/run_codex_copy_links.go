@@ -13,8 +13,6 @@ import (
 )
 
 const (
-	// codexWriterLocks is where Codex holds a lock per conversation it writes.
-	codexWriterLocks = "thread-writer-locks"
 	codexPluginsItem = "plugins"
 	// codexRunCopyNewLink is a link on its way to the name of an item.
 	codexRunCopyNewLink = ".kae-link"
@@ -24,16 +22,13 @@ const (
 )
 
 // codexAccountItems are what else decides how a Codex runs. A shared-config launch
-// does not link them, so an account has only its own. The account's homes share the
-// saved conversations, and Codex keeps two processes off one conversation only
-// where they share the writer locks too.
+// does not link them, so an account has only its own.
 var codexAccountItems = []codexSharedItem{
-	{codexEnvironmentsFile, false},
-	{"hooks.json", false},
-	{".env", false},
-	{"agents", true},
-	{codexPluginsItem, true},
-	{codexWriterLocks, true},
+	{codexEnvironmentsFile, false, false},
+	{"hooks.json", false, false},
+	{".env", false, false},
+	{"agents", true, false},
+	{codexPluginsItem, true, false},
 }
 
 // linkCodexRunCopy makes home, the home of a Codex on a login copy, read every item

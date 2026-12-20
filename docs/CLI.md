@@ -1578,7 +1578,12 @@ kae run codex side -- codex --no-daemon -c 'sandbox_mode="read-only"' resume <th
 ```
 
 The new process uses the selected account and shared saved history on the
-shared-config route. The caller's global account selection stays in place.
+shared-config route. For Codex the history comes with the conversation writer
+locks ([ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch), so a
+conversation that another Codex on the shared home has open, such as the
+ChatGPT app's, is refused until that one lets it go; Codex reports that the
+conversation already has an active writer. The caller's global account
+selection stays in place.
 With `--json`, an invalid UUID or incompatible target or option combination
 exits `64` with `error_code` set to `usage`. The `reason` is
 `invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.

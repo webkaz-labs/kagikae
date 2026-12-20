@@ -2304,12 +2304,12 @@ kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** The
-   seam is in [ARCHITECTURE.md](ARCHITECTURE.md) § Layering. Still to move: `desktopapp`, `adapter/cursor`, the `cmd` git and
-   mise calls, the `RunWithEnv` probes, `kae open`'s `Launch`, and the owned stdio
-   through `proc.Opener`. The exec guard, the lock and lease
-   stdio, the terminal guard, the Codex connection policy, `LaunchWithEnv` and
-   `QueryWithEnv` stay kae's. Open:
+1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** The seam is
+   in [ARCHITECTURE.md](ARCHITECTURE.md) § Layering. Still to move: `desktopapp`,
+   `adapter/cursor`, the `cmd` git and mise calls, the `RunWithEnv` probes,
+   `kae open`'s `Launch`, and the owned stdio through `proc.Opener`. The exec
+   guard, the lock and lease stdio, the terminal guard, the Codex connection
+   policy, `LaunchWithEnv` and `QueryWithEnv` stay kae's. Open:
    - **The carrier into adapters.** The single carrier is
      `adapter.Env.Proc`: after the moves a program reaches a process only
      through `Env.Proc`, with no `App` field, no context-carried runner and no
@@ -2597,7 +2597,8 @@ Alongside the slices:
   that is recorded rather than locked, and how it self-heals).
   What it does **not** fix, by construction: two sessions live at once on one account
   in two stores. The refresh happens inside the tool with kae absent; only one copy of
-  the credential can fix it (the entry below), and no message may imply otherwise.
+  the credential can fix it ([ADAPTERS.md](ADAPTERS.md) § Per-account credential
+  store), and no message may imply otherwise.
 
 - **A mode toggle and a same-mode re-pin answer a poisoned store differently** (recorded
   2026-08-08 by a reading-type review, **not fixed, and deliberately so**). `Conflicting`

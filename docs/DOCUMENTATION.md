@@ -8,25 +8,24 @@ maintenance and evidence requirements.
 
 - Keep current behavior in its owning contract, open work in ROADMAP, and the
   current release pointer/procedure in RELEASE. History belongs in git log.
-- Keep only what a future reader needs: a current contract, open work, a
-  procedure that still runs, or the current release record. Remove the rest when
-  it stops being needed (a record superseded by a later one, a finished trial)
-  instead of keeping it as history.
+- Keep what a future reader needs: a current contract, open work, a procedure that
+  still runs, the current release record, what a wrong sentence costs a credential
+  or a user (ADAPTERS' allowlists, CREDENTIAL-RULES, CLI's contract, AGENTS' safety
+  rules), a trap that is in neither the code nor git log, and **anything a program
+  parses or executes** (find readers with
+  `git grep ReadFile -- '*.go' | grep docs`; VALIDATION's fenced blocks, which
+  `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one passes green
+  with fewer assertions). Upstream measurements in VALIDATION § Upstream Behaviour
+  Assumptions stay: they are the re-verification instrument and are not in git log.
+- Remove the rest when it stops being needed instead of keeping it as history: a
+  record superseded by a later one, a finished trial, rationale narration,
+  epistemology in script headers, and measurement stories about this repository's
+  own history, rather than declaring them best-effort. A sentence goes when it
+  reports what a past session did or found **and** the reason, rule or trap around
+  it still stands without it.
 - State an observed fact a contract or open item rests on in that document, in a
   sentence or two bounded by the tool version and date observed. Do not keep a
   trial log elsewhere for it to cite.
-- Keep what a wrong sentence costs a credential or a user: ADAPTERS' allowlists,
-  CREDENTIAL-RULES, CLI's contract, AGENTS' safety rules, a trap that is in neither
-  the code nor git log, and **anything a program parses or executes** (find readers
-  with `git grep ReadFile -- '*.go' | grep docs`; VALIDATION's fenced blocks, which
-  `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one passes green
-  with fewer assertions).
-- Delete rationale narration, epistemology in script headers and measurement
-  stories about this repository's own history rather than declaring them
-  best-effort. Upstream measurements in VALIDATION § Upstream Behaviour
-  Assumptions stay: they are the re-verification instrument and are not in git
-  log. A sentence goes when it reports what a past session did or found **and**
-  the reason, rule or trap around it still stands without it.
 - A citation is prose with a consumer. `docs-check` resolves neither a bare `§A`
   nor a version name, so repoint to a form it does resolve whenever one exists.
 - Add no prose-verifier unless the defect it catches has a product consumer.

@@ -111,6 +111,9 @@ Existing relogin and original-store restore are described in [CLI.md](CLI.md)
 § kae preservation Semantics. Do not widen those mutation paths without affected
 acceptance.
 
+The Packslip lifecycle was tested with temporary binaries and ephemeral trust
+(2026-09-09); an upgrade across published releases is untested.
+
 The operator-requested tree mode is implemented
 for claude, with its R3 real-machine check recorded through § Place navigation and the
 tree mode; its codex slice stays gated on R1 and R2 there.
@@ -986,10 +989,12 @@ provide that placement in the user's tool configuration.
 ([mise backend](https://github.com/jdx/mise/blob/v2026.12.2/src/backend/packslip.rs),
 [resource handling](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip.rs))
 
-With mise 2026.12.2 and fixture checksums (2026-12-10), a synthetic combination
-that reads one fixed declaration file and places the app under
-`$HOME/Applications` passed fresh installation, retry, upgrade and recovery from
-a refused CLI placement. The release
+With mise 2026.12.2 and fixture checksums (2026-12-10), a synthetic project
+`mise.toml` passed fresh installation, a retry of the same declaration, an
+upgrade and the refusal of a wrong CLI digest. A follow-up with one fixed
+declaration file that places the app under `$HOME/Applications` passed fresh
+installation and, after an upgrade whose CLI placement was refused for a stale
+digest, recovered once the digest was corrected. The release
 workflow signs the launcher archive as `packslip.desktop.sigstore.json`, and
 the [Desktop launcher signature verifier](DISTRIBUTION-VERIFY.md#desktop-launcher-signature)
 can check it locally. After the first tag that publishes it, confirm with
@@ -1025,7 +1030,8 @@ and place views, resident collection and explicit global switching. Switch plans
 show target, scope, effects and applicable restart choices before execution.
 Synthetic AppKit, CLI and Codex 0.169.0 checks with fabricated accounts
 (2026-11-21 and 2026-11-22) cover isolated preview, Apply and readback. On
-2026-11-25 the operator confirmed the restart-enabled preview by keyboard, and the
+2026-11-25 Computer Use reached the restart-enabled preview with macOS keyboard
+events, and the operator applied it and saw the ChatGPT desktop app relaunch; the
 installed CLI and native Apply restarted the official managed daemon (Codex
 0.171.0) with a disposable login. Live authentication remains open.
 The operator owns the real-account switch after local installation.
@@ -1163,8 +1169,10 @@ retained usage with its original timestamp. Validate real rotation and forecast
 continuity across the selected routes. See [kae quota Semantics](CLI.md#kae-quota-semantics).
 The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
-Settings exposes this trial and keeps the full inventory visible. Validate a
-Codex numeric ETA and credential rotation separately.
+Settings exposes this trial and keeps the full inventory visible. An
+account-attributed watch showed the conditional numeric ETA from real Claude
+responses (2026-11-26). Validate a Codex numeric ETA and credential rotation
+separately.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
 uses whole percentages. A longer synthetic replay shows that a constant pace
 and a stop can produce the same rounded readings and the same conditional ETA

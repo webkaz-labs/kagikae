@@ -268,9 +268,9 @@ rejects the refresh token, the timing `credential_stale` and `credential_expirin
 rest on. No vendor page states it; the vendor's
 [Login expired](https://code.claude.com/docs/en/errors#login-expired) page documents
 only the consequence: a rejected refresh token clears the saved credentials, and
-only `/login` creates new ones. It is recorded when it happens, blocks no
-release and stays open. Do not re-capture first: the deadline under test is the one
-the existing capture holds.
+only `/login` creates new ones. It blocks no release and stays open. Record it
+when it happens, or measure it with the scheduled form below. Do not re-capture
+an existing copy first: the deadline under test is the one that capture holds.
 
 Record whichever of these happens, with the claude version:
 
@@ -283,8 +283,17 @@ Record whichever of these happens, with the claude version:
 
 A refusal near the deadline confirms the timing. A refusal well past it, or record 2,
 means kae over-warns. A refusal well before it means kae under-warns: it reported
-`ok` for a dead login, the direction with user harm. Which branch could cost a
-working credential is not established.
+`ok` for a dead login, the direction with user harm.
+
+**Scheduled form**, with a spare account nobody works in (an account in rotation is
+refreshed before its deadline):
+
+1. `/login` the spare account and capture it with `kae add` immediately.
+2. Leave it untouched, with no switch to it and no run under it, past the
+   `relogin_by` that `kae ls --json` reports, while working in other accounts.
+3. Run one `claude -p` under it and record record 1 or record 2 above.
+
+Which outcome of step 3 could cost a working credential is not established.
 
 ## v0.28.0 candidate
 

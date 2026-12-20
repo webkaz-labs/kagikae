@@ -4843,7 +4843,9 @@ The preserved unit is the adapter's artifact, not necessarily the containing
 file. Claude's file driver selects `/claudeAiOauth`: an unfamiliar object or
 unknown deadline inside that member can be retained, but malformed containing
 JSON fails the read and stops login. kae has no raw-file recovery for a broken
-document: kae never writes a unit it cannot read. Reconsider it on a reported case
+document: kae never writes a unit it cannot read, and claude 2.1.288 copies a
+corrupted `~/.claude.json` aside itself and treats an unreadable
+`.credentials.json` as no login (a static read of its binary). Reconsider it on a reported case
 where an unreadable unit held a recoverable login that the tool's own login then
 overwrote, or on an upstream release that drops the corrupted-config copy.
 `TestPreservationUnknownFormatInterruptedLoginAndRecovery`

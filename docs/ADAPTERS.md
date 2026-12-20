@@ -647,7 +647,7 @@ reaches each one:
 |---|---|
 | managed daemon (`codex app-server --managed-daemon`, controlled by `codex app-server daemon`) | probes the account it holds and restarts it when that differs ([CLI.md](CLI.md) § kae use Semantics) |
 | the codex server embedded in the ChatGPT desktop app (macOS) | quits and relaunches the app with consent; it speaks stdio to the app, so kae cannot ask it which account it holds |
-| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. On codex 0.160.1 (2026-10-06) a newly started `codex` TUI went through the daemon, and after a restart showed the new account and still answered; `codex exec` and an already running `codex resume` TUI did not |
+| a long-running codex session (an open TUI, `codex resume`) that does not go through the daemon | counts those on a terminal and says how to move one; a fixed warning when it cannot count ([CLI.md](CLI.md) § kae use Semantics, step 6). It neither stops nor restarts one. On codex 0.160.1 (2026-10-06) a newly started `codex` TUI went through the daemon, and after a restart showed the new account and still answered; a task running in a connected TUI finished before the new daemon started (about 22 s); `codex exec` and an already running `codex resume` TUI did not |
 
 The ChatGPT app can run more than once, each copy with its own home: a ChatGPT app 26.1212.32238
 started with `CODEX_HOME`, `CODEX_ELECTRON_USER_DATA_PATH` and `--user-data-dir` uses

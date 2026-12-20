@@ -7234,6 +7234,18 @@ observation at 32%, the next period started as a separate period, and
 32% through its last segment five minutes before the reset. One period is not yet a measure of how often the previous
 pattern repeats.
 
+### v0.28.0 publication
+
+The tag is on `fa759188`, which follows the candidate with the changelog,
+release summary and this section's candidate record only. `main`'s CI passed
+every job (check, linux-arm64 and darwin-arm64). The release workflow for
+`v0.28.0` (run 50609430826) passed all five jobs: check, building the Desktop
+app, release, and signing the published Desktop launcher and the published
+archives. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify -- v0.28.0`
+returned `success` using Packslip 1.12.1 and mise 2026.12.2; it verified the
+three CLI archives, the Desktop ZIP and the launcher archive, and refused a
+foreign signer identity.
+
 ## v0.27.0 candidate
 
 Assessed on 2026-12-20 (JST) at `0d059876`, the release summary commit above the

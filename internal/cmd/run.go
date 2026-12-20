@@ -14,6 +14,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
+	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
@@ -728,6 +729,39 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	return home, err
 }
 
+// toolsToRestore decides, per copied tool, whether run -s's post-child restore should
+// put the pre-child copy of its credential back, and warns about each tool it leaves
+// alone.
+//
+// The restore normally puts back exactly what was live before the child. When the target
+// was already the active account, though, that copy is the *same* login the child just
+// refreshed, and for a tool whose refresh token rotates single-use writing it back is a
+// logout rather than a regression (restoreWouldKillNewerLogin). That is claude where it
+// is copied, off macOS. Those tools are left as the child left them: the live store
+// already holds this account's newest copy, which is what "restore the previous state"
+// means there.
+//
+// Extracted from the caller so a test can assert the decision for a **set** of tools
+// without depending on the order the plans happen to come in: a `continue` mistakenly
+// written as `break` is only observable while the skipped tool precedes a restored one.
+func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
+	meta backup.Meta, copied []toolPlan,
+) map[string]bool {
+	restore := make(map[string]bool, len(copied))
+	for _, plan := range copied {
+		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan) {
+			// Warned before the write it replaces, as every warning on this path is.
+			warnf("%s refreshed its credential during the run and %s/%s was already the active "+
+				"account, so restoring backup %s would put back a copy %s can no longer refresh; leaving "+
+				"the live %s credential as the child left it",
+				plan.Tool, plan.Tool, plan.Account, meta.ID, plan.Tool, plan.Tool)
+			continue
+		}
+		restore[plan.Tool] = true
+	}
+	return restore
+}
+
 // runTarget is one tool/account pair resolved from CLI arguments.
 type runTarget struct {
 	Tool    string
@@ -1273,10 +1307,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		}
 	}
 
-	restore := make(map[string]bool, len(plans))
-	for _, plan := range copied {
-		restore[plan.Tool] = true
-	}
+	restore := app.toolsToRestore(ctx, be, meta, copied)
 	// Of the claude plan only the identity record of the user's own CLAUDE_CONFIG_DIR is
 	// the run's to put back, and only when it changed during the run: writing it
 	// unchanged could race another writer of the file. kae cannot tell the child's

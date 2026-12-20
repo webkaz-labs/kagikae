@@ -266,6 +266,129 @@ func TestRunSharedClaudeCopyTakesTheBindingsVariablesOut(t *testing.T) {
 	})
 }
 
+// A copying claude run -s for the account that was already active leaves the login
+// its child refreshed live: claude's refresh token rotates single-use, so the
+// pre-child copy the restore would put back can no longer refresh. A child that
+// logged in as another account is still put back, since a later deadline is not
+// evidence of whose login it is (docs/CREDENTIAL-RULES.md § A restore is not
+// unconditional).
+func TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		token string
+		uuid  string
+		kept  bool
+	}{
+		{name: "the child refreshed the active account", token: refreshedToken, uuid: "main-uuid", kept: true},
+		{name: "the child logged in as another account", token: claudeOutsideToken, uuid: "other-uuid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+				f := newRunClaudeFixture(t, env) // no managed login
+				app := f.app
+				if app.claudeManagedLoginPlatform() {
+					t.Fatal("the fixture must run on a platform without managed logins")
+				}
+				code, out := captureStdout(t, func() int {
+					return runSwitch(context.Background(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+				})
+				mustExit(t, constants.ExitOK, code, out)
+				before := env.readLive()
+				if !strings.Contains(before, mainToken) {
+					t.Fatalf("main is not live before the run: %s", before)
+				}
+				now := app.Now()
+				code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, func() {
+					env.setLive(liveClaude(tc.token, tc.uuid, now.Add(3*time.Hour), now.Add(27*24*time.Hour)), tc.uuid)
+				})
+				mustExit(t, constants.ExitOK, code, out+stderr)
+				if !slices.Equal(got.args, []string{"claude"}) {
+					t.Fatalf("the child got %q, want [claude]", got.args)
+				}
+				if !strings.Contains(got.during, mainToken) {
+					t.Fatalf("the child did not run on main's copied login:\n%s", got.during)
+				}
+				live := env.readLive()
+				if tc.kept {
+					if !strings.Contains(live, tc.token) {
+						t.Errorf("the restore wrote the pre-child copy over the login the child refreshed: %s", live)
+					}
+					if !strings.Contains(stderr, "was already the active account") {
+						t.Errorf("the kept login is not reported: %q", stderr)
+					}
+					if strings.Contains(stderr, "previous auth state restored") {
+						t.Errorf("nothing was restored, yet a restore is reported: %q", stderr)
+					}
+					if snap := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "main"); !strings.Contains(snap, tc.token) {
+						t.Errorf("main's snapshot did not recapture the refreshed login: %s", snap)
+					}
+					return
+				}
+				if live != before {
+					t.Errorf("another account's login was not put back:\n%s\nwas\n%s", live, before)
+				}
+				if strings.Contains(stderr, "was already the active account") {
+					t.Errorf("another account's login was reported as kept: %q", stderr)
+				}
+				if !strings.Contains(stderr, "previous auth state restored") {
+					t.Errorf("the restore is not reported: %q", stderr)
+				}
+			})
+		})
+	}
+}
+
+// The skip as a **set**, asserted for both orderings of a copied claude and codex plan:
+// the command-level test above presents them in one order only, and a `continue`
+// mistakenly written as `break` is invisible whenever the skipped tool comes last.
+func TestToolsToRestoreSkipsTheSupersededToolInEitherOrder(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	credsPath := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+
+	captureClaudeAt(t, app, "main", mainToken, expiryIn(app, 2*time.Hour))
+	seedCodex(t, app, "codex-main-token")
+	code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, "codex", "main") })
+	mustExit(t, constants.ExitOK, code, out)
+
+	be := testBackend(t, app)
+	claudePlan, err := app.planTool(ctx, constants.ToolClaude, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	codexPlan, err := app.planTool(ctx, constants.ToolCodex, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Active[constants.ToolClaude] = "main"
+	st.Active[constants.ToolCodex] = "main"
+	meta, err := app.createBackup(ctx, be, []toolPlan{claudePlan, codexPlan}, st, "run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only claude's live copy moves past what the backup recorded, so only claude may be
+	// skipped, whichever position it holds in the slice.
+	writeFile(t, credsPath, claudeOAuthPayload(refreshedToken, expiryIn(app, 3*time.Hour)))
+
+	for _, order := range [][]toolPlan{{claudePlan, codexPlan}, {codexPlan, claudePlan}} {
+		t.Run(order[0].Tool+"-first", func(t *testing.T) {
+			var restore map[string]bool
+			_, stderr := captureStderr(t, func() int {
+				restore = app.toolsToRestore(ctx, be, meta, order)
+				return 0
+			})
+			if restore[constants.ToolClaude] || !restore[constants.ToolCodex] || len(restore) != 1 {
+				t.Fatalf("want codex alone restored, got %v (%s)", restore, stderr)
+			}
+		})
+	}
+}
+
 // Where kae cannot enroll a managed login, the refusal for an account without one
 // names no re-login, which would not enroll one there, and says where one is enrolled.
 func TestManagedLoginRefusalOffMacOSNamesNoRelogin(t *testing.T) {

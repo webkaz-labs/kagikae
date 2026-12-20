@@ -7337,11 +7337,11 @@ operator asked for the sign-in again, and that interrupted run exited 1 with
 
 The previous-period comparison needs no full week: `kae quota history` for the
 active Claude account already held a previous period for both windows. Read
-within fifteen minutes of the Desktop app's next observation, the five-hour
+within fifteen minutes of the Desktop app's latest observation, the five-hour
 window carried `if_previous_period_repeats` anchored at that observation. The
 seven-day window carried none, as its contract requires: history for the
 previous seven-day period starts on its fifth day, so it has no observations at
-the current period's elapsed time (two and a half days). An empty
+the current period's elapsed time (about 2.6 days). An empty
 `quota_previous_periods` in `kae ls` is unrelated; that array fills missing
 standard periods from saved observations.
 

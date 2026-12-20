@@ -2014,6 +2014,9 @@ is open. Browser renewal acquires exclusive account leases and
 stages an eligible official browser login in a new private configuration
 directory and requires a later deadline before selecting that directory.
 A missing deadline or an unverified store leaves the current selection in place.
+A foreground managed relogin reads the same official deadline for the
+directory it has just selected, after that item's revision has settled; what
+it records is in [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
 A status that reports `loggedIn` false is read as a sign-out, also when the
 client then exits non-zero; it counts as the selected store's only when its
 `configDirectory` names that store. The job records it as a provider rejection

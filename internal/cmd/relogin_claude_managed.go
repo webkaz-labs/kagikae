@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"time"
 
@@ -632,6 +633,12 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		selectedHome = ""
 	}
 	app.withConfiguredData(configuredData).warnClaudeManagedRerender(name, selectedHome)
+	if scheduled == nil {
+		// Not reviewCurrent: its review target names the selected generation,
+		// which this selection has just changed. The path, owner and item
+		// revision checks below hold the record to this login.
+		app.recordReloginClaudeDeadline(ctx, name, candidateHome, checkCandidatePath)
+	}
 	if scheduled != nil && approvedRevision != nil && successorCapture.Name == name {
 		verifySelected := func(ctx context.Context) bool {
 			if !scheduled.allowed(ctx) || app.checkClaudeConfiguredData(configuredData) != nil ||
@@ -645,6 +652,65 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		app.saveClaudeLoginDeadline(ctx, successorCapture, candidateHome, *approvedRevision, successorDeadline, successorCheckedAt, owner, constants.ClaudeRevisionObserverRelogin, verifySelected)
 	}
 	return nil
+}
+
+// reloginClaudeDeadline reads the official sign-in deadline of the managed
+// login in home. A variable so tests replace the official client.
+var reloginClaudeDeadline = func(ctx context.Context, app *App, binary, home string) (claudeadapter.LoginDeadline, error) {
+	login, err := app.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+	if err != nil {
+		return claudeadapter.LoginDeadline{}, err
+	}
+	return claudeadapter.NativeConfigLoginDeadline(ctx, binary, app.Env, home, ordinaryLoginKeychainPath(login))
+}
+
+// recordReloginClaudeDeadline records the deadline of the login a foreground
+// re-login has just selected in home, still under the re-login's exclusive
+// account leases, so listings show it at once instead of an observation bound
+// to the login it replaced (docs/CLI.md § Claude shared-config relogin). It
+// reads the generation's settled Keychain item revision, then official auth
+// status, and publishes only while the selection, the path and that revision
+// are unchanged. A failure records nothing and leaves the selection, the
+// result and the exit code as they are; the next observation records it.
+func (app *App) recordReloginClaudeDeadline(ctx context.Context, name, home string, checkPath func() error) {
+	capture, valid := app.claudeBrowserCapture(ctx, name)
+	if !valid || ctx.Err() != nil {
+		return
+	}
+	binary, err := app.claudeBrowserExecutable(ctx)
+	if err != nil {
+		return
+	}
+	current := func(ctx context.Context) bool {
+		return ctx.Err() == nil && checkPath() == nil
+	}
+	guarded := adapter.WithBrowserLoginAuthorization(ctx, func(ctx context.Context) error {
+		if !current(ctx) {
+			return os.ErrInvalid
+		}
+		return nil
+	})
+	readRevision := func(ctx context.Context, _ adapter.Env, home string) (keychain.LoginItemRevision, error) {
+		return selectedClaudeBrowserRevision(ctx, app, home)
+	}
+	revision, err := observeSettledClaudeRevision(guarded, app, home, readRevision)
+	if err != nil {
+		return
+	}
+	deadline, err := reloginClaudeDeadline(guarded, app, binary, home)
+	observedAt := app.Now()
+	if err != nil {
+		return
+	}
+	owner := app.claudeDeadlineOwner(ctx, capture, home)
+	app.saveClaudeLoginDeadline(ctx, capture, home, revision, deadline, observedAt, owner, constants.ClaudeRevisionObserverRelogin,
+		func(ctx context.Context) bool {
+			if !current(ctx) {
+				return false
+			}
+			now, err := readRevision(adapter.WithBrowserLoginAuthorization(ctx, func(context.Context) error { return checkPath() }), app.Env, home)
+			return err == nil && now == revision && current(ctx)
+		})
 }
 
 func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name string, schedule *claudeBrowserSchedule) {

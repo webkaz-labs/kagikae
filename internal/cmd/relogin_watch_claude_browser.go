@@ -29,10 +29,19 @@ type claudeBrowserSchedule struct {
 }
 
 func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
-	if schedule.revision == nil {
+	return observeSettledClaudeRevision(ctx, app, home, schedule.revision)
+}
+
+// observeSettledClaudeRevision reads home's Keychain item revision with read
+// and returns it once it is settled before the current second, so a deadline
+// read after it is bound to a revision no later write can share.
+func observeSettledClaudeRevision(ctx context.Context, app *App, home string,
+	read func(context.Context, adapter.Env, string) (keychain.LoginItemRevision, error),
+) (keychain.LoginItemRevision, error) {
+	if read == nil {
 		return keychain.LoginItemRevision{}, os.ErrInvalid
 	}
-	before, err := schedule.revision(ctx, app.Env, home)
+	before, err := read(ctx, app.Env, home)
 	if err != nil || before.Modified.IsZero() {
 		return keychain.LoginItemRevision{}, os.ErrInvalid
 	}
@@ -53,7 +62,7 @@ func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app 
 		return keychain.LoginItemRevision{}, ctx.Err()
 	case <-timer.C:
 	}
-	after, err := schedule.revision(ctx, app.Env, home)
+	after, err := read(ctx, app.Env, home)
 	if err != nil || after != before || !after.Modified.Before(app.Now().Truncate(time.Second)) {
 		return keychain.LoginItemRevision{}, os.ErrInvalid
 	}

@@ -3,26 +3,12 @@
 Long-term work, ordered by user impact. [RELEASE.md](RELEASE.md) owns the release
 procedure; § Current work order carries the near-term order.
 
-An entry goes once it is *only* a record of what happened: what shipped is
-recorded in the release tags and in git log, not here. **Being labelled
-shipped, or struck through, is not that criterion and licenses no deletion** —
-several entries below carry one label or the other and stay. An entry stops being
-*only* a record as soon as removing it would cost the next reader something: work
-still owed, a withdrawn prescription re-issued, a settled result re-measured, a
-trap that is in neither the code nor git log re-discovered.
-
-**Anything outside this file that defers a question here, or names an entry, is
-repointed in the commit that removes the entry — repoint first, then it may go.**
-`git grep -in roadmap -- ':!docs/ROADMAP.md'` is the superset to start from: it
-held every reference the trims here had to repoint. For some the citation sits alone
-on a wrapped continuation line, so the hit shows no content — read the neighbour.
-No grep decides whether what a hit names still exists, so the work is
-reading the hits, and filtering them by a list of phrases is how each miss
-survived. In the trim that measured this, release notes held the largest group by a
-wide margin — that group has since gone with the release entries themselves, so
-re-run the grep rather than expecting it — and the rest were a design-rationale
-document, an acceptance log, a user-facing error message and code comments. A net,
-not a proof — a reference that defers a question here without naming the file is
+An entry leaves once nothing in it is still owed; what shipped is in the release
+tags and git log. Before an entry goes, repoint anything outside this file that
+names it or defers a question here. `git grep -in roadmap -- ':!docs/ROADMAP.md'`
+is the superset to start from; read every hit, including a citation that sits alone
+on a wrapped continuation line, because no grep decides whether what a hit names
+still exists. A reference that defers a question here without naming the file is
 stage 3 of the docs scan, filed below.
 
 ## Current work order
@@ -120,17 +106,14 @@ tree mode; its codex slice stays gated on R1 and R2 there.
 
 Localized human output (Japanese), requested by the operator on 2026-09-30, is
 implemented and accepted. [CLI.md](CLI.md) § Localization is the contract and
-[VALIDATION.md](VALIDATION.md) § Output language in tests how it is tested; the
-catalog test fails on every finding outside its two permanent allowlists. A change
-that adds or rewords a message updates its Japanese string, the smoke assertions and
-the documents that quote it in the same commit.
+A change that adds or rewords a human message updates its Japanese string, the
+smoke assertions and the documents that quote it in the same commit
+([CLI.md](CLI.md) § Localization, [VALIDATION.md](VALIDATION.md) § Output language
+in tests).
 
-**codex resident processes**, requested by the operator on 2026-10-06, are
-implemented and accepted. codex's managed daemon, the ChatGPT desktop app and
-long-running codex sessions may keep using the previous account after a switch
-([ADAPTERS.md](ADAPTERS.md) § Resident processes). The contract is
-[CLI.md](CLI.md) § kae use Semantics (**Resident processes (codex)**),
-[SECURITY.md](SECURITY.md) § Resident processes and
+codex resident processes follow [ADAPTERS.md](ADAPTERS.md) § Resident processes;
+the contract is [CLI.md](CLI.md) § kae use Semantics (**Resident processes
+(codex)**), [SECURITY.md](SECURITY.md) § Resident processes and
 [ARCHITECTURE.md](ARCHITECTURE.md) § Switch Transaction, and the operator's
 decisions it specifies are not reopened. With codex 0.160.1 on 2026-10-06, upstream
 invalidated the refresh token of the account a switch had left in 2 of 3 switch
@@ -141,9 +124,6 @@ switch leaves is handled under [ADAPTERS.md](ADAPTERS.md) § Resident processes,
 outside login as another account under [ADAPTERS.md](ADAPTERS.md) § Recapture attribution;
 what stays open around them is **A codex process left on the previous account, when
 both accounts share one workspace** in § Hardening backlog — daily-use robustness.
-
-- **Switch open Codex sessions on the shared daemon.** The target is
-  `kae use codex side` in global shared mode, including when the selected
   account uses a different workspace. In an isolated managed-daemon trial
   (stock Codex 0.172.0, loopback fixture, 2026-12-02), stock clients reconnected
   to the same threads after a graceful drain and continued under the new account.
@@ -886,12 +866,11 @@ below are closed. Open:
 3. Migrate to MyGo 1.0 only after its stable release; the API can still change
    before then, and the beta prototype branches are not reused as code. The
    [MyGo 1.0 trial approval](#approval--mygo-10-migration-dependencies-2026-12-13)
-   covers fetching it. A beta.10 trial of the full app (commit `284ac954`, kept
-   as the reference until garbage collection and recoverable with `git branch`
-   while it exists) was compared with v0.11.1 on 2026-12-11 on the synthetic
-   overview: launch-to-ready time, idle CPU and footprint stayed within the
-   run-to-run range, the packaged app grew from about 15.8 MB to 17.8 MB, and the
-   tray lifecycle, connected CLI data and VoiceOver were not covered.
+   covers fetching it. A beta.10 trial of the full app against v0.11.1 on the
+   synthetic overview (2026-12-11) stayed within the run-to-run range for
+   launch-to-ready time, idle CPU and footprint; the packaged app grew from about
+   15.8 MB to 17.8 MB, and the tray lifecycle, connected CLI data and VoiceOver
+   were not covered.
    Use the
    [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
    to evaluate signals for changing rows, shared styles and standard controls.
@@ -1241,11 +1220,8 @@ stay stable. Verify the live store revision across the request in addition to
 checking effective settings. The collector needs evidence for the account used
 by the quota request itself, while retaining managed authentication policy.
 The current Mac refuses non-interactive password reads of the registered
-capture items in a read-only check between 2026-12-06 and 2026-12-08. The scoped access-token runner
-prototype built for that route, with its sandbox and loopback CONNECT proxy,
-was added in commit `903c0017`; its branch tip `f293b19f` is recoverable with
-`git branch` until garbage collection. The managed route instead lets the
-official client use its selected account store and verify which login
+capture items (read-only check, 2026-12-06 to 2026-12-08). The managed route lets
+the official client use its selected account store and verify which login
 supplied the quota response.
 Test unattended Keychain behavior across supported client releases.
 An ordinary service-name trial (Claude Code 2.1.339, 2026-12-08)
@@ -1404,18 +1380,6 @@ before adding launcher support.
 ACP context usage is not subscription capacity, and an active account record is
 not evidence of a running session's login. The policy decisions are recorded in the approval sections below.
 
-### Approval — native prototype dependencies (2026-11-16)
-
-> native試作のビルド用に、確認時点の最新安定版 MyGo v0.9.1 とその依存を、試作用の独立したGoモジュールに取得してよいですか？ グローバルインストールや既存CLIの依存更新は行いません。AGENTS.md「パッケージの install / uninstall は原則ユーザー承認必須」による確認です。
-
-> 試作用モジュールへの依存取得を承認する
-
-### Approval — native prototype dependency update (2026-11-17)
-
-> native試作用の独立GoモジュールをMyGo v0.9.1から最新安定版v0.9.2へ更新するため、v0.9.2と必要な依存の取得を承認しますか？ 変更案は /private/tmp/kagikae-mygo-092-proposal/proposal.diff に用意しました。グローバルインストールと既存CLIの依存変更は行わず、nativeのテスト・表示・ビルドを比較してから採用します。AGENTS.md「パッケージの install / uninstall は原則ユーザー承認必須」と、前回承認がv0.9.1限定だったための確認です。
-
-> 試作モジュールのv0.9.2への更新・依存取得を承認する
-
 ### Approval — native prototype dependency update (2026-11-19)
 
 > MyGo の公式最新版 v0.10.0 には、macOS のメニューバーパネルのホバーとツールチップ、および狭い画面のポップアップの修正があります。試作専用の Go モジュールを一時ディレクトリに複製し、v0.10.0 と必要な依存を取得して現行版と比較してよいですか？ AGENTS.md のパッケージ取得の承認が必要です。既存 CLI とグローバル環境の依存は対象外です。
@@ -1425,12 +1389,6 @@ not evidence of a running session's login. The policy decisions are recorded in 
 ### Approval — MyGo 1.0 migration dependencies (2026-12-13)
 
 **承認（2026-12-13）:** stable の MyGo 1.0 への移行のために、Desktop の Go モジュールへ MyGo 1.0 とその依存を取得してよい。CLI 側の `go.mod` とマシン全体の環境（グローバルツール）は変えない。移行は stable の 1.0 が出てから行い、それまでは API の変更がありうる。
-
-### Approval — inert native interaction checks (2026-11-17)
-
-> このセッション中、架空CLIに接続したkagikae試作だけを対象に、座標クリック・キー入力による実機UX確認を継続してよいですか？ 実アカウントの切替・削除、ほかのアプリの操作、OS権限設定の変更は行いません。撮影はできていますが、このnativeウィンドウはアクセシビリティ操作に非対応です。Agent Desktop内蔵の操作規則は、物理入力への明示許可を要求し、失敗後の自動切替を禁止しているため、今回の確認方法として許可を求めています。規則の抽出先: /private/tmp/kagikae-agent-desktop/skills/agent-desktop/SKILL.md
-
-> 架空CLIの試作に限り、このセッション中の操作を許可する
 
 ### Approval — native panel entry point (2026-11-16)
 
@@ -2234,17 +2192,12 @@ See [Current-session event trial](#current-session-event-trial).
 
 ## Place navigation and the tree mode
 
-Requested by the operator on 2026-09-29. The first item is implemented; the second
-is implemented for claude, with its codex slice still gated below.
+Requested by the operator on 2026-09-29. Listing, opening and moving to places is
+implemented ([CLI.md](CLI.md) § kae ls Semantics and § kae open and kae cd
+Semantics); tree mode is implemented for claude, with its codex slice still gated
+below.
 
-1. **List, open and move to places.** Implemented: [CLI.md](CLI.md) § kae ls
-   Semantics and § kae open and kae cd Semantics are the contracts, and
-   [VALIDATION.md](VALIDATION.md) § Picker PTY suite holds the picker's terminal
-   tests. `kae cd` is the first of the wrappers named by the `kae shell init` entry
-   under § Exploratory. A mise `[shell_alias]` in the fragment was rejected for it
-   because an alias cannot place arguments inside `cd "$(…)"`.
-
-2. **Tree mode (`kae pin -t`).** Implemented for claude: [CLI.md](CLI.md) § kae pin
+1. **Tree mode (`kae pin -t`).** Implemented for claude: [CLI.md](CLI.md) § kae pin
    and mise init Semantics for the command, [ADAPTERS.md](ADAPTERS.md)
    § Per-directory tree bind (`kae pin -t`) for what it switches,
    [DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG) for the store and
@@ -2340,19 +2293,6 @@ The remaining investigation is:
    re-established") cannot be re-read on Bun bytecode builds. Done when a bytecode
    reading method exists or those rows are re-anchored to behaviour runs.
 
-**Confirmed clean, recorded so nobody re-audits** (four read-only audits,
-2026-07-30): backup-before-write ordering in the switch/run transaction
-(including restoring *all* tools when the state write fails); lock acquisition in
-canonical order (no deadlock); pin materializes directories before writing the
-fragment that points at them; the TOCTOU between a switch's `account.Load` and a
-concurrent `account rm` fails loudly and restores; atomic writes chmod before
-writing bytes; metadata files never carry secret bytes; `runner.Snippet` is never
-applied to a credential read's stdout; rebind round-trips and full re-pin are
-idempotent and self-healing; `run --env` fails loud on a missing env profile. The
-`security -w` argv exposure is a real but unavoidable macOS CLI constraint,
-already accepted in [SECURITY.md](SECURITY.md), and kae uses stdin wherever an
-alternative exists (`secret-tool`).
-
 ## Shared subprocess library (extern)
 
 The dotfiles repository builds `extern`, a library whose `proc` package runs an
@@ -2374,17 +2314,7 @@ kagikae: the bundle in this repository, its checks and the moves of kae's call
 sites. The dotfiles side owns the `extern` core and the bundling generator, and
 notifies kagikae when a bundled file changes upstream.
 
-Slices, in order:
-
-1. **K0** — this entry and the decisions below.
-2. **K1 — request shape.** `internal/runner` gains a `Request` whose `Check`
-   refuses an empty or relative `Dir`, as `proc` does; every call site passes an
-   absolute `Dir` and the whole environment, with no inherited working directory.
-3. **K2 — fake and conformance table.** A sequential expectation fake in
-   `internal/testutil/runnertest` that checks name, arguments, `Dir`, an
-   environment subset and stdin, and a conformance table that the local runner
-   and the fake both pass. The canned-response fake stays until the adapters move.
-4. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
+1. **K7 and later — move adapters onto `proc.Runner`, one at a time.** Done:
    `secret` (the seam it uses is in [ARCHITECTURE.md](ARCHITECTURE.md)
    § Layering), `adapter.Env.Proc` as the carrier, `keychain` and the test doubles
    of those calls. Still to move: `desktopapp`, `adapter/cursor`, the `cmd` git and
@@ -3792,8 +3722,8 @@ is anywhere near that, and only by demand.
   the binary, so kae warns instead of switching it ([ADAPTERS.md](ADAPTERS.md),
   [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions owns the
   measurement). Blocked on a way to make agy write a token without a real login: it
-  has no kae-drivable login. **The `security` PATH shim is not that way**, which
-  this entry claimed it was; the derivation lives once, in
+  has no kae-drivable login. **The `security` PATH shim is not that way**; the
+  derivation lives once, in
   [measuring.md](../.claude/skills/upstream-auth-drift/references/measuring.md)
   § Does a `PATH` shim reach this tool? — agy is the tier floor and this is the
   reason.
@@ -3837,11 +3767,7 @@ is anywhere near that, and only by demand.
 
 ## Delete the prose that is not load-bearing
 
-**A standing criterion, not owed work.** The pass ran in two stages: the docs and the
-scripts, then RELEASE.md's shipped-release entries together with the citations into
-them. What is left is the criterion. The measurements that motivated it are in the
-commit that filed this entry and are deliberately not repeated, since a reading taken
-on a later tree answers a different question.
+**A standing criterion, not owed work.**
 
 **Keep** what a wrong sentence costs a credential or a user: `docs/ADAPTERS.md`'s
 allowlists, `docs/CREDENTIAL-RULES.md`, `docs/CLI.md`'s contract, `AGENTS.md`'s safety
@@ -3854,20 +3780,13 @@ passes green with fewer assertions.
 epistemology in script headers, and measurement stories about **this repository's own
 history** — not the upstream ones in [VALIDATION.md](VALIDATION.md) § Upstream
 Behaviour Assumptions, which are the re-verification instrument and are not in git log.
-The workable form of that: a sentence goes when it reports
-what a past session did or found **and** the reason, rule or trap around it still stands
-without it. A rule stays; the round that produced it does not.
+A sentence goes when it reports what a past session did or found **and** the reason,
+rule or trap around it still stands without it. A rule stays; the round that produced
+it does not.
 
-**A citation is prose with a consumer, and this kind has no guard at all.** The
-release-entry stage was mostly a change to `internal/`, and the two greps that sized
-it were both keyed on the filename — the incomplete form
-[AGENTS.md](../AGENTS.md) already names, and here the larger half was a bare
-`§<letter>`, which carries no filename to key on. What that rule does not cover,
-because it is written for renaming a section rather than deleting one: `docs-check`
-resolves neither a bare `§A` nor a version name, so nothing was checking any of them.
-Repoint to a form the gate does resolve whenever one exists.
-
-Rules adopted with it, from the branch that closed `adapter.VersionVerifier`:
+**A citation is prose with a consumer.** `docs-check` resolves neither a bare `§A` nor
+a version name, so nothing checks those; repoint to a form the gate does resolve
+whenever one exists.
 
 - **Review the affected scope** — [AGENTS.md](../AGENTS.md) § Review scope owns
   the correctness and independent quality stages and their targeted fix verification.

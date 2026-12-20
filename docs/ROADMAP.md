@@ -105,15 +105,15 @@ Daily recovery guidance is documented in [CLI.md](CLI.md) § Recovery guidance.
 Global mise tasks are excluded from priority work; direct `kae` commands and
 completion serve the agreed usage.
 
-The offline recovery assessment is recorded in [ACCEPTANCE.md](ACCEPTANCE.md)
-§ Offline recovery and validation assessment, which also records why kae has no
-raw rescue for a credential it cannot read and the condition that reopens it.
+kae has no raw rescue for a credential it cannot read; why, and the condition
+that reopens it, are in [CLI.md](CLI.md) § kae preservation Semantics.
 Existing relogin and original-store restore are described in [CLI.md](CLI.md)
 § kae preservation Semantics. Do not widen those mutation paths without affected
 acceptance.
 
-The uninstall/Packslip lifecycle evidence and limitations are in
-[ACCEPTANCE.md](ACCEPTANCE.md) § Uninstall and Packslip assessment. The operator-requested tree mode is implemented
+The uninstall/Packslip lifecycle was accepted on 2026-09-09 with isolated roots and
+fake credential runners; fish completion at runtime, musl selection and an upgrade
+across published releases were not covered. The operator-requested tree mode is implemented
 for claude, with its R3 real-machine check recorded through § Place navigation and the
 tree mode; its codex slice stays gated on R1 and R2 there.
 
@@ -131,11 +131,12 @@ long-running codex sessions may keep using the previous account after a switch
 [CLI.md](CLI.md) § kae use Semantics (**Resident processes (codex)**),
 [SECURITY.md](SECURITY.md) § Resident processes and
 [ARCHITECTURE.md](ARCHITECTURE.md) § Switch Transaction, and the operator's
-decisions it specifies are not reopened. The acceptance is recorded in
-[ACCEPTANCE.md](ACCEPTANCE.md) from § codex resident processes — local acceptance
-(2026-10-06) on, and it ran against codex 0.160.1. What
-invalidated the left account's token in [ACCEPTANCE.md](ACCEPTANCE.md) § Second
-part: switch round trips is not established. The login a refresh in flight across a
+decisions it specifies are not reopened. The acceptance ran on 2026-10-06 against
+codex 0.160.1. In its switch round trips, with the daemon, the ChatGPT app and a
+`codex resume` TUI resident, upstream invalidated the refresh token of the account
+a switch had left twice in 3 round trips; logging in again with
+`kae add --restore codex <account>` recovered it. What invalidated it is not
+established. The login a refresh in flight across a
 switch leaves is handled under [ADAPTERS.md](ADAPTERS.md) § Resident processes, and an
 outside login as another account under [ADAPTERS.md](ADAPTERS.md) § Recapture attribution;
 what stays open around them is **A codex process left on the previous account, when
@@ -143,14 +144,14 @@ both accounts share one workspace** in § Hardening backlog — daily-use robust
 
 - **Switch open Codex sessions on the shared daemon.** The target is
   `kae use codex side` in global shared mode, including when the selected
-  account uses a different workspace. The [isolated managed-daemon trial](ACCEPTANCE.md#shared-codex-daemon-account-switch-with-open-terminals)
-  establishes that stock clients can reconnect to the same threads after
+  account uses a different workspace. An isolated managed-daemon trial
+  (stock Codex 0.172.0, 2026-12-02, loopback fixture) establishes that stock clients can reconnect to the same threads after
   a graceful drain and continue under the new account. Manual shared switches wait
   for observed active turns and recheck the daemon just before taking a backup
   ([CLI.md](CLI.md) § kae use Semantics). A new turn can start after the last
   read. For a coordinated handoff, establish lifecycle coordination that leaves the outgoing
   credential in place through drain, prevents a competing start under it,
-  and does not force an active turn to stop. The same fixture section records
+  and does not force an active turn to stop. The same fixture showed
   that an explicit start and a separate implicit terminal start each waited
   while the stock daemon's operation lock was held. Each trial's first turn
   used the replacement credential.
@@ -322,7 +323,7 @@ it. For Claude, include the actual Keychain routing. For Codex, an isolated
 worker trial confirmed adoption on two original terminals through the
 official shared daemon. Keep the ambient daemon out of scheduled renewal
 until the caller can verify its startup store and grant before the connection
-triggers provider work. See the [daemon connection evidence](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23).
+triggers provider work.
 In Codex 0.175.0, the daemon's version probe
 [sends `initialize`](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/src/client.rs#L23-L53).
 Initialization can [schedule workspace discovery](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server/src/message_processor.rs#L857-L872),
@@ -340,7 +341,7 @@ a new connection. Test competing login changes between verification and
 refresh and coordinate embedded clients that use the same store.
 The idle ordinary store and the application of a prepared ordinary browser
 approval need separate verification.
-The [stock browser RPC trials](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+Stock Codex 0.173.0 browser RPC trials (2026-12-08, loopback fixture)
 show that direct approval between turns can keep the thread and server. A
 separate client can start a turn while browser approval is pending. The
 callback can fail that turn even when login succeeds. A resident browser
@@ -377,10 +378,8 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-15）:** S3 では、設定が管理ログインを指している間の `credential_owner_mismatch` の警告（`kae use -i`・`kae run -i`・固定したディレクトリが保存済みのログインから store を作るため別のアカウントで動くおそれがある、という文面）も不要になるので、あわせて取り除く。それまでこの警告は修復の手順を案内しない。
 
-**承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（[ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。
+**承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（`~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR` が管理ログインの場所を指すと素の `claude` の要求がそのログインに届くこと。2026-12-10 の loopback 試験で偽の認証情報について確かめた）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。
 
-The live procedures for these premises are in
-[ACCEPTANCE.md](ACCEPTANCE.md#per-account-credential-store-convergence--live-premises).
 Two consequences follow from the approved target. An account with no managed
 login stops at launch and names `kae relogin claude <account> --scope shared-config`;
 kae does not fall back to a saved login. After convergence every route of one
@@ -402,9 +401,8 @@ details. After convergence, every supported launch uses the managed login.
 
 Claude routes share a credential by reference within two groups. Pinned
 directories and isolated routes point `CLAUDE_SECURESTORAGE_CONFIG_DIR` at the
-account's credential store, so one refresh rotates the copy they all read; the
-[file-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-verified adoption across separate configuration directories. After
+account's credential store, so one refresh rotates the copy they all read; a
+file-store fixture (stock Claude Code 2.1.332, 2026-12-07) verified adoption across separate configuration directories. After
 enrollment, `kae run --shared-config` uses the selected native generation as its
 configuration directory, and the managed renewal action replaces only that
 generation's item. The two groups remain separate stores with independent renewal.
@@ -413,11 +411,10 @@ credential the others read while each keeps its own cached profile, and
 `claude auth status` reports that profile rather than the credential owner.
 Routing separate-profile launches to the selected generation would extend this
 to open shared-config processes. Kae reads the selected production Keychain
-item without a dialog through `/usr/bin/security`, as the
-[silent-read result](ACCEPTANCE.md#silent-read-of-the-selected-managed-login-item)
-showed. One production renewal kept the grant's user and organization
-([result](ACCEPTANCE.md#user-and-organization-across-a-managed-renewal),
-observed once). Keep the default separate-profile launches off the selected
+item without a dialog through `/usr/bin/security`, attended and from a
+one-shot LaunchAgent (observed on 2026-12-13 with Claude Code 2.1.339; a locked
+screen and a wake from sleep are untested). One production renewal on 2026-12-13
+kept the grant's user and organization (observed once). Keep the default separate-profile launches off the selected
 generation until live proof shows that every reuse binds the credential,
 including open shared-config processes. The opt-in `kae run -i --managed-login`
 is the exception: a `/login` inside its session replaces the credential other
@@ -426,8 +423,7 @@ exits. Pin activation and `use -i` also have no process
 to hold the generation's lease. Verify that the deadline
 observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.
-The [split-store fixture](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-verified provider identity for a fresh launch with a separate settings directory
+A split-store fixture (stock Claude Code 2.1.332, 2026-12-07) verified provider identity for a fresh launch with a separate settings directory
 and credential store. Managed renewal checks the credential owner, the stored
 user and organization, separately from the configuration identity that
 `claude auth status` reads. The opt-in `kae run -i --managed-login` route
@@ -454,9 +450,10 @@ directory, reaches a `claude` that a child of another command starts through kae
 entry on the child's `PATH`, and changes no global login, `~/.claude.json` included.
 Still open: a `claude` started without the entry and without the run's
 `CLAUDE_CONFIG_DIR` is not detected while it runs. Still
-open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference
-([ACCEPTANCE.md](ACCEPTANCE.md#managed-login-named-in-claudes-user-settings)) is a
-person's `kae use` after installation.
+open: `kae ls --full` and `kae doctor` do not yet show the last updated login. The live acceptance of the reference is a
+person's `kae use claude <account>` after installation followed by one ordinary
+`claude` request: the selected generation's item advances, the default item does
+not, and a bound directory still runs as its own account.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
@@ -506,8 +503,8 @@ One global switch from `kae use` or the menu bar should also reach open sessions
 that follow the global selection. Follow the distinct Claude in-place and Codex
 managed-handoff behavior in the
 [switching target](PRODUCT.md#account-switching-and-running-sessions).
-The [Claude shared-switch trials](ACCEPTANCE.md#global-shared-switch-in-a-running-claude-client)
-verified next-request adoption in the file driver and delayed adoption in a
+Claude shared-switch trials (stock Claude Code 2.1.332, 2026-12-07, loopback
+provider) verified next-request adoption in the file driver and delayed adoption in a
 simulated Keychain. Verify the production Keychain and switching during an
 in-flight request separately.
 [Claude Code 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339)
@@ -529,11 +526,10 @@ explicitly named `kae run` keep their account selections.
   verified, initialized App Server for the selected kae-managed shared-run
   store. It retains the user, workspace and official-origin checks around
   the request and refuses a second process for that managed store when
-  the server cannot be verified. The existing
-  [loopback result](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
-  shows that a quota read can trigger renewal attempts. The
-  [two-terminal trials](ACCEPTANCE.md#managed-codex-quota-with-two-terminal-local-clients)
-  cover routing with a fixture and continuity of the original threads
+  the server cannot be verified. A loopback
+  fixture on Codex 0.171.0 shows that a quota read can trigger renewal attempts
+  when the access token has under a minute left. Two-terminal trials (stock
+  Codex 0.173.0, 2026-12-06) cover routing with a fixture and continuity of the original threads
   through a live quota read. Unrelated homes retain the
   one-shot path when no conflicting
   writer is known. Establish exclusivity for unmanaged stores before
@@ -542,22 +538,18 @@ explicitly named `kae run` keep their account selections.
   reports the selected Chrome profile per registered account and checks its
   directory on macOS. For dedicated profiles and manual mappings, see
   [Set up a dedicated Chrome profile](CLI.md#set-up-a-dedicated-chrome-profile).
-  [Dedicated profile verification](ACCEPTANCE.md#dedicated-chrome-profile-verification)
-  covers official browser approval and identity matching for both tools.
+  Dedicated profile verification (2026-12-02) covers official browser approval and identity matching for both tools.
   Codex's
   [browser login RPC](https://learn.chatgpt.com/docs/app-server#3-log-in-with-chatgpt-browser-flow)
-  supplies the login URL and completion event. The
-  [offline trial](ACCEPTANCE.md#saved-browser-profile-for-relogin--offline-trial-2026-11-27)
-  covers fixture handoff and ownership refusal. The
-  [installed-binary trials](ACCEPTANCE.md#installed-chrome-profile-selection-and-codex-browser-login-setup)
-  verify Codex URL delivery and cancellation in a disposable profile, and
+  supplies the login URL and completion event. An offline trial
+  (2026-11-27) covers fixture handoff and ownership refusal. Installed-binary
+  trials (2026-11-27) verify Codex URL delivery and cancellation in a disposable profile, and
   interactive approval from an existing profile into a temporary store.
   [Codex browser login verification](CLI.md#codex-browser-login-verification)
   has verified a live user and workspace against the saved credential.
   The real-browser different-account check is part of the managed relogin
   trial below.
-  For Claude, the [opener trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
-  observed `BROWSER` on 2.1.330. The documented manual handoff remains
+  For Claude, an opener trial observed `BROWSER` on 2.1.330. The documented manual handoff remains
   available. The operator observed one approval click in a Claude flow
   using a profile signed into the intended account. The manual handoff
   verified a disposable credential store on Linux and macOS. The macOS
@@ -572,25 +564,23 @@ explicitly named `kae run` keep their account selections.
   Bound relogin, preservation restore and purge take the exclusive lease for
   the account-keyed store. Before Apply, establish a
   store boundary that also excludes unmanaged clients and ensure the next
-  launch cannot restore a superseded snapshot. Keep the existing [equal-expiry
-  refusal on relaunch](ACCEPTANCE.md#claude-credential-selection-on-relaunch)
-  when validating the independently provisioned credential store.
-  The [isolated browser trial](ACCEPTANCE.md#claude-browser-opener-in-an-isolated-terminal)
-  covers cancellation after the real browser opens and refusal after approval
+  launch cannot restore a superseded snapshot. Keep the existing equal-expiry
+  refusal on relaunch (a test overlay, 2026-11-28) when validating the independently provisioned credential store.
+  An isolated browser trial covers cancellation after the real browser opens and refusal after approval
   with a different account. Keep provider confirmation in the browser and
   preserve the system browser preference.
 - **Live renewal acceptance.** Observe a natural Claude renewal with
   concurrent same-account clients. For Codex, check natural renewal and
   renewal during overlapping turns as separate cases. Verify subsequent turns
-  on the original sessions without restarting a client. The prior
-  [Claude](ACCEPTANCE.md#concurrent-claude-shared-config-launch) and
-  [Codex](ACCEPTANCE.md#concurrent-codex-file-login-refresh) checks establish
-  the starting baseline. Schedule observations independently of the shipping
+  on the original sessions without restarting a client. The starting
+  baseline is fixture-only: two stock Claude Code 2.1.329 processes on one file
+  store made one refresh and both used the replacement, and of two Codex 0.172.0
+  App Servers sharing one `auth.json` with overlapping refreshes, only one
+  returned data. Schedule observations independently of the shipping
   work and avoid competing exercises against the same live store. The
   [maintenance watch](CLI.md#login-maintenance-watch) uses the running Codex
   server or an exclusive idle-store connection for near-expiry renewal.
-  The [idle-store trials](ACCEPTANCE.md#idle-managed-codex-login-renewal)
-  verify explicit renewal and fresh-process readback against the live
+  Idle-store trials (stock Codex 0.172.0, 2026-12-01) verify explicit renewal and fresh-process readback against the live
   provider. The provider fixture covers the near-expiry trigger and the
   next noninteractive managed turn. Verify those two cases against the
   live provider when a managed login naturally approaches expiry.
@@ -599,8 +589,8 @@ explicitly named `kae run` keep their account selections.
   observation and status-line collection can continue while it holds a
   shared lease. Compare the stock SDK's short-lived quota process against
   a foreground client using the same Keychain item, including an access
-  token expiring during both requests. The [loopback trials](ACCEPTANCE.md#concurrent-claude-shared-config-launch)
-  confirm a common refresh lock. Killing the quota process during a
+  token expiring during both requests. Loopback trials (stock Claude Code
+  2.1.339, 2026-12-08) confirm a common refresh lock. Killing the quota process during a
   refresh lost the fixture login. Separate the deadline for a displayed
   result from the SDK's lifetime, or verify a provider-supported read
   that cannot refresh the store. The fixture also lost the login after
@@ -617,8 +607,7 @@ explicitly named `kae run` keep their account selections.
   establishes the login for future launches.
 - **Claude sign-in maintenance with ordinary launches.** Follow
   [ADAPTERS.md](ADAPTERS.md#claude-login-maintenance-and-ordinary-launches).
-  The [same-store trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-  shows stock clients can use a replacement credential from an external
+  A same-store trial (stock Claude Code 2.1.332, 2026-12-07) shows stock clients can use a replacement credential from an external
   official login without changing their launch route. Verify the existing
   store and its ownership before an unattended attempt. Test real macOS
   login Keychain routing, settings that redirect secure storage, and a
@@ -653,8 +642,7 @@ explicitly named `kae run` keep their account selections.
   that needs user action persists the result so another pass does not reopen
   the same challenge. The official client writes the isolated login.
   kae verifies identity and controls adoption into the managed store.
-  The [live provider check](ACCEPTANCE.md#dedicated-chrome-callback--live-providers-2026-12-03)
-  verified interactive approval for both tools and background page access
+  A live provider check (Claude Code 2.1.332, 2026-12-03) verified interactive approval for both tools and background page access
   with a non-headless dedicated Chrome. Use a private DevTools pipe to
   prepare the official page without activating Chrome. Keep the provider's
   interactive checks in Chrome. If user action is required, persist the
@@ -674,8 +662,7 @@ explicitly named `kae run` keep their account selections.
   subscription sign-in have different deadlines. Ordinary use can renew
   the access token. The [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
   directs the user to sign in again before the earlier date in the sign-in
-  estimate. The [confined trials](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-  verified short-token renewal, persistence and readback with fictional
+  estimate. Confined trials (2026-11-22) verified short-token renewal, persistence and readback with fictional
   credentials. The [official refresh-token option](https://code.claude.com/docs/en/env-vars)
   exchanges the supplied grant. Copying a live grant does not create an
   independent renewal route. Verify an attributable natural rotation and
@@ -705,9 +692,10 @@ command. Native Apply needs a scope-specific result after official approval
 and readback from the ordinary store. Stage approval before replacing its
 credential and verify that cancellation, a different identity, a changed
 Keychain item, or a busy writer preserves the original login.
-The [settings fixture](ACCEPTANCE.md#claude-dedicated-credential-store-pilot)
-shows why named relogin checks for explicit refresh grants in its environment
-and inspected settings. Production Keychain and consistently attributable
+Named relogin checks for explicit refresh grants in its environment and
+inspected settings because a refresh token and scopes in user `settings.json` let
+`claude auth login --claudeai` exchange the grant without browser approval
+(stock Claude Code 2.1.332 fixture, 2026-12-01). Production Keychain and consistently attributable
 live stores remain part of ordinary-launch acceptance.
 
 Before enabling managed Claude renewal in a normal build, replay it with the
@@ -739,9 +727,8 @@ reports `relogin_needed` without writing the store. Kae recognizes the
 rejection by the emptied token pair a file store showed; confirm the same shape
 in the Keychain item, because a removed item reports
 `managed_refresh_unconfirmed` and records no rejection. Compare the sign-in
-deadline reported by the official CLI before and after the renewal. The
-[same-store controls](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
-show that a successful grant exchange can advance access expiry while
+deadline reported by the official CLI before and after the renewal. Loopback
+controls (stock Claude Code 2.1.332, 2026-12-07) show that a successful grant exchange can advance access expiry while
 the sign-in deadline gets shorter or becomes unavailable. `refreshed` requires
 a sign-in deadline that does not move earlier, so such a renewal reports
 `managed_refresh_unconfirmed`; settle that rule from the live deadline result.
@@ -751,7 +738,7 @@ staging, selection or restore; decide whether those guards need the leases. Unat
 activation additionally requires independent Claude action consent.
 The internal watch gives one Claude account a bounded turn per pass. Its
 durable data-root cursor advances before dispatch, including for busy or
-interrupted attempts. The [separate-process trial](ACCEPTANCE.md#claude-same-store-relogin-with-ordinary-launches)
+interrupted attempts. A separate-process test overlay with fictional accounts
 verified successive selections and continuation after account removal.
 Production intake still needs verified provider namespace evidence, a verified
 worker binding and fresh Claude consent before advancing the cursor, and
@@ -765,10 +752,9 @@ through the write. An idle one-shot login also holds that lease during approval.
 identity and the saved login, then rechecks the current file and saved capture
 before replacing the managed credential. The
 [preservation contract](CLI.md#kae-preservation-semantics) governs recovery.
-The [managed cancellation trial](ACCEPTANCE.md#managed-codex-browser-relogin-cancellation)
-covers the official browser handoff and interruption before approval.
-The [managed relogin and restore trial](ACCEPTANCE.md#managed-codex-browser-relogin-and-restore)
-covers matching-account approval, application and restore with the stock
+A managed cancellation trial (2026-11-28) covers the official browser handoff
+and interruption before approval. A managed relogin and restore trial (Codex
+0.172.0, 2026-11-28) covers matching-account approval, application and restore with the stock
 opener and a signed-in Chrome profile. A separate trial with a substituted
 opener covers real-browser refusal of a different account.
 Interactive shared-config startup uses the same scoped renewal before launching
@@ -780,7 +766,7 @@ eligible interactive launch.
 The remaining browser login targets share the official verification step and
 have distinct apply conditions:
 
-- **Running managed server.** The [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
+- **Running managed server.** A browser callback trial (2026-12-01)
   verified that retaining the login owner keeps the same-account turn running
   in a stock Codex 0.172.0 fixture. A live-provider trial confirmed explicit
   application during input wait and completion of the original turn. Verify
@@ -790,10 +776,9 @@ have distinct apply conditions:
   current eligibility and recovery behavior.
 - **Global store.** Require a pre-save check for the expected user and
   workspace, plus exclusion across the effective credential store, including
-  direct CLI, IDE, and desktop writers. The
-  [browser callback trial](ACCEPTANCE.md#browser-approval-on-a-running-codex-app-server)
-  accepted another user in the same workspace and saved it before notifying
-  the client. In the [file-store fixture](ACCEPTANCE.md#concurrent-codex-file-login-refresh),
+  direct CLI, IDE, and desktop writers. In the stock Codex 0.172.0 browser
+  callback trial the server accepted another user in the same workspace and
+  saved it before notifying the client. In a 0.172.0 file-store fixture,
   a refresh reached the provider while the storage commit lock was held.
 - **Directory binding.** Establish the same exclusion for the resolved
   credential store and recheck the directory binding before applying the
@@ -805,9 +790,8 @@ rejection distinctly. Treat an unverified live status as unknown. Claude's
 existing automatic check can publish an expiry observation for the verified
 shared-config selection. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin).
 Verify readback from the installed native version for selected and inactive
-registrations after a qualifying scheduled check. The
-[isolated file fixture](ACCEPTANCE.md#claude-cli-login-expiry-in-a-file-fixture-2026-11-27)
-observed both a stored deadline and an unknown deadline. Its cached account
+registrations after a qualifying scheduled check. An
+isolated file fixture (Claude Code 2.1.330, 2026-11-27) observed both a stored deadline and an unknown deadline. Its cached account
 label cannot establish identity for a credential write. Keep
 `quota watch --local-only` free of provider calls, credential refresh and
 login side effects. The macOS re-login guide uses the CLI preview for managed
@@ -907,16 +891,16 @@ below are closed. Open:
    [MyGo 1.0 trial approval](#approval--mygo-10-migration-dependencies-2026-12-13)
    covers fetching it. A beta.10 trial of the full app (commit `284ac954`, kept
    as the reference until garbage collection and recoverable with `git branch`
-   while it exists) is compared with v0.11.1 in
-   [ACCEPTANCE.md](ACCEPTANCE.md#mygo-10-beta-full-app-comparison-2026-12-11).
+   while it exists) was compared with v0.11.1 on 2026-12-11 on the synthetic
+   overview: launch-to-ready time, idle CPU and footprint stayed within the
+   run-to-run range, the packaged app grew from about 15.8 MB to 17.8 MB, and the
+   tray lifecycle, connected CLI data and VoiceOver were not covered.
    Use the
    [upstream migration and UI checks](https://mygo.run/blog/introducing-mygo-1-0-beta#migrating-from-0x)
    to evaluate signals for changing rows, shared styles and standard controls.
-   The [beta quota-row fixture](ACCEPTANCE.md#mygo-10-beta-account-focus)
-   keeps row identity and keyboard focus through updates and detail dismissal;
+   A beta.10 quota-row fixture (2026-12-10) keeps row identity and keyboard focus through updates and detail dismissal;
    apply that pattern to the account list first.
-   The [paired tray fixtures](ACCEPTANCE.md#paired-mygo-tray-fixtures)
-   compare process size, readiness and resource use during an inactive
+   Paired tray fixtures (2026-12-10) compare process size, readiness and resource use during an inactive
    lifecycle. Compare visible quota updates, focus, themes, cold startup,
    idle CPU and memory, and package size on both production panel builds.
    Adopt the new version once the existing journeys and packaging checks pass.
@@ -980,9 +964,7 @@ mise read only a verified private copy with the fixed-file combination below.
 The archive is for the separate Packslip project
 `github.com/webkaz-labs/kagikae/desktop`, run as
 `mise x packslip:github.com/webkaz-labs/kagikae/desktop@X.Y.Z -- kagikae-desktop-install`;
-the CLI project and its default selection are unchanged. The
-[local launcher trial](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise)
-ran the unsigned pair with actual mise.
+the CLI project and its default selection are unchanged. A local launcher trial on 2026-12-10 ran the unsigned pair with actual mise.
 
 Desktop distribution has no Apple signing: the app is ad-hoc signed, and both
 install paths place it without the `com.apple.quarantine` attribute. The
@@ -1011,7 +993,7 @@ provide that placement in the user's tool configuration.
 ([mise backend](https://github.com/jdx/mise/blob/v2026.12.2/src/backend/packslip.rs),
 [resource handling](https://github.com/jdx/mise/blob/v2026.12.2/src/packslip.rs))
 
-The [synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10)
+A synthetic one-step trial (mise 2026.12.2, 2026-12-10)
 verified fresh installation, retry and upgrade with fixture checksums. Its
 follow-up found a synthetic combination that reads one fixed declaration file
 and places the app under `$HOME/Applications`. It also recovered from a refused
@@ -1038,10 +1020,9 @@ actual desktop; synthetic checks alone do not close native acceptance.
 
 Automatic overview acquisition and stale-record presentation follow the
 [collection design](../desktop/DESIGN.md#collection-and-forecasts).
-The [bounded overview acceptance](ACCEPTANCE.md#automatic-overview-and-previous-period-records)
-distinguishes normal-window fixture checks from the real menu-bar launch.
-The Japanese demo has passed the physical tray open, dismiss, reopen and Quit
-checks recorded there. Complete live-provider acceptance and physical keyboard
+Normal-window fixture checks do not stand in for the real menu-bar launch.
+The Japanese demo passed the physical tray open, dismiss, reopen and Quit
+checks on 2026-11-20. Complete live-provider acceptance and physical keyboard
 traversal separately from the isolated startup, foreground
 freshness, late-result, reset/backoff and historical-retention regressions.
 Defer spoken VoiceOver acceptance and live Pin Apply for now.
@@ -1051,35 +1032,30 @@ stopped. Session connections remain explicit.
 The [Desktop accounts guide](../desktop/ACCOUNTS.md) owns account, binding
 and place views, resident collection and explicit global switching. Switch plans
 show target, scope, effects and applicable restart choices before execution.
-The [synthetic AppKit and CLI trial](ACCEPTANCE.md#global-isolated-switch-with-synthetic-accounts-2026-11-21)
-covers isolated preview, Apply, watch readback and manual readback with
+A synthetic AppKit and CLI trial (2026-11-21) covers isolated preview, Apply, watch readback and manual readback with
 collection stopped, including hiding and reopening the native flyout during
-the synthetic switch flow. The [isolated Codex client check](ACCEPTANCE.md#global-isolated-switch-read-by-a-new-codex-client-2026-11-22)
+the synthetic switch flow. An isolated Codex 0.169.0 client check (2026-11-22)
 covers local credential selection in the mise-resolved environment with fabricated
 accounts. Physical keyboard, live authentication and managed restart remain separate.
 The operator owns the real-account switch after local installation.
-The [operator-confirmed switch](ACCEPTANCE.md#operator-confirmed-codex-account-switch-2026-11-25)
-covers readback in a newly opened Codex client and macOS keyboard navigation
+An operator-confirmed switch (2026-11-25) covers readback in a newly opened Codex client and macOS keyboard navigation
 through a restart-enabled preview. The operator confirmed the ChatGPT desktop
-relaunch from that flow. The [managed daemon trial](ACCEPTANCE.md#managed-codex-daemon-restart-through-kae-2026-11-25)
+relaunch from that flow. A managed daemon trial (Codex 0.171.0, 2026-11-25)
 verifies that the installed CLI and native Apply can restart the official
 daemon with a disposable login and that the same socket accepts a new
 connection. Current-session app-server observation is tracked separately.
 
 > 実アカウント切り替えは、ローカルインストール後、こちらで行う。その他を完了させて。
 
-The [shared restart review trial](ACCEPTANCE.md#shared-codex-restart-review-with-synthetic-credentials-2026-11-22)
-covers the explicit second preview and shared Apply through the CLI in a headless
+A shared restart review trial (2026-11-22) covers the explicit second preview and shared Apply through the CLI in a headless
 fixture.
 The [single-tool re-bind preview](CLI.md#kae-pin---dry-run---json-tool-account)
 provides the machine-readable plan for a directory binding change. The Native
 Project view uses the [guarded result](CLI.md#kae-pin---json---expect-plan-digest-tool-account).
-The [menu-bar Pin keyboard preview](ACCEPTANCE.md#menu-bar-pin-keyboard-preview-2026-11-25)
-covers opening the preview and restoring focus on Escape.
-The [signed Pin fixture](ACCEPTANCE.md#project-pin-preview-with-synthetic-bindings-2026-11-21)
-establishes external macOS roles and labels while the window is inactive.
-The [live preview trial](ACCEPTANCE.md#native-read-only-reviews-with-real-account-data-2026-11-23)
-verifies the installed CLI's read-only plans and the native Codex restart
+An operator check of the menu-bar Pin preview (2026-11-25) covers opening it
+by keyboard and restoring focus on Escape; VoiceOver speech and live Apply are
+unverified. A signed Pin fixture (2026-11-21) establishes external macOS roles and labels while the window is inactive.
+A live preview trial (2026-11-23) verifies the installed CLI's read-only plans and the native Codex restart
 choice and Pin review against real account data.
 
 Usage history feeds the CLI forecast after a new response verifies a recent,
@@ -1108,8 +1084,7 @@ reread that shows the folder as bound.
 
 ### Native usability follow-up
 
-[Native usability acceptance](ACCEPTANCE.md#native-re-login-and-wait-visibility-2026-11-29)
-covers the overview re-login shortcut, session navigation and status, collection
+Native usability acceptance (2026-11-29, inert CLI) covers the overview re-login shortcut, session navigation and status, collection
 settings, demo storage paths and quota freshness.
 
 The Project page's folder dialog still needs a check in the real app: the spelling
@@ -1117,7 +1092,7 @@ of the path it returns, the focus after it closes, opening it while the selected
 directory is on a disconnected network volume, and hiding or closing the window
 during the second in which that directory is checked. The real-app checks of binding a
 folder, the Profiles list and creation form up to its review, and the hover hint on
-quitting an open ChatGPT app are recorded in [ACCEPTANCE.md](ACCEPTANCE.md); applying a
+quitting an open ChatGPT app passed on 2026-12-18; applying a
 profile creation, change, deletion or default from the Profiles page has no real-app check yet.
 
 Account detail layout (decided 2026-12-10; implement after the MyGo 1.0
@@ -1135,10 +1110,8 @@ Use the current [Claude statusline input](CLI.md#claude-statusline-input)
 with existing custom status lines. Consume the same input with the visible
 status line and the account-record bridge. Only a verified launch and login
 may label the reading; keep legacy shared readings separate from account rows.
-See the [native acceptance](ACCEPTANCE.md#native-account-attribution-and-switch-clarity)
-for shared-record presentation and global switch feedback.
-The [statusline composition check](ACCEPTANCE.md#claude-statusline-composition-and-forecast-comparison)
-verifies account-owned display and the synthetic forecast comparison. Change
+Fixture renders cover shared-record presentation and global switch feedback.
+A statusline composition check verifies account-owned display and the synthetic forecast comparison. Change
 forecast thresholds only after comparison against observed usage and a known stop.
 
 Use the [quota recommendation explanation](CLI.md#kae-quota-semantics)
@@ -1207,23 +1180,21 @@ The watch revokes [restart forecast eligibility](DATA-MODEL.md#quota-history)
 after a provider `401`, a scheduled saved-credential check with no usable
 scope, or a same-capture scope change on a scheduled tick. The usage
 statistics remain readable.
-The earlier [restart fixture](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-explains why a rejection that predates this handling cannot be recovered from
-history. A failed rewrite or force kill before commit can leave the previous
+A rejection that predates this handling cannot be recovered from history: in
+a collector restart fixture, a mock `401` and an omitted tick between the same
+successful readings left byte-identical history and cache files. A failed rewrite or force kill before commit can leave the previous
 file eligible. An uninterrupted quick restart can still reuse recent points.
 
-The [credential-source feasibility check](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-covers strict user and workspace matching and the selected file through the
+A credential-source feasibility check (2026-11-22, synthetic data) covers strict user and workspace matching and the selected file through the
 explicit Codex watch trial. The normal overview watch can also use either
 eligible selected Codex file on scheduled ticks. Request-free refresh projects
 retained usage with its original timestamp. Validate real rotation and forecast
 continuity across the selected routes. See [kae quota Semantics](CLI.md#kae-quota-semantics).
 The explicit shared-file watch is scoped to one already-selected account in
 the default Codex home, as defined in [Quota collection](SECURITY.md#quota-collection).
-Settings exposes this trial and keeps the full inventory visible. The
-[collection checks](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-cover a live shared weekly reading through resident Settings and the in-process
-overview tester. The [November 26 account-attributed quota watch](ACCEPTANCE.md#native-local-quota-outlook-with-existing-readings-2026-11-23)
+Settings exposes this trial and keeps the full inventory visible. Collection
+checks on 2026-11-24 cover a live shared weekly reading through resident Settings and the in-process
+overview tester. An account-attributed quota watch on 2026-11-26
 verified the conditional numeric ETA and trend display from real Claude
 responses. Validate a Codex numeric ETA and credential rotation separately.
 The [Codex 0.171.0 backend model](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/codex-backend-openapi-models/src/models/rate_limit_window_snapshot.rs#L16)
@@ -1242,14 +1213,12 @@ arrival order cannot resolve the disagreement. Preserve the original evidence
 and verify against a matching provider response before promoting a replay as a
 new reading. Keep genuine provider corrections and transitions to a new reset
 window eligible for display.
-The [Claude status readback](ACCEPTANCE.md#global-shared-switch-read-by-a-new-claude-client-2026-11-22)
-shows that `claude auth status` can report different account details for an
+A Claude Code 2.1.323 status readback (2026-11-22) shows that `claude auth status` can report different account details for an
 identical credential when the local identity cache changes.
-The [confined statusline trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-confirmed the installed client's subscription callback can feed the local watch
+A confined Claude Code 2.1.323 statusline trial confirmed the installed client's subscription callback can feed the local watch
 with fictional OAuth state and mock quota responses. Keep those observations
 outside forecast history until their origin can be verified.
-The same section covers Claude's print-mode JSON stream. Its quota event
+A confined 2.1.323 trial on 2026-11-22 covers Claude's print-mode JSON stream. Its quota event
 follows a model response and identifies the session that emitted the
 account-level reading. The stream initialization can report an account label
 from the local cache, with the same attribution weakness as `claude auth status`.
@@ -1257,7 +1226,7 @@ For already-running sessions, account attribution and the provider's
 observation time still need independent evidence.
 The official [Agent SDK `usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 is an on-demand candidate. Installed Claude Code 2.1.327 returned the
-subscription windows in a [confined `/usage` trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22).
+subscription windows in a confined `/usage` trial on 2026-11-24.
 A follow-up on 2.1.330 obtained them when the mock response supplied
 structured meters. A legacy response without those meters yielded no windows.
 The route can replace stored credentials after expiry or rejection.
@@ -1269,8 +1238,7 @@ being shown under the incoming shared account. Separate configured homes kept
 the readings apart in the isolated-switch control.
 The [separate shared-record view](CLI.md#claude-statusline-input) leaves this
 record visible without projecting it onto an account. A
-[read-only live probe](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-matched the selected shared login using the Anthropic profile endpoint, then
+read-only live probe on 2026-11-25 matched the selected shared login using the Anthropic profile endpoint, then
 received both quota windows with the same bearer. Keep that as feasibility
 evidence. Use output from the official Claude Code client for the replacement
 collector, in view of [Anthropic's authentication rules for third-party tools](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
@@ -1283,28 +1251,28 @@ A targeted read requires a verified store owner and coordination with other
 processes using that login. The confined 2.1.330 trial confirms healthy
 credential selection from a separate store. Keychain behavior and renewal
 while another process uses the same login still require acceptance.
-The confined 2.1.332 access-only trial in the same acceptance section confirms
+The confined 2.1.332 access-only trial on 2026-12-06 confirms
 that a pristine Claude client can fetch profile and usage with the same access
 token while leaving the source without a renewal grant. An account-bound route
 must require a new matching user and organization and keep already-authorized
 credential reads within their storage boundary. For the ordinary store
 path, verify the production credential source, behavior on an unreadable or
 expired source, and coordination with any official renewal.
-The same acceptance section shows that server-managed settings can replace the
+Fixture trials on 2.1.332 to 2.1.339 show that server-managed settings can replace the
 active token after the client verifies the original account. It also shows a
 temporary file replacement changing the request's account while SDK settings
 stay stable. Verify the live store revision across the request in addition to
 checking effective settings. The collector needs evidence for the account used
 by the quota request itself, while retaining managed authentication policy.
 The current Mac refuses non-interactive password reads of the registered
-capture items, as a read-only check recorded. The scoped access-token runner
+capture items in a read-only check between 2026-12-06 and 2026-12-08. The scoped access-token runner
 prototype built for that route, with its sandbox and loopback CONNECT proxy,
 was added in commit `903c0017`; its branch tip `f293b19f` is recoverable with
 `git branch` until garbage collection. The managed route instead lets the
 official client use its selected account store and verify which login
 supplied the quota response.
 Test unattended Keychain behavior across supported client releases.
-The [ordinary service-name trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
+An ordinary service-name trial (Claude Code 2.1.339, 2026-12-08)
 confirms the stock client can select the unsuffixed service with a fresh
 configuration in a confined SDK child. Check the ordinary store and payment
 route through the stock lookup before using this for registered accounts.
@@ -1321,10 +1289,10 @@ that a store renewal finished, so it does not settle when a quota worker can
 close stdin without losing an update.
 The client runs in a new configuration with the store named by
 `CLAUDE_SECURESTORAGE_CONFIG_DIR`, because the exact managed directory reuses
-its cached profile and quota on a repeated read. The [confined tests](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22)
-confirm selection and profile attribution with competing file logins and
-disposable Keychain logins behind a read-only broker. The supervised
-user-HOME trial in the same section obtained both windows without a prompt
+its cached profile and quota on a repeated read. Confined tests on 2.1.332
+and 2.1.337 confirm selection and profile attribution with competing file logins and
+disposable Keychain logins behind a read-only broker. A supervised
+user-HOME trial (2.1.339, 2026-12-08) obtained both windows without a prompt
 and rejected a changed store revision. A separate one-pass helper trial
 verified the native handoff. Verify regular unattended Keychain behavior
 and collection for selected, inactive and newly added registrations.
@@ -1358,8 +1326,8 @@ subscription headroom. [Usage and Cost Analytics](https://platform.claude.com/do
 · [Courtesy resets](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)
 
 Codex's [`account/rateLimits/updated` notification](https://learn.chatgpt.com/docs/app-server#api-overview-1)
-reached the subscribed thread clients that had left it enabled in the
-[isolated delivery trial](ACCEPTANCE.md#codex-quota-notification-schema-preflight).
+reached the subscribed thread clients that had left it enabled in an isolated
+delivery trial on Codex 0.169.0 (2026-11-20).
 The client that initialized, listed loaded threads and read the selected
 thread's metadata received no quota updates in that trial.
 `thread/resume` delivered turn activity alongside quota updates and falls
@@ -1374,9 +1342,9 @@ delivery time alone cannot establish a new quota reading either.
 [Cached limits](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/core/src/state/session.rs#L400-L410)
 
 The `account/rateLimits/read` request triggered renewal attempts near expiry
-on Codex 0.171.0 in the [loopback trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23).
+on Codex 0.171.0 in a loopback trial.
 That effect exceeds the collector's read-only scope.
-The [official live quota trial](ACCEPTANCE.md#codex-official-live-quota-read-2026-11-23)
+An official live quota trial on 2026-11-23
 received a current window on Codex 0.171.0. The response identifier matched
 the workspace from the surrounding account reads, and their user and workspace
 matched one kagikae registration. The explicit `kae quota codex` command uses
@@ -1404,12 +1372,11 @@ sets the timestamp when it writes the record. Establish event continuity across
 polls, unrelated appends and rollout rotation. A file modification time or
 repeated record does not establish a new quota observation. Verify account and
 workspace attribution separately before using those records for estimates.
-In the [isolated Codex trial](ACCEPTANCE.md#codex-quota-rollout-evidence), equal
+In an isolated Codex 0.169.0 trial (2026-11-21), equal
 usage in different responses produced distinct records, and reverting the
 same paginated thread created another rollout with a lower quota ordinal.
 Treat the ordinal as scoped to the rollout.
-The [bounded reader fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
-exercises absolute line position on the same append-only file, including
+A bounded reader fixture exercises absolute line position on the same append-only file, including
 identical records and a moving tail boundary. The same-file rewrite fixture
 shows that a match at one retained line can survive a rewrite of earlier bytes.
 Verify the writer's lifecycle or a source-supplied generation signal across
@@ -1421,12 +1388,13 @@ history. Keep rollout identity in any continuity comparison, including when
 the usage and reset match. Verify the writer's operations before treating
 snapshot agreement as an append-only guarantee.
 Test that continuity checks recognize the physical file replacement paths in the
-[Codex 0.169.0 source check](ACCEPTANCE.md#codex-quota-rollout-evidence).
+Codex 0.169.0 source: compression removes the plain file and later
+materialization publishes a new one at the plain path, and legacy migration can
+rename a staged replacement over its original path.
 Keep physical file generations distinct even when the logical rollout ID matches.
 The [watch display contract](CLI.md#kae-quota-semantics) retains an observed
 Codex record's previous assignment across unrelated appends in a running
-watch. The [private-pipe trial](ACCEPTANCE.md#codex-quota-rollout-evidence)
-exercises a switch and subsequent projections in separate processes.
+watch. A private-pipe trial exercises a switch and subsequent projections in separate processes.
 The peer-verified socket and AppKit fixtures exercise shared Apply,
 replacement watch startup and stopped-mode readback. The CLI process fixture
 also covers rapid switches and a legacy cache write between appends.
@@ -1451,14 +1419,13 @@ that runtime has no established external listener. The separate explicit Herdr
 source has its own current-task evidence below. Direct-server acceptance must observe that exact current task;
 a new unrelated server or a manually exported last-observed snapshot is not
 independent current-session monitoring.
-The [desktop local daemon path](ACCEPTANCE.md#desktop-local-daemon-path-2026-11-25)
+An inspection of the ChatGPT desktop app 26.1120.50957 (2026-11-25)
 identifies a build-specific opt-in to the default socket that kae already
 observes. For ordinary desktop launches, prioritize a saved-record timeline.
 The [selected desktop pilot](SECURITY.md#selected-desktop-codex-saved-record-pilot)
 resolves an exact thread ID from a
 [local Codex chat link](https://learn.chatgpt.com/docs/app/commands#deep-links).
-The [acceptance record](ACCEPTANCE.md#selected-desktop-saved-record-preflight)
-covers a selected real CLI thread and a normally launched Desktop thread. The
+A preflight on 2026-11-25 covers a selected real CLI thread and a normally launched Desktop thread. The
 operator confirmed first-open display on an ordinary launch of the indexed
 bundle with the bounded retry change. Treat shared-daemon
 observation as opt-in live status. Verify one new desktop task on that daemon
@@ -1529,7 +1496,10 @@ sessions left open remain as hardening, not as a precondition.
 ### Approval — Claude conversation account binding (2026-12-14)
 
 Context: Claude Code 2.1.346 binds a conversation to the account and organization
-it started as ([ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+it started as (observed on 2026-12-14). After a global switch, an open
+conversation's next send stopped at the account choice, and for two accounts of
+one organization the choice offered "Continue, and don't ask again", an approval
+kept as `approvedAccountMoves` in the real home's `.claude.json`.
 
 1. **Approved (2026-12-14):** kae writes a persistent approval only through an
    explicit command that covers every directed pair of registered Claude
@@ -1707,16 +1677,25 @@ they are and the conversation history stays shared
 
 ### A second Codex on one account
 
-Open: record with a real login what
-[ACCEPTANCE.md](ACCEPTANCE.md) § Login copies for a further Codex lists as not yet observed.
+Open: with a real login and provider, record whether the provider accepts
+`chatgptAuthTokens` on every route Codex uses; the watch replacing the copy of a
+running Codex from a real renewal; a terminal launch that cannot join the
+account's server; and Linux. The fixture trials (codex-cli 0.177.3, 2026-12-17)
+used fictional logins against a local provider.
 
 ### ChatGPT apps of other codex accounts
 
 The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order:
 
-1. Record on the real app what
-   [ACCEPTANCE.md](ACCEPTANCE.md) § Finished commands on the real app lists as not yet
-   observed. Opening both apps and quitting one are recorded there.
+1. Record on the real app: whether quitting the regular app while an update is
+   waiting quits an app that kae opened too (quitting kae's app with an update
+   waiting quit the regular app, observed on 2026-12-17 with ChatGPT
+   26.1212.32238); whether the app writes a bundled marketplace again; whether
+   dot's permission stays with a place; the renewal replacing the copy of an open
+   app, with the watch and after a re-login; sign-out inside the app;
+   `kae app rm`; the refusal in a terminal inside the app; an update that
+   restarts the app by itself; `kae app open codex` bringing the regular app to
+   the front while both are open; and `kae use` with such an app open.
 2. Check the menu-bar app on the real app: the shared app coming to the front beside another,
    also when its window is minimized or closed, and the account it shows after a switch.
    `kae app list --json` leaves out an app whose removal is unfinished, and the menu-bar app
@@ -1814,11 +1793,12 @@ server. See
 ### Explicit Herdr current-pane source
 
 The explicit CLI source follows [its CLI contract](CLI.md#herdr-current-pane-source)
-and [subprocess boundary](SECURITY.md#herdr-session-observation), with a bounded
-current-task read recorded in [ACCEPTANCE.md](ACCEPTANCE.md) § Herdr current-pane metadata.
+and [subprocess boundary](SECURITY.md#herdr-session-observation); one explicit
+current-task read with Herdr 0.9.5 returned the running task's reference and
+directory with `actual_auth: unknown`.
 The native manual selector keeps the real-home managed server as its default and
 decodes Herdr rows separately. Genuine direct-launch context and missing-context
-results have bounded evidence in [ACCEPTANCE.md](ACCEPTANCE.md) § Native Herdr manual source.
+results passed fixture checks on 2026-11-22 and 2026-11-23 with Herdr 0.9.5.
 Context transfer into an already resident app and automatic monitoring remain
 outside this slice; manual metadata does not establish either.
 
@@ -1829,8 +1809,8 @@ separates observed actions, agent-authored reports and generated descriptions.
 First compare bounded fictional timelines and Japanese Apple-model summaries,
 including failed tests, incomplete commands, parallel agents and observation gaps.
 Keep execution and result states deterministic; schema-valid model text can
-still falsely claim completion. The [local activity model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
-compares helper latency and RSS with sampled shared-service CPU and RSS.
+still falsely claim completion. A local activity-model trial (macOS 27.2.1,
+fictional events) compares helper latency and RSS with sampled shared-service CPU and RSS.
 Total inference memory and energy remain unmeasured. Establish the exact real
 source, content projection, update trigger and retention contract before live
 activation; the existing observers do not authorize broader reads.
@@ -1841,17 +1821,15 @@ Accept single-window ownership, return focus, hide/close disposal, fresh reopen
 and the Apply read guard with inert native interactions before resident rollout.
 This entry work does not activate a model or change the recorded source decisions.
 
-The [integrated native Hide evidence](ACCEPTANCE.md#original-progress-display-preparation-2026-11-18)
-records cancellation, source drain, retained-data disposal and fresh reopen
+Integrated native Hide checks (2026-11-18) covered cancellation, source drain, retained-data disposal and fresh reopen
 without queued UI publication for standard application Hide and explicit window
 Hide using an inert delayed reader. The one-shot original-report invocation
 followed that pass. Preserve this acceptance when changing the saved-source
 lifetime. Tray and physical input acceptance remain separate.
 
-The [local model trial](ACCEPTANCE.md#local-activity-model-and-material-trials)
+In that trial a frozen topic-only prompt returned short Japanese topics, which
 supports testing a narrower topic-only model role with deterministic status.
-The [current-caller work-name check](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
-records signed standalone and connected overview generation using a
+A current-caller work-name check covered signed standalone and connected overview generation using a
 provider-produced direct `apply_patch` request from a disposable signed-in
 Codex session. The trial used the recognized request shape.
 Evaluate meaningful work units and project/theme presentation before
@@ -1893,22 +1871,18 @@ without opening a different transcript.
 
 For Codex, validate an explicit thread-to-caller or thread-to-log binding on
 the intended app-server and Herdr combination before widening the existing
-[current-caller trial](#current-codex-saved-event-trial). For Claude, the
-[Herdr saved-work evidence](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
-and [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-establish an identity link for each interactive launch route. Verify wider
+[current-caller trial](#current-codex-saved-event-trial). For Claude, the Herdr saved-work preflight and the standalone session trial
+(November 2026) establish an identity link for each interactive launch route. Verify wider
 coverage, startup effects, and the permitted fields and lifetime of the
 selected transcript before activation. Expanded live access requires
 separate source-specific approval for either provider.
-The [managed caller fixture](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
-opens the already bound launching thread's activity from its exact managed
+A managed caller fixture (signed window, 2026-11-24) opens the already bound launching thread's activity from its exact managed
 row in the default store. Verify that path against an existing real-home
 managed server when the caller is listed.
 The [supplied Claude session list](../desktop/PILOTS.md#supplied-claude-session-list)
 uses an explicit metadata snapshot in either the standalone or connected Sessions
 view. Automatic root selection and saved activity for those rows still need
-verified bindings. The [live CLI check](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-matched the Herdr PID and session UUID. Its `claude agents --json` row supplied
+verified bindings. A live CLI check matched the Herdr PID and session UUID. Its `claude agents --json` row supplied
 no transcript path. The same-directory
 trial can produce the same UUID in two roots. Match the selected row to an
 independently scoped launch and recheck its current conversation and exact
@@ -1920,21 +1894,19 @@ links and missing end records. Confirm that both tool variants retain the
 parent view and keep each child's timeline distinct. Verify a source-supplied
 parent/child link for each provider and the approved fields before connecting
 live child activity. Check child transcripts separately from parent logs.
-The [Claude saved-work checks](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
+The Claude saved-work checks
 cover explicit direct-child selection and return to the parent from a live
-Herdr session with a supplied binding. The
-[standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+Herdr session with a supplied binding. The standalone trial
 also covers disposal during a synthetic Native binding change with a child
 open. Repeat the disposal check on any multi-session live entry point before
 activating it.
-For Codex, the [Herdr app-server trial](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
+For Codex, a Herdr 0.9.5 app-server trial (Codex 0.169.0)
 confirms that the installed server supplies a matching `parentThreadId` on the
 metadata-only read. The fictional session tree exercises sibling and nested
 links from that field. Apply the [parent relationship decision](#approval--parent-relationships-in-the-codex-observation-2026-11-22)
 to the managed-server observation and verify the live metadata path separately
 from any child activity source.
-For Claude, the [standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-verified direct and nested delegation, overlapping siblings and continuation
+For Claude, the standalone trial verified direct and nested delegation, overlapping siblings and continuation
 of an existing child in an isolated run. Child files can share the same session
 directory. Bind each edge to the matched `Agent` result in the spawner's own
 transcript. The prototype exercises both the direct and grandchild links and
@@ -1965,8 +1937,7 @@ binding for this trial.
 
 Claude Code also writes separate child metadata in an
 [`agent-<id>.meta.json` file](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/_internal/sessions.py#L1478-L1489).
-The [isolated trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
-matched a nested child's metadata to its spawning tool call and agent even
+The isolated standalone trial matched a nested child's metadata to its spawning tool call and agent even
 when the saved result omitted the child's structured ID. A matching sidecar
 and recent parent records corroborate a candidate. The oversized-parent fixture
 showed that they cannot distinguish a conflicting claim outside the read window.
@@ -1978,8 +1949,7 @@ parent generation.
 ### Return-to-session checks
 
 Follow [Return to a running session](../desktop/DESIGN.md#return-to-a-running-session).
-The [Herdr return-to-session trial](ACCEPTANCE.md#herdr-return-to-session-trial-2026-11-18)
-verifies same-server focus, a detected replacement and a disconnected query.
+A Herdr 0.9.5 return-to-session trial verifies same-server focus, a detected replacement and a disconnected query.
 Before enabling it, verify a destination handle or server-side guard that
 rejects a replacement between lookup and focus. Herdr 0.9.5
 [`agent.focus`](https://herdr.dev/tui/docs/socket-api/#raw-methods) takes a
@@ -2029,12 +1999,11 @@ with a pane or terminal ID. These selectors identify a view destination.
 A conditional return still needs the expected conversation at dispatch.
 [Herdr desktop command reference](https://github.com/herdrdev/herdr-app/blob/master/docs/commands.md)
 
-For a standalone macOS terminal, use the
-[process metadata preflight](ACCEPTANCE.md#macos-terminal-destination-preflight-2026-11-18)
-to test one exact tab or split in Ghostty or Terminal.app. Compare the source
-PID and start time with the process, then match the terminal TTY. The
-[Ghostty focus trial](ACCEPTANCE.md#ghostty-terminal-focus-trial-2026-11-18)
-and [Terminal.app trial](ACCEPTANCE.md#terminalapp-focus-and-claude-process-binding-2026-11-18)
+For a standalone macOS terminal, test one exact tab or split in Ghostty or
+Terminal.app; a 2026-11-18 preflight found that `proc_pidinfo(PROC_PIDTBSDINFO)`
+reports a process's UID, start time and controlling TTY, and that the Ghostty
+1.4.0 and Terminal.app scripting dictionaries expose the foreground TTY and focus. Compare the source
+PID and start time with the process, then match the terminal TTY. Ghostty 1.4.0 and Terminal.app focus trials (2026-11-18)
 verified the correct tab with fixtures sharing a working directory. The latter
 also verified a standalone Claude session's reported PID against the kernel
 TTY. Connect the Claude route and verify missing TTY, stale registry rows,
@@ -2066,8 +2035,7 @@ TTY. The app identifier and UUID therefore leave a replacement window.
 ### Native workflow candidates
 
 Follow [Native workflow entry points](../desktop/DESIGN.md#native-workflow-entry-points).
-The [native trials](ACCEPTANCE.md#native-shortcut-and-notification-preflight-2026-11-18)
-verify macOS key conflict reporting, in-process reopen and key release,
+Native trials (MyGo v0.9.2, November 2026) verify macOS key conflict reporting, in-process reopen and key release,
 and tray expiry against a synthetic explicit observation. Verify end-to-end
 key delivery with another app in front, focus and selection restoration,
 and display against a real observation with approval or input waiting.
@@ -2081,15 +2049,13 @@ replaced targets in both comparisons.
 ### Current Codex saved-event trial
 
 Follow [Current Codex saved-event trial](SECURITY.md#current-codex-saved-event-trial)
-for the separate bounded source. Use the
-[bounded preflight evidence](ACCEPTANCE.md#native-activity-preview-and-current-session-preflight)
-to establish a normalized projection for the reviewed timeline; file access alone
+for the separate bounded source. Establish a normalized projection for the
+reviewed timeline from bounded preflight runs; file access alone
 does not establish supported event semantics. Keep the window-open lifetime,
 memory limit and stop/error behavior explicit. A successful file lookup alone
 does not establish command-result coverage, runtime activity or authentication.
 
-The [packaged index fixture](ACCEPTANCE.md#codex-quota-rollout-evidence)
-selects the exact working generation from a fictional WAL with the writer
+A packaged index fixture selects the exact working generation from a fictional WAL with the writer
 stopped or in a separate open process. A committed change between acquisitions
 clears the old view and a deliberate reopen acquires the new generation.
 An instrumented acquisition with the signed helper also discarded its result
@@ -2154,8 +2120,7 @@ Claude.
 `claude agents --json` remains the candidate for background jobs, other
 configuration roots, and a registry shape that the direct read no longer
 accepts.
-The [project-filter trial](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
-verified that `--cwd` includes descendants for interactive sessions.
+A project-filter trial verified that `--cwd` includes descendants for interactive sessions.
 Use that filter to narrow provider output and retain exact session identity
 and directory checks for saved activity.
 The documented JSON fields include an optional session `name`. The Agent View
@@ -2164,14 +2129,13 @@ separate display feature outside the documented JSON fields. Herdr exposes an
 [optional terminal title](https://herdr.dev/tui/docs/socket-api/#agent-state-reporting)
 as display metadata. A future work-label trial needs an explicit source and
 field scope for either label. Keep both out of identity and status matching.
-The dated [Claude session-list source preflight](ACCEPTANCE.md#claude-session-list-source-preflight-2026-11-18)
-records startup and cleanup paths, and a read-only macOS trial for a running
+The Claude session-list source preflight (Claude Code 2.1.312 to 2.1.327,
+November 2026) checked startup and cleanup paths, and a read-only macOS trial for a running
 interactive PTY. It matched the launch UUID, PID and working directory,
 excluded an exited process whose registry entry remained, and returned a row
 with no state at startup. Render an absent state as unknown. The native
 prototype projects fictional Claude lists in Tool and shows fictional
-process-state observations in the activity preview. The
-[standalone trial](ACCEPTANCE.md#claude-standalone-session-and-subagent-trial-2026-11-18)
+process-state observations in the activity preview. The standalone trial
 confirms interactive list coverage and reports an empty-root write. Its
 same-directory fixture lists both interactive clients and attaches saved work
 to the single independently bound row. The registry-only direct reader
@@ -2182,8 +2146,7 @@ component. Verify root selection and process matching with existing
 supervisors before live activation. Use a separately verified binding for
 saved activity.
 
-The separate [saved-work preflight](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
-uses a Herdr-reported session UUID to validate the bounded JSONL projection.
+The separate saved-work preflight uses a Herdr-reported session UUID to validate the bounded JSONL projection.
 The activity preview exposes this projection on fictional records. For a
 non-Herdr source, validate the full `sessionId`, launch root and project
 directory before opening the exact transcript. The [places-only tool
@@ -2192,8 +2155,7 @@ for its own effective launch context, as verified by the standalone trial.
 The saved-work preflight replayed a Claude-generated fixture transcript using
 a supplied root and project component. The bounded suffix recovered a recent
 tool request and response after leading padding exceeded the complete-input
-limit. The [single-session AppKit pilot](ACCEPTANCE.md#claude-saved-work-preflight-2026-11-18)
-verified the launch root and partial coverage for one Herdr parent session.
+limit. A single-session AppKit pilot verified the launch root and partial coverage for one Herdr parent session.
 The [explicit Management entry](../desktop/PILOTS.md#selected-claude-parent-pilot)
 has a signed-window check for an independently bound live Herdr parent. The same
 supplied descriptor can open the activity from the connected Sessions tab.
@@ -2201,7 +2163,7 @@ The standalone trial opens one actual parent transcript through both the
 standalone and connected Sessions entries in signed Japanese windows. Automatic
 source discovery and physical keyboard checks on these routes remain open.
 Follow the [summary model design](../desktop/DESIGN.md#activity-timeline-and-summaries).
-The [signed-in Luna check](ACCEPTANCE.md#optional-codex-luna-transport-preflight-2026-11-22)
+A signed-in Luna check (Codex 0.171.0, 2026-11-22)
 returned a label for fictional operations and verified publication in the
 Japanese native preview and its macOS accessibility tree. Real activity input
 still requires an outbound request without global instructions or tool
@@ -2215,9 +2177,8 @@ requirements read and thread start also load policy separately. A prior read
 cannot attest the later load. Codex's `PreModelRequest` hook receives attempt
 metadata and cannot inspect or block the outgoing request. Before adopting real
 input, verify effective requirements for the inference itself and the generated
-metadata in the signed-in configuration. The
-[guarded signed-in trial](ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25)
-validated a current-session label with only operation types and ordinals.
+metadata in the signed-in configuration. A guarded signed-in trial
+(Codex 0.171.0, 2026-11-25) validated a current-session label with only operation types and ordinals.
 The signed standalone Native pilot exercises the guard with a pinned Codex
 executable and catalog. General distribution is a separate decision.
 [Configuration loading](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server/src/config_manager.rs#L632-L711)
@@ -2251,8 +2212,8 @@ reading can be timed at its source and independently attributed to an account
 and workspace. Claude's documented OpenTelemetry request events can carry a
 request ID when the response supplies one. Statusline documents a prompt ID,
 which can span multiple requests, so that ID cannot join a quota reading to
-exactly one request. In the [confined telemetry trial](ACCEPTANCE.md#automatic-quota-credential-source-feasibility-2026-11-22),
-the quota event omitted the response request ID and the telemetry account UUID
+exactly one request. In a confined telemetry trial (Claude Code 2.1.327,
+2026-11-24), the quota event omitted the response request ID and the telemetry account UUID
 followed the local identity cache with the bearer held fixed. Before reopening
 this route, verify a response identifier in both records and a credential-bound
 account attribute.
@@ -2290,9 +2251,8 @@ The standalone trial follows the [recorded decision](#approval--codex-refresh-ve
 ### Current-session event trial
 
 The current owner-hosted task can be observed through its injected owner tools,
-but an externally usable endpoint is not established. The
-[current launch check](ACCEPTANCE.md#codex-subagent-metadata-schema-preflight-2026-11-18)
-found no declared Codex listener and found the earlier temporary hook helper
+but an externally usable endpoint is not established. A current launch check
+(2026-11-25) found no declared Codex listener and found the earlier temporary hook helper
 missing. Keep that proof separate
 from the real-home managed-server source. The project-local cooperative trial
 follows [its recorded decision](#approval--project-local-current-session-event-trial-2026-11-17).
@@ -2365,11 +2325,11 @@ in [RELEASE.md](RELEASE.md).
 
 | Idea | Scenario and potential benefit to investigate |
 |---|---|
-| Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. The live subscription check covered two prepared interactive launches and both replies. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
-| Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal is tracked in [Authentication maintenance](#authentication-maintenance). Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. See [Concurrent Claude shared-config launch](ACCEPTANCE.md#concurrent-claude-shared-config-launch). |
+| Account-aware Herdr launch | Isolated Herdr verified that same-account `run --exec --no-prompt` launches reach idle, work concurrently, and return to idle as Claude foreground processes. The live subscription check covered two prepared interactive launches and both replies. |
+| Concurrent Claude launch for one account | Parallel launch and a shared refresh passed with fictional OAuth and an emulated macOS Keychain. In the forced-file repeat with the real Keychain, Claude saved there and removed the file. Live-provider renewal is tracked in [Authentication maintenance](#authentication-maintenance). Reopen explicit macOS file-driver concurrency when a supported Claude configuration lets two overlapping clients persist and use the shared rotation in the file. |
 | Codex shared-config default | Explicit Codex accounts keep credentials private. File captures use shared-config and Keychain captures use isolation. Live renewal checks in [Authentication maintenance](#authentication-maintenance) and the separate explicit-resume check remain release acceptance for the shared-config default. |
-| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. See the remaining renewal checks in [Authentication maintenance](#authentication-maintenance) and the [Concurrent Codex file-login refresh](ACCEPTANCE.md#concurrent-codex-file-login-refresh) and [Interactive Codex clients on a shared app-server](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server). |
-| Codex resume and terminal integrations | The [interactive shared-server checks](ACCEPTANCE.md#interactive-codex-clients-on-a-shared-app-server) cover concurrent viewing, active-turn isolation, and saved-thread resume after the executor exits. External launchers use the [connection status](CLI.md#codex-connection-status) report to inspect the selected account and thread. |
+| Concurrent Codex launch for one account | Fresh terminal launches share an account-scoped app-server. In Herdr.app each terminal supplies its own executor and turn sandbox. An explicit live-provider renewal preserved both terminal sessions. See the remaining renewal checks in [Authentication maintenance](#authentication-maintenance). |
+| Codex resume and terminal integrations | Interactive shared-server checks (Codex 0.172.0, fixture) cover concurrent viewing, active-turn isolation, and saved-thread resume after the executor exits. External launchers use the [connection status](CLI.md#codex-connection-status) report to inspect the selected account and thread. |
 | Session-to-account visibility | Show the intended account and credential-store scope associated with an agent, with evidence and freshness limits. Investigate whether this helps operators assess the impact of relogin or configuration changes without implying that a running process changed accounts. |
 | Execution where authentication resides | Explore local-to-remote and remote-to-local job dispatch using credentials already held at the execution destination. Compare this with moving credentials, including reconnect, interruption and authorization behavior. |
 | Container and remote credential access | Assess Git/SSH helper or forwarding mechanisms separately from AI-tool OAuth stores. Consider both directions of access; investigate storage compatibility, token refresh ownership and concurrent use before proposing copying or synchronization. |
@@ -2402,8 +2362,8 @@ naming comparison is `mise run naming-agreement`; its scope and digest update
 precondition are in [ACCEPTANCE.md](ACCEPTANCE.md) § Bound-directory credential store.
 It does not establish PATH-shim reachability for other tools.
 
-The 2026-09-09 candidate assessment in [ACCEPTANCE.md](ACCEPTANCE.md)
-§ Uninstall and Packslip assessment established no reviewed old/new Claude pair.
+The 2026-09-09 candidate assessment found no reviewed old/new Claude pair in the
+installed-artifact location.
 Start with explicit existing artifact paths and recorded source/version/digest.
 Compare a maintainer-only structured report at the existing fingerprint/naming
 seams with direct command use before retaining a wrapper. Do not add an automatic
@@ -3425,12 +3385,12 @@ Alongside the slices:
   rejected immediately or within a grace window, whether presenting it revokes
   the newer copy too (the cascade), whether a fresh login or logout revokes the
   previous chain, and the access token's lifetime (`exp` minus `iat`).
-  [ACCEPTANCE.md](ACCEPTANCE.md) § Fifth part: an old-account process refreshing its
-  token measured codex's client against a mock token endpoint, so it settles none of
-  these server-side questions.
+  The 2026-10-07 measurement of an old-account process refreshing its token
+  (codex-cli 0.160.1) ran codex's client against a mock token endpoint, so it
+  settles none of these server-side questions.
 
 - **A codex process left on the previous account, when both accounts share one
-  workspace** (not scheduled). The [Codex 0.171.0 fixture](ACCEPTANCE.md#shared-codex-refresh-across-a-switch-2026-11-22)
+  workspace** (not scheduled). A Codex 0.171.0 fixture (2026-11-22)
   covers refresh after a switch and a delayed response crossing it. The target's
   credential bytes survive both in the standalone fixture. A refresh requested
   after the switch can change the old server's reported user and the bearer

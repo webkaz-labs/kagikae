@@ -1091,7 +1091,11 @@ grep -qF "$REMEDY" "$HOME/A.json"                           #  named with its re
                                                             #  managed relogin on macOS, the
                                                             #  global login for an inactive
                                                             #  account elsewhere (CLI.md
-                                                            #  § Named Claude relogin)
+                                                            #  § Named Claude relogin). The
+                                                            #  macOS branch assumes no Claude
+                                                            #  authentication override
+                                                            #  (checkClaudeNativeLaunchEnvironment)
+                                                            #  and no system-managed policy
 grep -qE 'needs an interactive re-login in [0-9]+ day' "$HOME/A.json"
                                                             #  and with its day count
 grep -qF 'snapshot \"dead\" is stale' "$HOME/A.json"           # assert: credential_stale
@@ -1105,8 +1109,15 @@ test "$(grep -c healthy "$HOME/A.json")" -eq 0              # assert: NO credent
 cd "$HOME"                             # bare ls also lists places from cwd: not the checkout
 /tmp/kae ls --no-color > "$HOME/B.txt"
 grep -qE '^Tool +Account +Global selection +Login ends by$' "$HOME/B.txt"   # assert: piped default
-                                                     #   has no Identity / Driver, and Login ends
-                                                     #   by in place of Saved credential
+                                                     #   has no Identity / Driver; --full replaces
+                                                     #   Login ends by with Saved credential
+grep -qE '^claude +soon +Login deadline unverified$' "$HOME/B.txt"
+                                                     # assert: the Login ends by cell. It is not the
+                                                     #   snapshot's deadline: with neither a global
+                                                     #   nor a managed-login estimate the cell
+                                                     #   reports an unverified deadline (CLI.md
+                                                     #   § Claude shared-config relogin), so this
+                                                     #   fixture can only reach that
 /tmp/kae ls --full --no-color > "$HOME/B-full.txt"
 grep -qE '^Tool +Account +Identity +Global selection +Driver +Saved credential$' "$HOME/B-full.txt"
 grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B-full.txt"   # assert: a Saved
@@ -1620,7 +1631,7 @@ unless_macos() { [ "$(uname)" = Darwin ] || "$@"; }
                                         # G–J switch claude (a shared switch, `run -s`); on
                                         #   macOS that needs a managed login (see the text)
 macos_refuses() { [ "$(uname)" != Darwin ] || { "$@" 2> "$HOME/refusal.err"; test $? -eq 10 && grep -q 'has no managed login kae can use yet' "$HOME/refusal.err"; }; }
-                                        # assert on macOS: 10 (managed_login_required)
+                                        # assert on macOS: 10 and the managed-login message
 OLD=1767225600000; NEW=1798761600000; LATER=1814400000000   # expiresAt: 2026-01-01, 2027-01-01, 2027-07-01
 cred() { printf '{"claudeAiOauth":{"accessToken":"%s","refreshToken":"rt-%s","expiresAt":%s,"refreshTokenExpiresAt":1830384000000}}' "$1" "$1" "$2"; }
 ident() { printf '{"oauthAccount":{"accountUuid":"u-%s","emailAddress":"%s@example.com"}}' "$1" "$1"; }
@@ -2072,8 +2083,8 @@ leaves `MAIN-OLD` live and prints "previous auth state restored".
 `kae run -s claude` use the account's managed login ([CLI.md](CLI.md) § kae use
 Semantics), which only a browser relogin enrolls and these fixtures cannot. So
 `unless_macos` runs G–J's switches and their assertions off macOS, and
-`macos_refuses` asserts the refusal on macOS instead (exit `10`,
-`managed_login_required`), as the Smoke Checks block does. A green macOS run says
+`macos_refuses` asserts the refusal on macOS instead (exit `10` and the
+managed-login message, not the JSON reason), as the Smoke Checks block does. A green macOS run says
 nothing about the restore and recapture paths G–J pin; run the section on Linux for
 them.
 

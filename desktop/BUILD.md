@@ -221,8 +221,8 @@ bash native/index/build.sh --release X.Y.Z /absolute/new-output-directory /absol
 
 This mode copies the signed Apple Silicon CLI bytes unchanged. MyGo stamps
 `X.Y.Z` as the bundle version, and the app embeds it as the version Settings
-shows; any other build shows as a local build. The build writes no local install or XDG and
-mise settings keys, and the app must pass
+shows; any other build shows as a local build. The build writes no local
+install or XDG and mise settings keys, and the app must pass
 `native/index/verify-bundle.sh --public X.Y.Z` against the given CLI. The
 result is ad-hoc signed and is not a release: it has no Developer ID,
 notarization or installation. Without `--release`, the build is unchanged.
@@ -231,7 +231,8 @@ Check the staged app against the verified CLI archive with
 
 Apple Silicon 向けの配布物を確認するときは、上のようにリリースの版と
 署名済み arm64 CLI を渡します。CLI はそのまま同梱します。
-アプリの版は MyGo が `X.Y.Z` に設定し、設定画面に出す版としてアプリにも埋め込みます。それ以外のビルドはローカルビルドと表示します。ローカル導入用の印や XDG・mise の
+アプリの版は MyGo が `X.Y.Z` に設定し、設定画面に出す版としてアプリにも埋め込みます。
+それ以外のビルドはローカルビルドと表示します。ローカル導入用の印や XDG・mise の
 設定は書き込まず、渡した CLI と `verify-bundle.sh --public X.Y.Z` で照合できる必要があります。
 出力はアドホック署名で、リリースではありません（Developer ID・公証・導入は含みません）。
 `--release` を付けないビルドは変わりません。

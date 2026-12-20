@@ -766,7 +766,9 @@ KAE_LANG=ja /tmp/kagikae-quota-desktop --render /tmp/quota-settings.png --render
 
 `--render-view settings` draws the Settings page of the synthetic demo, so it
 has no automatic renewal group and its version line says kae is not
-connected. Render refuses `--kae-binary`. UI tests run in memory and never call a live
+connected.
+
+Render refuses `--kae-binary`. UI tests run in memory and never call a live
 provider. Build and tester success do not establish actual desktop rendering,
 platform accessibility integration, packaging or signing; open the built demo
 panel and verify tray opening, dismissal, reopening and Quit as the separate

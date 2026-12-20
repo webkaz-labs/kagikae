@@ -6208,7 +6208,7 @@ recorded reset time while it is still open when kae reads: the dispute withholds
 percentage, and the reset came from callbacks attributed to that account. A disputed
 window that reset after the switch drops out, and after a rewind the record keeps the
 later reset, so a later reset wrongly attributed from another account can leave a
-session that answered under the new login `pending`; it never makes one `adopted`. A session value
+session that answered under the new login `pending`. A session value
 first seen after the switch that matches only the new login's windows is
 `adopted`. Timer and UI callbacks repeat the last response's value, so a value
 matching only the previous windows stays `pending`, as does a value matching

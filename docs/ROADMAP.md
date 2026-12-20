@@ -61,9 +61,11 @@ below.
    `--force` an open conversation stops at the choice before its next request, and a
    forced resume shows the choice at startup without the persistent option; each
    direction of a pair needs its own approval; the in-conversation persistent choice
-   writes the same `/approvedAccountMoves` key kae writes; approved pairs in one and
-   across organizations resume without a stop; an open conversation continued across a
-   same-account managed relogin. What remains: why one conversation without an approval
+   writes the same `/approvedAccountMoves` key kae writes; pairs that `kae approve`
+   approved, in one and across organizations, resume without a stop; an open conversation continued across a
+   same-account managed relogin. What remains: the `account_choice` reason in `kae sessions` on a live conversation
+   after a switch (it read `unknown`/`no_window` on v0.27.0; the fix is unreleased),
+   where a shared-config conversation keeps an approval, why one conversation without an approval
    continued after a switch across organizations, what decides whether a pair offers a
    persistent approval, and whether an approval kae writes for a pair across
    organizations lets an open conversation continue after a global switch.

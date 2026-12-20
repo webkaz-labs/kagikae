@@ -1066,6 +1066,9 @@ export KAE_CLAUDE_DRIVER=file
 /tmp/kae init
 printf 'default_profile = "main"\n[security]\nsecret_backend = "file"\n[profiles.main]\naccounts = { claude = "main" }\n' \
   > "$XDG_CONFIG_HOME/kagikae/config.toml"
+[ "$(uname)" = Darwin ] || printf '[tools.cursor]\nenabled = false\n' >> "$XDG_CONFIG_HOME/kagikae/config.toml"
+                              # off macOS: cursor is unsupported, an error that makes
+                              #   every `kae doctor` below exit 1 (CLI.md § Exit Codes)
 NOW=$(date +%s); SOON=$(( (NOW + 3*86400) * 1000 )); FAR=$(( (NOW + 60*86400) * 1000 ))
 # expiresAt is the access token (rolls forward, routinely in the past in a snapshot);
 # refreshTokenExpiresAt is the login's absolute expiry and is the deadline kae judges.
@@ -1609,6 +1612,10 @@ no longer newer than anything. Token names never prefix one another, because
 go build -o /tmp/kae .
 . scripts/smoke-env.sh
 export KAE_CLAUDE_DRIVER=file
+export MISE_SHELL=bash                  # an activated mise shell, whatever the caller's: kae pin
+                                        #   reads only this to choose its handoff line, and
+                                        #   without it adds two `kae:` lines that the stderr
+                                        #   counts below would count
 unless_macos() { [ "$(uname)" = Darwin ] || "$@"; }
                                         # G–J switch claude (a shared switch, `run -s`); on
                                         #   macOS that needs a managed login (see the text)
@@ -1635,6 +1642,9 @@ reset_main() { cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident mai
 
 mkdir -p "$XDG_CONFIG_HOME/kagikae" "$HOME/.claude"
 printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
+[ "$(uname)" = Darwin ] || printf '[tools.cursor]\nenabled = false\n' >> "$XDG_CONFIG_HOME/kagikae/config.toml"
+                                        # off macOS: cursor is unsupported, an error that
+                                        #   makes F's `kae doctor --json` exit 1
 cred MAIN-OLD $OLD > "$HOME/.claude/.credentials.json"; ident main > "$HOME/.claude.json"
 /tmp/kae add --no-login --identity you@example.com claude main
 cred SIDE-OLD $OLD > "$HOME/.claude/.credentials.json"; ident side > "$HOME/.claude.json"

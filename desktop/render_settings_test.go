@@ -4,7 +4,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/desktop/internal/overview"
 )
 
 // The offline settings render draws synthetic data only: it refuses a CLI
@@ -26,6 +31,19 @@ func TestOfflineSettingsRender(t *testing.T) {
 	config, err := png.DecodeConfig(file)
 	if err != nil || config.Width != 820 || config.Height != 650 {
 		t.Fatalf("settings render is not an 820x650 PNG: %+v %v", config, err)
+	}
+	// The render draws the Settings page: its tab is current and the page ends
+	// with the version line of a demo that has no CLI.
+	a := overview.New(true)
+	defer a.Close()
+	tt := renderTester(offlineRenderView(a, "settings"), 820, 650, false, "ja")
+	tab, ok := tt.AccessByRole(ui.RoleTab, "設定")
+	versionLine := false
+	for _, text := range tt.Texts() {
+		versionLine = versionLine || strings.HasPrefix(text, "kagikae ") && strings.HasSuffix(text, "kae 未接続")
+	}
+	if !ok || !tab.Selected || !versionLine {
+		t.Fatalf("the settings render did not draw Settings: tab=%+v %v", tab, tt.Texts())
 	}
 	for _, args := range [][]string{
 		{"--render-view", "settings"},

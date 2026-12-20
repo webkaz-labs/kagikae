@@ -109,25 +109,48 @@ func TestAutomaticRenewalSettingsShowStoppedJobAndLastChecks(t *testing.T) {
 			}
 			a.automaticRenewal.report, a.claudeRenewal.report = codex, claude
 			view := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, 820, 900)
-			local := func(at string) string {
+			local := func(at, layout string) string {
 				parsed, _ := time.Parse(time.RFC3339, at)
-				return parsed.Local().Format("01/02 15:04")
+				return parsed.Local().Format(layout)
 			}
-			checked, ends, stoppedAt := local("2026-12-15T01:00:00Z"), local("2026-12-28T03:00:00Z"), local("2026-12-13T09:00:00Z")
+			const short, exact = "01/02 15:04", "2006-01-02 15:04"
+			checked, ends := local("2026-12-15T01:00:00Z", exact), local("2026-12-28T03:00:00Z", exact)
+			stoppedAt := fmt.Sprintf(a.text("automaticRenewalStoppedAt"), local("2026-12-13T09:00:00Z", exact))
+			// The short stopped line shows with the full statement as its
+			// description; each account's row reads as its whole check.
+			brief := fmt.Sprintf(a.text("automaticRenewalStoppedBrief"), local("2026-12-13T09:00:00Z", short))
+			var described []string
+			for _, info := range view.AccessAll() {
+				if info.Role == ui.RoleText && info.Name == brief {
+					described = append(described, info.Description)
+				}
+			}
+			if !slices.Equal(described, []string{
+				a.text("automaticRenewalStopped:codex") + " " + stoppedAt,
+				a.text("automaticRenewalStopped:claude") + " " + stoppedAt,
+			}) {
+				t.Fatalf("stopped lines %q, want the brief with each full statement", described)
+			}
 			want := []string{
-				a.text("automaticRenewalStopped:codex"), a.text("automaticRenewalResume:codex"),
-				a.text("automaticRenewalStopped:claude"), a.text("automaticRenewalResume:claude"),
-				fmt.Sprintf(a.text("automaticRenewalStoppedAt"), stoppedAt),
+				a.text("automaticRenewalResume:codex"), a.text("automaticRenewalResume:claude"),
 				fmt.Sprintf(a.text("automaticRenewalLastCheck"), "codex", "main", checked, a.text("automaticCheck:not_due")),
 				fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), "claude", "main", checked, a.text("automaticCheck:not_due"), ends),
 				fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), "claude", "side", checked, a.text("automaticCheck:not_due"), ends),
-				fmt.Sprintf(a.text("automaticRenewalLastCheck"), "claude", "main2", local("2026-12-15T01:01:00Z"), a.text("automaticCheck:relogin_needed")) +
+				fmt.Sprintf(a.text("automaticRenewalLastCheck"), "claude", "main2", local("2026-12-15T01:01:00Z", exact), a.text("automaticCheck:relogin_needed")) +
 					" " + a.text("automaticCheckProfileNotReady"),
 			}
 			for _, text := range want {
 				if !view.HasText(text) {
 					t.Fatalf("settings lack %q: %v", text, view.Texts())
 				}
+			}
+			// The table shows each account's cells in one row, the note under it.
+			row, _ := view.AccessByRole(ui.RoleText, want[len(want)-1])
+			name := row.Bounds
+			result, _ := view.Find(a.text("automaticCheck:relogin_needed"))
+			note, _ := view.Find(a.text("automaticCheckProfileNotReady"))
+			if name.Y != result.Y || result.X <= name.X || note.Y <= name.Y {
+				t.Fatalf("check cells are not one row with the note below: name=%+v result=%+v note=%+v", name, result, note)
 			}
 			for _, text := range []string{"kae relogin --automatic enable", "kae relogin --automatic disable claude", "kae relogin --automatic enable claude"} {
 				if !strings.Contains(strings.Join(view.Texts(), "\n"), text) {
@@ -162,10 +185,20 @@ func TestAutomaticRenewalSettingsStateWhatEachJobDoes(t *testing.T) {
 	a.automaticRenewal.report = automaticRenewalReport{status: "enabled", running: true}
 	a.claudeRenewal.report = automaticRenewalReport{status: "active"}
 	view := ui.NewTester(func(c *ui.Context) { a.renewalSettings(c, false) }, 820, 700)
-	for _, key := range []string{"automaticRenewalJob:codex", "automaticRenewalJob:claude"} {
-		if !view.HasText(a.text(key)) {
-			t.Fatalf("settings lack %s: %v", key, view.Texts())
+	for _, tool := range []string{"codex", "claude"} {
+		brief, full := a.text("settingsRenewalJob:"+tool), a.text("automaticRenewalJob:"+tool)
+		info, ok := view.AccessByRole(ui.RoleText, brief)
+		if !ok || info.Description != full {
+			t.Fatalf("settings lack the %s job line with its full statement: %+v %v", tool, info, view.Texts())
 		}
+		line := info.Bounds
+		view.Move(line.X+line.W/2, line.Y+line.H/2)
+		view.Advance(time.Second)
+		if _, shown := view.AccessByRole(ui.RoleTooltip, full); !shown {
+			t.Fatalf("hovering the %s job line did not reveal its full statement", tool)
+		}
+		view.Move(0, 0)
+		view.Advance(time.Second)
 	}
 	a.automaticRenewal.report, a.claudeRenewal.report = automaticRenewalReport{status: "disabled"}, automaticRenewalReport{status: "disabled"}
 	view.Frame()

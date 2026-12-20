@@ -125,13 +125,19 @@ func (a *App) sourceChoiceButton(c *ui.Context, key, label string, selected, dis
 }
 
 func settingsRow(c *ui.Context, label string, level int, status, controls func()) {
+	settingsLine(c, func() { settingsRowDetails(c, label, level, status).FillWidth() }, controls)
+}
+
+// settingsLine lays out a settings row: its details, then its controls in the
+// action column the other rows share at wide widths, or below at narrow ones.
+func settingsLine(c *ui.Context, details, controls func()) {
 	t := c.Theme()
 	row := ui.Grid(c).FillWidth().Columns(1).AlignItems(ui.Center).GapX(t.Space(3)).GapY(t.Space(.5))
 	if managementWideContent(c) {
 		row.Columns(2)
 	}
 	row.Children(func() {
-		settingsRowDetails(c, label, level, status).FillWidth()
+		details()
 		ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(t.Space(1)).Children(controls)
 	})
 }
@@ -163,8 +169,19 @@ func settingsRowDetails(c *ui.Context, label string, level int, status func()) u
 }
 
 func settingsStatus(c *ui.Context, full, label, icon string, color ui.Color, role ui.Role) {
+	settingsStatusRow(c, true, full, label, icon, color, role)
+}
+
+// settingsStatusRow is settingsStatus that fills the width or, inline, sits
+// after a heading on its line.
+func settingsStatusRow(c *ui.Context, fill bool, full, label, icon string, color ui.Color, role ui.Role) {
 	t := c.Theme()
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(t.Space(1)).Role(role).Label(full)
+	row := ui.Row(c).MinWidth(0).AlignItems(ui.Start).Gap(t.Space(1)).Role(role).Label(full)
+	if fill {
+		row.FillWidth()
+	} else {
+		row.Shrink(1)
+	}
 	if label != full {
 		row.Tooltip(full).Focusable()
 	}
@@ -175,6 +192,17 @@ func settingsStatus(c *ui.Context, full, label, icon string, color ui.Color, rol
 			text.TextColor(color)
 		}
 	})
+}
+
+// settingsBrief is a short muted line with its full statement as its tooltip
+// and accessibility description.
+func settingsBrief(c *ui.Context, brief, full string) ui.Element {
+	t := c.Theme()
+	text := ui.Text(c, brief).FillWidth().MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	if brief != full {
+		text.Description(full).Tooltip(full).Focusable()
+	}
+	return text
 }
 
 func (a *App) shortcutSettings(c *ui.Context) {
@@ -217,7 +245,11 @@ func (a *App) renewalSettings(c *ui.Context, busy bool) {
 	if unavailable {
 		a.automaticRenewalFeedback(c, "persistentKaeSetup").Role(ui.RoleAlert).TextColor(t.Warning)
 	}
-	a.codexRenewalSettings(c, busy)
+	codex := a.codexRenewalSettings(c, busy)
+	if codex && a.claudeRenewalShown() {
+		_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+		ui.Divider(c).Background(edge)
+	}
 	a.claudeRenewalSettings(c, busy)
 }
 

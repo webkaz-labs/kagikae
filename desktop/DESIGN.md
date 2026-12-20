@@ -535,8 +535,12 @@ Acceptance checks:
   report a saved Claude opt-out with cleanup pending. Settings shows renewal
   as off and offers to retry disable. Only a successful disable clears pending
   cleanup in the app.
-  While a provider's renewal is on, Settings states in one sentence what its
-  job does, in the scope of the CLI's text status. When the CLI reports
+  Each provider is one line in the renewal group: its name, its state after
+  the name, and its actions in the settings action column. While a provider's
+  renewal is on, a short muted line under it says when its job acts (from 30
+  minutes before the Codex access token expires; from 7 days before the Claude
+  login ends). Its tooltip and accessibility description keep the full
+  sentence of what the job does, in the scope of the CLI's text status. When the CLI reports
   `job_binding_stale`, Settings shows that provider as on but stopped, never
   as only on, with the CLI's reason and its resume commands:
   `kae relogin --automatic enable` for Codex, whose stopped watcher keeps
@@ -547,15 +551,21 @@ Acceptance checks:
   that fails or does not leave the job disabled, reads the status once, shows it
   and notes that the resume did not complete. The
   row keeps **Turn off automatic renewal** beside it. The overview tooltip
-  shows the stopped Claude status too. Below the provider's status, Settings
-  lists the report's `last_checks`, one line per account with its name, result
-  and check time, the Claude login deadline when present, and a note when the
+  shows the stopped Claude status too. A stopped provider shows one short line
+  with the stop time and cause, whose tooltip and accessibility description keep
+  the CLI's full reason and the exact time, then the resume commands. Below
+  that, Settings lists the report's `last_checks` as a table under small column
+  headings: one row per account with its name, check time, result and, when
+  any row has one, the Claude login deadline. A result that needs a person
+  (the menu bar's attention table) takes the warning color. Each row reads to
+  assistive technology as the whole check line with exact times. A note sits
+  under its row when the
   dedicated Chrome profile is not ready, the login is no longer valid
   (`login_rejected`), it may be signed out without confirmation
   (`signed_out_unverified`) or the Claude settings still name an earlier login
-  (`reference_stale`, with `kae use claude` naming the account). Lines name
+  (`reference_stale`, with `kae use claude` naming the account). Rows name
   accounts only, never an email. A check
-  `reason` the app does not know keeps its line without the note. A report
+  `reason` the app does not know keeps its row without the note. A report
   with an unknown result or other token, an account name that cannot be a
   switch target, a repeated account, or `job_stopped_reason` without
   `job_stopped_at` is unreadable.

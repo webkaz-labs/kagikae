@@ -158,31 +158,27 @@ func claudeRenewalStatus(report automaticRenewalReport) string {
 	}
 }
 
+func (a *App) claudeRenewalShown() bool {
+	r := &a.claudeRenewal
+	return r.report.status != "" || r.request != nil || r.failed
+}
+
 func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 	r := &a.claudeRenewal
-	if r.report.status == "" && r.request == nil && !r.failed {
+	if !a.claudeRenewalShown() {
 		return
 	}
-	settingsRow(c.Key("settings-renewal-claude-row"), "Claude", 3, func() {
+	settled := r.request == nil && !r.failed && !(r.report.status == "pending" && !a.persistentKaeUnavailable())
+	renewalProviderRow(c.Key("settings-renewal-claude-row"), "Claude", func() {
 		switch {
 		case r.request != nil:
 			a.claudeRenewalProgress(c, r, &a.managementFocusTarget)
 		case r.failed:
-			a.renewalSettingsStatus(c, "automaticRenewalFailed")
-		case r.report.status == "pending" && !a.persistentKaeUnavailable():
-			a.renewalSettingsStatus(c, "automaticRenewalPending")
+			a.renewalStatusIn(c, false, "automaticRenewalFailed")
+		case !settled:
+			a.renewalStatusIn(c, false, "automaticRenewalPending")
 		default:
-			a.renewalSettingsStatus(c, claudeRenewalStatus(r.report))
-			if r.resumeFailed {
-				a.renewalSettingsStatus(c, "claudeRenewalResumeFailed")
-			}
-			switch r.report.reason {
-			case "job_cleanup_failed":
-				a.renewalSettingsStatus(c, "claudeRenewalCleanupPending")
-			case "job_binding_missing", "job_unverified":
-				a.renewalSettingsStatus(c, "claudeRenewalBindingMissing")
-			}
-			a.renewalDetails(c, r, "claude")
+			a.renewalStatusIn(c, false, claudeRenewalStatus(r.report))
 		}
 	}, func() {
 		if action, label := claudeRenewalPrimaryAction(r); action != "" {
@@ -192,6 +188,19 @@ func (a *App) claudeRenewalSettings(c *ui.Context, busy bool) {
 			a.claudeRenewalSettingsAction(c, busy, "disable", "automaticRenewalDisable")
 		}
 	})
+	if !settled {
+		return
+	}
+	if r.resumeFailed {
+		a.renewalSettingsStatus(c, "claudeRenewalResumeFailed")
+	}
+	switch r.report.reason {
+	case "job_cleanup_failed":
+		a.renewalSettingsStatus(c, "claudeRenewalCleanupPending")
+	case "job_binding_missing", "job_unverified":
+		a.renewalSettingsStatus(c, "claudeRenewalBindingMissing")
+	}
+	a.renewalDetails(c, r, "claude")
 }
 
 func claudeRenewalPrimaryAction(r *automaticRenewal) (action, label string) {

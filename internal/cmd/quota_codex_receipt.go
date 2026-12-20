@@ -49,6 +49,19 @@ type codexRateLimitState struct {
 	creditsAvailable bool
 }
 
+// newCodexRateLimitState keeps what a verified response stated beside its
+// windows.
+func newCodexRateLimitState(receivedAt time.Time, quota codex.OfficialQuota) codexRateLimitState {
+	state := codexRateLimitState{receivedAt: receivedAt, creditsAvailable: quota.CreditsAvailable}
+	switch quota.Stop {
+	case codex.RateLimitStopTime:
+		state.stop = constants.QuotaStopTimeBased
+	case codex.RateLimitStopCredits:
+		state.stop = constants.QuotaStopCreditsDepleted
+	}
+	return state
+}
+
 // rateLimit reads the stored statement of the windows' response. A stop kind
 // it does not know states nothing.
 func (r managedCodexReceipt) rateLimit() codexRateLimitState {
@@ -69,8 +82,16 @@ func (s codexRateLimitState) credits() constants.QuotaCredits {
 	return constants.QuotaCreditsUnknown
 }
 
-func (s codexRateLimitState) stopKind() constants.QuotaStopKind {
-	if s.stop != "" {
+// stopKindFor is a row's stop_kind: empty unless the row is exhausted or its
+// ordinary usage was denied at deniedAt. A denied row reads the windows'
+// response only when that response also stated the denial.
+func (s codexRateLimitState) stopKindFor(exhausted bool, deniedAt time.Time) constants.QuotaStopKind {
+	switch {
+	case !deniedAt.IsZero() && (s.receivedAt.IsZero() || !s.receivedAt.Equal(deniedAt)):
+		return constants.QuotaStopUnknown
+	case deniedAt.IsZero() && !exhausted:
+		return ""
+	case s.stop != "":
 		return s.stop
 	}
 	return constants.QuotaStopUnknown
@@ -84,13 +105,8 @@ type codexUsagePermission struct {
 func newManagedCodexReceipt(capturedAt, receivedAt time.Time, quota codex.OfficialQuota) managedCodexReceipt {
 	r := managedCodexReceipt{CapturedAt: capturedAt}
 	if len(usagelimit.Fresh(quota.Windows, receivedAt)) != 0 {
-		r.ReceivedAt, r.Windows, r.CreditsAvailable = receivedAt, quota.Windows, quota.CreditsAvailable
-		switch quota.Stop {
-		case codex.RateLimitStopTime:
-			r.StopKind = constants.QuotaStopTimeBased
-		case codex.RateLimitStopCredits:
-			r.StopKind = constants.QuotaStopCreditsDepleted
-		}
+		state := newCodexRateLimitState(receivedAt, quota)
+		r.ReceivedAt, r.Windows, r.StopKind, r.CreditsAvailable = receivedAt, quota.Windows, state.stop, state.creditsAvailable
 	}
 	if quota.OrdinaryUsage != codex.OrdinaryUsageUnknown {
 		allowed := quota.OrdinaryUsage == codex.OrdinaryUsageAllowed

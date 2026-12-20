@@ -253,17 +253,22 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 			row.Status = constants.QuotaStatusExhausted
 		}
 	}
-	row.Credits = row.codexRateLimit.credits()
 	if credential.staleAt(now) {
 		row.Credential = constants.QuotaCredentialStale
 	}
 	if decision.staleAt(now) {
 		row.Status = constants.QuotaBlocked
 	}
-	if row.Status == constants.QuotaStatusExhausted {
-		row.StopKind = row.codexRateLimit.stopKind()
-	}
+	row.setRateLimitFields(time.Time{})
 	return row
+}
+
+// setRateLimitFields sets credits and stop_kind from the response that
+// supplied the windows, for a row whose ordinary usage was denied at deniedAt
+// when it is set.
+func (row *quotaAccountView) setRateLimitFields(deniedAt time.Time) {
+	row.Credits = row.codexRateLimit.credits()
+	row.StopKind = row.codexRateLimit.stopKindFor(row.Status == constants.QuotaStatusExhausted, deniedAt)
 }
 
 // displayedUsage is the row's current evidence as a usage report: the row's
@@ -303,7 +308,7 @@ func (report quotaAccountList) pick(explain bool) quotaAccountPick {
 		if explain {
 			explained := row
 			if decision.Reason == constants.QuotaPickOrdinaryUsageDenied {
-				explained.StopKind = row.deniedStopKind()
+				explained.setRateLimitFields(row.ordinaryUsageDeniedAt)
 			}
 			pick.Explanations = append(pick.Explanations, quotaPickExplanation{
 				quotaAccountView: explained, quotaPickFinding: decision,
@@ -396,21 +401,13 @@ func (row quotaAccountView) pickDecision(tool string, now time.Time) quotaPickFi
 	return decision
 }
 
-// deniedStopKind is the stop kind of a row whose ordinary usage is denied. It
-// reads the windows' response only when that response also denied the usage.
-func (row quotaAccountView) deniedStopKind() constants.QuotaStopKind {
-	if row.codexRateLimit.receivedAt.IsZero() || !row.codexRateLimit.receivedAt.Equal(row.ordinaryUsageDeniedAt) {
-		return constants.QuotaStopUnknown
-	}
-	return row.codexRateLimit.stopKind()
-}
-
 // requiredWindowCheck is a row's required windows as the pick and the
 // exhausted status read them (docs/CLI.md § Account recommendation).
 type requiredWindowCheck struct {
 	ids []string
-	// windows holds the required windows in ids order when problem is empty
-	// or missing_reset.
+	// complete is one of each required window; windows then holds them in
+	// ids order.
+	complete      bool
 	windows       []*quotaAccountWindow
 	problem       string
 	problemWindow string
@@ -447,7 +444,7 @@ func checkRequiredWindows(tool string, fiveHourReported bool, rows []quotaAccoun
 			return check
 		}
 	}
-	check.windows = required
+	check.complete, check.windows = true, required
 	for _, window := range required {
 		if window.ResetsAt.IsZero() && !usagelimit.NotStarted(window.UsedPercent, window.ResetsAt) {
 			check.problem, check.problemWindow = constants.QuotaPickMissingReset, window.ID
@@ -460,7 +457,7 @@ func checkRequiredWindows(tool string, fiveHourReported bool, rows []quotaAccoun
 // exhausted reports a complete set of required windows with one at zero
 // remaining, whether or not its reset is known.
 func (check requiredWindowCheck) exhausted() bool {
-	return check.windows != nil && slices.ContainsFunc(check.windows, func(window *quotaAccountWindow) bool {
+	return check.complete && slices.ContainsFunc(check.windows, func(window *quotaAccountWindow) bool {
 		return window.RemainingPercent == 0
 	})
 }

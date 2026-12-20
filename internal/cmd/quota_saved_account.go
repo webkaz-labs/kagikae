@@ -119,12 +119,13 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 	case len(windows) > 0:
 		report.Status = constants.QuotaSavedAvailable
 		if checkRequiredWindows(string(report.Tool), view.reportsFiveHour(), report.Windows, now).exhausted() {
-			report.Status, report.StopKind = constants.QuotaSavedExhausted, limit.stopKind()
+			report.Status = constants.QuotaSavedExhausted
 		}
 	case !cachedConfirmed && len(cached.Windows) > 0 || !managedConfirmed && len(managed.Windows) > 0:
 		report.Status = constants.QuotaSavedUnknown
 	}
 	report.Credits = limit.credits()
+	report.StopKind = limit.stopKindFor(report.Status == constants.QuotaSavedExhausted, time.Time{})
 }
 
 // readSavedQuota decodes one whole saved file. A missing file is an empty value.

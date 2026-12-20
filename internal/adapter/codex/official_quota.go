@@ -76,9 +76,8 @@ const (
 )
 
 // RateLimitStop is rateLimits.rateLimitReachedType from a verified read: how
-// upstream says the account stopped. Codex 0.179.0 states rate_limit_reached,
-// workspace_owner_credits_depleted, workspace_member_credits_depleted,
-// workspace_owner_usage_limit_reached and workspace_member_usage_limit_reached.
+// upstream says the account stopped. docs/ADAPTERS.md § Codex CLI maps the
+// upstream values.
 type RateLimitStop uint8
 
 const (

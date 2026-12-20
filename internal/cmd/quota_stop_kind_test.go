@@ -33,8 +33,8 @@ func TestManagedCodexReceiptRateLimitState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newManagedCodexReceipt(capturedAt, now, tc.quota)
 			state := r.rateLimit()
-			if r.StopKind != tc.stop || state.credits() != tc.credits || state.stopKind() != tc.stopKind {
-				t.Fatalf("receipt %+v: credits %s stop %s", r, state.credits(), state.stopKind())
+			if r.StopKind != tc.stop || state.credits() != tc.credits || state.stopKindFor(true, time.Time{}) != tc.stopKind {
+				t.Fatalf("receipt %+v: credits %s stop %s", r, state.credits(), state.stopKindFor(true, time.Time{}))
 			}
 		})
 	}
@@ -47,7 +47,7 @@ func TestManagedCodexReceiptRateLimitState(t *testing.T) {
 	if permissionOnly.StopKind != constants.QuotaStopCreditsDepleted || !permissionOnly.ReceivedAt.Equal(depleted.ReceivedAt) {
 		t.Fatalf("a permission-only response replaced the windows' statement: %+v", permissionOnly)
 	}
-	if (managedCodexReceipt{StopKind: "weekly_cap"}).rateLimit().stopKind() != constants.QuotaStopUnknown {
+	if (managedCodexReceipt{StopKind: "weekly_cap"}).rateLimit().stopKindFor(true, time.Time{}) != constants.QuotaStopUnknown {
 		t.Fatal("an unknown stored stop kind was reported")
 	}
 }

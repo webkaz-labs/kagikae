@@ -102,7 +102,7 @@ against a malicious process with the same user's write access.
 - The agy keychain payload (the `gemini`/`antigravity` item) **is** a
   credential. kae does not capture or write it while agy switching is stopped
   ([ADAPTERS.md](ADAPTERS.md) § Antigravity CLI; the item's address is in that file
-at commit 946336dc);
+  at commit 946336dc);
   accounts captured earlier keep their saved payload under the same rules as every
   other secret (secret backend only, never stdout/JSON/logs/metadata).
 

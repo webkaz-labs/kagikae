@@ -2342,7 +2342,7 @@ at 64); an explicit name always wins. The per-tool source:
 | codex | `auth.json` `id_token` email claim (JWT), else `tokens.account_id`. A login whose conflict verdict is a Conflict (§ Resident processes) is refused at capture, whatever account name its email would give |
 | opencode | the `/openai` access token's `https://api.openai.com/profile` email claim (JWT), else `/openai` `accountId` (an opaque UUID) |
 | copilot | `config.json` (JSONC) `/lastLoggedInUser.login` |
-| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email an older Antigravity login last wrote (legacy, may be stale) (the keychain token itself is opaque) |
+| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email an older Antigravity login last wrote (legacy, may be stale; the keychain token itself is opaque) |
 | cursor | `cursor-agent status` prints `✓ Logged in as <email>` (observed 2026-06-16: single line, no ANSI, exit 0); the `Identifier` parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, or an empty identity is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. |
 
 A detection failure (logged out, unreadable, or sanitizes to empty) is a usage

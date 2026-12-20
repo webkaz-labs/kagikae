@@ -552,10 +552,17 @@ for the three wordings.
 
 ## A restore is not unconditional
 
-**A restore that puts an older copy over a newer one reports it rather than skipping
-it.** `run -s` copies codex alone, whose refresh token does not rotate single-use, and
-restores every recorded copy as it is; a claude child runs on the managed login and
-leaves the global login as it is (§ Checking the switch target's account store).
+**A rollback that puts an older copy over a newer one reports it; a `run -s` restore
+skips a claude copy the child superseded.** `run -s` restores codex's recorded copy as
+it is, since its refresh token does not rotate single-use. On macOS a claude child runs
+on the managed login and leaves the global login as it is (§ Checking the switch
+target's account store). Elsewhere, Linux included, `run -s` copies claude's saved login
+too, and its restore leaves the live claude login as the child left it when the target
+was already the active account, the live copy supersedes an orderable recorded one and
+the live identity matches the one the backup recorded: the recorded copy is the one the
+child's refresh invalidated, so writing it back would log out the only copy of that
+account's login that can still refresh. Any other claude copy is restored: one kae
+cannot order, a backup that recorded none, or a live login of another account.
 `kae rollback` reports a superseded or un-orderable recorded copy and restores anyway.
 Ordering never establishes *whose* login two copies are, so the report owes an
 attribution guard: the rollback compares the live identity with the one its backup

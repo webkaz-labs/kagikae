@@ -6610,7 +6610,9 @@ only as an `allOf` branch or adds `required` keys alone, and a map names its
 values' schema in `additionalProperties`, so it accepts any key. Adding a key
 updates the schema without changing `schema_version`, so a reader validating
 against a copy of the schema must expect an unknown key from a newer kae and
-must decode tolerantly. Each enumerated field has a named token type in
+must decode tolerantly. A new value of an enumerated field is added the same
+way, without changing `schema_version`, so a reader must accept an enum value it
+does not know. Each enumerated field has a named token type in
 `internal/constants` whose tokens are exactly the enum. Its typed constants and
 the checked conversions `constants.Parse` and `constants.Must` are bound by the
 type; an untyped constant or a literal still converts implicitly, so producers

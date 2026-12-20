@@ -60,9 +60,9 @@ func (Agy) Detect(_ context.Context, env adapter.Env) (adapter.Info, error) {
 	return info, errSwitchingStopped()
 }
 
-// googleAccountsPath is the shared Google-account record agy/Antigravity writes
-// at login (~/.gemini/google_accounts.json); its "active" field is the
-// logged-in Google account email.
+// googleAccountsPath is the shared Google-account record that older Antigravity
+// logins wrote (~/.gemini/google_accounts.json); current agy no longer writes it.
+// Its "active" field is the Google account email of that last login.
 func googleAccountsPath(env adapter.Env) string {
 	return filepath.Join(env.Home, ".gemini", "google_accounts.json")
 }

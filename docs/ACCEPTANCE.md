@@ -109,37 +109,6 @@ tool version used by scheduled jobs. Existing settings, menu-bar launch and an
 actual user install need separate checks. The app has no Apple notarization
 ([ROADMAP](ROADMAP.md#desktop-delivery-order)).
 
-### Desktop ZIP pairing and menu-bar start
-
-On 2026-12-10, the macOS arm64 build from `3a9f662e` produced an ad-hoc
-signed app and a separately packaged CLI. After ZIP extraction,
-`releaseverify --desktop-pair` verified the CLI bytes, helper digests,
-version, and absence of checkout-install metadata. A copy of the unpacked app
-with a dedicated test bundle identifier signaled menu-bar readiness with an
-isolated HOME and local-only collection. It then exited. The readiness check
-covers startup of that copy. Launch from the actual per-user application
-directory remains release acceptance; there is no public Apple signing or
-notarization.
-
-On the same day, mise 2026.12.2 installed a ZIP made from that build with a
-dedicated test identifier and an ad-hoc signature. Desktop staging at
-`b7d74134` verified the ZIP before a loopback server supplied it to mise. The
-fixed declaration installed the app in the isolated home's Applications
-directory and placed the same CLI bytes in its stable command path. Launching
-the placed executable with local-only collection signaled menu-bar readiness.
-It then exited normally. This connects the fixed-declaration install and
-startup in the isolated fixture. Public release authorization and Finder
-startup on the real per-user installation remain separate checks.
-
-On 2026-12-10 the Apple Silicon rehearsal at `c13a7ce0` completed the
-ZIP staging, mise declaration and launcher checks. Their results recorded
-the same CLI SHA-256 as the CLI in the release-shaped archive. The
-`security` shim recorded no invocations. A separate run with a deliberately
-incorrect archive digest stopped at ZIP staging and kept both the JSON and
-the terminal diagnostic. This verifies the ad-hoc-signed package assembly.
-Hosted CI remains a separate check; the app has no public signature or
-notarization.
-
 ### Desktop mise declaration shape
 
 On 2026-12-10, `releaseverify --desktop-declaration` from `91c082ab` composed
@@ -292,20 +261,6 @@ the browser closed and already running. Include a profile signed into a
 different provider account and confirm the saved login is preserved. The
 operator completes any provider approval in the browser.
 
-### Dedicated Chrome callback — local provider fixture (2026-12-03)
-
-The macOS trial at `0cf0990d` exercised Chrome 158.0.8127.89 in a
-disposable profile with its mock Keychain. The Go test ran with the race
-detector against a local TLS authorization page and a loopback provider
-fixture. The Claude path forwarded the approved top-level callback and
-the Codex path also verified the success redirect. A popup, an
-unexpected callback process group, an ineffective proxy, and a revoked
-authorization each failed closed. Refusals before and after navigation
-both kept the callback from reaching the local provider. This result
-covers browser routing and callback handling with synthetic credentials.
-Real-provider sign-in, macOS login Keychain adoption, and scheduled
-renewal remain separate acceptance checks.
-
 ### Dedicated Chrome callback — live providers (2026-12-03)
 
 On macOS with Chrome 158.0.8127.89, the `6b0a308b` candidate
@@ -368,18 +323,6 @@ copy under the world-writable system temp ancestor reported
 reported `managed_keychain_unverified`. These checks used the existing
 Keychain settings and started no login or model request. Scheduled renewal
 and adoption at a due deadline remain unverified.
-
-### Scheduled Claude adoption — local provider fixture (2026-12-03)
-
-At candidate `8bc7cd63`, a Go test overlay extended the scheduled success
-case of `TestManagedClaudeReloginSelectsOnlyVerifiedStore`. Installed Chrome
-158.0.8127.89 started with no startup window, using a disposable dedicated
-profile and its mock Keychain. The scheduled browser route delivered one
-validated callback to the loopback listener. The managed renewal then
-selected the new store after matching the fixture identity and observing a
-later deadline and stable credential revision. This trial used a local
-authorization page and simulated Claude status and Keychain responses.
-Unattended renewal with a real Claude account remains an acceptance check.
 
 ### Installed Chrome profile selection and Codex browser login setup
 
@@ -661,51 +604,9 @@ and before browser approval, the operator harness sent `SIGTERM`.
 The command refused verification with exit 10, removed the temporary
 login directory, and left the registered account metadata unchanged.
 
-### Installed Claude browser relogin
+## Codex session sources
 
-On 2026-12-01, the locally installed `05d72461` build started Claude Code
-2.1.330 with `kae run claude <account>` on macOS and a registered Chrome
-profile. The operator approved `/login` from the running session. Claude
-reported success and returned to the prompt. A separate launch for the
-same account ran `claude auth status --json` and reported an active
-Claude subscription login.
-
-## Codex session observation — bounded local acceptance (2026-11-17)
-
-The CLI was built from candidate `fe4fd6f` on macOS and invoked once with
-`kae sessions codex --json` against the existing real-home managed-server source.
-It exited 0 with `state: unavailable`, an empty `sessions` array,
-`actual_auth: unknown`, `truncated: false`, and no stderr. The declared socket was
-absent at the earlier metadata-only preflight. No server was started or restarted.
-This establishes the unavailable-source result on this machine, not positive
-server interoperability or absence of running Codex sessions.
-
-The already-running owner-hosted task was separately visible through its injected
-owner tool, which supplied its ID, `active` status and working directory. That
-owner surface is not an external endpoint for the desktop prototype; its status
-does not establish app-server activity or authentication. Current-task coverage
-remains open under [ROADMAP.md](ROADMAP.md) § Current-session event trial.
-
-The installed Codex CLI 0.169.0 generated the referenced request/response schemas
-in an isolated empty Codex home without starting a server. Its version does not
-establish the version of any existing server. Native unit/race tests and synthetic
-renders cover the manual action, bounds and retained stale data. A positive
-live-server read and an actual native manual-action interaction have not been
-established by this run; synthetic results do not settle them.
-
-### Managed observation fallback with the current Codex caller (2026-11-24)
-
-The local CLI at `7fc80226` returned `unavailable` from the declared
-real-home managed source. A signed instrumented Japanese management window
-built from `baf60ff5` used that CLI read result and then opened the approved
-launching caller's records on an explicit action. The direct file reader returned
-saved activity with 216 projected records. An app-local Escape restored focus
-to the current-records action, and the window stayed inactive and closed.
-This checks the saved-record path when the managed source is unavailable.
-
-The same trial on `e37c3c77` used the digest-verified bundle index helper and
-returned saved activity with 212 projected records. Escape again restored
-focus to the current-records action. The app stayed inactive and exited.
+Trials of the sources that `kae sessions codex` and the desktop app read.
 
 ### Desktop local daemon path (2026-11-25)
 
@@ -796,19 +697,10 @@ no session, server or client was started, resumed or restarted. This establishes
 the explicit CLI current-task read on this machine; it does not establish native
 source selection, automatic monitoring or the running session's login.
 
-## Native menu-bar launch — bounded local acceptance (2026-11-17)
+## Native app and client trials
 
-The native prototype and CLI were built from `73401b0` on macOS. The previous
-preview accepted a normal quit, and its owned CLI child exited. The updated
-bundle passed ad-hoc signature verification and was launched without `--window`,
-with the exact-candidate CLI supplied through `--kae-binary`. Process metadata
-confirmed one matching app and its owned CLI child running. No account-switch
-preview, Apply or client/server restart was invoked by the agent.
-
-OS automation returned hidden, inaccessible menu-bar-sized windows for that app.
-The app was left running; actual panel opening, native popup/keyboard interaction
-and live switching remain unverified. Synthetic interaction/renders and the full
-native race tests do not close those acceptance items.
+Trials of the menu-bar app and of running Claude and Codex clients. Each names
+its revision or date.
 
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
@@ -5825,34 +5717,6 @@ reference itself ([CLI.md](CLI.md) § kae use Semantics), its live check is a
 person's `kae use claude <account>` after installation, followed by one ordinary
 `claude` request: the selected generation's item advances and the default item
 does not, and a bound directory still runs as its own account.
-
-## Keychain preflight outside the login session (2026-12-11)
-
-On one Mac with a kae build at `dd8f5232` (v0.25.0-2395-gdd8f5232, installed by `mise run install`),
-the operator ran the [launch preflight](CLI.md#kae-run-semantics) from two terminals.
-In a shell that mosh-server started directly, outside the terminal server,
-`security show-keychain-info` returned exit 36 and `kae run claude main`
-stopped without starting Claude. In a pane of a terminal server started from a
-desktop terminal and reached over the same mosh connection, the check returned
-exit 0 and the same command started Claude, although `launchctl managername`
-reported `Background` there. The Keychain answer, not the session manager
-name, decided the result. The statusline warning did not appear in that
-Claude, because the operator's custom statusline script called
-`kae statusline claude` only when rate limits were present and discarded its
-output. Run by hand while the plaintext file existed, the command printed its
-plaintext warning.
-
-## Quota watch tick under a shared Claude lease (2026-12-14)
-
-On one Mac, `kae run claude main` held `main`'s shared lease at 12:43 JST. A
-periodic `kae quota watch` tick then updated the usage-cache entry for
-`claude`/`main`: `response_at` advanced and `claude_capture_verified` was true.
-The entry was not a replay of the earlier reading. Whether the saved-credential
-request or the managed-store SDK read produced it was not determined. This
-observation backs the
-[2026-12-14 approval](ROADMAP.md#approval--live-claude-quota-under-a-shared-lease-2026-12-14)
-and does not establish the hardening checks listed in
-[ROADMAP.md](ROADMAP.md) § Managed Claude sessions left open.
 
 ## Claude conversation account binding (2026-12-14)
 

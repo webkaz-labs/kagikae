@@ -1442,7 +1442,11 @@ What follows from that, and what a change here must keep:
   every config dir onto claude's one global item, so `kae use <other>` would silently
   change what a bound directory runs while its fragment and identity still name the
   bound account. The adapter refuses that value (§ Environment conflicts); kae never
-  writes it.
+  writes it. The carve-out that lets a bound directory's own entry through compares
+  the value against the binding the fragment describes; a prefix test is not enough;
+- **claude only, by construction.** codex's item account comes from the canonicalized
+  `CODEX_HOME`, so sharing its item shares the whole home; a per-account store is the
+  option there only if codex's rotation is measured.
 
 The failure mode if upstream stops honoring the variable is **observable offline and
 loud**: the credential lands at `sha8(CLAUDE_CONFIG_DIR)` instead, which is a

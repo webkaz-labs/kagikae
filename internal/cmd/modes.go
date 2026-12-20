@@ -234,7 +234,7 @@ func credentialEnvVar(tool string) string {
 // Per *account*, not per directory: that is the whole point of the split. Two
 // directories bound to one account share this one copy, so the tool's refresh
 // rotates a single credential instead of invalidating the copies in every other
-// bound directory (docs/ROADMAP.md § One credential per account).
+// bound directory (docs/ADAPTERS.md § Per-account credential store).
 func (app *App) credStoreDir(tool, account string) string {
 	// The `account == ""` half is a statement of intent, not a live guard: every
 	// caller resolves the account from a binding or a plan first, so a mutation that

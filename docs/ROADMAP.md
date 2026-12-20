@@ -2616,35 +2616,6 @@ Alongside the slices:
   in two stores. The refresh happens inside the tool with kae absent; only one copy of
   the credential can fix it (the entry below), and no message may imply otherwise.
 
-- ~~**One credential per account, sessions still per directory — via
-  `CLAUDE_SECURESTORAGE_CONFIG_DIR`**~~ (built in v0.17.0;
-  [ADAPTERS.md](ADAPTERS.md) § Per-account credential store is normative for the
-  mechanism). Two worktrees bound to one account run at the same time only when they
-  share one copy of the credential. `CLAUDE_SECURESTORAGE_CONFIG_DIR` (SSCD) moves the
-  credential alone — the keychain service name's hash input and the
-  `.credentials.json` directory — while sessions, settings and the `.claude.json`
-  identity keep following `CLAUDE_CONFIG_DIR`, so nothing private becomes shared. Both
-  halves are run-confirmed ([VALIDATION.md](VALIDATION.md)), as is the premise: two
-  processes with different config dirs sharing one store both authenticate and the
-  shared item rotates once, against a negative control that fails.
-  Globally isolated homes (`kae use -i`, `kae run -i`) read the account's store too,
-  and re-running `kae pin` sweeps the per-directory item a pre-split binding left
-  behind, which is what makes it a migration rather than a leak.
-  The variable is undocumented. If upstream stops honoring it, the credential lands at
-  `sha8(CLAUDE_CONFIG_DIR)`, which kae also computes. The write path deletes that name
-  after harvesting it, so an item at the config-dir name means something wrote there
-  since the last bind: that is the offline signal (most often a shell where only
-  `CLAUDE_CONFIG_DIR` was exported), and the failure is a loud logout, not a silent wrong account.
-  Traps: **do not set `SSCD=""`** — it collapses a bound directory onto the global
-  item, so `kae use <other>` would change what that directory runs while its fragment
-  and identity still claim the bound account; record it as a trap, do not measure it
-  further. The carve-out compares the value against the binding the fragment
-  describes; **a prefix test is not enough**. Deleting a shared item needs a refcount,
-  and only `kae unpin --purge` may take the account's credential. claude-only by
-  construction: codex's item account comes from the canonicalized `CODEX_HOME`, so
-  sharing the item shares the whole home; a per-account store is the option there if
-  codex's rotation is ever measured.
-
 - **A mode toggle and a same-mode re-pin answer a poisoned store differently** (recorded
   2026-08-08 by a reading-type review, **not fixed, and deliberately so**). `Conflicting`
   — the refusal that still overwrites — requires the directory the operation acts for to be

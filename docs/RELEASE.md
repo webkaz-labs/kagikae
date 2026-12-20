@@ -41,7 +41,8 @@ acceptance that remains before the README documents the public app install.
    **every slower release-time check it names**, including `release-evidence`, before
    the tag. Update the docs (ROADMAP/VALIDATION and any behavior docs). Work the
    release checks in
-   [ACCEPTANCE.md](ACCEPTANCE.md) before the tag — nothing in it runs from
+   [ACCEPTANCE.md](ACCEPTANCE.md) before the tag, and remove the previous
+   candidate record there — nothing in it runs from
    `mise run check`, and that file is where a result is recorded. Follow its
    § Optional account-combination checks for the release classification of checks
    that require additional account combinations.

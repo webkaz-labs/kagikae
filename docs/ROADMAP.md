@@ -112,9 +112,8 @@ Existing relogin and original-store restore are described in [CLI.md](CLI.md)
 § kae preservation Semantics. Do not widen those mutation paths without affected
 acceptance.
 
-The uninstall/Packslip release is recorded in [RELEASE.md](RELEASE.md), with
-lifecycle evidence and limitations in [ACCEPTANCE.md](ACCEPTANCE.md)
-§ Uninstall and Packslip assessment. The operator-requested tree mode is implemented
+The uninstall/Packslip lifecycle evidence and limitations are in
+[ACCEPTANCE.md](ACCEPTANCE.md) § Uninstall and Packslip assessment. The operator-requested tree mode is implemented
 for claude, with its R3 real-machine check recorded through § Place navigation and the
 tree mode; its codex slice stays gated on R1 and R2 there.
 

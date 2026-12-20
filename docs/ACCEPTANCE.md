@@ -5125,8 +5125,9 @@ without an earlier digest, record version-level agreement rather than claiming
 identical bytes. A contrary incident, relevant drift, changed assertion or unclear
 impact requires the affected live check again, with the session protections below.
 
-Record which original results are reused, their original revision/date, the
-comparison and its limits. Reuse is not a new live run or assurance that a current
+Record which original results are reused, their original revision/date and the
+release tag or commit whose ACCEPTANCE.md still holds them (a later release
+removes the earlier candidate record), the comparison and its limits. Reuse is not a new live run or assurance that a current
 login is healthy. Re-run affected maintainer checks and isolated smokes; verify the
 newly published artifacts and installer. Application changes still require the
 affected live acceptance before release.

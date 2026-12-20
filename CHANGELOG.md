@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.28.0
+
+- `kae quota list --json` and the one-account report (`kae quota list --account`)
+  give a fresh row whose required window has zero remaining the status
+  `exhausted` instead of `available`, whether its reset is known or not; the
+  required windows and the order (`blocked`, then `stale`/`unknown`, then
+  `exhausted`) follow `kae quota pick` ([CLI.md](docs/CLI.md) § kae quota
+  Semantics). `quota pick` still gives such a row the reason `exhausted` with
+  `recheck_at`, or `missing_reset` when the reset is unknown.
+- Those reports and `kae quota pick --explain` add `credits` (`depleted`,
+  `not_depleted` or `unknown`) to every row and `stop_kind` (`time_based`,
+  `credits_depleted` or `unknown`) to a stopped row. Codex rows derive both from
+  the App Server's rate-limit response that carried the windows; Claude rows and
+  Codex rows observed only from the rollout read `unknown`. Watch launch
+  candidates carry neither.
+- `kae schema` adds `exhausted` to `quota_account_status` and
+  `quota_saved_status`, and the definitions `quota_credits` and
+  `quota_stop_kind`. Enum values may now be added without a schema version
+  change, and readers must accept unknown values ([CLI.md](docs/CLI.md) § kae
+  schema Semantics).
+
 ## v0.27.0
 
 - Cursor CLI and Grok Build are out of scope for now ([PRODUCT.md](docs/PRODUCT.md)

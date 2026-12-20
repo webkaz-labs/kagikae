@@ -1,36 +1,19 @@
 # Release Process
 
-## Current release — kae v0.27.0
+## Current release — kae v0.28.0
 
-Minor release. Breaking (exit codes): `kae use`, `kae add`, `kae relogin` and
-`kae run -s` now refuse opencode and agy with exit `5` (`unsupported`), and `kae
-doctor opencode` and `kae doctor agy` report an `unsupported` warning and exit
-`0`. OpenCode 2.5.1 moved its credentials into a database kae has not verified,
-and agy 1.5.x mirrors its token between the keychain and a fallback file, so a
-keychain-only switch can be reverted. Accounts captured before stay listed, and
-`kae env` and `kae run --env` are unchanged. A profile-wide `kae use`, `kae run
--s <profile>` and `kae rollback` drop a tool its adapter refuses as a whole,
-with one warning, and apply the rest; this includes cursor off macOS, which
-before failed the whole command with exit `5`. `kae use`, `kae run -s`, `kae use
--i`, `kae run -i`, `kae pin`, `kae run --shared-config` and `kae add` refuse a
-Codex login whose `auth.json` carries `other_sessions` (the second saved login
-of Codex's `chatgpt_account_switching`) with exit `10` (`unsafe_refused`),
-before any write for the switches; `kae add` refuses only after its login flow,
-a refused profile bind may already have written the tools before it, and `kae
-rollback` is not refused (CHANGELOG; [CLI.md](CLI.md) § kae use Semantics gives
-the remedy for each side). Cursor CLI and Grok Build are out of scope: the
-Desktop app no longer shows cursor, and the `cursor-agent` adapter stays
-unmaintained ([PRODUCT.md](PRODUCT.md) § Tool Tiers). `kae doctor` and a Copilot
-switch warn when Copilot may keep its token in plain text, which a switch does
-not move; the exit code is unchanged. v0.27.0 is the first release that
-publishes the Desktop app: the ad-hoc signed `kagikae-0.27.0.zip` (no
-Developer ID, no notarization), listed in the attested `checksums.txt`, and its
-mise launcher archive, signed as the Packslip project
-`github.com/webkaz-labs/kagikae/desktop` ([DISTRIBUTION-VERIFY.md](DISTRIBUTION-VERIFY.md)
-§ Desktop release publication). `scripts/install.sh --with-app` installs the app
-on macOS (Apple Silicon) from that ZIP (§ Desktop app through install.sh). State
-and JSON reports need no migration. Candidate assessment:
-[ACCEPTANCE.md](ACCEPTANCE.md) § v0.27.0 candidate.
+Minor release. Reader-visible JSON change: `kae quota list --json` and the
+one-account report now report a fresh row whose required window has zero
+remaining as `exhausted` rather than `available`, so a reader that took
+`available` to mean fresh evidence must read `observed_at` instead. Those
+reports and `kae quota pick --explain` add `credits` and, on a stopped row,
+`stop_kind`, derived for Codex from the App Server's rate-limit response and
+`unknown` otherwise. `kae schema` adds the new enum values and definitions and
+now states that enum values may be added without a schema version change
+(CHANGELOG; [CLI.md](CLI.md) § kae quota Semantics and § kae schema Semantics).
+State needs no migration: a saved App Server receipt without the new members
+reads as `unknown`. Candidate assessment:
+[ACCEPTANCE.md](ACCEPTANCE.md) § v0.28.0 candidate.
 
 ## Release procedure
 

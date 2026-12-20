@@ -7201,6 +7201,34 @@ refresh through this same `AuthManager` as the app-server measured here. Not
 established: whether the ChatGPT app gives its codex externally managed tokens,
 which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 1146).
 
+## v0.28.0 candidate
+
+The candidate adds the `exhausted` quota status and the `credits` and
+`stop_kind` row fields (CHANGELOG). Its isolated evidence is the Go suite:
+`internal/cmd` holds the status, pick and one-account cases, the stop-kind
+table validated against `kae schema`, and redaction through the root for
+`quota list`, `quota pick --explain` and `--account`; the adapter cases parse
+`rateLimitReachedType` and `credits` against the App Server schema of Codex
+0.179.0. Two tests were checked by mutation: moving the `hasCredits` branch ahead
+of the depleted check in `credits()`, and dropping the elapsed five-hour mark
+from `decodeSavedUsage`, each failed its test.
+
+A build of the candidate read the operator's saved quota on 2026-12-20 without
+writing it. `kae quota list --tool claude --json` and `--tool codex` exited 0;
+every row read `available` (none had a required window at zero) and `credits`
+`unknown`, with no `stop_kind`. The Codex rows were `unknown` because their saved
+App Server receipts were written by v0.27.0 without the new members, which the
+candidate reads as `unknown` as designed; `kae quota pick --tool codex --explain`
+showed the same row fields. A Codex row with a live `rateLimitReachedType` and a
+row at zero were not observed.
+
+The same day, before the candidate, the five-hour history of the active Claude
+account crossed a reset: the previous period ended at its reset with its last
+observation at 32%, the next period started as a separate period, and
+`if_previous_period_repeats` read half an hour before that reset had projected
+32% through its end. One period is not yet a measure of how often the previous
+pattern repeats.
+
 ## v0.27.0 candidate
 
 Assessed on 2026-12-20 (JST) at `0d059876`, the release summary commit above the

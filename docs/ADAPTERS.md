@@ -873,174 +873,24 @@ writes agy's keychain item or files. `kae doctor agy` reports one `unsupported`
 warning. Accounts captured earlier stay listed, their driver tokens
 (`agy-keychain`, `agy-file-snapshot`) stay readable in `account.toml`, and
 `kae env set agy …` / `kae run --env` are unchanged. `Identity` still reads
-`google_accounts.json`. Everything below this section describes the pre-stop model
-kae would restore from; none of it is in effect.
-
-Antigravity CLI keeps its state under `~/.gemini/antigravity-cli/`
-(`settings.json`, `log/`, `skills/`). In the pre-stop model, on macOS the credential
-lived in the login Keychain; on Linux/WSL headless setups it fell back to a credential file.
-
-### Drivers (before switching stopped)
-
-| Driver | Platform | Switched artifacts |
-|--------|----------|--------------------|
-| `agy-keychain` | macOS | Keychain item service `gemini`, account `antigravity`, captured and restored verbatim (matched by service **and** account) |
-| `agy-file-snapshot` | Linux/WSL | whole files `credentials.enc`, `credentials.json`, `oauth_creds.json` under `~/.gemini/antigravity-cli/` (whichever exist; names cover observed versions) |
-
-#### Keychain item contract (agy 1.0.10, 2026-06-18)
-
-An Antigravity login on macOS kept the credential in the **login Keychain**, not a file:
-
-- **service** `gemini` — **shared with the Gemini ecosystem**, so it alone does
-  not identify agy's item.
-- **account** `antigravity` — a **fixed literal** (not derived per tool home like
-  codex's), so kae matches by **service *and* account** and never reads,
-  writes, or deletes a `gemini` item under a different account.
-- **payload** a single opaque ~686-byte token (single line, not JSON, not a
-  JWT) — captured and applied **verbatim**. Structure guard = non-empty,
-  single line (no JSON parse, unlike codex).
-
-The `agy-keychain` driver reuses the verbatim-keychain pattern (as claude /
-cursor / codex): capture reads the live `gemini`/`antigravity` item's payload;
-apply upserts it back (`security add-generic-password -U -s gemini -a
-antigravity`, matched on service+account, so a sibling item is never touched).
-No delete-replace and no account reuse — the same shape as codex's keyring item,
-with a literal account instead of a derived one.
-`Detect`/`doctor` report the keychain item's presence on macOS. On Linux/WSL,
-when no credential file exists, `capture` fails with `auth_missing`, and
-`doctor` warns the keyring may be in use.
-
-**The keychain is not unconditional on macOS**, which the platform-only driver
-choice above cannot express: agy's auth package holds a keyring store *and* a file
-store behind one chooser that can pick the file — under an ssh / wsl / container /
-dbus detector, on a keyring timeout, on a keyring failure, and, since some release
-after 1.0.10, for a window after a timeout that it persists to disk. So a
-remote-shell session on a Mac can reach the file store and a bypass can outlive the
-run that caused it, and kae's keychain switch reaches neither.
-
-**That paragraph is a reading of literals, not of runs**; which build each was read
-from, what the messages say, and what nothing has observed are
-[VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions. Do not restate its
-counts here.
-
-kae **warns** (`env_conflict`) when one of those variables is set on macOS and
-does not model the file store there: the fallback file's path is not derivable
-from the binary, so declaring an artifact for it would write where nothing reads.
-It is at least none of the `credentialFiles` names, and the dbus detector adds no
-variable to warn on. Both rest on counts in [VALIDATION.md](VALIDATION.md)
-§ Upstream Literal Fingerprints — mostly recorded-zero rows, with one name kept out
-of the table on purpose, which that section explains. The Linux row's names are the
-2026-06-18 discovery and stay unverified against any later build.
-
-`kae add agy` is **`--no-login` only**: agy has no kae-drivable login
-(authentication is GUI/browser OAuth via the Antigravity app — no
-`login`/`auth`/`whoami` subcommand). agy's `Identity` reads the active Google
-account email from `~/.gemini/google_accounts.json` (`.active`). **Caveat, read
-2026-06-18 on 1.0.10: this file is legacy and may be stale** — agy does not name
-it, which is the recorded-zero fingerprint row for that filename in
-[VALIDATION.md](VALIDATION.md) § Upstream Literal Fingerprints. Antigravity
-resolves the live account from the opaque keychain token server-side and renders
-it only in the interactive banner; it no longer writes the account to disk
-(`google_accounts.json` is left at its old Gemini-CLI value, and the keychain
-token cannot be decoded). So auto-detection may record an out-of-date identity or
-none at all — this is expected, not a failure, and `kae add agy` succeeds either
-way. To record the real identity, pass it explicitly:
-
-```bash
-kae add --no-login --identity <email> agy <name>   # at capture time
-kae account set-identity agy <name> <email>         # backfill an existing account
-```
-
-identity is optional metadata (switching works without it); a missing one is
-reported as a calm note, never an error. An explicit `kae add agy <name>` still
-wins for the account name. agy home isolation (`use -i agy`) stays unsupported
-(no redirectable home env var); only credential switching is added.
-`ANTIGRAVITY_API_KEY` can be handled through env profiles (`kae env set agy ...`).
-
-### Preserved
-
-```text
-~/.gemini/antigravity-cli/settings.json
-~/.gemini/antigravity-cli/skills/  ~/.gemini/antigravity-cli/log/
-plugins / MCP / hooks / subagents
-```
+`google_accounts.json`. The former drivers are described in this file at commit
+946336dc.
 
 ## OpenCode
 
 ### Switching is stopped
 
 OpenCode 2.5.1 moved its credentials from `auth.json` into a credential table of
-its database, so the file patch described below no longer matches upstream, and
-the new store has not been re-verified ([ROADMAP.md](ROADMAP.md) § Tier-2 tools
-holds the conditions for switching again). Until then the adapter declares no
-artifact and refuses the tool as **unsupported on every platform**, the same way it
-refuses cursor off macOS; [CLI.md](CLI.md) § Exit Codes lists what is refused and
-how a profile skips it, and no refused operation writes opencode's files.
+its database, so kae's former file patch no longer matches upstream, and the new
+store has not been verified ([ROADMAP.md](ROADMAP.md) § Tier-2 tools holds the
+conditions for switching again). Until then the adapter declares no artifact and
+refuses the tool as **unsupported on every platform**, the same way it refuses
+cursor off macOS; [CLI.md](CLI.md) § Exit Codes lists what is refused and how a
+profile skips it, and no refused operation writes opencode's files.
 `kae run --env opencode` and `kae env` keep working: API-key environment
 variables never touch the store. Accounts captured earlier stay listed, and their
-identity and expiry still read from the saved snapshot. Everything below this section describes the pre-2.5
-model kae would restore from, and none of it is in effect.
-
-### Live auth locations (OpenCode before 2.5)
-
-OpenCode keeps credentials in `$XDG_DATA_HOME/opencode/auth.json` (default
-`~/.local/share/opencode/auth.json`, mode `0600`), one top-level key per
-provider. The ChatGPT-subscription login is the `openai` key:
-`{type, refresh, access, expires, accountId}`.
-
-This file is **mixed state**: sibling keys are independent provider
-credentials (API keys added via `opencode auth login`), which belong to env
-mode and must survive an account switch. It is patched via JSON Pointer
-only, never replaced.
-
-If `XDG_DATA_HOME` is already set in the environment, the adapter uses it as
-the live base path (absolute values only — a relative value is ignored per
-the XDG spec, as everywhere in kae). Global shared switching never sets or changes it.
-
-Two ways that file stops being what opencode reads, both **warned** on
-(`kae doctor`, `env_conflict`) rather than followed:
-
-- **`OPENCODE_AUTH_CONTENT`** carries an entire auth.json body inline and is
-  consulted *before* the file — `Auth.all()` returns
-  `JSON.parse(process.env.OPENCODE_AUTH_CONTENT)` and never opens auth.json.
-  opencode sets it itself for a workspace child process, so a session can
-  inherit one.
-- **a relative `XDG_DATA_HOME`**, which opencode joins against its own working
-  directory (it has no absolute-path check). kae keeps the spec-correct reading
-  and warns, because following upstream verbatim would resolve the value against
-  *kae's* cwd instead — trading a visible divergence for an invisible one.
-
-kae switches `auth.json` and nothing else. Two other stores exist and are
-deliberately not modelled: `account.json` (`{version, accounts, active}`), which
-1.17.3 **derives** from auth.json on every run and 1.17.4 stopped referencing at
-all (the filename appears in 1.16.2 too, but a bare `auth list` there does not
-produce the file), and the `credential` table in `opencode.db`, which 1.17.4
-populates from auth.json exactly once behind a `data_migration` marker and then
-leaves alone. Through 1.18.x `auth list` and `auth logout` read and write
-**auth.json**, so it is the live store, and the DB tables exist but stay empty outside
-1.17.4 (the opencode rows of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour
-Assumptions hold the measurements a version bump re-checks).
-
-### Driver
-
-| Driver | Platform | Switched artifacts |
-|--------|----------|--------------------|
-| `opencode-file-patch` | all | `auth.json` pointer `/openai` |
-
-An `auth.json` that does not parse as JSON fails the structure guard on
-read, and one whose root is not a JSON object is refused on write (both
-exit 10) — the file is never replaced wholesale. An `auth.json` without an
-`openai` entry is "not logged in" for kae: `capture` fails with
-`auth_missing` (exit 3), and `doctor` / `status` explain that only the
-ChatGPT subscription login is switched.
-
-### Preserved
-
-```text
-~/.local/share/opencode/auth.json -> all keys except /openai
-~/.config/opencode/               -> settings, skills, plugins
-~/.local/share/opencode/storage/  -> projects, sessions
-```
+identity and expiry still read from the saved snapshot. The former driver is
+described in this file at commit 946336dc.
 
 ## Cursor CLI (`cursor-agent`)
 
@@ -1166,8 +1016,8 @@ A **relative** value is followed but **warned** about (`kae doctor`,
 `env_conflict`): copilot resolves it against *its* working directory and kae is
 invoked from anywhere in the project, so the file kae writes is the file copilot
 reads only while both run from the same directory. Verbatim is still the closest
-kae can get — with the variable set there is no default to fall back to, unlike
-opencode's XDG case — so the warning is the guard, and `kae rollback` inherits
+kae can get — with the variable set there is no default to fall back to — so the
+warning is the guard, and `kae rollback` inherits
 the same condition because the backup records the target as given.
 
 One branch of the precedence is **invisible to kae**: `--config-dir` is a CLI
@@ -1263,7 +1113,7 @@ identical from the outside and are not the same fact:
 | claude | `CLAUDE_CONFIG_DIR` | verified, including how the keychain service name derives from it (§ Credential storage resolution) |
 | codex | `CODEX_HOME` | verified, including the canonicalized-path rule behind the keyring account |
 | agy | — | none known; agy's store choice depends on detectors kae cannot observe, and its file-store path is not derivable |
-| opencode | — | none known for the *home*; before 2.5, `XDG_DATA_HOME` moved the store but was read verbatim by opencode, so kae warned rather than following it (that warning is gone while switching is stopped, § OpenCode) |
+| opencode | — | none known for the *home*; no store is modelled while switching is stopped (§ OpenCode) |
 | cursor | — | none known; the keychain service names come from a build-time constant, not the environment |
 | copilot | — | **one exists and is verified** (`COPILOT_HOME`, the config dir itself, honored by kae for *reads*), but the isolation modes are not built for it. Demand-gated, not blocked — see [ROADMAP.md](ROADMAP.md) |
 
@@ -2471,11 +2321,8 @@ Chrome process for the selected data directory and checks which process
 receives keyboard input. An unconfirmed handoff keeps the original open
 request and approval attempt available.
 
-The opencode flow is a provider picker; picking a provider other than the
-OpenAI subscription leaves `/openai` unchanged, so `kae add` correctly
-refuses with `auth_unchanged` (exit 11) — kae switches only the
-subscription login. Both rows above are the pre-2.5 behaviour; while switching
-is stopped (§ OpenCode) `kae add opencode` and `kae relogin` exit `5` first.
+While switching is stopped (§ Antigravity CLI, § OpenCode), `kae add` and
+`kae relogin` for agy and opencode exit `5`.
 
 ## Account Identity (auto-detection)
 

@@ -96,8 +96,8 @@ invoked from anywhere in the project — so following it verbatim is not by itse
 the fix), and a store chosen by something outside the variable that still has an
 env-visible trigger (agy's pre-stop model: it skipped the keychain on an ssh/wsl
 detector, which reads variables, though its sibling container detector read
-`/.dockerenv` and its 1s keyring timeout had no proxy at all —
-[ADAPTERS.md](ADAPTERS.md) § Antigravity CLI). The third leaves **no proxy at all** — a
+`/.dockerenv` and its 1s keyring timeout had no proxy at all; that model is in
+[ADAPTERS.md](ADAPTERS.md) at commit 946336dc). The third leaves **no proxy at all** — a
 flag outranks the variable (copilot's deprecated `--config-dir` beats
 `COPILOT_HOME`) — and an unobservable branch must not be turned into a warning
 on the observable one; record it in `docs/ADAPTERS.md` and move on. In every

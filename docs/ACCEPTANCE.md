@@ -7292,7 +7292,25 @@ attribute, and the CLI and the app's helper were the same bytes as
 `desktop_cli_sha256`. The first run also wrote its installation receipt to the
 real state directory despite the other `--install-dir`; that receipt was
 removed. After the replacement no permission dialog appeared, and the menu-bar
-icon opened the panel (operator). Not checked: the browser download path.
+icon opened the panel (operator).
+
+With that v0.27.0 CLI on the live accounts the same day: `kae ls` and `kae
+doctor` exited 0, and `kae doctor opencode` and `kae doctor agy` reported only
+the `unsupported` warning with exit 0. `kae use opencode`, `kae use agy`, `kae
+add opencode`, `kae relogin opencode` and `kae relogin agy` each exited 5 with
+`unsupported`; `config.toml` and `state.json` were unchanged, while the
+running app's collection kept writing its own records. The browser download path
+was emulated, not run in a browser: the release's ZIP, given a Safari-style
+`com.apple.quarantine` attribute, matched `checksums.txt`; `ditto` carried the
+attribute to the app's files, `spctl` rejected the ad-hoc signed app as
+expected, and after `xattr -dr com.apple.quarantine` no attribute remained and
+`codesign --verify --deep --strict` passed; that copy was not launched.
+
+Still not run: a live account switch and session adoption (only `--dry-run`:
+a Claude switch rewrites the settings this agent's own session reads, and a
+Codex switch restarts the managed daemon while the operator's ChatGPT app is
+open), a relogin (needs a browser sign-in), and the previous-period comparison
+(no account has a complete previous period yet).
 
 ## v0.26.0 candidate
 

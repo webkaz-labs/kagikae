@@ -161,14 +161,11 @@ checks the review again and refuses any page other than the recognized
 approval page. In-flight
 work and existing sessions may still hold the previous credential. Leave
 their lifecycle to Claude Code and report when live adoption is unverified.
-The backends differ: in 2026-12-02 trials of stock 2.1.332 with fictional
-credentials, an open terminal on the file fallback used a new credential on its
-next turn, while one on a scoped Keychain item used it on a turn about 32
-seconds later. A shared switch (`kae use -s`) behaved the same way in 2026-12-07
-trials of 2.1.332 against a loopback provider: an open process's next turn used
-the new account on the file driver, and on a scoped Keychain item a turn about 34
-seconds after the switch did. The production Keychain and a switch during an
-in-flight request are untested. See [ROADMAP.md](ROADMAP.md#authentication-maintenance)
+The backends differ: with stock 2.1.332 (2026-12-02 and 2026-12-07, fictional
+credentials and a loopback provider), an open process used a new credential or a
+`kae use -s` switch on its next turn on the file fallback, and on a scoped
+Keychain item on a turn about 32–34 seconds later. The production Keychain and a
+switch during an in-flight request are untested. See [ROADMAP.md](ROADMAP.md#authentication-maintenance)
 for the remaining verification.
 
 ### Live auth locations
@@ -196,8 +193,7 @@ TTL-gated, not unconditional**:
 
 Since a credential in daily use refreshes well inside 24h, the cache is
 effectively never stale and a switched token would leave the previous account's
-identity on screen indefinitely (measured on Claude Code 2.1.220; supersedes the
-2026-06-14 unconditional-self-heal finding — docs/SCOPE-MODEL.md §6).
+identity on screen indefinitely (measured on Claude Code 2.1.220).
 
 After official sign-in, Claude Code can save the provider's user and
 organization IDs and granted scopes beside the credential in
@@ -216,10 +212,10 @@ evidence. It assumes a renewal keeps both IDs, a row of [VALIDATION.md](VALIDATI
 § Upstream Behaviour Assumptions. `kae doctor` reports a snapshot whose saved
 credential's IDs name another account than its identity record
 (`credential_owner_mismatch`, [CLI.md](CLI.md) § `kae doctor --json`).
-See [Quota history](DATA-MODEL.md#quota-history). In 2026-12-10 trials of stock
-2.1.339 against a loopback provider, a sign-in saved both IDs, and a refresh-token
-exchange whose provider omitted account metadata saved neither while the client
-still reported a login. The live provider and Keychain storage remain separate checks.
+See [Quota history](DATA-MODEL.md#quota-history). Stock 2.1.339 against a loopback
+provider (2026-12-10) saved both IDs at sign-in and neither after a refresh
+exchange whose provider omitted account metadata, while still reporting a login;
+the live provider and Keychain storage are unchecked.
 
 Two consequences of the TTL that are easy to misread as an upstream change:
 
@@ -242,21 +238,17 @@ after it succeeds). Isolation modes point `CLAUDE_CONFIG_DIR` at a kae-owned
 directory, where claude keeps its cache at `<dir>/.claude.json`, so that is where
 the bound account's cache is written. A snapshot with no recorded identity applies
 as **absent** — the cache is removed and claude refetches it — never left naming
-the account the bind replaced. Before this, `kae pin <tool> <account>` copied the
-credential and not the cache, so a bonded or isolated directory kept whatever
-account first ran in it: auth was correct and the display was not.
+the account the bind replaced.
 
 **That file is therefore private in a bound directory, by denylist**, and the
 reason is not shared by any other entry: a directory cannot both name its own
 account and live-share the file that records which account it is. Where the file
 sits depends on the environment — inside `CLAUDE_CONFIG_DIR` when the user sets one
 (so an entry of the real home, which `prepareBond` would link) and at
-`$HOME/.claude.json` when they do not (so not an entry at all, and never linked) —
-which means it used to be shared for one configuration and private for the other,
-by accident rather than by decision. Denying it makes both behave the same. The
-cost falls on whatever else claude keeps in that file — `projects`, `mcpServers`,
-onboarding, project trust, and anything it adds later — which stops being
-live-shared into a bond dir for the users who had that by chance
+`$HOME/.claude.json` when they do not (so not an entry at all, and never linked).
+Denying it makes both configurations behave the same. The cost falls on whatever
+else claude keeps in that file — `projects`, `mcpServers`, onboarding, project
+trust, and anything it adds later — which is not live-shared into a bond dir
 ([SCOPE-MODEL.md](SCOPE-MODEL.md) §6).
 
 A guard behind it (`identityTargetEscapes`) declines any per-directory identity
@@ -437,7 +429,7 @@ Two more consequences of kae switching a field claude maintains only lazily:
   load-bearing rather than an oversight: applying a snapshot writes its recorded
   identity into the live cache, so a recorded non-record makes both sides that same
   non-record — and no login can leave that state, because `/login` rewrites the keys.
-  Treating it as a refusal cost a measured logout on `run -s`. `keepSnapshotIdentity` is
+  Treating it as a refusal logs out `run -s`. `keepSnapshotIdentity` is
   normative, and it is where the ordering of the two predicates is explained; every
   refusal there also owes the caller somewhere for the declined copy to survive
   ([CLI.md](CLI.md) § kae use / § kae run Semantics).
@@ -561,7 +553,7 @@ environment, the adapter uses it as the live base path.
 | Driver | Status | Switched artifacts |
 |--------|--------|--------------------|
 | `codex-auth-json` | implemented | whole `~/.codex/auth.json` (file mode `0600`) |
-| `codex-keyring` | implemented (v0.8.3) | this codex home's `Codex Auth` keychain item (service + derived account), captured and restored verbatim |
+| `codex-keyring` | implemented | this codex home's `Codex Auth` keychain item (service + derived account), captured and restored verbatim |
 
 Store selection by `cli_auth_credentials_store`, which is **upstream's four-value
 enum**, not "keyring or else file":
@@ -592,10 +584,8 @@ marking it pending.
 
 #### Keyring item contract
 
-Source-confirmed, and **which release against** is [VALIDATION.md](VALIDATION.md)
-§ Upstream Behaviour Assumptions — this heading carried its own tag and date until
-2026-08-16, which is a second copy that goes stale without anything saying so, and
-did.
+Source-confirmed; **which release against** is [VALIDATION.md](VALIDATION.md)
+§ Upstream Behaviour Assumptions, not a tag here.
 
 - **service** `Codex Auth` — shared by **every** codex home.
 - **account** `cli|` + the first **16** hex characters of
@@ -608,11 +598,9 @@ did.
 **Every** keychain artifact kae ships is identified by **service + account**, and
 kae derives the account from the environment rather than reading it off the live
 item: claude's is `$USER` (its own validated rule, falling back to
-`claude-code-user`), cursor's the build-time constant `cursor-user`, codex's the hash below
-(agy's was the literal `antigravity`, before its switching stopped). Preferring the live item's account
-— which kae did for claude and cursor until 2026-07-31 — makes one item created
-under a stale account capture every later write while the tool reads the account
-its rule names. `TestKeychainSpecsAreAccountScoped` refuses a spec that is not
+`claude-code-user`), cursor's the build-time constant `cursor-user`, codex's the hash below.
+Preferring the live item's account would make one item created under a stale
+account capture every later write while the tool reads the account its rule names. `TestKeychainSpecsAreAccountScoped` refuses a spec that is not
 scoped.
 
 For codex specifically the item is identified by **service + account**, and one
@@ -621,12 +609,9 @@ home's account (`KeychainMatchAccount`); the structure guard is that the payload
 parses as a JSON object containing `/tokens`. Identity auto-detection reads that
 payload's `id_token` email / `account_id` just like the file store.
 
-Modelling the account as an opaque per-login id kae captured verbatim, under a
-service holding one item, is what made a switch **destructive**: kae deleted the
-item by service alone before writing, so switching codex removed another
-`CODEX_HOME`'s login (shipped through v0.12.0). A codex switch now issues no
-delete at all — an upsert of one item — and a `Codex Auth` item belonging to
-another home is not capturable as this home's credential.
+A codex switch issues no delete at all — an upsert of one item — because a delete
+by service alone removes another `CODEX_HOME`'s login, and a `Codex Auth` item
+belonging to another home is not capturable as this home's credential.
 
 Also confirmed in the same file: after a successful keyring write codex
 **deletes its `auth.json` fallback**, so a plaintext copy left beside a live item
@@ -634,14 +619,13 @@ is a credential nothing reads.
 
 ### Resident processes
 
-Observed on 0.160.0 (2026-10-06, below): a running codex keeps the credential it
-read when it started; on 0.160.1 the same day a daemon answered after a switch that
-it held no account. It re-read `auth.json` only on its own recovery path and
-discarded what it read when the account id on disk differed from the one it held,
-so a switch did not reach a process that was already running. Upstream declined a
-request to let a running session follow a changed `auth.json` (openai/codex#43010,
-closed as not planned; read 2026-10-06). What that leaves running, and how kae
-reaches each one:
+On codex 0.160.0 and 0.160.1 (2026-10-06) a running codex kept the credential it
+read when it started: it re-read `auth.json` only on its own recovery path and
+discarded what it read when the account id on disk differed (its log said
+`Skipping auth reload due to account id mismatch`), and a daemon could answer after
+a switch that it held no account. Upstream declined to let a running session follow
+a changed `auth.json` (openai/codex#43010, closed as not planned; read 2026-10-06).
+What that leaves running, and how kae reaches each one:
 
 | Process | What kae does |
 |---|---|
@@ -668,15 +652,12 @@ locks in its own home. The numbered SQLite files of the home (`state_5.sqlite`,
 and no rollout, so it did not count; that is a single observation. Compare these names again when codex moves to a new
 minor release: a process none of them fits counts as unknown.
 
-With codex-cli 0.160.1 in isolated homes against a mock provider (2026-10-07),
-a mixed file resulted when the outgoing account's refresh was already in flight
-at the switch: the file retained the new workspace ID alongside the outgoing
-account's rotated tokens. With Codex 0.171.0 (2026-11-22) the equivalent
-standalone fixture preserved the target file. A refresh
-requested after a shared switch can also cause the old server to adopt the
-target user's login within the same workspace for later turns. The standalone
-checks leave TUI and ChatGPT desktop behavior unverified. When a mixed file
-does occur, kae detects it by the conflict verdict below and refuses to file it
+A switch during the outgoing account's in-flight refresh left a mixed file (the new
+workspace ID beside the outgoing account's rotated tokens) with codex-cli 0.160.1
+(2026-10-07, mock provider); the same fixture preserved the target file with Codex
+0.171.0 (2026-11-22). A refresh requested after a shared switch can also make the old
+server adopt the target user's login within the same workspace for later turns; TUI
+and ChatGPT desktop behavior are unverified. When a mixed file does occur, kae detects it by the conflict verdict below and refuses to file it
 under an account ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § When a refusal destroys
 instead of preserving; the commands' behavior is in [CLI.md](CLI.md)).
 
@@ -763,18 +744,10 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   as that client and attribute threads to it that it did not start, and upstream's
   reserved names that leave the originator unchanged (`codex_app_server_daemon`,
   `codex-backend`) are the daemon's and the backend's own, not an interface offered
-  to other clients. Upstream sources for this item (rust-v0.160.1, read
-  2026-10-07): `app-server/src/request_processors/initialize_processor.rs` lines 19
-  (the reserved names), 130–132 (the originator and the user-agent suffix from
-  `clientInfo.name`), 152–164 (automatic login), 165–183 (the originator set once),
-  192–193 (the suffix replaced) and 212–218 (`userAgent` built after);
-  `login/src/auth/default_client.rs` lines 54 and 85–98 (one originator per
-  process), 141–146 (first-party originators), 152–175 (the user agent begins with
-  `<originator>/`) and 456–460 (the originator and user agent on requests);
-  `core/src/thread_manager.rs` lines 372–384 (threads take the originator);
-  `core/src/mcp_skill_dependencies.rs` lines 47–50 (no MCP-dependency installation
-  for other originators); `app-server/src/message_processor.rs` lines 971–972
-  (`Not initialized` before `initialize`).
+  to other clients. Upstream sources (rust-v0.160.1, read 2026-10-07):
+  `app-server/src/request_processors/initialize_processor.rs`,
+  `login/src/auth/default_client.rs`, `core/src/thread_manager.rs`,
+  `core/src/mcp_skill_dependencies.rs` and `app-server/src/message_processor.rs`.
 - **account key** the credential's account id, `tokens.account_id` in either
   store (`CredentialAccount`), compared with the daemon's. The key is opaque and never
   printed.
@@ -794,18 +767,11 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   any failure exits non-zero. The object has the shape `daemon version` prints,
   with `status` `restarted` and a `socketPath` under `CODEX_HOME` canonicalized,
   read by `ParseDaemonRestart` from the first JSON value printed. The new daemon
-  reads the login on disk when it starts. Upstream sources (rust-v0.160.1, read
-  2026-10-07): `cli/src/main.rs` lines 1292–1294 and 2329–2333 (one JSON line on
-  success, the error propagated otherwise); `app-server-daemon/src/lib.rs` lines
-  66–92 (the output and its `status` tokens), 321–325 (the socket path), 459–506
-  (`restart_with_settings`: stop, start, `wait_until_ready`, `Restarted`), 636–651
-  (`wait_until_ready`) and 1045–1063 (`socketPath` in the output);
-  `app-server-daemon/src/client.rs` lines 26 and 110–111 (the wait connects as
-  `codex_app_server_daemon`, a reserved name);
-  `app-server-transport/src/transport/mod.rs` lines 64–70 and
-  `utils/home-dir/src/lib.rs` lines 13–49 (the socket under `CODEX_HOME`
-  canonicalized); `login/src/auth/manager.rs` lines 2034–2041 (the login loaded once
-  at start).
+  reads the login on disk when it starts; the wait connects as
+  `codex_app_server_daemon`, a reserved name. Upstream sources (rust-v0.160.1, read
+  2026-10-07): `cli/src/main.rs`, `app-server-daemon/src/lib.rs`,
+  `app-server-daemon/src/client.rs`, `app-server-transport/src/transport/mod.rs`,
+  `utils/home-dir/src/lib.rs` and `login/src/auth/manager.rs`.
 - **status** `codex app-server daemon version`, whose JSON names `status` and
   `socketPath`, read by `ParseDaemonStatus` from the first JSON value printed
   (what follows it is ignored): `status` `running` with an absolute
@@ -832,29 +798,13 @@ comparing the `socketPath` that `codex app-server daemon version` reports for a
 running daemon with the declared one ([CLI.md](CLI.md) § `kae doctor --json`);
 `upstream_version` flagging a newer codex is the prompt to re-check these rows.
 
-**Observed 2026-10-06 on 0.160.0**, on one macOS machine, sending only the three
-read-only requests and issuing no login, logout, refresh or daemon command:
-
-- `codex --version` printed `codex-cli 0.160.0`; `codex app-server daemon version`
-  reported CLI, managed daemon and app-server at 0.160.0, `status` running, and the
-  `socketPath` above. `lsof` showed the daemon listening on the symlink's target.
-- The daemon's `account/read` named a different account from the `auth.json`
-  beside it, which had been rewritten about an hour after the daemon started.
-  codex's own log recorded `Skipping auth reload due to account id mismatch`
-  repeatedly from an earlier daemon, which then failed permanently on its revoked
-  token rather than adopt the account on disk.
-- Plain JSONL through `codex app-server proxy` got no answer. A WebSocket handshake
-  got `101 Switching Protocols`, and masked text frames got answers; an
-  `account/updated` notification arrived before the `account/read` answer.
-- The schema from `codex app-server generate-json-schema --experimental` documents
-  `refreshToken` as the flag that refreshes and lists no method that re-reads
-  `auth.json`. `codex app-server daemon restart` exists; it was **not executed**.
-- The ChatGPT app ran its own `codex … app-server` over stdio as a child of
-  `/Applications/ChatGPT.app`.
-
-No re-executor reaches these
-observations yet, so they are not in [VALIDATION.md](VALIDATION.md) § Upstream
-Behaviour Assumptions.
+On codex 0.160.0 (2026-10-06, macOS) the daemon listened on the symlink's target,
+plain JSONL through `codex app-server proxy` got no answer while a WebSocket
+handshake did (an `account/updated` notification can precede the `account/read`
+answer), the experimental schema listed no method that re-reads `auth.json`, and the
+ChatGPT app ran its own `codex … app-server` over stdio as its child. No re-executor
+reaches these observations, so they are not in [VALIDATION.md](VALIDATION.md)
+§ Upstream Behaviour Assumptions.
 
 The scheduled managed-login projection uses the shared-config quota transport
 for a bounded `account/read` with `refreshToken: false`. It compares both
@@ -907,24 +857,13 @@ project/.codex/  AGENTS.md  rules / hooks / MCP / skills
 
 ## Antigravity CLI (`agy`)
 
-> **Note:** The `gemini` adapter was removed in v0.6.0 after upstream retired
-> Gemini CLI for Antigravity on 2026-05-19. Captured gemini accounts remain on
-> disk untouched; use `agy` going forward.
-
 ### Switching is stopped
 
 Operator decision, 2026-12-19: agy credential switching is stopped for now, the same
-way opencode's is (§ OpenCode). A read-only inspection of agy 1.5.32 found that agy
-now mirrors and heals its token between the keychain item and a fallback file
-(`composite_token_storage`: `mirrorMetadataToFileToken`, `mirrorUpdateToFileToken`,
-`healKeyringTokenFromFile`, `healSplitKeyringToken`; its changelog for 1.5.25 says a
-keyring refresh no longer deletes the fallback file), so a keychain-only switch can be
-reverted from a stale file. It also falls back to a file for oversized credentials
-(1.4.6, 1.5.4) and for the remote-control daemon (1.5.27), and over SSH on macOS it
-uses the keychain when unlocked (1.5.16). The fallback path is probably
-`~/.gemini/jetski-standalone-oauth-token` (`DefaultTokenFilePath`), which is none of
-the names the Linux driver below captured. The findings and how they were read are the
-agy 1.5.32 row of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions;
+way opencode's is (§ OpenCode). agy 1.5.32 mirrors and heals its token between the
+keychain item and a fallback file, so a keychain-only switch can be reverted from a
+stale file, and it falls back to a file in further cases; the findings are the agy
+1.5.32 row of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions.
 `ROADMAP.md` § Tier-2 tools holds the condition for switching again.
 
 Until then the adapter declares no artifact and refuses the tool as **unsupported on
@@ -938,8 +877,8 @@ warning. Accounts captured earlier stay listed, their driver tokens
 kae would restore from; none of it is in effect.
 
 Antigravity CLI keeps its state under `~/.gemini/antigravity-cli/`
-(`settings.json`, `log/`, `skills/`). Before the stop, on macOS the credential lived
-in the login Keychain; on Linux/WSL headless setups it fell back to a credential file.
+(`settings.json`, `log/`, `skills/`). In the pre-stop model, on macOS the credential
+lived in the login Keychain; on Linux/WSL headless setups it fell back to a credential file.
 
 ### Drivers (before switching stopped)
 
@@ -948,10 +887,9 @@ in the login Keychain; on Linux/WSL headless setups it fell back to a credential
 | `agy-keychain` | macOS | Keychain item service `gemini`, account `antigravity`, captured and restored verbatim (matched by service **and** account) |
 | `agy-file-snapshot` | Linux/WSL | whole files `credentials.enc`, `credentials.json`, `oauth_creds.json` under `~/.gemini/antigravity-cli/` (whichever exist; names cover observed versions) |
 
-#### Keychain item contract (discovery 2026-06-18; driver shipped v0.8.6)
+#### Keychain item contract (agy 1.0.10, 2026-06-18)
 
-Real-machine discovery (an Antigravity login on macOS) found the credential in
-the **login Keychain**, not a file:
+An Antigravity login on macOS kept the credential in the **login Keychain**, not a file:
 
 - **service** `gemini` — **shared with the Gemini ecosystem**, so it alone does
   not identify agy's item.
@@ -966,12 +904,11 @@ The `agy-keychain` driver reuses the verbatim-keychain pattern (as claude /
 cursor / codex): capture reads the live `gemini`/`antigravity` item's payload;
 apply upserts it back (`security add-generic-password -U -s gemini -a
 antigravity`, matched on service+account, so a sibling item is never touched).
-No delete-replace and no account reuse — the same shape codex's keyring item now
-uses, with a literal account instead of a derived one.
-`Detect`/`doctor` report the keychain item's presence on macOS; the
-"kae cannot switch agy yet" warning is gone there. On Linux/WSL the file driver
-is unchanged: when no credential file exists, `capture` fails with
-`auth_missing`, and `doctor` warns the keyring may be in use.
+No delete-replace and no account reuse — the same shape as codex's keyring item,
+with a literal account instead of a derived one.
+`Detect`/`doctor` report the keychain item's presence on macOS. On Linux/WSL,
+when no credential file exists, `capture` fails with `auth_missing`, and
+`doctor` warns the keyring may be in use.
 
 **The keychain is not unconditional on macOS**, which the platform-only driver
 choice above cannot express: agy's auth package holds a keyring store *and* a file
@@ -981,11 +918,10 @@ after 1.0.10, for a window after a timeout that it persists to disk. So a
 remote-shell session on a Mac can reach the file store and a bypass can outlive the
 run that caused it, and kae's keychain switch reaches neither.
 
-**That paragraph is a reading of literals, not of runs**, and which build each was
-read from, what the messages say, and what nothing has observed are
-[VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, which owns the
-measurement. Do not restate a count from there here; three copies of one had to be
-collapsed into this sentence.
+**That paragraph is a reading of literals, not of runs**; which build each was read
+from, what the messages say, and what nothing has observed are
+[VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions. Do not restate its
+counts here.
 
 kae **warns** (`env_conflict`) when one of those variables is set on macOS and
 does not model the file store there: the fallback file's path is not derivable
@@ -1049,9 +985,8 @@ model kae would restore from, and none of it is in effect.
 
 OpenCode keeps credentials in `$XDG_DATA_HOME/opencode/auth.json` (default
 `~/.local/share/opencode/auth.json`, mode `0600`), one top-level key per
-provider. The ChatGPT-subscription login (native since the OpenAI
-partnership; the Claude subscription login was removed upstream in 2026-01)
-is the `openai` key: `{type, refresh, access, expires, accountId}`.
+provider. The ChatGPT-subscription login is the `openai` key:
+`{type, refresh, access, expires, accountId}`.
 
 This file is **mixed state**: sibling keys are independent provider
 credentials (API keys added via `opencode auth login`), which belong to env
@@ -1081,15 +1016,10 @@ deliberately not modelled: `account.json` (`{version, accounts, active}`), which
 all (the filename appears in 1.16.2 too, but a bare `auth list` there does not
 produce the file), and the `credential` table in `opencode.db`, which 1.17.4
 populates from auth.json exactly once behind a `data_migration` marker and then
-leaves alone. Measured across 1.16.2 / 1.17.3 / 1.17.4 / 1.18.5, and re-checked on
-1.18.16 (2026-08-16): `auth list` and
-`auth logout` read and write **auth.json**, so it is the live store — a logout
-empties auth.json and leaves the imported DB row in place. On 1.18.16 the DB half is inert: a
-fresh root's `opencode.db` still *has* the `credential` and `data_migration` tables —
-the schema is created either way, so their presence proves nothing — and both are
-**empty**, which is what says the import did not run. So it stays confined to the one
-release that performs it. That balance is what a
-version bump has to re-check ([VALIDATION.md](VALIDATION.md)).
+leaves alone. Through 1.18.x `auth list` and `auth logout` read and write
+**auth.json**, so it is the live store, and the DB tables exist but stay empty outside
+1.17.4 (the opencode rows of [VALIDATION.md](VALIDATION.md) § Upstream Behaviour
+Assumptions hold the measurements a version bump re-checks).
 
 ### Driver
 
@@ -1246,16 +1176,11 @@ That is recorded here rather than turned into a warning on `COPILOT_HOME`
 ([AGENTS.md](../AGENTS.md)).
 
 kae targets `config.json` and not the bare `config` file copilot's
-settings-migration loader falls back to when `config.json` is absent: the auth
-write seen in the 1.0.61 bundle was `writeKey("lastLoggedInUser", …)` into
-`config.json`, with no auth path reaching that fallback, so kae writes where an
-upstream login was measured writing. That reading has **not** been re-established
-on a later build — the key name it anchors on left `app.js`
-([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions), and on 1.0.129 it
-survives only as a native-module string and a documented field of the package's
-global-state schema, with the write itself untraced — and the live
-`~/.copilot/config.json` still carrying the key is consistent with it rather than
-proof of it.
+settings-migration loader falls back to when `config.json` is absent: the 1.0.61
+bundle's auth write was `writeKey("lastLoggedInUser", …)` into `config.json`, with
+no auth path reaching that fallback. On 1.0.129 the write is untraced — the key
+survives only as a native-module string and a global-state schema field
+([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions).
 
 The CLI has no native account-switch or logout command (only `copilot login`,
 an OAuth device flow). Tokens are env-overridable, precedence
@@ -1275,9 +1200,8 @@ trailing commas, and formatting survive (docs/DATA-MODEL.md). An unparseable
 config refuses with exit `10`; a config without `/lastLoggedInUser` is
 "not logged in" (`auth_missing`, exit 3).
 
-Multi-account switching is verified only on a single account so far; the
-cross-account behaviour (does repointing `/lastLoggedInUser` make copilot use
-the other keychain token) is a v0.7.0 acceptance item (docs/ROADMAP.md).
+Switching is verified on a single account only; whether repointing
+`/lastLoggedInUser` makes copilot use the other keychain token is unverified.
 
 ### Plain-text token store
 
@@ -1414,10 +1338,9 @@ say "the store", read it as whichever of the two that tool resolves:
   whose credential moves to a **different** store: a re-bind to another account, in
   any mode — the isolated one, and the shared and tree ones, whose single config
   store stays while the credential entry is re-keyed to the new account's store.
-  A `-s` ↔ `-i` toggle for the **same** account is not such a case and was listed
-  here as one until 2026-08-08: since the per-account
-  credential store both modes name that account's store, so the toggle moves the
-  sessions and leaves the credential where it is. The pass still has to walk that
+  A `-s` ↔ `-i` toggle for the **same** account is not such a case: both modes name
+  that account's store, so the toggle moves the sessions and leaves the credential
+  where it is. The pass still has to walk that
   directory's other stores, because a binding from **before** the split left its
   credential in the config store it is moving off, and reaching that is what makes a
   re-pin a migration rather than a leak.
@@ -1444,16 +1367,14 @@ say "the store", read it as whichever of the two that tool resolves:
   that account on disk. They confirm only if every reader that can speak names the account
   being harvested into; if they disagree the copy is kept, deliberately *not* reported as a
   conflict, because a live login's owner is not one bind's decision and nothing backs it up.
-  **Nothing outvotes that, including a `kae relogin` that ran the login itself** — an
-  override for exactly that was built and reverted (2026-08-16), and what it cost to
-  measure is worth more than the entry it came from. The override let the acting
-  directory's own confirmation win, gated on kae having seen the tool write its identity
-  label there; kae cannot see that. claude's identity artifact is a JSON pointer into the
-  mixed-state `~/.claude.json`, so the **file's** write time says only that claude wrote
-  something — a startup does — while the **record's** own bytes do not move at all for a
-  relogin as the account that directory is already labelled with, since `/login` rewrites
-  `accountUuid`, `emailAddress` and `organizationUuid` unconditionally and to the same
-  values. A review reproduced the file-time version filing a sibling's refreshed token
+  **Nothing outvotes that, including a `kae relogin` that ran the login itself**: letting
+  the acting directory's own confirmation win would need kae to see the tool write its
+  identity label there, and kae cannot. claude's identity artifact is a JSON pointer into
+  the mixed-state `~/.claude.json`, so the **file's** write time says only that claude
+  wrote something — a startup does — while the **record's** own bytes do not move at all
+  for a relogin as the account that directory is already labelled with, since `/login`
+  rewrites `accountUuid`, `emailAddress` and `organizationUuid` unconditionally and to
+  the same values. An override keyed on the file time files a sibling's refreshed token
   into this account's snapshot, from a flow that exited non-zero and logged nobody in.
   So the disagreement refuses for every caller, and what the refusal carries instead is
   the **directories that disagree** (`harvestRefusal.Disagreeing`), because that is
@@ -1463,7 +1384,7 @@ say "the store", read it as whichever of the two that tool resolves:
   directory the operation acts for is itself one of those readers. A sibling's disagreement
   is evidence that the copy is somebody's live login, not a licence for an unrelated bind to
   spend it, and a majority of one is no different from a majority: without that condition a
-  brand-new directory's first bind destroyed the only copy of a sibling's login.
+  brand-new directory's first bind destroys the only copy of a sibling's login.
   A caller that has just torn a binding down says so, because otherwise the delete path
   erases its own evidence — `kae unpin --purge` may only delete once nothing points at the
   store, which is the moment there is no reader left to confirm the copy it is about to
@@ -1479,8 +1400,8 @@ say "the store", read it as whichever of the two that tool resolves:
   path kae
   could not resolve, or a target that resolves outside the store (a pre-v0.16.0 bind
   linked it to the real home, so it labels *that*) all refuse. With one reader its own
-  reason is the refusal's reason; summarising them all as "no cache to compare" claimed
-  something kae had not observed about a reader whose cache was there and unreadable.
+  reason is the refusal's reason; summarising them all as "no cache to compare" would claim
+  something kae has not observed about a reader whose cache is there and unreadable.
   This matters most for a store that is shared —
   by every account a `-s` directory ever bound, and by every directory bound to one
   account: its credential can legitimately belong
@@ -1504,8 +1425,8 @@ say "the store", read it as whichever of the two that tool resolves:
   directory bound to the account, so overwriting it is not the binding directory's call,
   and under single-use rotation it ends the login everywhere. Reachable on **every first
   bind**, because the config dir attribution reads is created moments earlier and a shared
-  bind links no identity cache into it; measured 2026-08-08, where binding a second
-  worktree to an account in daily use destroyed the only copy that could still refresh.
+  bind links no identity cache into it: without the skip, binding a second worktree to an
+  account in daily use destroys the only copy that can still refresh.
   Every refusal other than the attribution one still overwrites, deliberately — stated as
   the condition rather than as a count, since a new reason would otherwise become an
   uncounted third: a `Conflicting` copy is provably another account's, so this account's
@@ -1513,16 +1434,15 @@ say "the store", read it as whichever of the two that tool resolves:
   nor date keeps the older behaviour because keeping it would leave a corrupted store
   unrepairable by `kae pin`
   ([ROADMAP.md](ROADMAP.md) owns that trade-off). Nothing of kae's is written for that artifact when the copy is kept — not the credential,
-  not the stale-file sweep, and **not the identity label**, which is the half that had to be
-  measured: kae's own label is the evidence a later bind's attribution reads, so writing it
-  let the next `kae pin` confirm against a cache kae had planted and harvest the very copy
-  the first bind refused (measured 2026-08-08 — another account's token filed under this
-  one's name). Absence is the honest record, and the next cache in that directory is the
+  not the stale-file sweep, and **not the identity label**: kae's own label is the evidence
+  a later bind's attribution reads, so writing it would let the next `kae pin` confirm
+  against a cache kae had planted and harvest the very copy the first bind refused, filing
+  another account's token under this one's name. Absence is the honest record, and the next cache in that directory is the
   tool's own. **A keep also retracts a label it can show is stale**, and that is not the
   same statement as "writes nothing": leaving one there is the way a keep destroys what it
   kept — the next run's fragment names the new account, so the directory is one of the
   store's readers, its stale label is its only reading, and `Conflicting` overwrites the
-  copy the first run preserved (two identical `kae pin` calls, measured 2026-08-08). What
+  copy the first run preserved (two identical `kae pin` calls). What
   makes a label stale is the **mode**, not the reader set: a shared config dir is one per
   pin×tool, so a change of account leaves kae's own label from the previous one; an
   account-keyed dir (isolated, and the globally isolated home) only ever held labels
@@ -1534,27 +1454,25 @@ say "the store", read it as whichever of the two that tool resolves:
   write touches at all (a pre-split store, whose copy the write leaves alone because it
   writes to the account's store instead). Where the write does replace, it still says so: a
   message that implies a copy survived when kae could not back it up is the thing AGENTS.md
-  forbids, and one fixed string broke it in the unreadable arm.
+  forbids, in the unreadable arm too.
   A kept copy is not stranded: once the tool has run there, attribution has honest evidence
   and the next bind harvests it — **unless the readers disagree**, which no bind resolves
-  and `kae relogin` in the drifted directory does, at a price the command now states
+  and `kae relogin` in the drifted directory does, at a price the command states
   rather than implies: the login replaces whatever is in the store, and the copy the
   disagreement is about is precisely the one kae could not attribute. Relogin
   preserves it independently before the harvest and refuses to launch if preservation
-  fails (docs/CLI.md § kae preservation Semantics). This addresses the 2026-08-08
-  measurement where the remedy lost the other account's only refreshable copy.
-  The last binding's `kae unpin
-  --purge` harvests before it deletes — measured 2026-08-08, end to end, keep → purge a sibling (kept, with the
-  refcount named) → purge the last one (harvested into the snapshot, then removed);
+  fails (docs/CLI.md § kae preservation Semantics).
+  The last binding's `kae unpin --purge` harvests before it deletes: purging a sibling
+  keeps the copy and names the refcount, and purging the last one harvests it into the
+  snapshot, then removes it;
 - the pair kae holds to: never file a copy it cannot attribute under an account, and never
-  destroy one either. Both directions were reachable while attribution for the account's
-  shared store read the *directory's* identity cache — since the split that is evidence
-  about a different object. In shared mode the cache carries the **previous** binding's
-  label, so a re-bind between two accounts read `Conflicting` (the arm that overwrites)
-  about a store the label says nothing about and destroyed a live credential; and a cache
-  that legitimately named this account confirmed a copy another directory had poisoned.
-  Reading the *readers* instead closes both, and the residue is stated where it belongs
-  rather than as a caveat on the pair: a reader kae labelled itself
+  destroy one either. Attribution for the account's shared store reads the *readers*, not
+  the acting directory's identity cache, which is evidence about a different object: in
+  shared mode it carries the **previous** binding's label, so a re-bind between two
+  accounts would read `Conflicting` (the arm that overwrites) about a store the label
+  says nothing about, and a cache that legitimately names this account would confirm a
+  copy another directory had poisoned. The residue is stated where it belongs rather than
+  as a caveat on the pair: a reader kae labelled itself
   ([ROADMAP.md](ROADMAP.md) § Attribution reads a label kae may have written itself) and a
   bound directory that was **moved** (§ A moved bound directory);
 - the snapshot's payload **shape** must match the artifact being written.
@@ -1617,9 +1535,9 @@ tool has one, see § Credential storage resolution).
 
 It exists because copies of one credential cannot coexist. claude's refresh token
 rotates single-use, so of all the copies of one account's login only the one that
-refreshed last still works: two worktrees bound to one account each held their own
-copy, and the first refresh in either one logged the other out — up to eight hours
-later, inside the tool, with every offline check in kae green. The harvest
+refreshed last still works: two worktrees bound to one account that each hold their own
+copy log each other out at the first refresh — up to eight hours later, inside the
+tool, with every offline check in kae green. The harvest
 ([ROADMAP.md](ROADMAP.md)) keeps a *sequence* of directories working; only one copy
 makes them work at the same time.
 
@@ -1630,8 +1548,8 @@ What follows from that, and what a change here must keep:
   credential entry is not — which is why `kae pin <tool> <account>` rewrites that
   entry in those modes even though it leaves the config entry alone;
 - **a globally isolated home reads the same store.** `kae use -i` and `kae run -i`
-  export the pair as well. Their home is already per-account, so it would have been
-  easy to leave them out — and then that home would be the copy the design forgot;
+  export the pair as well. Their home is already per-account, but leaving them out
+  would make that home a second copy;
 - **it is the account's, not the directory's, so a bind never deletes it.** The
   sweep that removes a superseded per-directory item does not apply: that item is
   addressable from nowhere once its binding is gone, while this store is a path kae
@@ -2005,11 +1923,9 @@ and a directory bound before an entry was denied — by an upgrade, or by
 stop sharing), and the real home **no longer has it at all**.
 
 In shared mode the real home's own listing is what states the intent, so an entry
-that has left it is no longer intended. That second case used to be out of reach
-because the retraction walked the real home's entries: bond a directory with
-`CLAUDE_CONFIG_DIR` set and then unset it, and `<bondDir>/.claude.json` kept
-pointing into the old config dir forever, declined by the identity-write guard on
-every pin with no remedy but deleting the link by hand.
+that has left it is no longer intended: bond a directory with `CLAUDE_CONFIG_DIR` set
+and then unset it, and the retraction removes `<bondDir>/.claude.json`'s link into the
+old config dir, which the identity-write guard would otherwise decline on every pin.
 
 **A real home kae cannot enumerate, or one that lists nothing shareable, is not an
 intent.** Both leave the intended set empty without meaning "share nothing" — an
@@ -2037,11 +1953,9 @@ home; the credential and identity are private-copied.
 The opt-in list refuses **the same set the shared bind denies** — the same table, not
 a copy of it — and for the same two reasons: `.credentials.json` / `auth.json`
 because the directory must authenticate as its own account, and `.claude.json`
-because it must be able to *name* its own account. That second one is the
-correction: this field's rule used to be about credentials only, so the identity
-cache — which is not one — could be opted in, and a link back to the real home then
-made every isolated directory display whatever the real home displayed, whichever
-account it was logged in as.
+because it must be able to *name* its own account: an identity cache linked back to
+the real home would make every isolated directory display whatever the real home
+displays, whichever account it is logged in as.
 
 `isolated_shared_items` is the opt-in share list: default is empty (full
 isolation). Re-running `kae pin` refreshes opt-in shared-item links and the
@@ -2126,13 +2040,10 @@ The switch takes no lock beyond the pin lock.
 The identity cache is one per tree, so when the account changes the label there is the
 previous account's; it follows the shared bind's rule ([CLI.md](CLI.md) § kae pin
 and mise init Semantics). The switch reaches the next claude launched in the tree.
-A claude already running there was observed once, on 2026-10-03 on macOS with Claude Code
-2.1.284 and two real accounts: in a directory bound with `kae pin -t`, a claude
-running as `main` was open when `kae pin claude side` ran in a second terminal of
-the same directory. A claude launched there afterwards showed `side` in
-`/status`, and its `/resume` listed the first claude's conversation. The first
-claude's `/status` still showed `main`, and its further exchanges, one several
-minutes later, worked with no login prompt and no error. Whether it refreshed its
+Observed once (Claude Code 2.1.284, macOS, 2026-10-03): a claude already running in
+the tree kept showing the previous account and kept working for several minutes with
+no login prompt, while one launched after the switch showed the new account and
+listed the first one's conversation in `/resume`. Whether the first refreshed its
 token in that window was not observed, so kae makes no claim about what a running
 claude does when its token next refreshes.
 
@@ -2313,8 +2224,6 @@ dispatch and again before starting the client. It uses the same transaction
 and reports the managed-store outcome separately from the saved login's expiry
 estimate. The browser pass of the automatic job tries a renewal only with the
 same account-scoped consent; no build provides one yet, so it starts none.
-An unreleased development build reserved exchanged grants as
-`claude-renewal-<digest>` entries in the data directory; kae no longer reads them.
 
 The launcher links existing `settings.json`,
 `settings.local.json`, `CLAUDE.md`, `keybindings.json`, `projects`, `sessions`,
@@ -2406,9 +2315,7 @@ run and save the same file, so kae writes it under Claude Code's own save lock:
 the directory `.claude.json.lock` beside the file in its resolved directory,
 made with `mkdir`. Claude Code 2.1.346 takes that lock for each save of the
 file, re-reads the file under it, and skips its save while another holder has it
-(observed 2026-12-18 with that version in an isolated home: a member added while
-Claude ran survived Claude's next save, and a lock held by another process made
-Claude log `Lock file is already being held` and save nothing). kae waits up to
+(observed 2026-12-18 in an isolated home). kae waits up to
 one second while the lock is held, reads the file again under the lock and
 replaces it atomically, then removes the lock only while it is still the
 directory kae made. When the lock stays held, by a save in progress or a lock a
@@ -2582,10 +2489,10 @@ at 64); an explicit name always wins. The per-tool source:
 |------|-----------------|
 | claude | `~/.claude.json` `oauthAccount.emailAddress` — also a switched artifact, so it names the account kae last applied, not the one that logged in last |
 | codex | `auth.json` `id_token` email claim (JWT), else `tokens.account_id`. A login whose conflict verdict is a Conflict (§ Resident processes) is refused at capture, whatever account name its email would give |
-| opencode | the `/openai` access token's `https://api.openai.com/profile` email claim (JWT), else `/openai` `accountId` (an opaque UUID; v0.8.8 prefers the email) |
+| opencode | the `/openai` access token's `https://api.openai.com/profile` email claim (JWT), else `/openai` `accountId` (an opaque UUID) |
 | copilot | `config.json` (JSONC) `/lastLoggedInUser.login` |
-| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email the Antigravity login writes (v0.8.7; the keychain token itself is opaque) |
-| cursor | `cursor-agent status` prints `✓ Logged in as <email>` (discovery 2026-06-16: single line, no ANSI, exit 0); the `Identifier` (v0.8.3) parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, or an empty identity is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. |
+| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email the Antigravity login writes (the keychain token itself is opaque) |
+| cursor | `cursor-agent status` prints `✓ Logged in as <email>` (observed 2026-06-16: single line, no ANSI, exit 0); the `Identifier` parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, or an empty identity is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. |
 
 A detection failure (logged out, unreadable, or sanitizes to empty) is a usage
 error naming the explicit form, never a silent fallback. Identity reads only

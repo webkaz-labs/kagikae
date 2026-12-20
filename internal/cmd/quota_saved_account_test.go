@@ -177,20 +177,23 @@ func TestQuotaSavedAccountExhausted(t *testing.T) {
 		received time.Time
 		windows  []usagelimit.Window
 		want     constants.QuotaSavedStatus
+		// fiveHourElapsed is the watch cache's codex_five_hour_elapsed mark.
+		fiveHourElapsed bool
 	}{
-		{"claude five-hour at zero", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, reset), seven(10, reset)}, constants.QuotaSavedExhausted},
-		{"claude unknown reset at zero", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, time.Time{}), seven(10, reset)}, constants.QuotaSavedExhausted},
-		{"claude weekly missing", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, reset)}, constants.QuotaSavedAvailable},
-		{"claude stale at zero", constants.ToolClaude, now.Add(-usageReadingTTL), []usagelimit.Window{five(100, reset), seven(10, reset)}, constants.QuotaSavedStale},
-		{"codex weekly only at zero", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{seven(100, reset)}, constants.QuotaSavedExhausted},
-		{"codex elapsed five-hour still required", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{five(10, now.Add(-time.Second)), seven(100, reset)}, constants.QuotaSavedAvailable},
-		{"codex with headroom", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{five(10, reset), seven(90, reset)}, constants.QuotaSavedAvailable},
+		{"claude five-hour at zero", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, reset), seven(10, reset)}, constants.QuotaSavedExhausted, false},
+		{"claude unknown reset at zero", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, time.Time{}), seven(10, reset)}, constants.QuotaSavedExhausted, false},
+		{"claude weekly missing", constants.ToolClaude, now.Add(-time.Minute), []usagelimit.Window{five(100, reset)}, constants.QuotaSavedAvailable, false},
+		{"claude stale at zero", constants.ToolClaude, now.Add(-usageReadingTTL), []usagelimit.Window{five(100, reset), seven(10, reset)}, constants.QuotaSavedStale, false},
+		{"codex weekly only at zero", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{seven(100, reset)}, constants.QuotaSavedExhausted, false},
+		{"codex elapsed five-hour still required", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{five(10, now.Add(-time.Second)), seven(100, reset)}, constants.QuotaSavedAvailable, false},
+		{"codex with headroom", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{five(10, reset), seven(90, reset)}, constants.QuotaSavedAvailable, false},
+		{"codex marked elapsed five-hour still required", constants.ToolCodex, now.Add(-time.Minute), []usagelimit.Window{seven(100, reset)}, constants.QuotaSavedAvailable, true},
 	} {
 		report := quotaSavedAccountReport{Tool: constants.QuotaTool(tc.tool), Account: "main", Status: constants.QuotaSavedUnavailable, EvaluatedAt: now}
 		cached := usageEntry{
 			Tool: tc.tool, Account: "main", Origin: constants.UsageOriginRemote, CapturedAt: capturedAt,
 			ObservedAt: tc.received.Add(-time.Second), ResponseAt: tc.received, SnapshotAt: tc.received, Windows: tc.windows,
-			ClaudeCaptureVerified: tc.tool == constants.ToolClaude,
+			ClaudeCaptureVerified: tc.tool == constants.ToolClaude, CodexFiveHourElapsed: tc.fiveHourElapsed,
 		}
 		report.applySavedQuota(capturedAt, cached, managedCodexReceipt{})
 		if report.Status != tc.want {

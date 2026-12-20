@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"math"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -94,21 +93,23 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 		cached.providerReceiptTimesOrdered(now)
 	cachedConfirmed := cached.CapturedAt.Equal(capturedAt) && (codexWatchReceipt || verifiedClaudeReceipt(cached, now))
 	managedConfirmed := managed.valid(capturedAt, now)
-	// source is the reading that supplies the windows, elapsed ones included.
-	var windows, source []usagelimit.Window
-	var limit codexRateLimitState
+	// view is the reading that supplies the windows, read as the tool-wide
+	// list reads it.
+	var windows []usagelimit.Window
+	var view usageView
 	if cachedConfirmed {
 		if windows = usagelimit.Fresh(cached.Windows, now); len(windows) > 0 {
-			source = cached.Windows
+			view = cachedUsageView(cached, windows, now)
 			report.ObservedAt, report.ReceivedAt = cached.ObservedAt.UTC(), cached.ResponseAt.UTC()
 		}
 	}
 	if managedConfirmed && managed.ReceivedAt.After(report.ReceivedAt) {
 		if fresh := usagelimit.Fresh(managed.Windows, now); len(fresh) > 0 {
-			windows, source, limit = fresh, managed.Windows, managed.rateLimit()
+			windows, view = fresh, managed.replay(fresh, now)
 			report.ObservedAt, report.ReceivedAt = time.Time{}, managed.ReceivedAt.UTC()
 		}
 	}
+	limit := view.codexRateLimit
 	for _, w := range usagelimit.Normalize(windows) {
 		report.Windows = append(report.Windows, makeQuotaAccountWindow(w))
 	}
@@ -117,8 +118,7 @@ func (report *quotaSavedAccountReport) applySavedQuota(capturedAt time.Time, cac
 		report.Status = constants.QuotaSavedStale
 	case len(windows) > 0:
 		report.Status = constants.QuotaSavedAvailable
-		fiveHour := slices.ContainsFunc(source, func(w usagelimit.Window) bool { return w.ID == constants.UsageWindowFiveHour })
-		if checkRequiredWindows(string(report.Tool), fiveHour, report.Windows, now).exhausted() {
+		if checkRequiredWindows(string(report.Tool), view.reportsFiveHour(), report.Windows, now).exhausted() {
 			report.Status, report.StopKind = constants.QuotaSavedExhausted, limit.stopKind()
 		}
 	case !cachedConfirmed && len(cached.Windows) > 0 || !managedConfirmed && len(managed.Windows) > 0:
@@ -218,6 +218,7 @@ func decodeSavedUsage(data []byte, tool, name string) (usageEntry, error) {
 			SnapshotAt            time.Time         `json:"snapshot_at"`
 			Windows               savedQuotaWindows `json:"windows"`
 			ClaudeCaptureVerified bool              `json:"claude_capture_verified"`
+			CodexFiveHourElapsed  bool              `json:"codex_five_hour_elapsed"`
 		}
 		if err := json.Unmarshal(raw, &receipt); err != nil {
 			return usageEntry{}, err
@@ -226,6 +227,7 @@ func decodeSavedUsage(data []byte, tool, name string) (usageEntry, error) {
 			Tool: tool, Account: name, Origin: receipt.Origin, CapturedAt: receipt.CapturedAt,
 			ObservedAt: receipt.ObservedAt, ResponseAt: receipt.ResponseAt, SnapshotAt: receipt.SnapshotAt,
 			Windows: receipt.Windows, ClaudeCaptureVerified: receipt.ClaudeCaptureVerified,
+			CodexFiveHourElapsed: receipt.CodexFiveHourElapsed,
 		}
 	}
 	return target, nil

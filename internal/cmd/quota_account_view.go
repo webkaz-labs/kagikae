@@ -206,9 +206,7 @@ func newDecidedQuotaAccountView(acc account.Account, view usageView, credential,
 		Credential: constants.Must[constants.QuotaCredential](string(credential.State)), ReloginBy: stampOrEmpty(credential.ReloginBy),
 		Windows: []quotaAccountWindow{}, credentialDeadline: decision.ReloginBy,
 	}
-	row.fiveHourReported = view.elapsedCodexFiveHour || slices.ContainsFunc(view.Windows, func(window usagelimit.Window) bool {
-		return window.ID == constants.UsageWindowFiveHour
-	})
+	row.fiveHourReported = view.reportsFiveHour()
 	if f := view.statuslineFallback; f != nil && (f.ResetsAt.IsZero() || f.ResetsAt.After(now)) &&
 		(view.claudeReplay == noClaudeReplay || !f.ObservedAt.After(now)) {
 		row.StatuslineFallback = f

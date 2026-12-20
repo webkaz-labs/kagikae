@@ -120,6 +120,14 @@ func hasElapsedFiveHour(windows []usagelimit.Window, now time.Time) bool {
 	})
 }
 
+// reportsFiveHour reports a reading with a five-hour window, current or
+// elapsed, which makes that window required (checkRequiredWindows).
+func (v usageView) reportsFiveHour() bool {
+	return v.elapsedCodexFiveHour || slices.ContainsFunc(v.Windows, func(window usagelimit.Window) bool {
+		return window.ID == constants.UsageWindowFiveHour
+	})
+}
+
 func cachedUsageView(entry usageEntry, fresh []usagelimit.Window, now time.Time) usageView {
 	view := usageView{
 		Source: constants.UsageSourceCache, ObservedAt: entry.ObservedAt,

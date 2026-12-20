@@ -486,11 +486,12 @@ func loginEstimateDate(deadline, now time.Time) string {
 // claude/account could not be verified and what clears it (docs/CLI.md
 // § Claude shared-config relogin). ok is false for no or an unknown reason.
 func managedLoginUnverifiedNote(account string, reason constants.ClaudeLoginReason) (note message, ok bool) {
+	nextCheck := msgf("The next check records it: kae run claude %s, or the next pass of automatic login maintenance when it is on", account)
 	switch reason {
 	case constants.ClaudeLoginReasonBindingUnverified:
-		return msgf("claude/%s: the saved deadline check does not match the current managed login, which changed after it (for example a sign-in or a token refresh). The next check records it: kae run claude %s, or the next pass of automatic login maintenance when it is on", account, account), true
+		return msgf("claude/%s: the saved deadline check does not match the current managed login, which changed after it (for example a sign-in or a token refresh). %s", account, nextCheck), true
 	case constants.ClaudeLoginReasonObservationUnusable:
-		return msgf("claude/%s: the saved deadline check could not be used. The next check replaces it: kae run claude %s, or the next pass of automatic login maintenance when it is on", account, account), true
+		return msgf("claude/%s: the saved deadline check could not be used. %s", account, nextCheck), true
 	case constants.ClaudeLoginReasonMetadataUnavailable:
 		return msgf("claude/%s: the Keychain metadata of the managed login could not be read to check its saved deadline. Run kae ls again", account), true
 	case constants.ClaudeLoginReasonSelectionUnverified:

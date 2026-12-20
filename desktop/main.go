@@ -130,7 +130,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 	dark := flags.Bool("dark", false, tr("dark appearance for an offline render", "画像出力のダーク表示"))
 	width := flags.Int("width", panelWidth, tr("activity demo/offline render width, 360–1600", "タイムライン試作・画像の幅（360〜1600）"))
 	height := flags.Int("height", panelHeight, tr("activity demo/offline render height, 300–1200", "タイムライン試作・画像の高さ（300〜1200）"))
-	renderView := flags.String("render-view", "overview", tr("offline view: overview or management", "画像の画面: overview または management"))
+	renderView := flags.String("render-view", "overview", tr("offline view: overview, management or settings", "画像の画面: overview、management または settings"))
 	summaryHelper := flags.String("summary-helper", "", tr("absolute Apple topic helper path; activity demo only", "Apple 作業名ヘルパーの絶対パス（タイムライン試作のみ）"))
 	lunaCodex := flags.String("luna-codex", "", tr("absolute Codex path with an existing file-backed ChatGPT login; fictional activity demo only", "ファイル型の ChatGPT ログインがある Codex の絶対パス（架空のタイムライン試作のみ）"))
 	activityCurrent := flags.Bool("activity-current", false, tr("open current Codex saved tool records in a separate window", "現在の Codex の保存されたツールの記録を別ウィンドウで表示"))
@@ -231,7 +231,7 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 		}
 		return 0
 	}
-	if (*renderView != "overview" && *renderView != "management") || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
+	if !slices.Contains([]string{"overview", "management", "settings"}, *renderView) || (*renderView != "overview" && *render == "") || flags.NArg() != 0 || *width < 360 || *width > 1600 || *height < 300 || *height > 1200 {
 		fmt.Fprintln(os.Stderr, invalidArguments)
 		return 2
 	}
@@ -333,7 +333,11 @@ func runDesktop(language string, args []string, stdin io.Reader, startParentPilo
 			return 2
 		}
 		view := a.View
-		if *renderView == "management" {
+		switch *renderView {
+		case "management":
+			view = a.ManagementView
+		case "settings":
+			a.ShowManagementSettings()
 			view = a.ManagementView
 		}
 		tt := renderTester(view, *width, *height, *dark, tr("en", "ja"))

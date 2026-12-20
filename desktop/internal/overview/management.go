@@ -462,6 +462,12 @@ func (a *App) reloginGuideFocus(key string) string {
 	return paletteButtonKey
 }
 
+// ShowManagementSettings puts Management on its Settings page, as an offline
+// render of that page needs.
+func (a *App) ShowManagementSettings() {
+	a.setManagementSection(managementSettings)
+}
+
 func (a *App) ShowManagementOperation() {
 	if a.automaticRenewal.writing() || a.claudeRenewal.writing() {
 		a.setManagementSection(managementSettings)

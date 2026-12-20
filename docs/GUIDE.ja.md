@@ -710,7 +710,7 @@ Claude のグローバルの専用ホームが管理ログインを参照して�
   Claude が送信の前にアカウント選択を出して止まることがあります。
 - `codex` は、Codex の設定 `daemon_auto_start` が有効なら管理デーモンにつながります。切替の後に kae が
   デーモンを再起動するので、開いている会話も次のターンから新しいアカウントで動きます
-  （[codex-cli 0.177.3 での観測](ACCEPTANCE.md#codex-direct-sessions-across-a-shared-switch-2026-12-16)）。
+  （2026-12-16 に codex-cli 0.177.3 で観測）。
 - 管理デーモンを通らない codex のセッション（`--no-daemon`、または自動起動が無効）は切替に従わず、
   起動時のアカウントのまま動きます。ターンが終わってから終了し、同じディレクトリで
   `codex --no-daemon resume <session-id>` を実行してください。
@@ -1109,12 +1109,12 @@ codex は、ChatGPT アプリ、管理デーモン（`codex app-server daemon`�
 状態を変えないので、デーモンには接続も再起動もしません。
 この表示は `--quiet` でも消えず、終了コードも変えません。
 上流のデーモンの再起動（`codex app-server daemon restart`）は、デーモンに接続したクライアントで
-実行中のタスクの終了を、上限の時間まで待ってから、デーモンを再起動します（上流のソースと観測による。
-数値と出典は [ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running tasks and the quit dialog）。
+実行中のタスクの終了を、上限の時間（既定 60 秒、0〜300 秒）まで待ってから、デーモンを再起動します
+（2026-10-06 に読んだ rust-v0.160.1 の上流のソースと、codex 0.160.1 での観測による）。
 kae は再起動を 30 秒まで待ち、終わらなければ待つのをやめて警告します。再起動のコマンドは
 止めず、kae とは別のセッションで実行するので、Ctrl-C で kae を止めても、端末を閉じても止まりません。
 kae が待つのをやめた後も再起動は続き、新しいデーモンを起動することを観測しました。上限の時間を
-過ぎても終わらないタスクは中断されます（[ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's limit, the app's n and an isolated daemon）。
+過ぎても終わらないタスクは中断されます（2026-10-06 に codex 0.160.1 で観測）。
 新しいデーモンが起動していない場合は、警告に表示されるコマンドを実行してください。
 kae がデーモンに接続するのは、デーモンを再起動しうる実行、`kae doctor --yes`、手動の `kae sessions codex` だけです。切替の実行の中では、kae が再起動したデーモンに接続しません。
 切替の後に手動で確認すると、その接続が再起動したデーモンの最初のクライアントになる場合があります。

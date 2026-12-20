@@ -525,8 +525,7 @@ is the safe direction.
   organization it started as. After a switch, such a conversation does not
   send its next request under the new login unless the pair has a persistent
   approval: it stops before sending, at a choice made by the person (observed
-  2026-12-14,
-  [ACCEPTANCE.md](ACCEPTANCE.md#claude-conversation-account-binding-2026-12-14)).
+  2026-12-14).
   Which pairs offer a persistent approval is not settled: one resume at
   startup across organizations offered none, while the real home holds an
   approval for a pair across organizations. Such a conversation is pending

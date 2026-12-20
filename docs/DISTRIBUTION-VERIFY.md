@@ -288,8 +288,9 @@ The file is a staging output, not distributed trust. Running its task runs its
 commands, so do not let mise read it until its bytes match a SHA-256 obtained
 through an independently authenticated channel. The
 [Desktop launcher](#desktop-launcher) pins that SHA-256 in an archive to be
-signed and runs mise with the configuration loading recorded in the
-[synthetic one-step trial](ACCEPTANCE.md#desktop-app-with-stable-cli--synthetic-zip-trial-2026-12-10).
+signed and runs mise with the fixed-file combination it describes: in a trial
+with mise 2026.12.2 (2026-12-10), the only combination that read that file alone
+beside unrelated global, system, home and project configurations.
 
 `TestDesktopDeclarationFromStageResult` compares the whole file for a fixed
 result. `TestDesktopDeclarationRefusesForeignResult` refuses malformed JSON,
@@ -309,8 +310,9 @@ parses the generated TOML and runs its task script with `/bin/sh`, a stub for
 `mise` and logging CLI fixtures. When the installed helper is replaced right
 after the check, only the private copy runs, with the expected arguments. A
 helper with another digest and a missing helper run nothing. Each run leaves
-`TMPDIR` empty. How mise 2026.12.2 read a generated file is
-recorded in [ACCEPTANCE](ACCEPTANCE.md#desktop-mise-declaration-shape).
+`TMPDIR` empty. With that combination, mise 2026.12.2 (2026-12-10) listed only a
+generated file, kept its task script unchanged and set
+`MISE_BREW_CASK_OPT_APPDIR` below the temporary home.
 
 ### Desktop launcher
 
@@ -377,8 +379,12 @@ link with a stub `mise`. The stub sees one `mise run install` from the private d
 owner-only copy with the declaration's bytes, the three settings, that
 directory as `TMPDIR` and the caller's HOME and `XDG_CONFIG_HOME`. A changed
 byte or a missing declaration runs no mise, mise's exit 10 is the launcher's, and each run leaves `TMPDIR`
-empty, a relative one included. The run with actual mise is recorded in
-[ACCEPTANCE](ACCEPTANCE.md#desktop-launcher-pair-with-actual-mise).
+empty, a relative one included. On 2026-12-10, an unsigned launcher run through a
+`.mise-bins` link with mise 2026.12.2, beside unrelated configurations in each
+location mise reads and a `MISE_ENV` variant, placed the app and a byte-identical
+CLI with a release receipt and read none of them. A `miserc.toml` is read before
+configuration even then: one with an `[env]` table made the inner mise fail to
+parse it.
 
 #### Desktop launcher signature
 

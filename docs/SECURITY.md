@@ -1092,7 +1092,8 @@ exits. A failed persistence check leaves the outcome unconfirmed.
 
 Kae does not stop a Codex App Server that may be renewing a login. The
 provider can have replaced the login before Codex saves it, so ending the
-process between the two [loses the login](ACCEPTANCE.md#codex-processes-ending-during-a-login-renewal).
+process between the two loses the login: with Codex CLI 0.177.3 and a loopback
+provider (2026-12-16), `SIGKILL`, or `SIGTERM` just after start, lost it every time.
 The idle renewal and the standalone quota read run under a detached guard that
 holds the leases. When kae stops waiting or exits with a request unanswered,
 the guard keeps the server's input open for 50 more seconds, past the 45
@@ -1306,7 +1307,8 @@ with `open` and never quits one.
   file of mode `0600`. The access token in it is live until it expires, as in the
   saved login.
 - The app sends the token of its login for revocation when the user signs out
-  ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by kae). kae starts it with
+  (observed 2026-12-17 with the app's bundled Codex 0.178.0-alpha.5 against a local
+  provider, as are the proxy results below). kae starts it with
   `CODEX_REVOKE_TOKEN_URL_OVERRIDE` naming a closed port of this Mac, so signing out
   deletes the copy and revokes nothing. A login made inside the app is not revoked
   either; to revoke it, sign out of the session in the ChatGPT account's own settings.
@@ -1356,8 +1358,7 @@ other runs only check that the socket exists. Every limit below governs the cred
   either.
 - kae makes no network call for the probe. The daemon itself was not seen to
   contact the network to answer `account/read` with `refreshToken: false` in its
-  steady state ([ACCEPTANCE.md](ACCEPTANCE.md) § Third part: idle reads, running
-  tasks and the quit dialog). When its workspace-routing cache has no answer — for
+  steady state (observed on codex 0.160.1, 2026-10-06). When its workspace-routing cache has no answer — for
   example when its own discovery at start-up has not succeeded, as offline, or its
   auth has changed since — the probe's `initialize` alone makes the daemon send its
   discovery request to the backend, the request it also sends on its own when it
@@ -1365,8 +1366,7 @@ other runs only check that the socket exists. Every limit below governs the cred
   meets a 401, refreshes it, only while the stored login names the account it
   holds, as it does for any client. A failing discovery makes `account/read` answer with an error, which
   kae reads as `unknown` and does not restart on
-  ([ACCEPTANCE.md](ACCEPTANCE.md) § Fourth part: a restart past kae's limit, the
-  app's n and an isolated daemon). The probe carries no credential; the daemon
+  (observed on codex 0.160.1 in an isolated home, 2026-10-06). The probe carries no credential; the daemon
   sends its own.
 
 **The restart runs outside the per-tool locks.** The locks serialize kae's own

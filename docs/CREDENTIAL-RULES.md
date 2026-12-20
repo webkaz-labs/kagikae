@@ -460,7 +460,7 @@ home and for a further Codex of an account. The second has the rules of the firs
 `kae app open` ([CLI.md](CLI.md) § kae app Semantics) writes the account's login
 into the app home with `tokens.refresh_token` emptied and every other byte as it
 was. An empty token, rather than a missing one or another `auth_mode`, is what the app
-accepts ([ACCEPTANCE.md](ACCEPTANCE.md) § ChatGPT apps opened by kae). With the token the
+accepts (observed 2026-12-17 with the ChatGPT app 26.1212.32238). With the token the
 app and the saved login would be two live copies of one rotating grant.
 
 - **What can be copied.** Only a login kae can describe in full: ChatGPT mode, one
@@ -490,7 +490,7 @@ login ([CLI.md](CLI.md) § A second Codex on one account). It is the app's copy 
 `chatgptAuthTokens`, Codex's mode for tokens that another program supplies. In the app's shape a
 Codex on a terminal asks for a renewal in the last five minutes and then shows its sign-in
 screen, even while the access token still works; in this one it asks for none, and signing out
-sends no token ([ACCEPTANCE.md](ACCEPTANCE.md) § Login copies for a further Codex). The app
+sends no token (observed 2026-12-17 with codex-cli 0.177.3 against a local provider). The app
 does not accept this mode.
 
 - kae reads each place in its own shape only. A login of the other shape there is one kae did not

@@ -2494,8 +2494,9 @@ Choosing Luna shows the destination and the input fields before generation.
 One ephemeral `codex exec` uses an empty working directory and a read-only
 descriptor bound to the current Codex login file. The guard checks the complete
 outbound inference request before dispatch, and the app verifies the returned
-label against its supplied ordinals. See the
-[guarded transport trial](../docs/ACCEPTANCE.md#guarded-signed-in-luna-transport-2026-11-25).
+label against its supplied ordinals. A guarded Codex 0.171.0 build (2026-11-25)
+returned a validated label for fictional input and, in a signed AppKit trial,
+for one summary of the current Codex session.
 
 Use fictional events to establish the projection and summary behavior first.
 Real source selection, permitted content fields, continuous collection and

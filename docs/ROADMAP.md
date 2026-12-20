@@ -2437,77 +2437,6 @@ Alongside the slices:
   ([ADAPTERS.md](ADAPTERS.md) § Live auth locations). Done when it is read on each app
   and recorded there.
 
-- **A test that forgets to install a runner must fail before it reaches a credential
-  program** (recorded 2026-08-09, closed for `internal/cmd` in v0.18.1).
-  `runner.Default` otherwise falls back to
-  `runner.Local`, so a test that never calls `runner.With` executes the real program and
-  passes on a developer's laptop. Two live instances were found the day CI first ran
-  on the v0.17.0 branch, and only one of them failed anything: `pinHereAs` ran the
-  real `security` and wrote **956** items into the operator's login keychain across
-  two days of `mise run check` — the gate AGENTS.md says must never touch the real
-  environment — while on linux the same call had no `security` and failed two tests.
-  The second, `TestR6OnlyClaudeCanBeDeclined`, only *read*, so nothing failed
-  anywhere; what it silently did was let the operator's login state decide which
-  tools the guard inspected.
-  Both are fixed at their call sites, and that is what makes this worth recording:
-  **a per-site fix does not close the class**, because the next omission is just as
-  quiet. `internal/cmd` therefore installs a process-wide baseline in `TestMain`:
-  unstubbed credential programs fail loudly at `runner.Default`, and the independent
-  `RunInteractive` and `RunWithEnv` seams reject every unstubbed call. Diagnostics name
-  the seam and redacted argv without stdin or extra environment values;
-  `TestRunnerGuardRefusesCredentialProgramsWithoutLeakingPayloads` keeps that boundary.
-  Three measurements explain why the baseline has this shape. All three are from
-  the 2026-08-09 recording above and move with the suite — they are why the
-  baseline is shaped this way, not counts anything keeps current.
-  First, `go test ./...` issued **171** real `git rev-parse --git-common-dir
-  --show-prefix` calls through the seam, all legitimate — `ensureGitExcluded` needs a
-  real repository layout — so the guard has to name the credential programs
-  (`security`, `secret-tool`) rather than refuse everything, or it fails the wrong
-  things. (`TestEnsureGitExcludedLeavesEveryWorktreeClean` makes nine more deliberate
-  git calls, but through `exec.Command` directly rather than the runner, so they would
-  be invisible to such a guard and cannot constrain its design either way.)
-  Second, **that exemption leaves a hole in the same breath**: real git means
-  `ensureGitExcluded` appends to the `$GIT_COMMON_DIR/info/exclude` of whatever
-  repository contains the temp dir — measured at **292 lines, 146 entries, per suite
-  run**, and it accumulates run over run. The defaults on macOS and ubuntu put
-  `TMPDIR` outside any repository, which is the only reason this is not already
-  happening — but `mise.toml` reads `TMPDIR` in many places, so a per-project value
-  would write those lines into kagikae's own `.git/info/exclude`. A denylist that
-  exempts git cannot see it; bounding `TMPDIR` for tests is the separate half.
-  Third, `runner.Default` is **one of three seams**. `runner.RunInteractive` and
-  `runner.RunWithEnv` are their own package-level vars with their own overrides
-  (`withInteractive`, `withRunWithEnv`), and a `TestMain` on the first would not touch
-  them. `RunInteractive` inherits the operator's stdio and takes an arbitrary child
-  command, so a forgotten override there is worse than a forgotten `runner.With`;
-  instrumenting all three seams shows no live instance of either today (the only
-  non-git execs through `runner.Default` are `cat` and `false`, from
-  `internal/runner`'s own tests).
-  `TestTMPDIRGuardRejectsAWorktreeBeforeTestsRun` keeps the separate half: the package
-  refuses to start when `os.TempDir()` is inside a Git worktree, before any test can
-  append to that worktree's common exclude file. It ignores inherited `GIT_DIR` and
-  `GIT_WORK_TREE`, which describe a caller-selected repository rather than the temp
-  directory; `TestTMPDIRGuardIgnoresInheritedGitRepositoryOverrides` is the positive
-  control.
-  A **separate** gap surfaced by the same review and older than it: `keychainSim` could
-  catch a keychain item deleted under the *wrong* account but not one deleted with **no
-  account scoping at all**. Dropping `-a` used to short-circuit to a match, record the
-  delete, and let `TestUnpinPurgeRemovesACredentialNothingElseBinds` pass. Measured:
-  replacing
-  `DeleteItemForAccount(…, sp.KeychainAccount)` with `DeleteItem(ctx, sp.Target)`
-  survived the whole suite, identically before and after the fixture work. That is the
-  v0.12.0 defect's own shape (an item addressed by service alone). The simulator now
-  refuses that unscoped delete without changing its item or operation log;
-  `TestKeychainSimRejectsUnscopedDelete` keeps both the refusal and an account-scoped
-  positive control.
-
-- **Two assertions in the harvest block still pass when the thing that reads the
-  snapshot is broken** (recorded 2026-08-09, **fixed 2026-09-05**). In
-  [VALIDATION.md](VALIDATION.md) § Harvesting a credential, A3, B3, B2 and E now pair
-  each negative `snap … | grep -c …` with a tagged positive consumer of the same
-  account's snapshot. `scripts/harvest-smoke-selftest.sh` replaces that section's
-  `snap()` with an empty reader, runs the block through `smoke-run.sh`, and requires all
-  four tagged lines to fail. `mise run release-evidence` runs that bounded mutation.
-
 - **The smoke guards have no test, and four changes switched one off without
   anything noticing** (recorded 2026-08-09, **fixed 2026-09-05**).
   `scripts/smoke-run-mutations.sh` is a closed table pairing each current guard with a
@@ -2516,18 +2445,6 @@ Alongside the slices:
   table has one pair for each current guard and runs at release time through
   `mise run release-evidence`. The runner's own baseline is required to pass before
   either set mutates it.
-
-- **[ACCEPTANCE.md](ACCEPTANCE.md)'s `## Real-…` headings confirm each other's
-  citations** (measured 2026-08-16, **fixed 2026-09-05**). The expiry-observation
-  heading now starts with `Credential-expiry`, leaving one declared `Real-machine` name.
-  `TestTheCitedAcceptanceSectionsHaveNoFirstWordRival` keeps both citation words unique
-  across headings and line-opening bold labels.
-
-- **`derived_cleared` reads the whole file, so a comment can satisfy it** (recorded
-  2026-08-10, **fixed 2026-09-05**). The derivation is limited to the runner's `env -u`
-  stanza, from its opening through the following `HOME=` assignment. The fast
-  `drop-cleared` mutation removes one real unset while leaving the header's mention in
-  place and requires the disagreement guard to fail.
 
 - **CI runs a subset of the gate; `docs-check` was the one step whose price fell**.
   Compare `mise.toml`'s local gate with `check.yml`'s and `platforms.yml`'s steps for
@@ -2547,61 +2464,23 @@ Alongside the slices:
   measurement.
   Descriptions of CI, including release procedures, must preserve the subset distinction.
 
-- ~~**One paragraph in `PRODUCT.md` is architecture**~~ (recorded 2026-08-11, **fixed
-  2026-08-14**). The `**Mechanisms.**` paragraph is now
-  [ARCHITECTURE.md](ARCHITECTURE.md) § Switch Mechanisms, and § Concurrency Boundary is
-  folded into § Product Boundaries as its opening paragraphs.
-  What is kept is why the first draft of this entry was wrong, since nothing in the
-  result records it: that draft named § Switching Surface and § Concurrency Boundary as
-  whole sections and priced a section-level move, because it classified by the **topic
-  word** (*locks*, *mechanisms*) rather than
-  by the question the passage answers. Reading them said otherwise — a scope ×
-  environment table plus verb semantics is a primary journey, which the standard's
-  charter for `PRODUCT.md` explicitly includes, and a user-visible limit on what can run
-  at once is a product boundary, while its mechanism was already owned separately by
-  [ARCHITECTURE.md](ARCHITECTURE.md) § Locking with no overlap. So the work was a
-  paragraph move plus a same-file fold, and it cost nothing in citations: everything
-  `git grep 'Switching Surface'` finds names the heading, or the table under it that
-  `tools/devtools/cmd/docscan/main.go`'s calibration note recorded pairing against a `RELEASE.md`
-  entry since deleted, and the move leaves both in place — while no citation anywhere resolved to § Concurrency Boundary,
-  which is why folding it repointed nothing. Derive both rather than reading a count
-  here; what counts as a citation is where the figures in this tree disagree. Both greps
-  also match this entry's own prose, which names both sections, so neither is ever empty
-  and neither answer is the hit count.
-  One thing the entry never mentioned and the fix had to carry: `PRODUCT.md`'s own
-  opening still said both sections read as architecture and were queued for a move, a
-  claim this entry had already withdrawn above. That is the instance;
-  [DOCUMENTATION.md](DOCUMENTATION.md) § References and content moves owns the resulting check.
-
 - **The standard's own docs check cannot run clean, and this repository forked it instead
-  of fixing it** (recorded 2026-08-11, **not fixed here** — the fix belongs upstream; the
-  duplication half is gone, see the end of this entry).
-  `scripts/check-docs.sh` kept the required-file list and the link walk from the standard's
-  `assets/template-project/scripts/check-docs.sh` — reachable in the user-level
-  `go-cli-tooling` skill, since this repository no longer carries a copy of the standard
-  ([AGENTS.md](../AGENTS.md) says why). It re-implemented both, because both are wrong
-  there, and every tool on this standard will hit the same two defects. First: that script
-  asserts only the files under `docs/`, while its own § Required Files also names
-  `README.md`, `AGENTS.md` and `CLAUDE.md` — described and then checked by nothing.
-  Second: its link extractor is a bare `grep -Eo` with no fence or code-span stripping, so
-  it reported the bracketed example inside `` `[X.md](X.md)` `` formerly used in
-  `AGENTS.md` as a broken target — **the standard's script cannot pass on a repository that uses
-  the citation idiom the standard itself teaches**, and since the template wires it into
-  `mise run check` the symptom is a gate blocking a commit on correct prose.
-  Both fixes are properties of markdown rather than of kae, so they belong in the chezmoi
-  source.
-  What is already settled: dropping the bundle removed the required-file half of the
-  duplication rather than fixing it. That half existed only to track the standard's
-  § Required Files, which cannot be tracked from here now, and re-deriving it from a
-  hand-copied literal is the defect the derivation was built to avoid — so the check
-  shrank to what is genuinely kae's, the Documentation Map shape plus the root documents whose
-  content no link walk vouches for, and its header records what deleting the derivation
-  cost. The link walk is still a second implementation, which is why this entry stays open. Note that
-  `mise run docs-scan` cannot see any of it: that program compares `.md` files, and this
-  duplication lives in a shell header and a Go package comment. It said "shell and Python
-  headers" until the link extractor stopped being Python — the concept survived the sweep
-  that repointed the two hits naming the old directory, which is the class this file's own
-  entries keep describing.
+  of fixing it** (**not fixed here** — the fix belongs upstream). The standard's
+  `assets/template-project/scripts/check-docs.sh`, reachable in the user-level
+  `go-cli-tooling` skill ([AGENTS.md](../AGENTS.md) says why this repository carries
+  no copy), asserts only the files under `docs/`, although its own § Required Files
+  also names `README.md`, `AGENTS.md` and `CLAUDE.md`. Its link extractor is a bare
+  `grep -Eo` with no fence or code-span stripping, so it reports a bracketed
+  `` `[X.md](X.md)` `` example as a broken target: **the standard's script cannot pass on a
+  repository that uses the citation idiom the standard itself teaches**, and the
+  template wires it into `mise run check`. Both fixes are properties of markdown
+  rather than of kae, so they belong in the chezmoi source.
+  `scripts/check-docs.sh` keeps only what is kae's — the Documentation Map shape plus
+  the root documents whose content no link walk vouches for — and its header records
+  what dropping the required-file derivation cost. The link walk is still a second
+  implementation, which is why this entry stays open. `mise run docs-scan` cannot
+  see this duplication: it compares `.md` files, and the duplication lives in a shell
+  header and a Go package comment.
 
 - **This repository has no `CLAUDE.md`, which the upstream standard's § Required Files
   still requires as a thin import of `AGENTS.md`** (operator request, 2026-09-30; the
@@ -2615,126 +2494,55 @@ Alongside the slices:
   makes `CLAUDE.md` conditional on the agent version.
 
 - **The claim-reconciliation stage has one slice in the gate and no general
-  implementation** (recorded 2026-08-10 as unbuilt, **partly built** 2026-08-13).
-  `tools/devtools/cmd/docscan/main.go`'s header names a
-  four-stage docs scan; stage 2 (duplication) is what that program does, and stage 3 —
-  reconciling a claim one document makes *about another* against what the other one says
-  — has no general implementation. One slice of it is now in the gate:
+  implementation** (partly built). `tools/devtools/cmd/docscan/main.go`'s header names
+  a four-stage docs scan; stage 2 (duplication) is what that program does, and stage 3 —
+  reconciling a claim one document makes *about another* against what the other one
+  says — has no general implementation. One slice is in the gate:
   `tools/devtools/cmd/docrefs` refuses a citation naming a section its target declares
-  nowhere, which is the narrowest claim-about-another-document there is — the target's
-  own headings answer it, with no reading needed. **Read its header for what it does not
-  reach before trusting a clean run**; the list is there rather than here because it has
-  already grown once, and a copy of it would go short the way every enumeration in this
-  tree has. What that slice does **not** touch is the shape the rest of this
-  entry describes: whether the content under a name that does exist still says what the
+  nowhere. **Read its header for what it does not reach before trusting a clean run.**
+  It does not check whether the content under a name that exists still says what the
   citation claims.
-  [DOCUMENTATION.md](DOCUMENTATION.md) § Evidence and mutable claims covers one shape
-  of it: a quantity written beside a `§` citation, swept for by
-  `scripts/sweep-quantities.sh` over the diff's added lines and triaged by hand. That sweep
-  is a net rather than a proof by its own admission, and what it still misses is the
-  argument for tooling rather than prose — **that script's header** is normative for the
-  list, and listing it here as well would go short the moment a review round finds another,
-  which has happened. Two of the holes it used to disclose were
-  closed instead, by joining each line to its predecessor and allowing words between the
-  number and the noun; what no widening of an added-lines sweep can reach is the shape
-  this entry exists for, **a quantity on a line the diff never touches**.
-  Stage 3 needs a definition covering the claim-forms seen so far, and they do not all
-  have the same standing: a quantity beside a `§` citation and a count of something in the
-  writer's *own* file — which one diff can change while writing it — have each been
-  measured here, and so, since 2026-08-13, has the file-level analogue of it: a
-  reference naming *content* of a document that still exists, after a trim removed
-  the content. Trimming this file's shipped records left one in every surface that
-  cited this file at the time — release notes by a wide margin then, though that class
-  has since gone with the release entries, and a design-rationale document,
-  an acceptance log, a user-facing error message and code comments — each found only
-  by reading every reference to this file, after a detector written for the class
-  failed its own positive control. Count them from the diff rather than from a number
-  written here. The `§`-heading form above stays unobserved and is the harder one: a
-  `§` grep sees that the heading exists and never what is under it.
-  Not queued, and that header is
-  where the yield argument is normative rather than here: every release-breaking docs
-  defect so far came from stage 4, running the executable blocks.
+  [DOCUMENTATION.md](DOCUMENTATION.md) § Evidence and mutable claims covers one shape:
+  a quantity written beside a `§` citation, swept for by `scripts/sweep-quantities.sh`
+  over the diff's added lines and triaged by hand. **That script's header** is
+  normative for what it misses; no added-lines sweep can reach **a quantity on a line
+  the diff never touches**.
+  Stage 3 needs a definition covering the claim-forms observed so far: a quantity
+  beside a `§` citation, a count of something in the writer's *own* file, and a
+  reference naming *content* of a document that still exists after a trim removed
+  the content (found only by reading every reference to the trimmed file). A `§`
+  grep sees that a heading exists and never what is under it.
+  Not queued; that header is normative for the yield argument: every release-breaking
+  docs defect so far came from stage 4, running the executable blocks.
 
-- **A sourced smoke HOME needs an owner**. `scripts/smoke-env.sh` now uses an
-  explicit template under `TMPDIR`, so a block run through `scripts/smoke-run.sh`
-  allocates inside the runner's cleanup tree on macOS as well as Linux.
-  `smoke-run-selftest.sh` checks source success/failure, preservation of an outside
-  sentinel, and unchanged caller roots when allocation fails; the mutation table
-  checks that those controls reject the corresponding broken implementations.
-  Standalone sourcing still installs no exit trap: its caller owns the allocation
-  and cleanup. This distinction matters because a bare macOS `mktemp -d` ignored
-  `TMPDIR` in the recorded reproduction, so merely assigning that variable did
-  not put a nested HOME under the runner's ownership.
+- **Upstream now documents parallel sessions racing on one credential store**.
+  Claude Code v2.1.211: *"Fixed parallel Claude Code sessions all logging out
+  simultaneously after wake-from-sleep when many sessions share one credential store"*
+  ([changelog](https://code.claude.com/docs/en/changelog)). Upstream fixed many
+  sessions sharing **one** store, so that configuration is the supported one, while
+  kae's per-directory binds keep a **copy per store**. The refresh token's single-use
+  rotation is measured, and [VALIDATION.md](VALIDATION.md)'s claude assumptions own
+  the facts and the procedure.
+  Still open: whether `keychain.WithReadCache` / the per-tool locks are enough when
+  a switch overlaps a live session's own refresh.
 
-- **Upstream now documents parallel sessions racing on one credential store**
-  (recorded 2026-07-31). Claude Code v2.1.211: *"Fixed parallel Claude Code sessions
-  all logging out simultaneously after wake-from-sleep when many sessions share one
-  credential store"*
-  ([changelog](https://code.claude.com/docs/en/changelog)). That is kae's own
-  territory — several accounts through one store, and `kae run` can have more than one
-  session live at once — and it is the strongest published evidence that the refresh
-  token is **single-use/rotating** (one session's refresh invalidating the others is
-  what that failure mode means). **Measured directly on 2026-08-04** and no longer an
-  inference: the refresh token rotates and the superseded one is rejected, so the row
-  this entry asked for is now in [VALIDATION.md](VALIDATION.md)'s claude assumptions,
-  which owns the facts and the procedure. Note the direction the changelog points —
-  upstream *fixed* many sessions sharing **one** store, so that configuration is the
-  supported one, while kae's per-directory binds keep a **copy per store**, which is
-  the configuration nothing upstream is defending.
-  Still open from this entry: whether `keychain.WithReadCache` / the per-tool locks
-  are enough when a switch overlaps a live session's own refresh.
-
-- **Re-login UX: the bound-directory path is the one a human has to think about**
-  (measured 2026-08-04; the bound-directory path **fixed in v0.17.0** by
-  `kae relogin`; the global paths settled on 2026-11-15, below). The three expiry
-  paths were not equally finished, and the worst one was the per-directory/per-worktree
-  case:
-  - *Global accounts* — **settled 2026-11-15**: the remedy follows active-ness, and
-    the contract is [CLI.md](CLI.md) § Recovery guidance, § kae add Semantics and
-    § kae relogin Semantics.
-  - *Bound directory* — was `cd <dir> && <tool login>` (`pinLoginRemedy`), and it
-    carried two hazards neither the message nor the docs mentioned. Both are closed;
-    the remedy is now `cd <dir> && kae relogin <tool>` ([CLI.md](CLI.md) § kae
-    relogin Semantics). ~~**(1)** It does not say the pin has to be active in that
-    shell. With mise activation absent or the config untrusted, the isolation
-    variable is unset, so the login lands in the **real home**: the wrong account is
-    refreshed and the bound one is still stale.~~ — **fixed in v0.17.0**, and note
-    *how*, because the plan below said something else. The plan was to refuse with
-    the mise remedy, matching `companion_token_drift`'s wording and reusing
-    `miseActivated`. What shipped instead **exports the isolation variable itself**,
-    appended to the login child's environment, so the login lands in the bound store
-    whether or not mise is active — the hazard cannot occur rather than being warned
-    about, and the command works in exactly the shell where the old remedy failed.
-    `miseActivated` is not consulted by `kae relogin` at all. ~~**(2)** Nothing
-    captures the in-directory login back, so a later `kae pin` overwrites the fresh
-    login with the older snapshot~~ — **fixed in v0.17.0** (the credential-copy entry
-    below): a bind now harvests the copy in the store into the account snapshot
-    before writing, so the in-directory login *is* captured back, and the 2026-08-04
-    measurement that upgraded this hazard from "regresses" to "destroys" no longer
-    applies to it. The remainder of (2) — that nothing captured it back
-    **proactively**, so between the login and the next bind or sweep the snapshot
-    still held the older copy and `kae use <tool> <account>` would apply it — is
-    closed by the same command, which harvests as its last step.
-
-  **On doing it without typing a command.** There is still no `kae doctor --fix` and
-  no path that offers to run a remedy; every remedy is a string the human retypes.
-  `kae relogin` is a verb they retype it into, not an offer. The surface question
-  ("a new verb, versus `--fix` on `doctor`, versus `kae add --restore` learning about
-  bindings") was decided for the new verb: `--fix` would have to decide which of
-  several findings to act on, and `kae add --restore` is about the *global* store,
-  where its backup-and-restore is the whole point and means nothing per directory.
-
-  **And the detection hook is already in the right place but blind.** The mise
-  `[hooks.enter]` runs `kae use --auto --quiet` on every directory change — the exact
-  moment a human arrives in the worktree — and `--quiet` suppresses success reports
-  but never warnings. Today that path does not look at the bound credential's
-  freshness at all; inside a bound directory it instead warns about *itself*
-  (`pinnedGlobalScope`: "you are changing GLOBAL state, which this directory will
-  not see"). Surfacing an expiring bound credential there would tell the user at the
-  only moment they do not have to remember anything — but it runs on every `cd`, so
-  it needs a rate limit or a state-recorded last-warned stamp, and it must stay
-  silent for a healthy login or it becomes wallpaper (the mistake v0.15.0/v0.15.1
-  made in both directions).
+- **Re-login UX: the bound-directory path is the one a human has to think about.**
+  For global accounts the remedy follows active-ness ([CLI.md](CLI.md) § Recovery
+  guidance, § kae add Semantics and § kae relogin Semantics). For a bound directory it
+  is `cd <dir> && kae relogin <tool>` ([CLI.md](CLI.md) § kae relogin Semantics). It
+  appends the isolation variable to the login child's environment, so the login lands
+  in the bound store whether or not mise is active (`miseActivated` is not consulted),
+  and it harvests the new login back into the account snapshot as its last step.
+  There is no `kae doctor --fix` and no path that offers to run a remedy; every remedy
+  is a string the human retypes. A new verb was chosen over `--fix` on `doctor`, which
+  would have to decide which of several findings to act on, and over `kae add
+  --restore`, which is about the *global* store.
+  Still open: the mise `[hooks.enter]` runs `kae use --auto --quiet` on every directory
+  change, and `--quiet` suppresses success reports but never warnings, yet that path
+  does not look at the bound credential's freshness; inside a bound directory it warns
+  only about itself (`pinnedGlobalScope`). Surfacing an expiring bound credential
+  there needs a rate limit or a state-recorded last-warned stamp, and it must stay
+  silent for a healthy login.
 
 - **Re-login under global isolated mode** (open, recorded 2026-11-15). Under
   `kae use -i`, every mise-activated shell carries the tool's isolation variable
@@ -2747,225 +2555,90 @@ Alongside the slices:
   not been verified.
 
 - **Every credential copy kae keeps can be killed by another copy refreshing, and
-  four kae commands do the killing** (measured 2026-08-04; the two write paths are
-  **fixed** in v0.17.0, the rest is **not**). claude's refresh token rotates single-use
+  four kae commands do the killing** (measured 2026-08-04; the write and restore paths
+  are fixed, the rest is **not**). claude's refresh token rotates single-use
   ([VALIDATION.md](VALIDATION.md) owns the measurement), so of all the copies of one
-  account's credential, only the one that refreshed last can still refresh. kae's
-  architecture is copies with lazy sync: the account snapshot, each bound directory's
-  store, the global isolated home, and every backup. The global loop closes itself
+  account's credential, only the one that refreshed last can still refresh. kae keeps
+  copies with lazy sync: the account snapshot, each bound directory's store, the
+  global isolated home, and every backup. The global loop closes itself
   (`recaptureActiveBeforeSwitch` harvests the live store before switching away, and
-  that mechanism is now load-bearing rather than an optimisation). Nothing harvested
-  *across* mechanisms until v0.17.0, and the exceptions that remain are named below
-  rather than covered by that sentence.
-  What the user sees, worst first. ~~**kae destroys a live login**: `kae pin` re-run,
-  `kae use -i` / `kae run -i` re-materialized, and `kae unpin --purge` all write or
-  delete without harvesting~~ — **fixed in v0.17.0**, see below. **Two copies are a
-  time bomb**: the first refresh silently kills the others. ~~so "I used claude in the
-  other worktree and this one logged out hours later" has no visible cause~~ — the
-  *cause* became visible in v0.17.0: `kae doctor` reports `credential_superseded` for
-  a bound directory whose copy another copy of the same account provably overtook,
-  names where the newer one is, and points at the remedy that where decides
-  ([CLI.md](CLI.md) § `kae doctor --json`). The bomb itself is unchanged — only one copy can refresh, and the entry
-  that makes that stop being true is the SSCD split below. Nor does the check see an
-  invalidation kae has no second copy of: a refresh in a directory kae does not know
-  about, or in the real home under an account it is not tracking, leaves nothing to
-  compare.
-  ~~**`kae rollback` reports success restoring a rejected token** whenever anything
-  refreshed after the backup, and `kae run -s <tool> <the active account>` writes the
-  pre-child backup back over a credential the child refreshed~~ — **fixed in v0.17.0**,
-  see below. **And every freshness
-  surface misreports**: doctor's `credential_stale` / `credential_expiring`, `kae ls`,
-  `kae status` and the switch-time warning all judge by `refreshTokenExpiresAt`, which
-  invalidation does not move. That is still true of all of them; what v0.17.0 added is
-  a *different* code beside them (`credential_superseded`) that reads `expiresAt`
-  across copies instead, which is why it is not a band of the stale one.
-  **Built in v0.17.0**, as a two-pass harvest plus a harvest in the delete sweep;
-  [ADAPTERS.md](ADAPTERS.md) § Per-directory credential store is normative for the
-  mechanism and the refusals, and [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A credential that belongs to an
-  account, not a directory carries the traps. Two
-  things the plan above did not name, recorded because both were found by review
-  *after* a version that looked complete and passed its tests: **attribution** (a
-  shared store is account-agnostic, so a re-bind finds the previous account's copy
-  there and filing it under the new name would be undetectable afterwards), and that
-  **a chokepoint is not coverage** (the write path cannot see the store a re-bind to
-  another account is moving *off*, which is why there is a pin-level pass at all; this
-  said "a mode toggle or an isolated re-key" until 2026-08-08, and a toggle for one
-  account moves only the sessions).
-  **The two restore paths landed next, also in v0.17.0**, and they answer differently
-  because what the user asked for differs. `run -s` **skips** the restore of a tool
-  whose live credential the backup's copy would supersede — it put that account there
-  itself, so the restore is a no-op apart from destroying the newest copy. `rollback`
-  **warns and restores anyway**, naming where the newer copy is, because that decides
-  the remedy (in the snapshot it survives; in the live store only the pre-rollback
-  backup keeps it). [CLI.md](CLI.md) § kae run Semantics and § `kae rollback --json`
-  are the contracts. The `run -s` skip applied only to claude, and was removed once
-  claude's `run -s` ran its child on the managed login and copied nothing. Three things this cost, all found while building it rather than
-  planned: the *ordering* comparison had to be extracted and shared (`supersedes`),
-  since a third hand-written copy of the `expiresAt` cutoff is the drift this repo
-  bleeds on; the switch-away recapture needed the **same** comparison, or the very next
-  `kae use` launders a rolled-back copy over the snapshot that still worked — an
-  invalidation `recaptureWouldDowngrade`'s usability test cannot see; and the two
-  candidates for "newest" have to be compared **against each other**, or the remedy
-  names a copy that is not the newest.
-  One thing deliberately left where it is: the "carries no usable token" half of the
-  rollback warning (this entry named it after a wording the code has not used since the
-  item-5 review; `docs/CLI.md` § `kae rollback --json` is normative and was itself wrong
-  about it until 2026-08-06)
-  is claude-only like the rest, although the fact it reports — a rollback writing
-  a dead recorded copy over a working login destroys that login — holds for **every**
-  tool and needs no rotation measurement. Widening it would add a warning to five tier-2
-  tools in a release about claude's rotation, so it waits; the gate to move is the
-  `rotatesSingleUse` check at the top of `warnRestoringSupersededCredential`, and only
-  the not-`Orderable` branch may move, never the ordering one.
-  **Still open after it**, smallest first: the freshness surfaces still judge by
-  `refreshTokenExpiresAt` (no offline fix exists for *them* — this is a wording and
-  expectation-setting problem, not a detection one; the detectable subset, where kae
-  holds a second copy to compare against, is `credential_superseded`);
-  ~~**`run -s`'s own recapture goes
-  through neither guard the switch-away recapture applies**~~ and ~~**the switch-away
-  recapture's attribution guard has no decodability gate**~~ — **both fixed 2026-08-07**,
-  and together, because the first newly depends on the second. `run -s` called
-  `captureSnapshot` directly, so a child that logged in as another account filed that
-  credential *and* that identity under the target account's name, and a child whose
-  refresh failed filed the tombstone; it now applies `keepSnapshotIdentity` and
-  `recaptureWouldDowngrade` among the switch-away recapture's guards, and no guard of its own.
-  **And the prescription this entry used to carry for the second half was wrong — it is
-  withdrawn, measured.** It said `keepSnapshotIdentity` should "route that comparison
-  through `identityComparable` too", adding a refusal to `kae use`. Built that way, the
-  only newly-refusing shape is two identity payloads that are both non-records **and
-  byte-identical** — and that is the shape *kae itself* produces, because applying a
-  snapshot writes its recorded identity into the live cache, so a recorded
-  `/oauthAccount: null` makes both sides that same non-record. No login can leave it,
-  since `/login` rewrites accountUuid/emailAddress unconditionally. So the refusal fired
-  exactly where nothing had happened, and on `run -s` it **destroyed the child's
-  refreshed credential** — a logout reported as success, reproduced against `bf77135`
-  where the unguarded recapture had kept it. Every other combination (a record against a
-  non-record, two different non-records) already refused through `identityDiffers`' byte
-  fallback and was unchanged.
-  What shipped instead: the gate decides the **wording, not the decision**. The refusal
-  set is exactly what it was — `identityDiffers`, byte fallback included — and
-  `identityComparable` only chooses between "somebody else is logged in" and "kae cannot
-  read the records it would compare", so a claim kae cannot support is no longer made
-  about the ordinary case where claude has cleared its cache. The general lesson is the
-  one [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § When a refusal destroys instead of
-  preserving already states and this entry did not apply: refusing is
-  the conservative answer for the two sibling guards, which decline to *overwrite* or
-  *delete*, and the destructive answer for a recapture, which declines to *preserve*.
-  Porting a predicate across that asymmetry needs the caller's question re-asked.
-  The reporting this leaves undone is the other entry below (a recorded identity that is
-  not an account record), whose prescription — report the broken **label**, not the
-  comparison — is the right home and is unaffected.
-  Separately, a refusal on `run -s` was destructive even where refusing is *correct* (a
-  child that really did log in as somebody else): its backup predates the child, so the
-  declined copy lived only in the store the restore overwrites. It now takes a second
-  backup (reason `run-unattributable`) of the post-child state and names it in the
-  warning. `kae use` needed nothing — `createBackup` already runs before its recapture,
-  which is the difference "the same two guards and no third" silently assumed.
-  Three things worth keeping. The plan named two defects and there were **three**:
-  `persistSnapshot` builds the snapshot from `plan.Identity`, which the run paths never
-  set, so every `run -s` blanked the account's *recorded* login identity — a different
-  field from the identity payload, found by measuring rather than by reading, and fixed by
-  carrying `plan.Meta.Identity`. `docs/VALIDATION.md` case H asserted the defect's shape,
-  so it flipped in the same commit as predicted. And the 2026-08-05 measurement still
-  stands as the reason this mattered: `kae doctor` did report `identity_drift` afterwards,
-  but its remedy was `kae use <tool> <account>`, which put the foreign credential into the
-  real home — the reporting surface made it worse, so detection was never the fix.
-  The restore skip above is gated on attribution so it did not compound this, and it
-  reads the **backup** rather than the snapshot precisely because the snapshot may
-  already be wrong by then. **A
-  superseded *global* isolated home is never harvested** — `kae use -i <a>` then
-  `kae use -i <b>` leaves `isolation/global/<tool>/<a>/` holding a's newest copy, and
-  because there is no pin, neither the pin-level pass nor any sweep ever looks at it
-  (the write-path harvest only covers the home being materialized). **Resolved for
-  claude by the credential split**: a's credential is now a's own store, which the
-  home switch does not touch and any later bind of a reads directly, so there is no
-  second copy left to strand. It stands for a tool that cannot separate its
-  credential from its home, which today is every other one; and the harvest
-  writes an account snapshot under a per-directory lock that no tool lock covers, so a
-  concurrent `kae add` or switch-away recapture of the same account can leave the
-  snapshot holding the copy that **cannot** refresh — not merely the older of two good
-  ones, since rotation makes at most one refreshable
-  ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking states why that is recorded rather than
-  locked, and that it self-heals on the next bind of the directory that still holds the
-  live copy).
+  that mechanism is load-bearing rather than an optimisation).
+  Across mechanisms, `kae pin` re-run, `kae use -i` / `kae run -i` re-materialized and
+  `kae unpin --purge` harvest before they write or delete: a two-pass harvest plus a
+  harvest in the delete sweep. [ADAPTERS.md](ADAPTERS.md) § Per-directory credential
+  store is normative for the mechanism and the refusals, and
+  [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A credential that belongs to an account,
+  not a directory carries the traps. A shared store is account-agnostic, so a copy is
+  attributed before it is filed, and the write path cannot see the store a re-bind to
+  another account moves *off*, which is why there is a pin-level pass. The ordering
+  comparison is one shared function (`supersedes`): the switch-away recapture applies
+  it too, or the next `kae use` launders a rolled-back copy over the working snapshot,
+  and the two candidates for "newest" are compared against each other.
+  `kae rollback` **warns and restores anyway**, naming where the newer copy is,
+  because that decides the remedy ([CLI.md](CLI.md) § `kae rollback --json`).
+  `kae run -s` restores only codex and runs a claude child on the managed login
+  ([CLI.md](CLI.md) § kae run Semantics). `kae doctor` reports
+  `credential_superseded` for a bound directory whose copy another copy of the same
+  account provably overtook ([CLI.md](CLI.md) § `kae doctor --json`); it cannot see an
+  invalidation by a copy kae does not know about (a directory kae does not know, or
+  the real home under an untracked account).
+  `run -s`'s recapture applies the switch-away recapture's guards
+  (`keepSnapshotIdentity`, `recaptureWouldDowngrade`) and no guard of its own.
+  `identityComparable` chooses only the wording of a refusal, never the decision:
+  routing `keepSnapshotIdentity` through it as a refusal fired only where both identity
+  payloads are the same non-record, which kae itself produces by applying a snapshot
+  and no login can leave (`/login` rewrites the identity keys unconditionally),
+  and on `run -s` that destroyed the child's refreshed credential
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § When a refusal destroys instead of
+  preserving). A refusal on `run -s` takes a second backup (reason
+  `run-unattributable`) of the post-child state and names it in the warning.
+  **Still open**, smallest first: the freshness surfaces (doctor's `credential_stale` /
+  `credential_expiring`, `kae ls`, `kae status` and the switch-time warning) judge by
+  `refreshTokenExpiresAt`, which invalidation does not move — a wording and
+  expectation problem with no offline fix, the detectable subset being
+  `credential_superseded`. The "carries no usable token" half of the rollback warning
+  is claude-only, although a rollback writing a dead recorded copy over a working
+  login destroys it for every tool; widening it moves only the not-`Orderable` branch
+  of the `rotatesSingleUse` check at the top of `warnRestoringSupersededCredential`,
+  never the ordering one. **A superseded *global* isolated home is never harvested**
+  for a tool that cannot separate its credential from its home (every tool but
+  claude, whose credential split leaves no second copy). The harvest writes an
+  account snapshot under a per-directory lock that no tool lock covers, so a
+  concurrent `kae add` or switch-away recapture can leave the snapshot holding the
+  copy that **cannot** refresh ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking states why
+  that is recorded rather than locked, and how it self-heals).
   What it does **not** fix, by construction: two sessions live at once on one account
-  in two stores. The refresh happens inside the tool with kae absent, so there is no
-  moment to intervene; only one copy of the credential can. That is the entry below,
-  and any message about this must not imply otherwise.
+  in two stores. The refresh happens inside the tool with kae absent; only one copy of
+  the credential can fix it (the entry below), and no message may imply otherwise.
 
 - ~~**One credential per account, sessions still per directory — via
-  `CLAUDE_SECURESTORAGE_CONFIG_DIR`**~~ (designed and gated 2026-08-04, **built**
-  in v0.17.0 — see
-  [ADAPTERS.md](ADAPTERS.md) § Per-account credential store, which is normative for
-  the mechanism. The design below is kept because it records *why*, and because the
-  premise it rests on is an upstream measurement that has to be re-checked, not a
-  decision that can be re-read from the code). The entry above keeps a *sequence* of
-  directories working; it cannot make two worktrees bound to one account run at the
-  same time, because each store holds its own copy and the first refresh invalidates
-  the rest. Only one copy fixes that.
-  The obvious form — every directory of an account sharing one store — trades away
-  what the store holds besides the credential. It does not have to: claude has a
-  **second** variable that moves the credential alone. `CLAUDE_SECURESTORAGE_CONFIG_DIR`
-  displaces `CLAUDE_CONFIG_DIR` as the keychain service name's hash input *and* as the
-  `.credentials.json` directory, while sessions, settings and the `.claude.json`
-  identity keep following `CLAUDE_CONFIG_DIR`. So a bind can export a per-directory
-  config dir and a per-account credential dir, and nothing that is private today
-  becomes shared. Both halves are run-confirmed ([VALIDATION.md](VALIDATION.md)).
-  **The premise was the gate, and it is green**: two processes with *different* config
-  dirs sharing one credential store both authenticate and the shared item rotates
-  once, with no tombstone — measured against a negative control (separate stores, same
-  credential) that fails 1/2 in the same session, so the result discriminates. That
-  was the specific fear worth measuring: a loser tombstoning the *shared* item would
-  log out every directory at once.
-  What makes the bet acceptable is that the failure is **observable offline**. The
-  variable is undocumented, so upstream could stop honoring it — but then the
-  credential lands at `sha8(CLAUDE_CONFIG_DIR)` instead of `sha8(SSCD)`, two
-  separately addressable places, and kae already computes both hashes. An item
-  appearing at the config-dir name *is* the signal; the write path deletes that name
-  after harvesting it, so in steady state its presence means something wrote there
-  since the last bind. Note what the detector actually reports — divergence to the
-  config-dir side — because the common cause is not an upstream regression but a shell
-  where only `CLAUDE_CONFIG_DIR` was exported. Note too that the regression's shape is
-  a **loud logout, not a silent wrong account**: the config dir still points at kae's
-  own store, so no other account's credential is ever reached.
-  Sequencing, all measured or read rather than assumed: the write path must harvest
-  before it overwrites (the entry above) *first*, or the migration's re-pin destroys
-  the login it is migrating. In the same release as the split: the adapter honoring
-  SSCD; the refusal in `driver()` becoming a carve-out that compares the value against
-  the binding the fragment describes — **a prefix test is not enough**, since a
-  mismatch that passes is the silent-wrong-account class this repo has bled on; a
-  second env entry per tool (`isolationEntry` is singular today, and `rebindFragment`
-  currently leaves shared-mode env lines alone, which stops being true when the
-  account selects the credential dir); `dirSpecs` and `applyGlobalScope` handling two
-  variables; and a **refcount** before deleting a shared item, or one directory's
-  `unpin --purge` logs out its siblings. Migration is "re-run `kae pin`", with the
-  doctor check naming directories whose fragment has no SSCD line yet.
-  Deliberately **not** built: `SSCD=""`. It collapses a bound directory onto the
-  global item, so `kae use <other>` would silently change what that directory runs
-  while its fragment and identity still claim the bound account — kae breaking its own
-  binding invariant. Record it as a trap, do not measure it further.
-  This is claude-only by construction. codex has no equivalent variable; its item
-  account comes from the **canonicalized** `CODEX_HOME`, so symlinking two homes onto
-  one directory does share the item — but it shares the whole home with it (history,
-  sessions, logs), which is the thing this design exists to avoid. A per-account store
-  is the option there, if codex's rotation is ever measured.
-  Two things the build settled that the plan above left open, recorded because the
-  reasoning is not visible in the result. Globally isolated homes (`kae use -i`,
-  `kae run -i`) read the account's store too — their home is already per-account, so
-  leaving them out was tempting, and it would have made them the one copy the design
-  forgot; that also closes the "superseded global isolated home is never harvested"
-  entry below for claude, since there is no second copy left to harvest. And a bind's
-  sweep no longer deletes the credential of a store it moves off: the credential is
-  the account's, so only `kae unpin --purge` may take it, refcounted. What is still
-  swept unchanged is the per-directory item a **pre-split** binding left behind,
-  which is what makes re-running `kae pin` a migration rather than a leak.
-
-- **The pin index can be incomplete with nothing saying so** — implemented for the
-  v0.18.2 target as `pin_index_incomplete`; [CLI.md](CLI.md) § `kae doctor --json`
-  owns the finding. `TestSupersededGoesSilentWhenThePinIndexCannotBeEnumerated`
-  keeps the attribution refusal in place while checking that doctor reports the
-  incomplete index. The shared observation lifetime is described in [ARCHITECTURE.md](ARCHITECTURE.md)
-  § Caching, including the decision against command-wide memoization.
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR`**~~ (built in v0.17.0;
+  [ADAPTERS.md](ADAPTERS.md) § Per-account credential store is normative for the
+  mechanism). Two worktrees bound to one account run at the same time only when they
+  share one copy of the credential. `CLAUDE_SECURESTORAGE_CONFIG_DIR` (SSCD) moves the
+  credential alone — the keychain service name's hash input and the
+  `.credentials.json` directory — while sessions, settings and the `.claude.json`
+  identity keep following `CLAUDE_CONFIG_DIR`, so nothing private becomes shared. Both
+  halves are run-confirmed ([VALIDATION.md](VALIDATION.md)), as is the premise: two
+  processes with different config dirs sharing one store both authenticate and the
+  shared item rotates once, against a negative control that fails.
+  Globally isolated homes (`kae use -i`, `kae run -i`) read the account's store too,
+  and re-running `kae pin` sweeps the per-directory item a pre-split binding left
+  behind, which is what makes it a migration rather than a leak.
+  The variable is undocumented. If upstream stops honoring it, the credential lands at
+  `sha8(CLAUDE_CONFIG_DIR)`, which kae also computes. The write path deletes that name
+  after harvesting it, so an item at the config-dir name means something wrote there
+  since the last bind: that is the offline signal (most often a shell where only
+  `CLAUDE_CONFIG_DIR` was exported), and the failure is a loud logout, not a silent wrong account.
+  Traps: **do not set `SSCD=""`** — it collapses a bound directory onto the global
+  item, so `kae use <other>` would change what that directory runs while its fragment
+  and identity still claim the bound account; record it as a trap, do not measure it
+  further. The carve-out compares the value against the binding the fragment
+  describes; **a prefix test is not enough**. Deleting a shared item needs a refcount,
+  and only `kae unpin --purge` may take the account's credential. claude-only by
+  construction: codex's item account comes from the canonicalized `CODEX_HOME`, so
+  sharing the item shares the whole home; a per-account store is the option there if
+  codex's rotation is ever measured.
 
 - **A mode toggle and a same-mode re-pin answer a poisoned store differently** (recorded
   2026-08-08 by a reading-type review, **not fixed, and deliberately so**). `Conflicting`
@@ -3000,61 +2673,38 @@ Alongside the slices:
   cases, and a moved directory's fragment may still point at that store. That removes
   the destructive advice without settling the reader-set question this entry asks.
 
-- **Why preservation is separate from global backup**. Independent preservation
-  addresses the pre-login loss without treating a bound copy as global backup state.
-  [CLI.md](CLI.md) § kae preservation Semantics owns the accepted recovery and
-  retention policy. The earlier failed approach remains relevant to future backup
-  changes because its global-state assumptions must not be reintroduced.
-  **It was built and then withdrawn before v0.17.0 shipped** (2026-08-09), and what the
-  attempt measured is worth more than the entry above. The restore-landing hazard is *not*
-  what stopped it: a recorded `BoundStore` field on the meta, read at one predicate, gated
-  it — and gating one consumer was the first defect, because the hazard is a **class**, not
-  a check. kae's backup subsystem rests on an unstated invariant, *a backup records the
-  tool's global live state*, which 7 of its 13 consumers had encoded; four independent
-  execution reviews each surfaced one more consumer still assuming it (an identity sweep
-  that cleared the **real home's** cache, an `ActiveBefore` restore that moved the globally
-  active account, a superseded-credential warning that ordered two unrelated chains, and a
-  producer handing a global record to a meta marked not-global). Two of those compose into
-  filing one account's token under another's name.
-  One question the withdrawn attempt never settled was what a bounded preserved
-  side should evict. Bounding it made an aborted `kae relogin` — a run that
-  changed nothing — evict the previous run's preserved copy, and eviction is purely
-  positional, so it took the *irreplaceable* copy (another account's only login) and kept
-  one still live in the store. Retention has no notion that a preserved copy whose payload
-  is still live is worth less.
-  The replacement keeps separate original-store records, deduplicates exact captures
-  and applies the user's latest-three history rule only after durable admission.
-  That is an explicit retention tradeoff, not a proof that an evicted copy is invalid.
-  Attribution and moved-reader questions remain separate research items above.
+- **Why preservation is separate from global backup**. [CLI.md](CLI.md) § kae
+  preservation Semantics owns the accepted recovery and retention policy. kae's backup
+  subsystem rests on an unstated invariant, *a backup records the tool's global live
+  state*, which its consumers encode (an identity sweep of the **real home's** cache,
+  an `ActiveBefore` restore of the globally active account, the superseded-credential
+  ordering, producers handing a global record to the meta), so a bound copy must not
+  be recorded as global backup state: two such consumers together file one account's
+  token under another's name. Gating one consumer does not close that class.
+  Bounded retention evicts positionally, with no notion that a copy whose payload is
+  still live is worth less, so an aborted `kae relogin` could evict another account's
+  only login. The preserved side keeps separate original-store records, deduplicates
+  exact captures and applies the user's latest-three history rule only after durable
+  admission. That is an explicit retention tradeoff, not a proof that an evicted copy
+  is invalid. Attribution and moved-reader questions remain separate research items
+  above.
 
 - **`kae relogin` declines to capture a login it watched happen when a *sibling* directory
-  has drifted** (recorded 2026-08-08 by a reading-type review; **measured, and the fix it
-  prescribed refused, 2026-08-16**). Two worktrees bind one account and the second one's
-  identity cache names another. `kae relogin` in the first runs the tool's own login flow,
-  the store now holds the fresh login — but the reader set disagrees, so the harvest
-  refuses and the account snapshot keeps a copy the new login has already invalidated. The
-  entry's own fix was to let the directory the flow ran in answer for a login kae itself
-  performed there, as evidence of a different class from a walk of everyone's caches.
-  **There is no such evidence, and that is a measurement rather than an implementation
-  difficulty** — [ADAPTERS.md](ADAPTERS.md) § Per-directory credential store states what was
-  measured, beside the rule it settles. A version was built and reverted after a review
-  reproduced it filing a sibling's refreshed token into this account's snapshot from a flow
-  that logged nobody in, which is the shape § Attribution reads a label kae may have written
-  itself predicts, from the caller's side.
-  Two things did land: the refusal now names the directories that disagree, so the user
-  has somewhere to go ([CLI.md](CLI.md) § kae relogin Semantics), and the sibling need not
-  be a worktree at all — one stale `kae use -i` home is a reader by the same walk, which
-  is also why the message cannot route through `kae doctor`. What would settle the entry
-  is evidence timed against the **store** rather than against a cache; nothing here
-  proposes one, and the wrong version of it is cheap to build and undetectable when wrong.
-
-- **`kae relogin`'s success line reports a login for a store somebody *else* refreshed**
-  — implemented for the v0.18.2 target by reporting the observed credential capture.
-  [CLI.md](CLI.md) § kae relogin Semantics owns the wording and observation gates;
-  `TestReloginReportsCaptureWhenASiblingRefreshesDuringFailedFlow` covers a sibling
-  refreshing the shared store during a failed login flow. Establishing which process
-  changed the store would require evidence beyond those gates; this release adds no
-  causal-observation interface.
+  has drifted** (not fixed). Two worktrees bind one account and the second one's
+  identity cache names another. `kae relogin` in the first runs the tool's own login
+  flow and the store holds the fresh login, but the reader set disagrees, so the
+  harvest refuses and the account snapshot keeps a copy the new login has already
+  invalidated. Letting the directory the flow ran in answer for that login has no
+  evidence to rest on — [ADAPTERS.md](ADAPTERS.md) § Per-directory credential store
+  states the measurement — and a version that tried was reverted after it filed a
+  sibling's refreshed token into this account's snapshot, the shape § Attribution reads
+  a label kae may have written itself predicts.
+  The refusal names the directories that disagree ([CLI.md](CLI.md) § kae relogin
+  Semantics). The sibling need not be a worktree: one stale `kae use -i` home is a
+  reader by the same walk, which is also why the message cannot route through
+  `kae doctor`. What would settle the entry is evidence timed against the **store**
+  rather than against a cache; the wrong version of it is cheap to build and
+  undetectable when wrong.
 
 - **A payload kae can neither read nor date is still overwritten by a bind, and that is
   a decision rather than an oversight** (recorded 2026-08-08, **not fixed**). The bind now
@@ -3071,74 +2721,37 @@ Alongside the slices:
   "keep" becomes the safe default for this arm too. The warning is loud and precedes the
   write, so nothing here is silent.
 
-- **Attribution reads a label kae may have written itself** (recorded 2026-08-08,
-  **narrowed and still not fixed**). A successful bind writes the account's recorded
-  identity into that directory's store, and attribution then compares the account's
-  recorded identity against exactly that — so a reader whose tool has never actually run
-  there confirms by construction. The second of the two candidate fixes below is the one
-  that shipped (attribute from the directories currently reading the store,
-  `credStoreReaders`), and it narrows this without closing it: the readers are now a set
-  rather than the one directory being bound, so a directory that *has* run the tool
-  disagrees and the harvest refuses — but a store all of whose readers are kae-labelled
-  still confirms. Reachable: bind A to an account and never run the tool there, bind B and
-  log in as somebody else, then re-bind B elsewhere; A is now the only reader, it agrees
-  with kae's own label, and B's token is harvested under A's account. A **globally isolated
-  home** is a strictly easier A than a bound directory: `prepareGlobalIsolatedHome` writes
-  the label on every `kae use -i` / `kae run -i`, nothing ever removes such a home, and the
-  reader walk reads them from disk without any liveness gate (deliberately — that source is
-  what gives `kae run -i` a reader at all). One class of kae-written label **is** retracted now — a shared config dir's,
-  once the bound account changes — but that is the leftover kind, and this entry is about the
-  kind a *current* binding wrote, which stays.
-  **The heading understates it, and the candidate fix below does not close what it
-  says it closes** (measured 2026-08-08 by an independent review, both variants of the
-  sequence above end to end, plus the globally-isolated one). Run A's sequence with a
-  label the **tool** wrote — an honest one, naming A's own account, carrying keys kae
-  never writes — and the harvest mis-files exactly the same. Provenance is not the
-  property that fails: an identity cache records the last login *observed in that
-  directory*, and the store it is being read as evidence about can have been rewritten
-  since by somebody else. So a marker saying "the tool wrote this" would be read as
-  trustworthy on precisely the run that mis-files. Whatever settles this has to make a
-  reader's silence depend on **when** it last observed the store rather than on who
-  wrote its cache — which is a different mechanism from the one below, and the reason
-  this entry stays open rather than shrinking to an implementation task. Recorded
-  because the wrong fix here is cheap to build, looks like it worked, and its failure
-  is the undetectable kind. What remains of the
-  first candidate fix — record whether a cache was written by kae or observed from the tool
-  — is what would let `identity_drift` tell a stale label from a real one, which is worth
-  having for its own sake. Do
-  not "fix" it by removing the confirmation: that would make every bind keep forever.
-  **The reachable sequence is more ordinary than the one written above, and the ordinary
-  one is the silent one** (reproduced 2026-08-16 by probes written for it and
-  not kept, each of the sequences below filing the other account's token under this
-  account's name: the re-bind above, the deletion described here, and the
-  globally-isolated home). The sequence above ends
-  with re-binding B elsewhere, which is a kae command; but the disagreeing reader also
-  leaves the set when its directory is simply **deleted**, because `credStoreReaders`
-  skips a pin whose recorded directory is gone (§ A moved bound directory) — and
-  removing a temp worktree is not a kae command at all. That matters for what the user
-  is told, which is the difference between the two: while the disagreeing directory
-  still exists, `pinIdentityChecks` reports `identity_drift` against it with a remedy;
-  once it is deleted, `kae doctor` says nothing about the attribution at all, and the
-  harvest that follows prints its ordinary success line. `credential_superseded` cannot
-  fill the gap either, since after the harvest the snapshot and the store agree. Note
-  also that the drift report is per-directory, so `kae doctor <tool>` skips it: the one
-  detection window there is needs the bare form.
-  What this does **not** change is the one non-everyday precondition, which is worth
-  stating because it is what keeps this off a release gate: something has to have logged
-  into one of those directories as a *different* account. Every other step — two
-  directories reading one account, one of them going away, a later `kae pin` /
-  `kae use -i` / `kae run -i` — is ordinary use.
-  **An attempt to answer the *when* question was made and withdrawn** (2026-08-16), and
-  it sharpens what this entry asks for. `kae relogin` compared the write time of the label
-  in the directory it ran the flow in, across the flow, and let a label written while kae
-  watched outweigh a sibling reader's disagreement. Two things killed it. The time belongs
-  to the **file**, not to the record — claude's is a pointer into the mixed-state
-  `~/.claude.json`, which any startup rewrites — and a review reproduced a sibling's token
-  being filed under this account through exactly that gap. And the record's own bytes are
-  no better: `/login` rewrites its three identity keys unconditionally and to the same
-  values, so the ordinary relogin leaves them unchanged. The cache cannot date the store
-  under either reading, which is this entry's point restated from the other end: whatever
-  settles it has to time the **store**, and a marker on the cache will look like it did.
+- **Attribution reads a label kae may have written itself** (narrowed, **not fixed**).
+  A successful bind writes the account's recorded identity into that directory's store,
+  and attribution compares the account's recorded identity against exactly that, so a
+  reader whose tool has never run there confirms by construction. Attribution reads the
+  directories currently reading the store (`credStoreReaders`), so a directory that
+  *has* run the tool disagrees and the harvest refuses, but a store all of whose
+  readers are kae-labelled still confirms. Reachable: bind A to an account and never
+  run the tool there, bind B and log in as somebody else, then re-bind B elsewhere or
+  simply delete B (`credStoreReaders` skips a pin whose recorded directory is gone,
+  § A moved bound directory); A is now the only reader, it agrees with kae's own label,
+  and B's token is harvested under A's account. A **globally isolated home** is an
+  easier A: `prepareGlobalIsolatedHome` writes the label on every `kae use -i` /
+  `kae run -i`, nothing removes such a home, and the reader walk reads it without a
+  liveness gate (that source is what gives `kae run -i` a reader at all).
+  While B exists, `pinIdentityChecks` reports `identity_drift` against it (bare
+  `kae doctor` only; `kae doctor <tool>` skips the per-directory report); once B is
+  deleted, `kae doctor` says nothing and the harvest prints its ordinary success line,
+  and `credential_superseded` cannot fill the gap because the snapshot and the store
+  then agree. The one uncommon precondition is a login into one of those directories as
+  a *different* account; every other step is ordinary use. The retraction of a shared
+  config dir's label once the bound account changes covers the leftover kind, not
+  labels a *current* binding wrote.
+  Provenance is not the property that fails: an honest tool-written label mis-files the
+  same way, because an identity cache records the last login *observed in that
+  directory*, and the store can have been rewritten since. Whatever settles this has to
+  make a reader's silence depend on **when** it last observed the store. The cache
+  cannot date the store: claude's label lives in the mixed-state `~/.claude.json`,
+  whose write time any startup moves, and `/login` rewrites its three identity keys to
+  the same values. Recording whether a cache was written by kae or observed from the
+  tool would still let `identity_drift` tell a stale label from a real one. Do not
+  "fix" it by removing the confirmation: that would make every bind keep forever.
 
 - **A leftover label across a mode round trip is read as evidence** (recorded 2026-09-30,
   unmeasured). The retraction named in **Attribution reads a label kae may have written
@@ -3188,6 +2801,9 @@ Alongside the slices:
   report) is needed for them; and the attribution table should be built from the
   strings recorded in fragments rather than paths re-derived from the tree, since the
   hash is over the string kae actually exported.
+  The keychain items of a *deleted* bound directory are named by a path that no longer
+  exists, so the store can be removed but its items cannot; `kae unpin --purge` before
+  deleting a directory avoids that.
 
 - **A `run -s` backup that fails half-way now leaves payloads nothing points at**
   (recorded 2026-08-07, **not fixed**). `createBackup` writes the secret payloads first
@@ -3286,113 +2902,26 @@ Alongside the slices:
   older versions with a mixed login follow the existing
   [resident-process contract](ADAPTERS.md#resident-processes).
 
-- **A recorded identity that is not an account record silently disables attribution
-  for that account** — implemented for the v0.18.2 target as
-  `identity_record_invalid`; [CLI.md](CLI.md) § `kae doctor --json` owns the finding.
-  Attribution still requires an account record. The diagnostic belongs to the
-  snapshot, including when inactive, rather than to each bound store that carries
-  its unusable identity.
-
 - **`kae account rename` leaves `state.synced` and the global fragment on the old
-  name** (measured 2026-08-16, **shipped in v0.18.0**).
-  Before the fix, rename updated `state.Active` and the profile references and harvested
-  the credential, but never touched `st.Synced` or re-ran `regenGlobalFragment`. After
-  `kae use -i <tool> <old>` then a rename, the
-  kae-owned global fragment kept exporting `isolation/global/<tool>/<old>` and
-  `credstore/<tool>/<old>` — an account no longer captured — so a refresh the tool
-  performed afterwards landed in a store nothing would harvest.
-  `TestAccountRenameHarvestsWhatAGloballyIsolatedHomeReads` asserted the snapshot and
-  deliberately stopped short of this. The settled contract is **fail closed rather than
-  migrate paths live**: if any `st.Synced[tool]` selects `<old>`, reject with
-  `unsafe_refused` before the first rename mutation. Tell the user to stop every process
-  using the old isolated home, run `kae use -s <tool> <old>` to return that tool to shared
-  mode, then retry the rename. The shared switch does not harvest the isolated store, but
-  it leaves the old home and credential store in place; for claude — currently the only
-  tool with rotating credential harvest enabled — the retried rename's existing
-  disk-reader harvest captures that copy before changing the account.
-  The check and rename commit are interlocked with the `kae use -i` operation and with the
-  full lifetime of `kae run -i`. Checking `state.synced` under a separate lock
-  lifetime leaves a race that can recreate the old-name fragment, while `run -i` never
-  records `state.synced` and can refresh the old store until its child exits. A dedicated
-  per-tool isolation-path reader/writer lock preserves concurrent isolated runs; reusing
-  the existing exclusive tool lock would unnecessarily serialize unrelated shared
-  switches or two `run -i` calls.
-  Pointing the fragment at `<new>` instead is not the small fix it appears to be: it also
-  requires moving the isolated home and re-keying the credential store while processes may
-  still hold the old paths. That migration remains a separate product decision; do not
-  smuggle it into the refusal implementation. The old home, session files, and keychain
-  item remain recoverable after rename. Remapping `st.Synced` alone is still wrong,
-  because it would point the fragment at a home that does not exist.
-  **Before the fix, for claude this lost a login rather than leaving a leftover, and the
-  wording above
-  ("a store nothing will harvest") is too mild for it** (measured 2026-08-16). The
-  rename did harvest the copy that was live at the time, into the snapshot under the
-  new name. What happened next was the rotation row: the tool kept running against the
-  fragment's old-name store, refreshed there, and that refresh invalidated the copy the
-  rename had preserved. So the snapshot under the new name held a credential that could
-  no longer refresh, and the copy that could was in a store no kae command named any more —
-  `credStoreRefs` counted `st.Synced`, so even `kae unpin --purge` kept it, and nothing
-  offered it back. The user saw nothing until the next `kae use -i` / `kae run -i` /
-  `kae pin` materialized the snapshot, at which point claude asked for a login: the
-  symptom [ACCEPTANCE.md](ACCEPTANCE.md) § Credential-expiry observation — does
-  `refreshTokenExpiresAt` predict the login's death? asks to be read before logging back
-  in. Two asymmetries made it quiet. `warnPinnedAccountGone` matched directories that
-  had a fragment, and a globally isolated home had none, so the pinned case warned on
-  exactly this and the `-i` case did not. And `kae doctor` did not read `st.Synced`,
-  while `kae status` printed it — so in the defective sequence `status` named an account
-  `kae ls` did not have, and nothing called that a finding.
-  Scope: `isolationEnvVar` covers claude and codex, and codex takes the
-  `!rotatesSingleUse` early return in the rename harvest, so the lost-login half was
-  claude's and the leftover half was everyone's. The refusal therefore applies to the
-  shared `state.synced` condition rather than to a tool-specific rotation rule.
-
-- **`kae account rm` can remove an account while an isolated process still uses its
-  path** (measured from the command and lock paths 2026-09-04, **shipped in v0.18.0**).
-  Before the fix, `buildAccountRm` refused only when
-  `state.active[tool]` named the account (unless `--force`), then took the ordinary tool
-  and config locks. It neither checked `state.synced` nor took the
-  `isolation-<tool>` lifecycle lock. `kae use -i` can select an account different from
-  `state.active`, and `kae run -i` records no `state.synced` entry at all; the latter
-  holds only the shared lifecycle lock while its child runs. Therefore the old
-  `account rm` could delete the snapshot and its secret-backend refs while the global fragment or a child
-  still names the account-derived home and credential store. A later refresh can leave
-  the only usable copy under a name kae no longer captures, while the persistent fragment
-  can keep exporting that removed name.
-  This is not the rename fix repeated. Rename has a destination and can harvest into the
-  old snapshot before its copy stage carries that credential forward; `account rm` has no
-  destination, and [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Never harvest a copy you
-  cannot attribute explicitly forbids preserving by recreating the account being removed.
-  The v0.18.0 fix takes the exclusive `isolation-<tool>` lifecycle lock outside the
-  existing tool, config and state locks. When removal races a `run -i` child or `use -i`
-  mutation, the command that arrives second returns `lock_busy` (exit `4`) without
-  changing anything. Once the locks are held, removal re-reads the account and refuses
-  both a target named by `state.synced` and any mismatch between that state and the
-  generated global fragment with `unsafe_refused` (exit `10`). Neither refusal is
-  bypassed by `--force`: its existing meaning remains limited to removing the active
-  account and clearing `state.active`.
-  The remedy for a globally isolated target is to stop its isolated processes and
-  activated terminals, return it to shared mode with `kae use -s`, and retry.
-  Removal does not harvest, delete or move a retained global-isolation home, credential
-  store or path-derived keychain item; it deletes only the captured snapshot and its
-  secret refs after those guards pass. `--dry-run` performs the state/fragment preflight
-  and writes nothing, but does not acquire a lifecycle lock or claim that a later real run
-  will find it free. These boundaries are the implementation contract, not a description
-  of the code before the fix lands.
-
-- **An account lifecycle command must not trust a recorded `SecretRef` as an
-  address** (recorded 2026-07-31, closed in v0.18.1). `kae account rm` and
-  `kae account rename` derive the only valid ref for every artifact from the command's
-  canonical tool/account and the artifact map key, then require the recorded value to
-  equal it. A foreign or malformed ref is `unsafe_refused` before secret-backend,
-  config or state mutation. Real runs repeat the check on the snapshot re-read after
-  taking the lifecycle, tool and config locks; the earlier check supplies the same
-  refusal to dry-run and the common error path. This closes the case reachable by
-  hand-copying an account directory, where the copied metadata used to redirect
-  deletion into the source account's payload.
-  `TestAccountMutationsRefuseInconsistentSecretRefsBeforeMutation` and
-  `TestAccountMutationsRecheckSecretRefsAfterTakingLocks` keep the refusal and its
-  no-mutation boundary; the paired `AcceptsConsistentSecretRefs` tests keep the normal
-  remove and copy-then-delete paths live.
+  name** (shipped in v0.18.0). The contract is **fail closed rather than migrate paths
+  live**: if any `st.Synced[tool]` selects `<old>`, reject with `unsafe_refused` before
+  the first rename mutation. Tell the user to stop every process using the old isolated
+  home, run `kae use -s <tool> <old>` to return that tool to shared mode, then retry the
+  rename. The shared switch does not harvest the isolated store, but it leaves the old
+  home and credential store in place; for claude — currently the only tool with
+  rotating credential harvest enabled — the retried rename's existing disk-reader
+  harvest captures that copy before changing the account.
+  The check and rename commit are interlocked with the `kae use -i` operation and with
+  the full lifetime of `kae run -i`, which never records `state.synced` and can refresh
+  the old store until its child exits. A dedicated per-tool isolation-path
+  reader/writer lock preserves concurrent isolated runs; reusing the exclusive tool lock
+  would serialize unrelated shared switches or two `run -i` calls.
+  Pointing the fragment at `<new>` instead requires moving the isolated home and
+  re-keying the credential store while processes may still hold the old paths. That
+  migration remains a separate product decision; do not smuggle it into the refusal.
+  The old home, session files, and keychain item remain recoverable after rename.
+  Remapping `st.Synced` alone is wrong, because it would point the fragment at a home
+  that does not exist.
 
 - **`applySnapshot`'s refusals could be raised one step earlier, in
   `loadPlansWithSnapshots`** (recorded 2026-07-31, deliberately not done). Both
@@ -3445,49 +2974,19 @@ Alongside the slices:
   a path alias. Deleting a worktree is the "bound directory is gone" case, which the
   breadcrumb plus `pin_stale` already report.
 
-- **A directory-scoped keychain item keeps a stale account attribute** — closed;
-  `TestKeychainKindRoundTrip` guards the adapter-resolved account taking precedence
-  over a stale live item's account in `ApplyLive`. Before scheduling this again,
-  read that test: the old prescription to change the write precedence describes
-  the behavior it already guards. The publication boundary can be checked with
-  `git tag --contains 4dbbdac`: the local tags checked on 2026-09-05 include
-  v0.14.0 through v0.18.1.
-- **codex's keyring store is not yet isolated per directory** — a *capability gap*
-  now, not an upstream limitation. codex scopes the `Codex Auth` item by an account
-  derived from the canonical `CODEX_HOME` (see [ADAPTERS.md](ADAPTERS.md)), so a
-  bound directory could have its own item; kae warns and writes nothing because the
-  end-to-end path is unverified. Three things it needs, in order:
-  1. ~~**Confirm the paths agree.**~~ **Done** (2026-07-30). Measured with the
-     login-free procedure in [VALIDATION.md](VALIDATION.md) against a bond-dir-shaped
-     `CODEX_HOME` reached through a symlink: codex created the item under the account
-     derived from the **resolved** path (the raw-path account was absent), matching
-     `storeKey`. Expected values computed outside kae; cleaned up with `codex logout`.
-  2. ~~**Fix what the flag measures.**~~ **Done** (2026-07-30). The field is now
-     `Spec.KeychainDirBindable` and its parity guard derives the truth from the whole
-     item identity (`Target` + `KeychainAccount`), so an adapter that binds by
-     account can declare it honestly — under the old Target-only derivation, doing so
-     **failed** the guard. Fixing it exposed a second defect: the guard had never
-     examined codex at all, because its probe directories held no `config.toml` and
-     the store therefore defaulted to `file`. It now selects the keyring store
-     explicitly and fails when a tool with an isolation variable yields no keychain
-     spec. codex is carried as a named exception (`bindableNotYetDeclared`) pending
-     the capability check below. It is not pending step 3, which has shipped;
-     [ACCEPTANCE.md](ACCEPTANCE.md) § Optional account-combination checks owns the
-     check's release classification.
-  3. ~~**Own the item's lifecycle.**~~ **Done** (2026-07-30). A `pin -s` ↔ `pin -i`
-     toggle and an isolated re-bind now sweep the keychain item of the store they
-     supersede, and `kae unpin --purge` sweeps the current ones (plain `unpin` still
-     keeps everything, so a re-pin restores the directory). The sweep covers a keychain
-     item where the adapter declares it bindable — so it starts covering codex the
-     moment the capability is declared, with no further work — and, since v0.17.0, a
-     file credential that is no longer the copy its own store reads
-     (`removeDirCredential` is normative). It also closed the same gap for claude, which had been creating
-     per-directory items since v0.12.0 with nothing removing them.
-  What is left is neither of those: the pin round-trip is the optional real-machine
-  capability check in [ACCEPTANCE.md](ACCEPTANCE.md)
-  § Optional account-combination checks, and it has never been run. Declaring
-  the capability (dropping codex from `bindableNotYetDeclared`) is what that result
-  unblocks. Until it passes a bound directory has no codex login until you log in
+- **codex's keyring store is not yet isolated per directory** — a *capability gap*,
+  not an upstream limitation. codex scopes the `Codex Auth` item by an account derived
+  from the canonical `CODEX_HOME` (see [ADAPTERS.md](ADAPTERS.md)); measured through a
+  symlinked home (2026-07-30), codex created the item under the account derived from
+  the **resolved** path, matching `storeKey`. `Spec.KeychainDirBindable` and its parity
+  guard derive bindability from the whole item identity (`Target` + `KeychainAccount`),
+  and the store sweeps (`removeDirCredential` is normative) cover a keychain item as
+  soon as the adapter declares it bindable. codex is carried as the named exception
+  `bindableNotYetDeclared`, so kae warns and writes nothing. What is left is the
+  optional real-machine pin round-trip in [ACCEPTANCE.md](ACCEPTANCE.md)
+  § Optional account-combination checks, which has never been run; declaring the
+  capability (dropping codex from `bindableNotYetDeclared`) is what that result
+  unblocks. Until it passes, a bound directory has no codex login until you log in
   inside it.
 - **Does a codex session in a `pin -s` directory reach the global managed daemon?**
   (recorded 2026-10-06, not measured). codex's daemon socket lives under
@@ -3527,49 +3026,24 @@ Alongside the slices:
   fingerprinting the binary (the channel function is a `return"prod"` in the
   bundle) — the same offset-read the assumption row records — or asking the user.
   Measured on 2.1.220 (docs/VALIDATION.md).
-- ~~**A re-bind leaves the previous account's per-directory keychain item**~~
-  *(fixed 2026-07-30)*: it does not any more. The record of "which dirs were
-  previously bound" that this was waiting on turned out to be unnecessary for the
-  cases that matter: every command that supersedes a store is standing *in* the
-  bound directory, so walking `isolation/<pinID>` — computed from its own cwd —
-  finds the stores, and anything the new binding does not point at is stale by
-  definition. The store directory still stays (it holds sessions and settings a
-  re-pin restores); what is removed is the credential, which for a keychain store is
-  the invisible half and since v0.17.0 can also be a file the store no longer reads
-  ([CLI.md](CLI.md) § kae pin, `removeDirCredential` for the rule). What an index would
-  still add is the *other* direction —
-  reaching a bound directory from outside it — which **landed on 2026-07-31** as a
-  breadcrumb inside each store (`isolation/<pin-id>/dir`), so `kae account rm` /
-  `rename` / `kae profile rm` now name the directories they invalidate and
-  `kae doctor`'s `pin_stale` reports a bound directory that is gone. The keychain
-  items of a *deleted* bound directory are still unreachable — they are named by
-  the path that no longer exists — so the store can be removed but its items
-  cannot; `kae unpin --purge` before deleting a directory is the way to avoid it.
 - **Bound directories never refresh their snapshot** *(detection shipped; the
   recapture is deliberately still open)*: a bound directory's tool refreshes its own
-  token in place, so kae's snapshot for that account ages and the directory's own
-  copy ages independently of it.
-  `kae doctor` **reports** a bound directory whose credential is stale or within the
-  lead time (`credential_stale` / `credential_expiring`, message `bound to <dir>`),
-  and since v0.17.0 one that a newer copy of the same account overtook
-  (`credential_superseded`); see [CLI.md](CLI.md) "Bound-directory credentials".
-  The remedy for all three is `cd <dir> && kae relogin <tool>`.
-  **What is closed and what is not.** The premise this entry rested on — that
-  recapture "has no non-arbitrary definition" because nothing says which of several
-  bound stores the single snapshot should take — was answered in v0.17.0 by ordering
-  on `expiresAt` (`supersedes`, guarded by `orderable` and by attribution): of all
-  copies of one account's credential under single-use rotation, at most one can still
-  refresh, so "the newest" is the answer rather than a preference. The harvest applies
-  it wherever a copy is about to be destroyed, and `kae relogin` applies it for the
-  directory the user is standing in, which is the case with a person present to say
-  which store is authoritative.
-  A switch now reads its target account's own credential store, one store per account
-  since the per-account store, and harvests a later login from it; neither `kae use`
-  nor a claude `kae run -s` copies the snapshot to the global login ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking
-  the switch target's account store). What stays open is a bound directory whose
-  credential still lives in its own per-directory store (`credential_unsplit`): a
-  switch does not read those, because that would be a `security` call per such
-  directory. Re-running `kae pin` there moves it to the account's store.
+  token in place, so kae's snapshot for that account and the directory's own copy age
+  independently. `kae doctor` **reports** a bound directory whose credential is stale,
+  within the lead time, or overtaken by a newer copy of the same account
+  (`credential_stale` / `credential_expiring` / `credential_superseded`, message
+  `bound to <dir>`); see [CLI.md](CLI.md) "Bound-directory credentials". The remedy for
+  all three is `cd <dir> && kae relogin <tool>`. Under single-use rotation at most one
+  copy can still refresh, so "the newest" (`supersedes`, guarded by `orderable` and by
+  attribution) is the answer wherever a copy is about to be destroyed, and `kae
+  relogin` applies it for the directory the user is standing in. A switch reads its
+  target account's own credential store and harvests a later login from it; neither
+  `kae use` nor a claude `kae run -s` copies the snapshot to the global login
+  ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
+  store). What stays open is a bound directory whose credential still lives in its own
+  per-directory store (`credential_unsplit`): a switch does not read those, because
+  that would be a `security` call per such directory. Re-running `kae pin` there
+  moves it to the account's store.
 - **TUI**: an interactive mode (profiles/accounts browser, pin status,
   config maintenance) on top of the stable JSON surface, so daily
   switching does not require remembering flags. Candidate once the
@@ -3577,11 +3051,11 @@ Alongside the slices:
 - **Remote share-list definitions (ship)**: implement the v0.6.0 design if
   it holds — published defaults for the overlay share list, explicit
   fetch, diff-before-adopt, hard-coded auth denylist.
-- **Codex keyring driver** *(shipped v0.8.3; item contract corrected 2026-07-30)*:
-  `cli_auth_credentials_store = "keyring"` switches this codex home's `Codex Auth`
-  item, identified by service **and** the account codex derives from `CODEX_HOME`
-  (see [ADAPTERS.md](ADAPTERS.md)). The optional two-account real-keychain check
-  remains unrun, and also covers "a second `CODEX_HOME`'s login survives a switch".
+- **Codex keyring driver**: `cli_auth_credentials_store = "keyring"` switches this
+  codex home's `Codex Auth` item, identified by service **and** the account codex
+  derives from `CODEX_HOME` (see [ADAPTERS.md](ADAPTERS.md)). The optional two-account
+  real-keychain check remains unrun, and also covers "a second `CODEX_HOME`'s login
+  survives a switch".
 - **cursor off macOS is unblocked but unimplemented** (out of scope for now,
   PRODUCT § Tool Tiers; kept as a description of the platform gap): the adapter refuses
   non-darwin because the storage was undocumented. It no longer is — cursor-agent
@@ -3597,9 +3071,8 @@ Alongside the slices:
   ([ADAPTERS.md](ADAPTERS.md) records the layout).
 - **`kae env export --dotenv --reveal`** *(deferred — no current use)*:
   explicit-flag value export for CI bootstrapping (today values are
-  injection-only by design). Considered for v0.8.6 but dropped: CI does not use
-  kae, so there is no consumer for a value-reveal path. Revisit only if a
-  kae-driven CI flow emerges.
+  injection-only by design). CI does not use kae, so there is no consumer for a
+  value-reveal path. Revisit only if a kae-driven CI flow emerges.
 - **Opening Claude.app per account** *(deferred — not needed now, operator decision
   2026-12-19)*: launching Claude.app with a per-account data directory, the way kae
   opens the ChatGPT apps (unverified whether Claude.app accepts one). Observed
@@ -3626,48 +3099,25 @@ Daily-use ergonomics, designed together as mise-style verbs so the surface
 stays coherent rather than accreting ad hoc. Most of what is left is the
 completion surface those verbs are reached through, and two unbuilt candidates:
 
-- ~~**`kae env` and `kae backup` have no completion case**~~ (found 2026-08-06 while
-  wiring `kae relogin`'s, **fixed in v0.17.0**). Both are subcommand groups —
-  `env set|unset|list`, `backup list` — and neither appeared in `subcommandVerbs` nor
-  in the `case` blocks of the three generated scripts, so `kae env <TAB>` and
-  `kae backup <TAB>` offered nothing at the first positional: the same defect class
-  the v0.10.0 companion gap was, past the guard that exists precisely to catch it,
-  because that guard iterates its own table rather than the router and a group
-  missing from *both* is invisible to it.
-  Both now have a case in all three scripts and an entry in `subcommandVerbs`, and
-  the second half of the fix is the guard the entry asked for: `positionalCommands`
-  classifies **every** command in `completionCommands` as taking a positional or not,
-  and `TestEveryPositionalCommandCompletes` requires a branch for each one that does
-  — a branch that emits candidates, since a case label in front of an empty body is
-  the same dead end — and, from the other side, no branch for one that does not, so
-  a stale classification is loud rather than quietly weakening the first half. Being
-  keyed by `completionCommands` is what makes it a guard rather than a second opt-in
-  table. Review of the fix turned up two more holes of the same family and closed
-  them: `kae mise` had a case but no `subcommandVerbs` entry, so its sub-verb was
-  asserted nowhere; and the whole of `env`'s new routing could be deleted with every
-  test green, because the constructs it uses (`accounts "${pos[1]}"` and friends)
-  recur in other branches and were matched against the whole script —
-  `TestCompletionPositionalRouting` now asserts each one inside the branch that owns
-  it.
-  What it still does not see, because nothing machine-checks either list against
-  `Root()`: a command dropped from `completionCommands` and the classification
-  together. Until a test closes *that* by dispatching each command through
-  `root(args, testNewApp)`, whose runner refuses the credential and desktop
+- **A command dropped from `completionCommands` and its classification together goes
+  unnoticed.** `positionalCommands` classifies every command in `completionCommands`,
+  and `TestEveryPositionalCommandCompletes` requires a candidate-emitting branch for
+  each one that takes a positional and none for one that does not, but nothing checks
+  either list against `Root()`. Until a test closes that by dispatching each command
+  through `root(args, testNewApp)`, whose runner refuses the credential and desktop
   programs, a verb with no sub-verbs keeps its own test naming it literally
   (`TestCompletionScriptsCompleteRelogin`).
 
 - **The completion scripts are hand-written text, so the tests parse them back**
-  (raised 2026-08-07 by review of the entry above, **not started** — advisory, not
-  a defect). `completion.go` holds three hand-maintained scripts whose `case`
-  blocks encode the same routing three times in three array conventions, and the
-  guards therefore reconstruct label→branch from the generated text
-  (`completionCaseBlocks`). Holding the per-command spec as data and rendering
-  each shell from it would let the guards read the spec instead of re-parsing the
-  output, and would make a new command one entry rather than three edits. The
-  cost is why it has not been done: rewriting all three generators is an order of
-  magnitude more than the change that raised it, and their current output has
-  real-machine acceptance behind it. Worth doing when the next command lands or a
-  fourth shell is added — not on its own.
+  (**not started** — advisory, not a defect). `completion.go` holds three
+  hand-maintained scripts whose `case` blocks encode the same routing three times in
+  three array conventions, and the guards therefore reconstruct label→branch from the
+  generated text (`completionCaseBlocks`). Holding the per-command spec as data and
+  rendering each shell from it would let the guards read the spec instead of
+  re-parsing the output, and would make a new command one entry rather than three
+  edits. Rewriting all three generators costs far more than a single command change,
+  and their current output has real-machine acceptance behind it. Worth doing when the
+  next command lands or a fourth shell is added — not on its own.
 - **Global mise tasks**: `kae mise init` writes the `ai-switch` / `ai-switch-tool`
   tasks (and their dynamic completion) into the project's `.mise.toml` only, so
   they exist where the tasks live. A `--global` option emitting them into the

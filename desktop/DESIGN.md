@@ -1783,12 +1783,11 @@ The detail identifies a missing 5h or 7d window when a fresh Codex reading inclu
 the other standard window and still has a current period to display. Check the
 window IDs supplied by the CLI before filtering expired periods in the view.
 The notice describes the displayed reading, including a retained projection.
-The Forecast conditions and reasons disclosure explains the same-pace
-condition and lists each period's unavailable reason. The Reading and
-authentication section shows the recorded client response time or states that
-it is unknown. An unknown time is also the collapsed forecast trigger's tooltip
-and accessibility description, so it is reachable without expanding. While the
-expanded disclosure has focus, Escape closes it first.
+The Reading and authentication section shows the recorded client response time
+or states that it is unknown. An unknown time is also the collapsed forecast
+trigger's tooltip and accessibility description, so it is reachable without
+expanding. The disclosure itself is described in
+[Account detail sections](#account-detail-sections).
 Group usage and reset by window in account details, with estimates or provider
 outcomes in the default mode. In the standard order, rows follow the status
 tiers in [Account detail sections](#account-detail-sections). A shared reading keeps one original
@@ -1833,8 +1832,7 @@ headed sections in a fixed order: History (reset period)
 (「履歴（リセット期間）」), Forecast (「予測」) and Reading and authentication
 (「読み取りと認証」). The inset card and Outlook's event detail use the same
 order. The cards sit directly under the band and have no section heading; the
-Current usage section (「いまの利用枠」) opens Reading and authentication. The
-regrouping removes none of the information.
+Current usage section (「いまの利用枠」) opens Reading and authentication.
 
 - The attention band holds at most two static lines, ordered by severity, then
   the count of the others ("2 more", 「ほか 2 件」); a line about one period names
@@ -1848,8 +1846,8 @@ regrouping removes none of the information.
   same way, so the deadline line under Reading and authentication is never the
   only cue. Each line has a word and an icon; color only reinforces them. The
   band is not a live region.
-- The period cards are one card per current period, never a table: a table
-  pushed the reset-period charts below the first screen of the inset card. A
+- The period cards are one card per current period, never a table, which would
+  push the reset-period charts below the first screen of the inset card. A
   card has two lines. The first is the period heading
   (「5h、残り 48%」; "5h · 48% left") with the small trend chart on the same
   line. The second is the reset in its short form, the countdown and the
@@ -1998,7 +1996,7 @@ on any plan that authorizes reopening ChatGPT, regardless of its current state. 
 global selection opens the review for an explicit choice. Opening the row
 inspects it and exposes Switch options, including for the active account.
 The switch action is a sibling of the row disclosure. Management retains
-the advanced switching surface. Synthetic accounts cannot be execution targets. This native slice
+the advanced switching surface. Synthetic accounts cannot be execution targets. The app
 also refuses hyphen-leading account names, including `-`, `--`, `--config` and
 `--yes`, before invoking the switch command; the CLI argument grammar treats them
 as flags. The same
@@ -2886,7 +2884,7 @@ so some actions may be missing.
 
 ### First activity slice
 
-The first runnable activity view is an explicitly fictional preview, separate
+The activity preview is explicitly fictional and separate
 from the real quota overview and existing session observers. Its deterministic
 projection lives in `internal/activity`; native presentation adapts that projection
 without a transcript reader, provider registry or account association. Session
@@ -2903,7 +2901,7 @@ task completion or a test-suite result. Agent reports remain labelled reports.
 
 The manual Apple topic action passes only versioned, preselected descriptors
 (`id`, `kind`, `label`) to an owned Swift helper. Session identity, timestamps,
-results and raw progress text stay out of that private helper request. Initial
+results and raw progress text stay out of that private helper request. The
 bounds are 32 descriptors, 96 runes per label, 32 KiB stdin and 8 KiB stdout.
 Accept a single strict response with a short topic and unique evidence IDs from
 the submitted descriptors. Fixed helper-availability reasons are separate from
@@ -2914,8 +2912,8 @@ Use one synchronous bounded executor at the runner boundary. The preview owns
 one in-flight manual request, cancellation/generation checks and the last input
 fingerprint/result. Session/input changes cancel and invalidate old output;
 unchanged successful requests reuse the last result; errors and unavailability
-remain manually retryable. No resident scheduler or cloud fallback
-is part of this slice. The signed app bundles the helper when built with
+remain manually retryable. The preview has no resident scheduler or cloud
+fallback. The signed app bundles the helper when built with
 Apple SDK 26 or newer. The fictional view verifies the owned bundled executable
 against the build digest on each request. A missing helper or unavailable Apple
 model leaves the observed timeline usable. The development preview also accepts
@@ -3091,7 +3089,7 @@ for UI publication, and clears source records, selected details and file handles
 #### Current-session working location
 
 The [recorded decision](../docs/ROADMAP.md#approval--current-session-working-location-2026-11-18)
-owns this additional display slice. Obtain `cwd` only from the selected source's
+owns this display. Obtain `cwd` only from the selected source's
 identity-verified first session metadata. A valid absolute directory string may
 supply a short working-location name in the list and its path in the restricted
 detail view. Make the basename the prominent heading, including when no tool

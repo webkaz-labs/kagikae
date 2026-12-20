@@ -145,21 +145,16 @@ are a usage error naming the candidate list. Prefixes are resolved to the
 canonical name; they are never stored.
 Account and profile names must match `[a-zA-Z0-9._-]+` (max 64 chars);
 anything else is a usage error.
-`gemini` was removed in v0.6.0 (successor: `agy`); it fails as an unknown
-tool naming the successor.
+`gemini` (removed in v0.6.0) fails as an unknown tool naming its successor
+`agy`.
 
-Renamed or folded commands (each prints its replacement with exit `64` for one
-release):
-- v0.8.0: `apply` → bare `kae use [--quiet]`
-- v0.7.2: `bond` → `pin --shared`, `as <tool> <account>` → `pin <tool> <account>`
+Removed commands print their replacement and exit `64`:
+- `apply` (v0.8.0) → bare `kae use [--quiet]`
+- `bond`, `as` (v0.7.2) → `pin --shared`, `pin <tool> <account>`
+- `switch`, `login`, `capture`, `current` (v0.5.0) → `use`, `add`,
+  `add --no-login`, bare `kae`
 
-The `--global` flag is gone — `use` is always global. `sync` → `apply`
-(renamed in v0.7.0) is now an unknown command.
-
-Removed in v0.5.0 (each still prints its replacement with exit `64` for one
-release): `switch` → `use`, `login` → `add`, `capture` →
-`add --no-login`, `current` → bare `kae`. (`s` is no longer the `switch`
-pointer — it is the `status` alias since v0.7.2.)
+`use` has no `--global` flag; it is always global. `sync` is an unknown command.
 
 Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 
@@ -542,9 +537,8 @@ identifiers, their comparison also distinguishes users in the same workspace.
 Older responses that omit the user identifier retain workspace-only comparison.
 
 A direct terminal started with `codex --no-daemon` is outside the managed
-handoff. In a loopback trial with Codex 0.173.0 (2026-12-02), a fresh
-direct terminal used the selected login while the original terminal
-kept its outgoing login. To use the new account in a direct session, exit
+handoff. In a loopback trial with Codex 0.173.0 (2026-12-02), a fresh direct terminal used the
+selected login while the original terminal kept its outgoing login. To use the new account in a direct session, exit
 the terminal session once the turn ends, then run
 `codex --no-daemon resume <session-id>` to reopen that conversation.
 
@@ -1237,8 +1231,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   snapshot that still works; and a codex login the child changed into one that mixes
   two accounts is declined with the remedy the switch gives it (a live login still
   byte-equal to its snapshot has nothing to recapture, as on the switch). It also keeps the account's **recorded login identity**,
-  which is a separate field from the identity payload and was blanked on every `run -s`
-  before v0.17.0.
+  which is a separate field from the identity payload.
   A refusal here would otherwise **destroy** what it declines, which is the one thing
   this path does not inherit from the switch: its backup was taken before the child, so
   the child's copy lives only in the store the restore is about to overwrite. So when a
@@ -2104,11 +2097,11 @@ before `@`), capped at 64 chars. An explicit name always wins. Detection per
 tool: claude `~/.claude.json` `oauthAccount.emailAddress`; codex `auth.json`
 (or the keyring payload) `id_token` email claim, else `account_id`; opencode
 the `/openai` access token's `https://api.openai.com/profile` email claim, else
-its `accountId` UUID (v0.8.8 prefers the email); copilot `config.json`
+its `accountId` UUID; copilot `config.json`
 `/lastLoggedInUser.login`; cursor `cursor-agent status` (`✓ Logged in as
 <email>`); agy the active Google account in `~/.gemini/google_accounts.json`
-(`.active`, v0.8.7; `kae add` refuses opencode and agy before it reads either).
-Every tool now exposes an identity. A detection failure
+(`.active`; `kae add` refuses opencode and agy before it reads either).
+Every tool exposes an identity. A detection failure
 (logged out, unreadable), or an identity that sanitizes to empty, is a usage
 error (`64`) naming the explicit form — never a silent fallback.
 
@@ -2179,10 +2172,9 @@ failed or unverified: quit the app and the long-running sessions and run
 **The manual step** when the shell exports another `CODEX_HOME`. If codex says "Your access token could not be
 refreshed because you have since logged out or signed in to another account.
 Please sign in again." right after a switch or login, restart the same processes.
-Observed on 2026-10-05: that message after a `kae add` cleared once the app and the
-daemon were restarted. The next day a daemon was observed refusing to adopt the
-account on disk ([ADAPTERS.md](ADAPTERS.md) § Resident processes); that
-the message comes from the same refusal is likely but was not established.
+On 2026-10-05 that message after a `kae add` cleared once the app and the daemon
+were restarted; a daemon refusing to adopt the account on disk
+([ADAPTERS.md](ADAPTERS.md) § Resident processes) is the likely, unconfirmed cause.
 
 `kae backup list` supports choosing an explicit global rollback target;
 `kae preservation list` supports choosing an explicit original-store restore.
@@ -2382,11 +2374,9 @@ directory was reached by for as long as that spelling names the same directory.
   nearest ancestor bound directory whose fragment binds that tool, not the
   shell's environment — giving that directory's store (source `pin`, and that
   directory's mode `shared`, `isolated` or `tree`). It is per tool because mise merges
-  nested fragments per variable: measured 2026-09-30 with mise 2026.9.17, an
-  outer fragment exporting `CLAUDE_CONFIG_DIR` and `CODEX_HOME` and an inner one
-  exporting `CODEX_HOME` only gave `mise env` in the inner directory's
-  subdirectory the outer `CLAUDE_CONFIG_DIR` and the inner `CODEX_HOME`, and a
-  fragment exports variables only for the tools it binds.
+  nested fragments per variable (mise 2026.9.17, 2026-09-30): under an inner fragment
+  that exports only `CODEX_HOME`, the outer fragment's `CLAUDE_CONFIG_DIR` still
+  applies, and a fragment exports variables only for the tools it binds.
   A bound directory reached under another spelling (a symlink, `/tmp` against
   `/private/tmp`) is named by the path its breadcrumb records, so its store and
   its `pin` row are the recorded ones.
@@ -2435,15 +2425,10 @@ directory was reached by for as long as that spelling names the same directory.
     subdirectory and a linked worktree each have their own row and their own name.
     claude's `memory/` sits only under the repository root's name and is not a row.
 - **codex** reads `.codex/` from the current directory up to the repository root,
-  and outside a repository only the current directory's. The documentation
-  (https://learn.chatgpt.com/docs/config-file/config-advanced, read 2026-09-30):
-  "Codex discovers project configuration (for example, `.codex/` layers and
-  `AGENTS.md`) by walking up from the working directory until it reaches a
-  project root". Measured with codex 0.159.0 on 2026-09-30, reading a
-  `[features]` key through `codex features list` with every directory trusted:
-  levels from the working directory up to a `git init` repository's root applied
-  and none above it; outside a repository only the working directory's; an empty
-  `.git` directory did not count as a root. The root is resolved through
+  and outside a repository only the current directory's: documented
+  (https://learn.chatgpt.com/docs/config-file/config-advanced, read 2026-09-30) and
+  measured with codex 0.159.0 on 2026-09-30, where an empty `.git` directory did not
+  count as a root. The root is resolved through
   `git rev-parse`, never from a `.git` layout. Project trust is not consulted.
 - **claude** counts the current directory's own `.claude/`, every `.claude/` from
   the current directory up to the repository root (in a linked worktree, the
@@ -2456,10 +2441,8 @@ directory was reached by for as long as that spelling names the same directory.
   `agents/` or `commands/`, from the current directory up to the repository root,
   or the current directory's alone outside a repository) and `instructions`
   (`CLAUDE.md` or `AGENTS.md`, from the current directory and every directory
-  above). The two settings rules were measured with claude 2.1.283 on 2026-09-30
-  through `claude -p` with a bogus API key, a `SessionStart` hook that touches a
-  marker, and an `env` `ANTHROPIC_BASE_URL` pointed at a local listener; the
-  `skills-agents` and `instructions` rules are documented, not measured. Sources,
+  above). The two settings rules were measured with claude 2.1.283 on 2026-09-30;
+  the `skills-agents` and `instructions` rules are documented, not measured. Sources,
   read 2026-09-30:
   https://code.claude.com/docs/en/settings, https://code.claude.com/docs/en/skills,
   https://code.claude.com/docs/en/sub-agents and
@@ -3099,13 +3082,13 @@ user's `mise.toml` is **never** touched.
 
 The fragment is kept out of `git status` by an entry in the repository's shared
 exclude file — `$GIT_COMMON_DIR/info/exclude`, resolved by asking git rather than
-by assuming a layout — **not** by editing a tracked `./.gitignore`, which is what
-kae did up to v0.16.0. Two consequences worth knowing:
+by assuming a layout — **not** by editing a tracked `./.gitignore`. Two
+consequences worth knowing:
 
 - **One entry covers the main checkout and every linked worktree.** A worktree's
   own `$GIT_DIR/info/exclude` is not consulted at all, while the common one is
-  honoured everywhere, so binding a repository plus three worktrees no longer
-  leaves four working trees dirty waiting for a commit about one machine.
+  honoured everywhere, so binding a repository plus its worktrees leaves none of
+  them dirty.
 - **Outside a repository (or with no `git` on `PATH`) kae writes no ignore rule
   and says so by omission** — the report names the exclude file it used, and
   simply does not mention ignoring when there was none to record. Nothing is
@@ -3161,8 +3144,7 @@ keeps for a re-pin. A `./.gitignore` line written by an older kae is also left
 alone: a duplicate ignore rule is harmless, and removing a line from a tracked
 file is a change kae was not asked to make. The profile defaults
 to `default_profile`. `kae pin <tool> <account>` re-binds **one** tool in
-the directory, leaving the others, the mode and the sharing set intact (the v0.7.1
-`kae as`); a mode flag there is a usage error (`64`), because the mode is the
+the directory, leaving the others, the mode and the sharing set intact; a mode flag there is a usage error (`64`), because the mode is the
 directory's. It recomputes `KAE_PROFILE` from the new account set and re-applies
 that profile's companions in lockstep (cleared when the set is ad-hoc), so a
 one-tool re-bind never leaves a stale git/token identity bound; see
@@ -3403,7 +3385,7 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   symlink whose name is not in the intended share set is retracted, so the bind
   converges on that set instead of only growing: that covers an entry which is now
   **denied** (the denylist governs existing bound directories, not only new ones)
-  and one the real home **no longer has**, whose link used to survive forever. When
+  and one the real home **no longer has**. When
   that real home cannot be enumerated, or lists nothing shareable at all, kae has no
   intent to converge on: it warns on stderr and retracts nothing (docs/ADAPTERS.md
   § Per-directory shared bind for why that way round).
@@ -3422,11 +3404,11 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   it keeps its link even when its source is missing.
 
   The credential comes from **the account's own snapshot**, so binding an account
-  that is not currently active is exact. Since v0.17.0 it is written to the
+  that is not currently active is exact. It is written to the
   *account's* credential store rather than the directory's, and the fragment carries
   a second env entry pointing at it, so every directory bound to one account reads
   one credential while keeping its own sessions ([ADAPTERS.md](ADAPTERS.md)
-  § Per-account credential store). A directory bound by an earlier release keeps its
+  § Per-account credential store). A directory bound before v0.17.0 keeps its
   own copy until it is re-pinned; `kae doctor` names it (`credential_unsplit`). It is
   written where the tool bound to that directory actually reads it — a file at
   `0600`, or the keychain item that binding resolves, with any superseded plaintext
@@ -3477,8 +3459,7 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   needed, and says only the fact when the copy demonstrably belongs to another account
   (logging that account in again would be the wrong advice). **One store that was not
   harvested produces exactly one message**, whichever of the two harvests reached it
-  first — the store a bind overwrites is looked at twice, and one refusal read as two
-  problems. The bind proceeds either way. claude only, because no other tool's rotation has been measured
+  first — the store a bind overwrites is looked at twice. The bind proceeds either way. claude only, because no other tool's rotation has been measured
   ([ROADMAP.md](ROADMAP.md) § Rotation is measured for claude only).
 
   The account's **identity cache** is written with it, after it, so the tool names
@@ -3486,8 +3467,8 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   there. For claude that cache lives in the mixed-state `.claude.json`, which is
   therefore **private** to a bound directory rather than shared — a directory cannot
   both name its own account and live-share the file recording which account it is.
-  If you set `CLAUDE_CONFIG_DIR` yourself, that file used to be shared into a bond
-  dir and is not any more, so `projects`, `mcpServers` and project trust start from
+  If you set `CLAUDE_CONFIG_DIR` yourself, that file is not shared into a bound
+  directory, so `projects`, `mcpServers` and project trust start from
   claude's defaults there (sessions are unaffected; they live in `projects/` and are
   still shared). A write that would land outside the directory's own store is
   declined with a stderr warning instead, leaving the credential in place. So is one
@@ -3561,12 +3542,9 @@ with the per-tool mechanism disabled in config. The environment is
 per-invocation (per directory), deliberately not a profile property: the same
 profile stays usable for global switching and isolated project homes.
 
-**Migration**: `kae bond` is now `kae pin --shared` and `kae as` is now
-`kae pin <tool> <account>` (both print an exit-`64` pointer for one release).
-`kae apply` is now bare `kae use [--quiet]` (prints an exit-`64` pointer for
-one release). Directories pinned before v0.7.2 carry a kagikae marker block
-inside their `mise.toml`; run `kae unpin && kae pin` once to migrate to the
-fragment.
+Directories pinned before v0.7.2 carry a kagikae marker block inside their
+`mise.toml`; run `kae unpin && kae pin` once to move it to the fragment. § Commands
+lists the removed `bond`, `as` and `apply` commands.
 
 ## kae relogin Semantics
 
@@ -6381,7 +6359,7 @@ first completion, so a function in it would appear mid-session.
 **bash and zsh are the verified shells.** `kae completion fish` stays available
 as a best-effort generator — unit-tested, and parsed by `fish --no-execute` on any
 machine that has fish, which the release machine may not — but is not a
-release-gated, officially-verified surface (dropped 2026-06-18).
+release-gated, officially-verified surface.
 
 ### Keeping completion current
 
@@ -6413,9 +6391,8 @@ Two test-side guards hold the script from drifting, keyed differently on purpose
 classification of **every** command as taking a positional or not, which requires each
 one that does to have a branch that offers candidates in all three shells. Neither
 closes the class on its own, and neither sees a command dropped from both the command
-list and that classification ([ROADMAP.md](ROADMAP.md) § Command-system expansion) —
-`kae env` and `kae backup` went without a case at all until v0.17.0 for exactly that
-reason. Both live in `internal/cmd/completion_install_test.go` and are together
+list and that classification ([ROADMAP.md](ROADMAP.md) § Command-system expansion).
+Both live in `internal/cmd/completion_install_test.go` and are together
 normative for what each does and does not see — including why the gap is not closed by
 dispatching each command from a test, and what deleting an entry from `subcommandVerbs`
 silently takes with it. Read them before weakening either.
@@ -6425,8 +6402,7 @@ all three scripts in `internal/cmd/completion.go`; any new `kae __complete` kind
 `internal/cmd/complete.go`; the parity guard `subcommandVerbs` (its sub-verbs) and the
 classification `positionalCommands` (whether it takes a positional at all); plus
 `completionCommands` and `printHelp`, neither of which any guard checks against the
-router. `kae <cmd> <TAB>` must never be a dead end — a new subcommand group shipped
-without completion in v0.10.0.
+router. `kae <cmd> <TAB>` must never be a dead end.
 
 **Adding a shell reaches much further than the scripts**, and no guard checks any of it
 against `completionScript` — so find the copies rather than trust a list of them:
@@ -8026,7 +8002,7 @@ Credential-health checks (warn-level):
 
   **Reported only where kae can prove it**, which is narrower than it may look, and
   deliberately so — a warning that fires on a healthy binding is worth less than
-  none (v0.15.0/v0.15.1 shipped that mistake in both directions).
+  none.
   - Both copies must be *orderable*: parsed, not a tombstone, and carrying a real
     `expiresAt`. In particular a bound copy kae cannot order is not reported —
     that is kae unable to judge it, not evidence it is dead — even though the
@@ -8059,11 +8035,11 @@ Credential-health checks (warn-level):
   Known ways to get here, not a closed set — the check compares the two records
   rather than watching for a cause. A writer outside kae reaches it: a test or smoke
   run that isolated `HOME` but inherited a real `XDG_STATE_HOME` will capture
-  straight into the live state file. kae's own commands no longer do — `kae account
+  straight into the live state file. kae's own commands do not — `kae account
   rm` clears the pointer before removing anything, `kae account rename` completes
   the new snapshot before moving the pointer to it, and `kae rollback` restores a
   backup's `active_before` only when its snapshot is still captured (all three
-  above) — but a `state.json` written before those fixes can still hold the result,
+  above) — but a `state.json` written by an older kae can still hold the result,
   which is why the check compares records rather than trusting the writers.
   The same code also fires when `state.json` itself cannot be read, or when the
   active account's snapshot metadata will not parse: nothing else in doctor looks at
@@ -8189,14 +8165,12 @@ binding is a property of the directory, not of one tool):
 the credential — the account's own store, shared with every directory bound to it —
 and the tool refreshes *that copy* in place, so it can die while every account
 snapshot kae has still looks fine. Sharing does not weaken the reason for the check;
-it is why one finding now covers all of those directories. Nothing reported this before — the
-first signal was the tool refusing to start in that directory.
+it is why one finding covers all of those directories.
 
 - The remedy is a login **inside** that directory: `cd <dir> && kae relogin <tool>`
-  (§ kae relogin Semantics). It named the tool's own login command until v0.17.0,
-  and that was right only in a shell where the pin was active — the isolation
-  variable is what makes a login land in the bound store, so anywhere else the same
-  command refreshed the real home instead. `kae relogin` exports the variable
+  (§ kae relogin Semantics), not the tool's own login command: the isolation
+  variable is what makes a login land in the bound store, so outside a shell where
+  the pin is active that command refreshes the real home instead. `kae relogin` exports the variable
   itself, and captures the new login back. Deliberately **not** `kae pin`: that
   re-copies the account snapshot, which may be just as expired, and would report
   success while changing nothing.
@@ -8212,7 +8186,7 @@ first signal was the tool refusing to start in that directory.
   directory's: a healthy global login blamed on an unrelated directory, or a stale
   one reported once per bound directory.
 - What counts as bound comes from the directory's **mise fragment**, not from the
-  store tree. The tree is history: `kae unpin` keeps a store on purpose, and
+  store tree: `kae unpin` keeps a store on purpose, and
   re-binding one tool of a profile leaves the previous tools' stores in place — so a
   walk of it returns stores nothing points at any more. A check that says "bound to"
   has to mean it, or its remedy sends the user to a login the tool will not read.
@@ -8220,12 +8194,9 @@ first signal was the tool refusing to start in that directory.
   already reports the ambiguity; naming it twice would be one problem reported as two), for one
   that was `kae unpin`-ed, for a tool the directory **no longer binds**, and for a
   store whose tool has never been started in it (no credential there yet).
-- These checks do not recapture — they report. That is a property of *doctor*, not
-  an open question about which copy to take: the reason this bullet used to give
-  ("no non-arbitrary rule says which of several directories the snapshot should
-  take") was answered in v0.17.0 by ordering on `expiresAt`, and the harvest does
-  exactly that wherever a copy is about to be destroyed. Recapturing belongs on a
-  write path; doctor is read-only. `kae relogin` is the command that both logs in
+- These checks do not recapture — they report: doctor is read-only, and recapturing
+  belongs on a write path, where the harvest orders copies on `expiresAt` wherever a
+  copy is about to be destroyed. `kae relogin` is the command that both logs in
   and captures back.
 - The identity half of the same binding is reported under **`identity_drift`**, not
   here — a store whose identity names an account other than the one the directory
@@ -8240,7 +8211,7 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   subprocess and no network. Only the artifact's **identifying** keys are compared
   (`IdentityKeys`: for claude `accountUuid`, `emailAddress`, `organizationUuid`) —
   the rest of that payload is bookkeeping the tool rewrites on its own schedule
-  (`profileFetchedAt`, plan fields), and comparing it flagged correct switches as
+  (`profileFetchedAt`, plan fields), and comparing it would flag correct switches as
   drift. Since kae applies the identity together with the credential, a
   divergence in those keys means it was rewritten outside kae — a manual login, or
   upstream changing how it maintains the field. Names `kae use <tool> <account>` to
@@ -8253,8 +8224,8 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   `kae use -i`) — there the live identity is the **bound directory's** while
   `state.Active` names the **global** account, so the two sides are different
   frames and comparing them would warn on every bound directory whose binding is
-  not also the global selection, which is the normal case. (Not because kae writes
-  no identity there: it has since v0.16.0. That frame is a separate check, below.)
+  not also the global selection, which is the normal case. (kae does write the
+  identity there; that frame is a separate check, below.)
 
   **The bound-directory frame** of the same code, reported unfiltered with the rest
   of the bound-directory checks: a bound directory whose *own store* holds an
@@ -8273,7 +8244,7 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   binding does not name), or kae could not apply the identity when it bound the
   directory (so only the label is wrong). Remedy `cd <dir> && kae relogin <tool>`,
   which repairs both causes; keeping what is there means binding the directory to that
-  account instead. It named `kae pin` until 2026-08-08, and that is a **no-op in the state
+  account instead. Not `kae pin`: that is a **no-op in the state
   this check reports most often**: the credential store is the account's, so while a
   sibling directory still confirms the account the readers disagree, the bind keeps the
   copy, and a bind that keeps writes no identity label either — the finding then repeats
@@ -8628,11 +8599,7 @@ words depends on **why** — the same distinction kae draws for a bound director
 … holds one" — and **never** "cannot log in". `Revoked` is derived from the token fields
 being empty *or absent*, so a login whose token keys were renamed upstream reads
 identically to a tombstone while working perfectly, and the stronger wording would tell
-that user to undo a rollback that was fine. This paragraph claimed the opposite until
-2026-08-06, and quoted a string the binary has not contained since the wording was
-changed during the item-5 review: `docs/VALIDATION.md` § Upstream Behaviour Assumptions
-and `AGENTS.md` both stated the rule correctly and cited **this** section as their
-authority, which is how a normative doc comes to license undoing the fix it documents.
+that user to undo a rollback that was fine.
 A payload kae cannot **parse** — one whose `expiresAt` no longer decodes,
 say — may still be a working login in a shape kae has not been taught, so kae claims only
 that it "cannot compare" the two and that it cannot tell which can still refresh. The
@@ -8642,7 +8609,7 @@ backup says, and nothing is being handed back. Warning only —
 stderr, no change to the exit code or the JSON report — and claude only, because it is
 the only tool whose rotation has been measured ([ROADMAP.md](ROADMAP.md) § Every
 credential copy). The counterpart on the other side of the same fact: a `kae use` that
-switches away no longer recaptures a live credential its own snapshot supersedes, so
+switches away does not recapture a live credential its own snapshot supersedes, so
 the copy a rollback leaves live cannot be laundered over the newer one.
 
 The **active-account pointer** is restored only when its snapshot is still

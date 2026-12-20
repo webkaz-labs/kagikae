@@ -47,9 +47,8 @@ logs. See [SECURITY.md](SECURITY.md).
 
 ### mise trust
 
-A `kae pin` fragment must be trusted before mise loads it (`mise trust`) — this
-is the existing requirement for any kae pin fragment, not new to companions. A
-token binding adds an `exec()` template to that fragment, so trusting it also
+A `kae pin` fragment must be trusted before mise loads it (`mise trust`), as for
+any kae pin fragment. A token binding adds an `exec()` template to that fragment, so trusting it also
 authorizes mise to run kae's `__companion-token` helper at eval time. The
 fragment is kae-owned and git-ignored (never attacker-controlled), and the
 helper only reads the secret backend, so this rides on the same trust the user

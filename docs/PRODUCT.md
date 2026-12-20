@@ -49,9 +49,8 @@ separate, explicit mode.
 
 Every term this repository names — `account`, `profile`, `driver`, `artifact`,
 `companion`, and the mechanism vocabulary underneath them — is defined in
-[CONTEXT.md](CONTEXT.md), which is the authority on the vocabulary it holds. This
-section held a second copy of the first five until they moved there: one name, one
-place. It is not where a **JSON contract token** is named — that enum belongs to
+[CONTEXT.md](CONTEXT.md), which is the authority on the vocabulary it holds. It is
+not where a **JSON contract token** is named — that enum belongs to
 `internal/constants`, and CONTEXT.md's routing table says so.
 
 Single-tool and bundle switching both work:
@@ -156,14 +155,10 @@ an isolation env var kae has verified end to end for that tool; a profile-wide
 `-i` skips such a tool with a warning and a single-tool `kae use -i copilot <acct>`
 exits `5` (§ Switching Surface, [SCOPE-MODEL.md](SCOPE-MODEL.md) §7).
 
-**Why these two.** Both failures that actually cost a user a wrong-account session
-were kae's own modelling errors in the Tier-1 tools — the per-directory claude
-keychain item modelled as a constant, and a codex switch deleting another
-`CODEX_HOME`'s login — not upstream changes in the Tier-2 ones. Detection is the
-least valuable of the four ways kae learns about upstream drift
-([.claude/skills/upstream-auth-drift/](../.claude/skills/upstream-auth-drift/SKILL.md));
-a human noticed both. Surface spent on a tool nobody switches daily is surface not
-spent on the two that carry the daily use case.
+**Why these two.** Surface spent on a tool nobody switches daily is surface not
+spent on the two that carry the daily use case
+([.claude/skills/upstream-auth-drift/](../.claude/skills/upstream-auth-drift/SKILL.md)
+covers how kae learns about upstream drift).
 
 **A tier never relaxes a refusal.** Every safety rule applies identically at both
 tiers, because the cost of getting one wrong does not scale with how popular the
@@ -525,9 +520,7 @@ is the safe direction.
   as ([CLI.md](CLI.md) § kae use Semantics). After a switch, such a conversation
   does not send its next request under the new login unless the pair has a
   persistent approval: it stops before sending, at a choice made by the person.
-  Which pairs offer a persistent approval is not settled: one resume at
-  startup across organizations offered none, while the real home holds an
-  approval for a pair across organizations. Such a conversation is pending
+  Which pairs offer a persistent approval is not settled. Such a conversation is pending
   until the person chooses. Resuming a conversation under another account
   stops the same way, at startup. The stored approvals are upstream's, in the
   record [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes.
@@ -574,25 +567,21 @@ cannot run concurrently this way. `kae` holds a per-tool lock during the switch
 and documents that concurrent multi-account work needs an isolated environment
 — `kae pin` per directory, or `kae use -i` for a global per-account home.
 
-**A second concurrency limit was measured on 2026-08-04 and is now lifted for claude**: two
-directories bound to the *same* account could not run at the same time, because each
-held its own **copy** of that account's credential and claude's refresh token rotates
-single-use — so whichever session refreshed first invalidated the other's copy, which
-then failed up to an access token's lifetime later, mid-session, with nothing offline
-able to say why ([VALIDATION.md](VALIDATION.md) owns both that measurement and the
-one the fix rests on). Two answers, deliberately different, and both are shipped:
-kae keeps a *sequence* of such directories working by harvesting the newest copy
-before it overwrites one ([CLI.md](CLI.md) § kae pin), and it makes them work
-**concurrently** by giving each account one credential store that every directory
-bound to it reads, while sessions, settings and memory stay per directory
+**A second concurrency limit applies to directories bound to the *same* account.**
+When each holds its own **copy** of that account's credential, a single-use
+rotating refresh token means whichever session refreshes first invalidates the
+other's copy, which then fails mid-session with nothing offline able to say why
+([VALIDATION.md](VALIDATION.md) owns the measurement). For claude the limit is
+lifted: kae keeps a *sequence* of such directories working by harvesting the
+newest copy before it overwrites one ([CLI.md](CLI.md) § kae pin), and makes them
+work **concurrently** by giving each account one credential store that every
+directory bound to it reads, while sessions, settings and memory stay per directory
 ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store — claude's
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` moves the credential without moving anything else,
-which is what makes that possible without giving up per-directory isolation).
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` moves the credential without moving anything else).
 
-The limit still stands for any tool with no such variable, and that is the honest
-shape of it: it was never a boundary of the design, it is a property of what each
-tool lets kae address separately. Directories bound before v0.17.0 also still have
-the old layout until they are re-pinned, which `kae doctor` names. Different accounts
+The limit still stands for any tool with no such variable: it is a property of what
+each tool lets kae address separately. Directories bound before v0.17.0 keep the
+per-directory copy layout until they are re-pinned, which `kae doctor` names. Different accounts
 in different directories are unaffected either way — that is what per-directory
 binding is for.
 
@@ -683,5 +672,5 @@ Codex per-directory keyring binding is disabled pending the capability check in
 [ACCEPTANCE.md](ACCEPTANCE.md) § Optional account-combination checks. Cursor Linux
 support and Windows release binaries are not enabled; Intel macOS (darwin/amd64)
 is unsupported and ships no release binary from v0.24.0. Deferred work and its
-prerequisites live in [ROADMAP.md](ROADMAP.md); the current release and proposed
-next work live in [RELEASE.md](RELEASE.md).
+prerequisites live in [ROADMAP.md](ROADMAP.md); the current release and its procedure
+live in [RELEASE.md](RELEASE.md).

@@ -100,12 +100,11 @@ against a malicious process with the same user's write access.
   account attribute (`cli|<16 hex of sha256(CODEX_HOME)>` — derived from a path,
   not a secret) is recorded in `account.toml`.
 - The agy keychain payload (the `gemini`/`antigravity` item) **is** a
-  credential — an opaque ~686-byte token. **Pre-stop:** kae no longer captures or
-  writes it while agy switching is stopped ([ADAPTERS.md](ADAPTERS.md) § Antigravity CLI);
+  credential. kae does not capture or write it while agy switching is stopped
+  ([ADAPTERS.md](ADAPTERS.md) § Antigravity CLI; the item's address is in that file
+  at commit 946336dc);
   accounts captured earlier keep their saved payload under the same rules as every
-  other secret (secret backend only, never stdout/JSON/logs/metadata). The item's
-  account attribute is the fixed literal `antigravity`, and kae matched by service
-  **and** account so it never read or wrote a `gemini` item belonging to another tool.
+  other secret (secret backend only, never stdout/JSON/logs/metadata).
 
 ### Unattended Keychain reads
 
@@ -211,7 +210,7 @@ The base `Backend` interface is get/set/delete by key only. `secret.Enumerator`
 check (a secret item with no matching `accounts/<tool>/<account>` snapshot dir).
 
 The mirror check needs no listing and therefore has no such gap: `secret_missing`
-(v0.16.0) asks whether the payload a snapshot *declares* is still in the backend,
+asks whether the payload a snapshot *declares* is still in the backend,
 which is a lookup of keys the snapshots name. On darwin it is the only one of the
 two that reports anything. What enumeration is still required for is the direction
 below — a stored key kae has no snapshot for cannot be found by asking snapshots:
@@ -889,7 +888,7 @@ request usage, acquire the writer lock or change storage, even with `--yes`.
   an isolation directory normally holds no credential on disk at all — the reason is correctness (a plaintext file
   there is a credential the tool stops reading), and one less plaintext secret is the
   side benefit. **Which** item is not this document's to state: what namespaces it is
-  a rule the adapter owns, and since v0.17.0 the answer for claude is the account's
+  a rule the adapter owns, and for claude the answer is the account's
   credential store rather than the directory's. docs/ADAPTERS.md § "Credential
   storage resolution" states it once; § "Per-account credential store" says what
   follows for a bound directory.
@@ -1949,8 +1948,8 @@ migration has just moved the credential out of. A file that is still the one its
 store reads is kept, with the sessions and settings beside it. The rest of this
 section describes the item, which is the case that most needs the sweep. A re-bind to
 another account supersedes a credential store, and a `-s` ↔ `-i` toggle supersedes a
-config store, which since the per-account credential store landed holds a credential only
-when the binding predates it. Either way the superseded store's item would otherwise
+config store, which holds a credential only when the binding predates the
+per-account credential store. Either way the superseded store's item would otherwise
 keep a credential that cannot be found again: it lives under a per-directory
 service name, so it appears nowhere in kae's data dir, and no kae check reports one
 (`secret_orphan` covers kae's own secret store, not the per-directory items; a doctor
@@ -2071,7 +2070,7 @@ on 2026-12-10 and is limited to path existence, except for Claude's `account_cho
 | `secret-tool` (Linux) | libsecret read/write | stdin used for store; output of lookup is secret |
 | upstream CLIs | detection, official login flows and `kae run` child execution | inherited stdio and command-specific store/environment; `run --env` exposes selected secrets to the child |
 | `codex app-server daemon restart` | restart codex's managed daemon after a switch changed the account it holds | argv and environment from the adapter; `CODEX_HOME` set to the switched home, never inherited; no credential in argv or environment (§ Resident processes) |
-| `codex app-server daemon version` | `doctor resident_drift`: read the managed daemon's reported status and socket path; enabled by default, as the local acceptance observed that it starts no daemon and answers with IP traffic denied | `CODEX_HOME` set to the real home, never inherited; 5 s deadline; only `status` and `socketPath` are read from its output, and neither is printed (§ Resident processes) |
+| `codex app-server daemon version` | `doctor resident_drift`: read the managed daemon's reported status and socket path; enabled by default (§ Subprocesses, `resident_drift`) | `CODEX_HOME` set to the real home, never inherited; 5 s deadline; only `status` and `socketPath` are read from its output, and neither is printed (§ Resident processes) |
 | `lsof` (macOS) | count the codex terminals a switch leaves: the open file paths and the working directory of at most 64 processes named `codex` | `/usr/sbin/lsof` with PIDs only in argv; two-second deadline and 1 MiB of output; the paths hold thread IDs and project directories, stay in memory and are never printed (§ Process list) |
 | `osascript` (macOS) | ask whether the ChatGPT app is running, and which copies; bring one to the front; quit it with consent | fixed script per allowlisted bundle id. A second fixed script lists the process IDs of the copies of the app that run (`NSRunningApplication`), read by `kae app open` and `kae app list`; any other answer means kae cannot tell. A third brings one copy, named by process ID, to the front for `kae app open codex` and prints whether macOS then names it as the frontmost app. For the first, with exit 0, stdout `true` means running, and `false` or `absent` (the app is not installed) not running; anything else means kae cannot tell, and it then acts on nothing; stderr is localized, so the only things read from it are the Apple Events error numbers `-1743` (automation not permitted) and `-1712` (the quit request timed out; kae keeps waiting) (§ Resident processes) |
 | `open -b` (macOS) | relaunch the ChatGPT app after its quit was observed; open it for `kae app open`, with `-n` for another copy | allowlisted bundle id only, through `runner.Launch`; for an app home, `--env` and `--args` carry its two paths and the revocation address, no credential (§ Resident processes) |

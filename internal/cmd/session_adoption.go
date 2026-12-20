@@ -307,7 +307,8 @@ func (app *App) applicableReceipts() state.SessionAdoption {
 
 // claudeTargetWindows is the target account's windows from its account-owned
 // statusline record, read offline: the saved identity digest from the account
-// metadata only, never the secret store.
+// metadata only, never the secret store. A disputed window still gives its
+// reset time: the dispute withholds only the percentage.
 func (app *App) claudeTargetWindows(name string) sessionadoption.Fingerprint {
 	if !config.ValidName(name) {
 		return sessionadoption.Fingerprint{}
@@ -331,6 +332,17 @@ func (app *App) claudeTargetWindows(name string) sessionadoption.Fingerprint {
 			five = w.ResetsAt.Unix()
 		case constants.UsageWindowSevenDay:
 			week = w.ResetsAt.Unix()
+		}
+	}
+	for _, c := range reading.Conflicts {
+		if c.Reason != constants.QuotaStatuslineConflict || c.ResetsAt.IsZero() {
+			continue
+		}
+		switch {
+		case c.ID == constants.UsageWindowFiveHour && five == 0:
+			five = c.ResetsAt.Unix()
+		case c.ID == constants.UsageWindowSevenDay && week == 0:
+			week = c.ResetsAt.Unix()
 		}
 	}
 	return sessionadoption.Fingerprint{FiveHour: five, SevenDay: week}

@@ -6175,7 +6175,11 @@ before a switch**): the session runs in the registry and the switch reaches it,
 its conversation started as an account sign-in other than the real home's live
 login, and the real home's approvals, in the form kae knows, do not cover that
 move. The state stays `pending`, because kae cannot see whether the choice is on
-screen or comes at the next send. What kae cannot judge adds no reason. The
+screen or comes at the next send. These conditions do not depend on the windows:
+a row that meets them reads `pending` with `account_choice` also when the
+windows cannot tell the logins apart (`no_window`, `indistinguishable`), since
+a held conversation has not answered under the new login. A row the windows
+show `adopted` stays `adopted`. What kae cannot judge adds no reason. The
 next action there is to choose in that conversation's own screen; sending
 input does not move it. Human output adds the possibility to the row, and the
 summary line counts such rows.
@@ -6198,7 +6202,10 @@ within two seconds, comparing only the windows both accounts have; percentages
 are ignored because they move with use. The
 previous login's windows are the session's own last value before the switch.
 The new login's windows come from the target account's account-owned statusline
-record, ignoring windows that had already reset at the switch. A session value
+record, ignoring windows that had already reset at the switch. A window the record
+disputes (a `statusline_conflict`, § Claude statusline input) still gives its
+recorded reset time: the dispute withholds the percentage, and the reset came from
+callbacks attributed to that account. A session value
 first seen after the switch that matches only the new login's windows is
 `adopted`. Timer and UI callbacks repeat the last response's value, so a value
 matching only the previous windows stays `pending`, as does a value matching

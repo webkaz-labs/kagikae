@@ -29,15 +29,26 @@ func claudeStatuslineInput(id string, five, week int64) []byte {
 // bridge does for a callback attributed to it.
 func writeTargetWindows(t *testing.T, app *App, name string, five, week int64) {
 	t.Helper()
+	writeTargetCallbacks(t, app, name, five, week, 37)
+}
+
+// writeTargetCallbacks records one attributed callback per percentage, both
+// windows at that percentage; returning to the percentage before the last one
+// at the same resets makes the record dispute both windows.
+func writeTargetCallbacks(t *testing.T, app *App, name string, five, week int64, percents ...int) {
+	t.Helper()
 	dir := app.Paths.AccountDir(constants.ToolClaude, name)
 	acc, found, err := account.Load(dir)
 	if err != nil || !found || acc.ClaudeIdentityDigest == "" {
 		t.Fatalf("account %s has no identity digest: %v", name, err)
 	}
-	if _, err := claudeadapter.ParseStatuslineInput(claudeStatuslineInput("unused", five, week)).CaptureUsage(app.Now(), func() claudeadapter.StatuslineDestination {
-		return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
-	}); err != nil {
-		t.Fatal(err)
+	for _, percent := range percents {
+		input := fmt.Appendf(nil, `{"session_id":"unused","rate_limits":{"five_hour":{"used_percentage":%d,"resets_at":%d},"seven_day":{"used_percentage":%d,"resets_at":%d}}}`, percent, five, percent, week)
+		if _, err := claudeadapter.ParseStatuslineInput(input).CaptureUsage(app.Now(), func() claudeadapter.StatuslineDestination {
+			return claudeadapter.StatuslineDestination{Dir: dir, Owner: acc.ClaudeIdentityDigest, Generation: acc.CapturedAt}
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -113,12 +124,17 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		targetWindows bool
-		equalWindows  bool
-		adopt         string
-		report        string
-		reason        string
+		// disputed makes the target record dispute both windows' percentages.
+		disputed     bool
+		equalWindows bool
+		adopt        string
+		report       string
+		reason       string
 	}{
 		{name: "adopted and pending", targetWindows: true, adopt: constants.AdoptionAdopted, report: constants.AdoptionPending},
+		// A dispute withholds the percentages; the reset times still identify
+		// the target.
+		{name: "disputed target windows", targetWindows: true, disputed: true, adopt: constants.AdoptionAdopted, report: constants.AdoptionPending},
 		{name: "no target window", adopt: constants.AdoptionUnknown, reason: constants.AdoptionReasonNoWindow, report: constants.AdoptionUnknown},
 		{name: "indistinguishable", targetWindows: true, equalWindows: true, adopt: constants.AdoptionUnknown, reason: constants.AdoptionReasonIndistinguishable, report: constants.AdoptionUnknown},
 	} {
@@ -142,7 +158,17 @@ func TestSessionsClaudeAdoptionRows(t *testing.T) {
 			record("s-wait", out, -10*time.Minute) // a repeat after the switch
 			record("s-new", tgt, -5*time.Minute)   // not covered by the receipt
 			record("s-adopt", tgt, -30*time.Minute)
-			if tc.targetWindows {
+			switch {
+			case tc.disputed:
+				writeTargetCallbacks(t, app, "main", tgt.FiveHourResetsAt, tgt.SevenDayResetsAt, 37, 38, 37)
+				acc, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if reading, ok := (claudeadapter.Claude{}).LocalStatuslineUsage(app.Paths.AccountDir(constants.ToolClaude, "main"), acc.ClaudeIdentityDigest, acc.CapturedAt, now); !ok || len(reading.Windows) != 0 || len(reading.Conflicts) != 2 {
+					t.Fatalf("the target record does not dispute both windows: %+v", reading)
+				}
+			case tc.targetWindows:
 				writeTargetWindows(t, app, "main", tgt.FiveHourResetsAt, tgt.SevenDayResetsAt)
 			}
 			receipt := &state.ClaudeAdoptionReceipt{SwitchedAt: switchedAt, Account: "main", Sessions: []state.ClaudeAdoptionSession{
@@ -559,5 +585,57 @@ func TestSessionsClaudeMarksConversationsAtTheAccountChoice(t *testing.T) {
 	}
 	if len(backend.ops) != 0 {
 		t.Errorf("read the secret store: %v", backend.ops)
+	}
+}
+
+// The account-choice conditions do not depend on the windows: a row the
+// windows cannot settle (no_window, indistinguishable) that meets them reads
+// pending with account_choice; the other rows keep their unknown reason.
+func TestSessionsClaudeAccountChoiceWithoutDistinctWindows(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reason string
+	}{
+		{name: "no target window", reason: constants.AdoptionReasonNoWindow},
+		{name: "indistinguishable", reason: constants.AdoptionReasonIndistinguishable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _ := choiceApp(t,
+				choiceSession{owner: "main"}, choiceSession{owner: "alt"}, choiceSession{owner: "none"},
+				choiceSession{owner: "main", launch: "guarded"}, choiceSession{owner: "stranger"})
+			now := app.Now().UTC()
+			value := claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3600, SevenDayResetsAt: now.Unix() + 86400}
+			for i := range 5 {
+				if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, fmt.Sprintf("session-%d", i), value, now.Add(-time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out := captureStdout(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText, Force: true}, constants.ToolClaude, "alt")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			if tc.reason == constants.AdoptionReasonIndistinguishable {
+				writeTargetWindows(t, app, "alt", value.FiveHourResetsAt, value.SevenDayResetsAt)
+			}
+			code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+			mustExit(t, constants.ExitOK, code, raw)
+			report := decodeReport[claudeSessionsReport](t, raw, "sessions_claude_report")
+			var got []string
+			for _, row := range report.Sessions {
+				if row.Adoption == nil {
+					t.Fatalf("row %s has no adoption: %s", row.SessionID, raw)
+				}
+				got = append(got, row.SessionID+"="+string(row.Adoption.State)+"/"+string(row.Adoption.Reason))
+			}
+			held := constants.AdoptionPending + "/" + constants.AdoptionReasonAccountChoice
+			other := constants.AdoptionUnknown + "/" + tc.reason
+			want := "session-0=" + held + " session-1=" + other + " session-2=" + other + " session-3=" + other + " session-4=" + held
+			if strings.Join(got, " ") != want {
+				t.Errorf("rows = %q, want %q", strings.Join(got, " "), want)
+			}
+			if report.Adoption == nil || report.Adoption.State != constants.AdoptionPending {
+				t.Errorf("report adoption %+v, want pending", report.Adoption)
+			}
+		})
 	}
 }

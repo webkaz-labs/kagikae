@@ -57,10 +57,18 @@ func TestDesktopDeclarationTaskRunsOnlyTheVerifiedCopy(t *testing.T) {
 				desktopWrite(t, helper, []byte(tc.helper), 0o755)
 			}
 			desktopWrite(t, filepath.Join(stub, "mise"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
+			// Linux has no /usr/bin/xattr; TestDesktopDeclarationTaskRemovesQuarantine
+			// covers the real tool on macOS, so this test stubs it on every OS.
+			xattr := filepath.Join(stub, "xattr")
+			desktopWrite(t, xattr, []byte("#!/bin/sh\nexit 0\n"), 0o755)
 			script := declarationTask(t, verified)
 			if !strings.Contains(script, check) {
 				t.Fatalf("no digest check in %q", script)
 			}
+			if !strings.Contains(script, "/usr/bin/xattr ") {
+				t.Fatalf("no quarantine removal in %q", script)
+			}
+			script = strings.ReplaceAll(script, "/usr/bin/xattr ", xattr+" ")
 			if tc.replace {
 				script = strings.Replace(script, check, check+"/bin/cp \"$KAE_OTHER\" \"$MISE_BREW_CASK_OPT_APPDIR/kagikae.app/Contents/Helpers/kae\"\n", 1)
 			}

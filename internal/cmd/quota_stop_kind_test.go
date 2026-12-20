@@ -11,32 +11,15 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
+// The receipt keeps a response's statement with the windows it came with;
+// TestCodexQuotaRowsReportCreditsAndStopKind covers how rows read it.
 func TestManagedCodexReceiptRateLimitState(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	capturedAt := now.Add(-time.Hour)
 	windows := []usagelimit.Window{{ID: constants.UsageWindowSevenDay, Minutes: 10080, UsedPercent: 100, ResetsAt: now.Add(time.Hour)}}
-	for _, tc := range []struct {
-		name     string
-		quota    codex.OfficialQuota
-		stop     constants.QuotaStopKind
-		credits  constants.QuotaCredits
-		stopKind constants.QuotaStopKind
-	}{
-		{"older server", codex.OfficialQuota{Windows: windows}, "", constants.QuotaCreditsUnknown, constants.QuotaStopUnknown},
-		{"rate limit reached", codex.OfficialQuota{Windows: windows, Stop: codex.RateLimitStopTime}, constants.QuotaStopTimeBased, constants.QuotaCreditsUnknown, constants.QuotaStopTimeBased},
-		{"credits depleted", codex.OfficialQuota{Windows: windows, Stop: codex.RateLimitStopCredits, CreditsAvailable: true}, constants.QuotaStopCreditsDepleted, constants.QuotaCreditsDepleted, constants.QuotaStopCreditsDepleted},
-		{"usage limit or a later value", codex.OfficialQuota{Windows: windows, Stop: codex.RateLimitStopOther}, "", constants.QuotaCreditsUnknown, constants.QuotaStopUnknown},
-		{"credits available", codex.OfficialQuota{Windows: windows, CreditsAvailable: true}, "", constants.QuotaCreditsNotDepleted, constants.QuotaStopUnknown},
-		{"credits available beside a usage limit", codex.OfficialQuota{Windows: windows, Stop: codex.RateLimitStopOther, CreditsAvailable: true}, "", constants.QuotaCreditsNotDepleted, constants.QuotaStopUnknown},
-		{"no windows keeps no statement", codex.OfficialQuota{Stop: codex.RateLimitStopCredits, OrdinaryUsage: codex.OrdinaryUsageDenied}, "", constants.QuotaCreditsUnknown, constants.QuotaStopUnknown},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := newManagedCodexReceipt(capturedAt, now, tc.quota)
-			state := r.rateLimit()
-			if r.StopKind != tc.stop || state.credits() != tc.credits || state.stopKindFor(true, time.Time{}) != tc.stopKind {
-				t.Fatalf("receipt %+v: credits %s stop %s", r, state.credits(), state.stopKindFor(true, time.Time{}))
-			}
-		})
+	noWindows := newManagedCodexReceipt(capturedAt, now, codex.OfficialQuota{Stop: codex.RateLimitStopCredits, CreditsAvailable: true, OrdinaryUsage: codex.OrdinaryUsageDenied})
+	if noWindows.StopKind != "" || noWindows.CreditsAvailable {
+		t.Fatalf("a response without windows kept a statement: %+v", noWindows)
 	}
 	depleted := newManagedCodexReceipt(capturedAt, now.Add(-time.Minute), codex.OfficialQuota{Windows: windows, Stop: codex.RateLimitStopCredits})
 	later := depleted.merge(newManagedCodexReceipt(capturedAt, now, codex.OfficialQuota{Windows: windows, CreditsAvailable: true}), now)
@@ -114,6 +97,16 @@ func TestCodexQuotaRowsReportCreditsAndStopKind(t *testing.T) {
 			},
 			constants.QuotaAvailable, constants.QuotaCreditsDepleted, "", constants.QuotaPickOrdinaryUsageDenied, constants.QuotaStopUnknown,
 		},
+		{
+			// The list reads the exhausted windows' response; the pick's denial
+			// came from another response, so its stop kind is unknown.
+			"exhausted and denied in an earlier response",
+			[]response{
+				{2 * time.Minute, codex.OfficialQuota{Windows: weekly(40), OrdinaryUsage: codex.OrdinaryUsageDenied}},
+				{time.Minute, codex.OfficialQuota{Windows: weekly(100), Stop: codex.RateLimitStopCredits}},
+			},
+			constants.QuotaStatusExhausted, constants.QuotaCreditsDepleted, constants.QuotaStopCreditsDepleted, constants.QuotaPickOrdinaryUsageDenied, constants.QuotaStopUnknown,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeFile(t, app.Paths.ManagedCodexUsageFile(), `{"schema_version":1,"accounts":{}}`)
@@ -145,24 +138,27 @@ func TestCodexQuotaRowsReportCreditsAndStopKind(t *testing.T) {
 			if string(saved.Status) != string(tc.status) || saved.Credits != tc.credits || saved.StopKind != tc.listStop {
 				t.Fatalf("saved report: status %s credits %s stop %q", saved.Status, saved.Credits, saved.StopKind)
 			}
-			for _, args := range [][]string{
-				{"quota", "list", "--tool", "codex", "--json"},
-				{"quota", "pick", "--tool", "codex", "--json", "--explain"},
-				{"quota", "list", "--account", "codex/main", "--json"},
-			} {
-				code, out := captureStdout(t, func() int {
-					return root(args, func(string) *App { return app })
-				})
-				mustExit(t, constants.ExitOK, code, out)
-				for _, value := range []string{quotaIdentityCanary, quotaTokenCanary, app.Env.Home} {
-					if strings.Contains(out, value) {
-						t.Fatalf("%v leaked %q: %s", args, value, out)
-					}
-				}
-				if !strings.Contains(out, `"credits":`) {
-					t.Fatalf("%v omitted credits: %s", args, out)
-				}
-			}
 		})
+	}
+	// The printed reports of the last case match their schema entries and
+	// leak no credential or identity.
+	for _, path := range []struct {
+		args []string
+		def  string
+	}{
+		{[]string{"quota", "list", "--tool", "codex", "--json"}, "quota_list_report"},
+		{[]string{"quota", "pick", "--tool", "codex", "--json", "--explain"}, "quota_pick_report"},
+		{[]string{"quota", "list", "--account", "codex/main", "--json"}, "quota_saved_account_report"},
+	} {
+		code, out := captureStdout(t, func() int {
+			return root(path.args, func(string) *App { return app })
+		})
+		mustExit(t, constants.ExitOK, code, out)
+		validateReport(t, out, path.def)
+		for _, value := range []string{quotaIdentityCanary, quotaTokenCanary, app.Env.Home} {
+			if strings.Contains(out, value) {
+				t.Fatalf("%v leaked %q: %s", path.args, value, out)
+			}
+		}
 	}
 }

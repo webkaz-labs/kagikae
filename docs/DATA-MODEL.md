@@ -27,7 +27,7 @@ as `custom`, without its contents.
 | companion generated files | `${XDG_DATA_HOME:-~/.local/share}/kagikae/companion/<profile>/<id>/config` (git-config kind only; token and config-dir kinds generate no file) |
 | bound-directory record | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/<pin-id>/dir` (the absolute path `<pin-id>` hashes, written by `kae pin`) |
 | per-dir store links | `<bound directory>/.config/<tool>` — a symlink to the store that tool's isolation variable is pointed at (`isolation/<pin-id>/…`, the store of the binding's mode), written by `kae pin` and removed by `kae unpin`. A pointer, not a copy: the store is never moved into the working tree. `kae pin --no-link` leaves none and removes kae's. See [CLI.md](CLI.md) § kae pin and mise init Semantics, and [SECURITY.md](SECURITY.md) § Store links in a bound directory for what following one reaches |
-| per-dir ignore rules | `$GIT_COMMON_DIR/info/exclude` of the bound directory's repository — entries anchored at the repository root naming `.config/mise/conf.d/kagikae.toml` and each store link above. Both halves come from `git rev-parse`, never from an assumed layout, and nothing is written outside a repository. **Not** a tracked `./.gitignore` (that was kae up to v0.16.0): one entry here covers the main checkout and every linked worktree, and leaves no working tree dirty. See [CLI.md](CLI.md) § kae pin |
+| per-dir ignore rules | `$GIT_COMMON_DIR/info/exclude` of the bound directory's repository — entries anchored at the repository root naming `.config/mise/conf.d/kagikae.toml` and each store link above. Both halves come from `git rev-parse`, never from an assumed layout, and nothing is written outside a repository. **Not** a tracked `./.gitignore`: one entry here covers the main checkout and every linked worktree, and leaves no working tree dirty. See [CLI.md](CLI.md) § kae pin |
 | per-dir shared (`pin -s`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/<pin-id>/<tool>/shared/` |
 | per-dir isolated (`pin -i`) config dirs | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/<pin-id>/<tool>/isolated/<account>/config/` |
 | per-dir tree (`pin -t`) stores | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/<pin-id>/<tool>/tree/` (`0700`) — one store for the bound directory's tree, whichever account it runs; claude only. See [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`) |
@@ -221,7 +221,7 @@ kubectl.KUBECONFIG = "~/.kube/main-config"  # config-dir path (non-secret)
 
 References to removed tools (e.g. `gemini`) load with a warning and are ignored.
 
-**v0.8.0 key renames (pre-1.0 hard break):** The old per-tool keys
+**Renamed and removed per-tool keys:** The old per-tool keys
 `bond_denylist_extra`, `pin_shared_items`, `overlay_extra_shared`,
 `overlay_mode_enabled`, and `home_mode_enabled` are not accepted. Config load
 errors naming the replacement:
@@ -269,7 +269,7 @@ the setting and the macOS user job.
 The top-level `claude_ordinary_login_observation` boolean authorizes the
 existing Claude job to check the ordinary global login for deadline reminders.
 Explicit Claude enablement records the choice. Disable clears it. A missing
-value preserves the earlier managed-only behavior.
+value limits the job to managed logins.
 
 The top-level `claude_automatic_login_maintenance` boolean stores Claude's
 own choice. Absence means the user has yet to choose, `true` permits
@@ -341,13 +341,7 @@ kind = "keychain"              # json-pointer | file | keychain
 # records what was read.
 target = "Claude Code-credentials"
 pointer = "/claudeAiOauth"
-# No keychain *account* is recorded (it was, through v0.15.3, and nothing ever
-# read it — removed in v0.16.0). Which item of a service a payload lives in is the
-# adapter's answer for the environment being written; a snapshot can only hold the
-# answer for the environment it was captured in, and restoring that over the
-# spec's is how a snapshot taken under one CODEX_HOME writes another's item. A
-# **backup** record does carry the account, because a restore addresses the item
-# it captured — see § Backups.
+# No keychain *account* is recorded; see the keychain paragraph below.
 secret_ref = "claude/main/claude_ai_oauth"
 
 [artifacts.oauth_account]
@@ -357,10 +351,8 @@ pointer = "/oauthAccount"
 secret_ref = "claude/main/oauth_account"
 ```
 
-A `[claude_store_harvest]` table an earlier kae wrote, which marked a later login a
-switch harvested and then refused to copy, is ignored and dropped at the next save:
-the refusal to copy is gone
-([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account store).
+A `[claude_store_harvest]` table an earlier kae wrote is ignored and dropped at the
+next save ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account store).
 
 `tool` names the `<tool>` directory the file sits in. Reading a file whose `tool`
 is empty or names another tool is an error, as for a file that does not parse.
@@ -383,12 +375,12 @@ special-cases it; it is PII and is never printed, exactly like `identity` below.
 (an email or account id), separate from the sanitized account `account` name —
 it disambiguates accounts whose identities sanitize to the same name. It is PII
 but **not** a secret (plaintext metadata, exactly like the account name; never a
-token). Every tool now exposes an identity (agy reads the active Google account
-from `~/.gemini/google_accounts.json` as of v0.8.7); it is still best-effort:
+token). Every tool exposes an identity (agy reads the active Google account
+from `~/.gemini/google_accounts.json`); it is best-effort:
 blank for a detection failure and for any snapshot captured before its tool
 gained identity. Auto-detection is not always possible — on current Antigravity
 agy's account is resolved server-side from an opaque token and never written to
-disk (docs/ADAPTERS.md) — so it is settable explicitly (v0.9.1): `kae add
+disk (docs/ADAPTERS.md) — so it is settable explicitly: `kae add
 --identity <value>` at capture, or `kae account set-identity <tool> <account>
 <value>` to backfill without re-capturing the credential. `kae ls` /
 `kae accounts` / `kae status` show it in an additive `identity` field in `--json`
@@ -397,13 +389,10 @@ column; the default tables leave that column out ([CLI.md](CLI.md) § Output Rul
 
 A `keychain` artifact records no **account** — which item of the service the
 payload came from (claude `$USER`, cursor `cursor-user`, codex keyring's
-`cli|<16 hex of sha256(CODEX_HOME)>`). It did through v0.15.3, diagnostically, and
-apply was documented to ignore it: where a keychain item lives is the adapter's
+`cli|<16 hex of sha256(CODEX_HOME)>`). Where a keychain item lives is the adapter's
 answer for the environment being *written*, while a snapshot can only hold the
-answer for the environment it was captured in, and applying the recorded one is how
-a snapshot taken under one `CODEX_HOME` writes the item of another. Nothing ever
-read it, so v0.16.0 dropped it rather than keep a persisted field whose only rule is
-"never read me". A **backup** record is the opposite case and does carry the
+answer for the environment it was captured in, and applying the recorded one would
+make a snapshot taken under one `CODEX_HOME` write the item of another. A **backup** record is the opposite case and does carry the
 account (§ Backups): a restore addresses the item it captured, by identity.
 
 `kind` semantics:
@@ -412,11 +401,11 @@ account (§ Backups): a restore addresses the item it captured, by identity.
 |------|---------|-------|
 | `json-pointer` | read pointer value from JSON file | patch pointer in JSON file atomically, preserving all other keys |
 | `file` | read whole file | atomic replace, mode `0600` |
-| `keychain` | read whole item payload verbatim (pointer guards the shape; an empty pointer marks an opaque non-JSON payload, e.g. a raw token, guarded as non-empty **and single-line**) | write captured bytes back verbatim via `security -U`; absent value deletes the item. An item identified by service **and** account (`KeychainMatchAccount`) scopes read/write/delete to that account (`-a`) so a sibling item is never touched — used where the service holds more than one legitimate item: shared with another tool (agy's `gemini`/`antigravity`) or one item per tool home (codex's `Codex Auth`, account derived from `CODEX_HOME`). No path deletes by service name alone before writing; that is what destroyed another codex home's login |
+| `keychain` | read whole item payload verbatim (pointer guards the shape; an empty pointer marks an opaque non-JSON payload, e.g. a raw token, guarded as non-empty **and single-line**) | write captured bytes back verbatim via `security -U`; absent value deletes the item. An item identified by service **and** account (`KeychainMatchAccount`) scopes read/write/delete to that account (`-a`) so a sibling item is never touched — used where the service holds more than one legitimate item: shared with another tool (agy's `gemini`/`antigravity`) or one item per tool home (codex's `Codex Auth`, account derived from `CODEX_HOME`). No path deletes by service name alone before writing: that would delete another codex home's login |
 
-A snapshot is rewritten by `kae add`, `run -s`'s post-child recapture, (new in
-v0.8.1) `kae use`/bare `use`'s switch-away recapture of the currently-active
-account when its live credential diverges from the snapshot — which since v0.17.0
+A snapshot is rewritten by `kae add`, `run -s`'s post-child recapture,
+`kae use`/bare `use`'s switch-away recapture of the currently-active
+account when its live credential diverges from the snapshot — which
 declines a live credential the snapshot itself supersedes, so a copy an earlier
 rollback put back cannot be laundered over the newer one, and both recaptures
 decline one they cannot attribute to the account they would file it under — and
@@ -425,7 +414,7 @@ account's own and later ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturi
 switch target's own live login), which writes the live `/oauthAccount` as the
 identity and resets `captured_at`. Like both recaptures it records `quota_lineage` only
 when § Quota history's identity proof holds. It
-is also rewritten (new in v0.17.0) by the **harvest** performed before overwriting or deleting a store that holds a *newer*
+is also rewritten by the **harvest** performed before overwriting or deleting a store that holds a *newer*
 copy of that account's credential — by every per-directory materializer, by the
 superseded-credential sweep, and by the pin-level pass `kae pin` / `kae pin <tool>
 <account>` run over *every* store of the directory first. That last one has a
@@ -449,9 +438,7 @@ moves when a copy is invalidated.
 the listing commands a freshness column with no IO is to record the expiry in
 `account.toml` at capture time, and it would even be accurate — a snapshot's bytes
 only change when kae rewrites them. It is refused because it is a *second record of
-the same fact* — the shape `docs/ROADMAP.md` records for the pin breadcrumb, and
-the reason the recorded keychain account was deleted from this very table in
-v0.16.0 (above): a recapture path that forgot to refresh the copy would make
+the same fact*: a recapture path that forgot to refresh the copy would make
 `kae ls` report a healthy account that is dead, and nothing would detect the
 disagreement.
 Reading the payload costs one secret-store read per account — what `kae doctor`
@@ -496,13 +483,11 @@ key:     companion/<profile>/<id>/<knob>      # companion token knobs
 
 The account namespace is the **un-prefixed** one, so `secret.AccountKey` tells the
 namespaces apart by the absence of a reserved first segment. The reserved
-prefixes and account-key classification are defined together in `internal/secret`;
-`TestToolIDsDoNotCollideWithKeyNamespaces` checks them against tool IDs.
+prefixes and account-key classification are defined together in `internal/secret`.
 Two consequences: a tool id must never equal one of those prefixes
 (`TestToolIDsDoNotCollideWithKeyNamespaces` guards it), and a new namespace must
 be prefixed and registered there — a key parsed as `<tool>/<account>` by mistake
-is reported as an orphaned account by `doctor` — which is what happened to every
-companion binding and env-profile variable while the check split the key itself.
+is reported as an orphaned account by `doctor`.
 
 An account snapshot's `secret_ref` is derived metadata, not an authority for which
 backend item an account lifecycle command may touch. `kae account rm` and
@@ -1044,8 +1029,7 @@ file and adds no samples.
 Before any live mutation, `switch`, `rollback`, `run -s` (real-home mode), and
 `login` capture the current live artifacts into a backup, so every mutation is
 reversible. The `reason` field's vocabulary is
-`internal/constants` (the `BackupReason*` block) — read it there rather than from a
-list here, which went stale the first time a reason was added. One of them is **not**
+`internal/constants` (the `BackupReason*` block); read it there. One of them is **not**
 a pre-mutation record and a consumer must not treat it as an undo target:
 `run-unattributable` is the post-child state `kae run -s` declined to adopt, kept so
 that a refusal is not a deletion ([CLI.md](CLI.md) § kae run Semantics). A bare
@@ -1087,7 +1071,7 @@ because the service holds more than one legitimate item — a service shared wit
 another tool (agy's `gemini`/`antigravity`) or one item per tool home (codex's
 `Codex Auth`) — so a rollback scopes its read/write/delete to that account and
 never touches a sibling; `keychain_replace` is **legacy and no longer written**
-(it meant "delete every item of the service, then write", which destroyed another
+(it meant "delete every item of the service, then write", which deletes another
 `CODEX_HOME`'s codex login), and a record carrying it restores as
 `keychain_match_account`; `jsonc`
 routes a JSONC target (e.g. Copilot's commented `config.json`) through
@@ -1151,13 +1135,13 @@ Two further supports back the write case: the flows that run a child re-resolve
 their specs afterwards, so the credential the child left behind is captured before
 anything overwrites it, and a rollback's pre-rollback backup is captured through
 **the same resolution the rollback will write through**, so what it overwrites is
-exactly what it backed up. Resolving those two independently is what breaks the
-pairing: preferring today's spec by artifact name alone once made the pre-rollback
-backup capture one codex home's item while the rollback deleted another's.
+exactly what it backed up. Resolving those two independently breaks the pairing:
+preferring today's spec by artifact name alone makes the pre-rollback backup capture
+one codex home's item while the rollback deletes another's.
 
 A legacy `keychain_replace` record with **no** recorded account is refused
 outright: without the account it cannot name its own item, and widening the delete
-to the whole service is what destroyed another codex home's login.
+to the whole service would delete another codex home's login.
 
 A restore is therefore not automatically the *right* thing to write. A backup's
 credential is a copy of one that was live at some earlier moment, and for a tool
@@ -1216,7 +1200,7 @@ Defined in `internal/constants`; JSON uses exactly these tokens:
   `kae add --no-login` capture report's results and a rollback report's `restored`
   entries): `kind`, `observed` and `outcome` tokens, listed in
   [CLI.md](CLI.md) § `kae use ... --json` (the switch report)
-- backup reasons: the `BackupReason*` block in `internal/constants` (five today, and one of them records a state kae *declined*, not one it is about to change — see § Backups)
+- backup reasons: the `BackupReason*` block in `internal/constants` (one of them records a state kae *declined*, not one it is about to change — see § Backups)
 
 ## Env Profiles
 

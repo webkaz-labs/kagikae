@@ -7306,11 +7306,24 @@ attribute to the app's files, `spctl` rejected the ad-hoc signed app as
 expected, and after `xattr -dr com.apple.quarantine` no attribute remained and
 `codesign --verify --deep --strict` passed; that copy was not launched.
 
-Still not run: a live account switch and session adoption (only `--dry-run`:
-a Claude switch rewrites the settings this agent's own session reads, and a
-Codex switch restarts the managed daemon while the operator's ChatGPT app is
-open), a relogin (needs a browser sign-in), and the previous-period comparison
-(no account has a complete previous period yet).
+A Codex round trip followed, with the operator's approval and the kae-opened
+ChatGPT app quit first: `kae use codex side` and then `kae use codex main`
+each exited 0, rewrote `~/.codex/auth.json` (back to the starting bytes after
+the second), moved the active account in `kae ls` and restarted the managed
+daemon (`daemon` `differs`/`restarted`). The `session` resident stayed
+`absent`, which is correct: a `codex resume` client of the daemon was running,
+and that kind counts only codex on a terminal outside the managed daemon. That
+client stayed alive across both restarts. `kae sessions codex` then listed the
+daemon's three idle threads as `pending`; after the operator sent one turn in
+the `codex resume` pane and got a reply, that thread read `adopted` with
+evidence at the turn, and the two unused threads stayed `pending`. `kae app
+open codex` reopened the shared ChatGPT app. (The account names above are
+placeholders for the operator's two Codex accounts.)
+
+Still not run: a live Claude switch (only `--dry-run`: it rewrites the
+settings this agent's own session reads), a relogin (needs a browser sign-in),
+and the previous-period comparison (no account has a complete previous period
+yet).
 
 ## v0.26.0 candidate
 

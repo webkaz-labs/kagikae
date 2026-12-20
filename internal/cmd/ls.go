@@ -441,9 +441,20 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 	}
 	printAccountTable(cols, rows, opts.Full, color)
 	for _, item := range items {
-		if item.Tool == constants.ToolClaude && item.SharedLoginObservation != nil &&
-			item.SharedLoginObservation.State == constants.ClaudeLoginRejected {
+		if item.Tool != constants.ToolClaude || item.SharedLoginObservation == nil {
+			continue
+		}
+		switch item.SharedLoginObservation.State {
+		case constants.ClaudeLoginRejected:
 			reportMessage(claudeLoginRejectedMessage(item.Account))
+		case constants.ClaudeLoginUnverified:
+			// The cell shows the managed estimate unless the ordinary one
+			// replaced it.
+			if opts.Full || !ordinary.matches(item) {
+				if note, ok := managedLoginUnverifiedNote(item.Account, item.SharedLoginObservation.Reason); ok {
+					reportMessage(note)
+				}
+			}
 		}
 	}
 	// The estimate uses the local identity record. A named account hint
@@ -469,6 +480,25 @@ func loginEstimateDate(deadline, now time.Time) string {
 		return l10n.Sprintf("Past estimate")
 	}
 	return deadline.Local().Format(localLoginDeadlineLayout)
+}
+
+// managedLoginUnverifiedNote says why the managed login deadline of
+// claude/account could not be verified and what clears it (docs/CLI.md
+// § Claude shared-config relogin). ok is false for no or an unknown reason.
+func managedLoginUnverifiedNote(account string, reason constants.ClaudeLoginReason) (note message, ok bool) {
+	switch reason {
+	case constants.ClaudeLoginReasonBindingUnverified:
+		return msgf("claude/%s: the saved deadline check does not match the current managed login, which changed after it (for example a sign-in or a token refresh). The next check records it: kae run claude %s, or the next pass of automatic login maintenance when it is on", account, account), true
+	case constants.ClaudeLoginReasonObservationUnusable:
+		return msgf("claude/%s: the saved deadline check could not be used. The next check replaces it: kae run claude %s, or the next pass of automatic login maintenance when it is on", account, account), true
+	case constants.ClaudeLoginReasonMetadataUnavailable:
+		return msgf("claude/%s: the Keychain metadata of the managed login could not be read to check its saved deadline. Run kae ls again", account), true
+	case constants.ClaudeLoginReasonSelectionUnverified:
+		return msgf("claude/%s: the selected managed login or its settings could not be verified, so no deadline is shown", account), true
+	case constants.ClaudeLoginReasonClockReversed:
+		return msgf("claude/%s: the system clock moved backward during the check. Run kae ls again once the clock is correct", account), true
+	}
+	return message{}, false
 }
 
 func managedLoginEstimateCell(observation *claudeLoginObservation, now time.Time) string {

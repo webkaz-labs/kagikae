@@ -363,6 +363,11 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		// exported runs the relogin from a shell activated in a bound
 		// directory: the fragment's values are in the environment.
 		exported bool
+		// keychain stores the new login in the Keychain, as Claude Code does on
+		// macOS, instead of a credentials file; deadlineUnread makes the
+		// official status of the selected login fail, so the re-login records
+		// no deadline for it.
+		keychain, deadlineUnread bool
 	}{
 		{name: "verified"},
 		{name: "prepare profile in one step", firstProfile: true},
@@ -372,6 +377,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "review rejects a selector replaced during login", firstProfile: true, review: "replace during", reason: constants.ReloginReasonBrowserCleanupFailed},
 		{name: "fresh browser handoff", handoff: true},
 		{name: "verified rotation retains outgoing login", rotate: true},
+		{name: "keychain login records its deadline at once", keychain: true},
+		{name: "keychain rotation replaces the outgoing deadline record", rotate: true, keychain: true},
+		{name: "keychain rotation whose new deadline cannot be read shows no outgoing deadline", rotate: true, keychain: true, deadlineUnread: true},
 		{name: "scheduled login selects valid successor", rotate: true, scheduled: "success"},
 		{name: "scheduled login rejects a non-advancing deadline", rotate: true, scheduled: "same deadline", reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "scheduled login rejects changed Keychain route at publication", rotate: true, scheduled: "changed route", reason: constants.ReloginReasonBrowserCleanupFailed},
@@ -507,6 +515,18 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				writeFile(t, filepath.Join(previous, ".claude.json"), `{"oauthAccount":`+record+`}`)
 				writeFile(t, filepath.Join(root, claudeNativeSelectorName), fixtureClaudeNativeStoreName+"\n")
+				if tc.scheduled == "" {
+					// The outgoing login's deadline record, which the new
+					// selection no longer matches.
+					stale, err := json.Marshal(claudeDeadlineReceipt{
+						Version: constants.SchemaVersion, Binding: strings.Repeat("0", 64),
+						ObservedAt: app.Now().Add(-time.Hour).UTC(), End: []byte(`"` + app.Now().Add(48*time.Hour).UTC().Format(time.RFC3339) + `"`),
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					writeFile(t, filepath.Join(root, claudeDeadlineFile), string(stale))
+				}
 				var err error
 				previous, err = filepath.EvalSymlinks(previous)
 				if err != nil {
@@ -666,7 +686,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					observed = strings.Replace(observed, "org-1", "another-organization", 1)
 				}
 				writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+observed+`}`)
-				if !tc.missingCredential && tc.scheduled == "" {
+				if !tc.missingCredential && tc.scheduled == "" && !tc.keychain {
 					writeFile(t, filepath.Join(home, ".credentials.json"), "new provider login")
 				}
 				discard := func(cleanCtx context.Context) error {
@@ -729,11 +749,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			}
 			knownConflict := tc.reason == constants.ReloginReasonClaudeSettingsConflict && tc.lateChange == ""
 			wantSuccess := tc.reason == "" && tc.wantExit == 0 && !tc.busy
+			newDeadline := app.Now().Add(30 * 24 * time.Hour).Truncate(time.Second).UTC()
+			newRevision := keychain.LoginItemRevision{Identity: [32]byte{2}, Modified: app.Now().Add(-time.Minute).Truncate(time.Second)}
 			withRunWithEnv(t, func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
 				if binary != "/usr/bin/security" || !slices.Equal(args, []string{"find-generic-password", "-s", claude.NativeConfigKeychainNamespace(home), "-a", "main"}) {
 					t.Fatalf("unexpected Keychain lookup %s %q", binary, args)
 				}
-				if tc.scheduled != "" {
+				if tc.scheduled != "" || tc.keychain {
 					return "", "", 0
 				}
 				return "", keychain.NotFoundMarker, 44
@@ -834,6 +856,26 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 						}
 					}
 					return
+				}
+				// The official status and Keychain item of the login the
+				// re-login selects.
+				stubClaudeDeadlineRevisionFromSelected(t)
+				originalRevision, originalDeadline := selectedClaudeBrowserRevision, reloginClaudeDeadline
+				t.Cleanup(func() { selectedClaudeBrowserRevision, reloginClaudeDeadline = originalRevision, originalDeadline })
+				selectedClaudeBrowserRevision = func(_ context.Context, _ *App, selected string) (keychain.LoginItemRevision, error) {
+					if selected != home {
+						return keychain.LoginItemRevision{}, os.ErrInvalid
+					}
+					return newRevision, nil
+				}
+				reloginClaudeDeadline = func(_ context.Context, _ *App, binary, selected string) (claude.LoginDeadline, error) {
+					if binary != "/fixture/claude" || selected != home {
+						t.Errorf("deadline read %s for %q, want the selected login %q", binary, selected, home)
+					}
+					if tc.deadlineUnread {
+						return claude.LoginDeadline{}, os.ErrInvalid
+					}
+					return claude.LoginDeadline{Reported: true, Latest: newDeadline}, nil
 				}
 				if !wantSuccess {
 					err = app.reloginManagedClaude(ctx, name, stage, tc.firstProfile)
@@ -950,13 +992,32 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 			if previous != "" && tc.scheduled == "" && readFile(t, filepath.Join(previous, ".credentials.json")) != "outgoing provider login" {
 				t.Fatal("the outgoing managed login was modified")
 			}
+			// A foreground re-login records the selected login's deadline, so
+			// the listing shows it at once; when it cannot, the listing shows no
+			// date, never the outgoing login's.
+			if wantSuccess && tc.scheduled == "" {
+				capture, valid := app.claudeBrowserCapture(t.Context(), name)
+				observed := app.readClaudeLoginObservation(t.Context(), capture, app.Now())
+				switch {
+				case !valid || observed == nil:
+					t.Fatalf("no managed login observation after the re-login: %+v", observed)
+				case tc.keychain && !tc.deadlineUnread:
+					if observed.State != constants.ClaudeLoginDated || !observed.LatestExpiresAt.Equal(newDeadline) {
+						t.Fatalf("observation after the re-login = %+v, want dated %v", observed, newDeadline)
+					}
+				case observed.State == constants.ClaudeLoginDated:
+					t.Fatalf("a login whose deadline was not recorded shows a date: %+v", observed)
+				case tc.rotate && observed.State != constants.ClaudeLoginUnverified:
+					t.Fatalf("the outgoing record did not leave the deadline unverified: %+v", observed)
+				}
+			}
 			if wantSuccess || tc.unclear || tc.scheduled == "status writer" {
 				switch {
 				case discards != 0:
 					t.Fatal("the managed candidate was removed")
-				case tc.scheduled == "" && readFile(t, filepath.Join(home, ".credentials.json")) != "new provider login":
+				case tc.scheduled == "" && !tc.keychain && readFile(t, filepath.Join(home, ".credentials.json")) != "new provider login":
 					t.Fatal("the selected candidate credential changed")
-				case tc.scheduled != "" && claude.NativeConfigWorkspaceDigest(home) != expected:
+				case (tc.scheduled != "" || tc.keychain) && claude.NativeConfigWorkspaceDigest(home) != expected:
 					t.Fatal("the selected candidate identity changed")
 				}
 			} else if tc.scheduled == "changed route" || tc.scheduled == "changed item" || tc.scheduled == "updated item" || tc.scheduled == "unstable revision" {

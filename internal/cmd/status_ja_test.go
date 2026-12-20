@@ -142,6 +142,48 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	t.Log(out)
 }
 
+// An unverified managed deadline is explained after the table, with what
+// clears it, wherever the table shows that estimate.
+func TestLsExplainsAnUnverifiedManagedDeadline(t *testing.T) {
+	withTerminalColumns(t, 200)
+	app := testApp(t, nil)
+	now := app.Now()
+	ordinary := ordinaryClaudeLoginEstimate{OrdinaryStoreDeadline: now.Add(21 * 24 * time.Hour), OrdinaryStoreAccount: "main", OrdinaryStoreGeneration: now}
+	unverified := func(reason constants.ClaudeLoginReason) *claudeLoginObservation {
+		return &claudeLoginObservation{State: constants.ClaudeLoginUnverified, Reason: reason}
+	}
+	rows := []accountItem{
+		// The ordinary estimate replaces this row's managed one.
+		{Tool: "claude", Account: "main", Active: true, capturedAt: now, Credential: constants.CredentialOK, SharedLoginObservation: unverified(constants.ClaudeLoginReasonBindingUnverified)},
+		{Tool: "claude", Account: "side", Credential: constants.CredentialOK, SharedLoginObservation: unverified(constants.ClaudeLoginReasonBindingUnverified)},
+		{Tool: "claude", Account: "alt", Credential: constants.CredentialOK, SharedLoginObservation: unverified("")},
+	}
+	render := func(full bool) string {
+		_, out := captureStdout(t, func() int {
+			printAccountItems(app, rows, "kae add <tool>", ordinary, commonOpts{NoColor: true, Full: full})
+			return constants.ExitOK
+		})
+		return out
+	}
+	const sideNote = "claude/side: the saved deadline check does not match the current managed login, which changed after it (for example a sign-in or a token refresh). The next check records it: kae run claude side, or the next pass of automatic login maintenance when it is on"
+	out := render(false)
+	if !strings.Contains(out, sideNote+"\n") || strings.Contains(out, "claude/main: ") || strings.Contains(out, "claude/alt: ") {
+		t.Fatalf("the default table explains the wrong rows:\n%s", out)
+	}
+	if full := render(true); !strings.Contains(full, "claude/main: the saved deadline check") || !strings.Contains(full, sideNote) {
+		t.Fatalf("the full table, which shows every managed estimate, does not explain each:\n%s", full)
+	}
+	for _, reason := range constants.ClaudeLoginReason("").Tokens() {
+		if _, ok := managedLoginUnverifiedNote("side", constants.ClaudeLoginReason(reason)); !ok {
+			t.Errorf("reason %s has no explanation", reason)
+		}
+	}
+	l10ntest.UseJapanese(t)
+	if ja := render(false); !strings.Contains(ja, "claude/side: 保存済みの期限確認は、その後に変わった現在の管理ログイン（ログインやトークンのリフレッシュなど）に対応していません。次の確認で記録されます: kae run claude side、または認証の自動更新がオンなら次の確認\n") {
+		t.Fatalf("the Japanese table does not explain the unverified deadline:\n%s", ja)
+	}
+}
+
 // The stacked layout keeps the same choice: the labels are the Japanese headers,
 // and the Identity and Driver labels appear only with --full.
 func TestJapaneseStackedAccountTablesHideIdentityAndDriverUnlessFull(t *testing.T) {

@@ -195,9 +195,9 @@ func liveCredentialFreshness(ctx context.Context, kc keychain.Keychain, tool str
 // The account check stays beside it: on this path the live identity cache is not an
 // independent observation, because run -s applied the target snapshot's identity into
 // it moments earlier, so only the backup's account says the run did not change who is
-// active. Dropping it is not observable in a test built from correct snapshots, where
-// the attribution below already tells two accounts apart; it guards a snapshot whose
-// recorded identity is wrong.
+// active. With correct snapshots the attribution below already tells two accounts
+// apart; this guards a snapshot whose recorded identity is wrong, the row
+// TestRunSharedClaudeCopyKeepsTheActiveAccountsRefreshedLogin builds for it.
 //
 // A backup that recorded no credential, or one kae cannot order, is restored even when
 // the child logged in: the restore's job is then to take the credential away again, and

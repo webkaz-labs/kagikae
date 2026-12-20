@@ -7,7 +7,6 @@ package cmd
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,11 +74,7 @@ func readRefusalSnapshot(t *testing.T, app *App, store string) refusalSnapshot {
 		side: snapshotPayload(t, app, be, constants.ToolCodex, "side"),
 	}
 	if store != "" {
-		if data, err := os.ReadFile(store); err == nil {
-			s.store = string(data)
-		} else {
-			s.store = "<absent>"
-		}
+		s.store = readFileOrAbsent(t, store)
 	}
 	return s
 }

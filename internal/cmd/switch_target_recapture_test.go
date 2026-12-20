@@ -24,12 +24,18 @@ func attributedClaudeOAuth(token, uuid string, expiresAt, refreshExpiresAt time.
 	return attributedClaudeOAuthIn(token, uuid, "org-1", expiresAt, refreshExpiresAt)
 }
 
-// attributedClaudeOAuthIn is attributedClaudeOAuth in organization org.
+// attributedClaudeOAuthIn is attributedClaudeOAuth in organization org. A zero
+// deadline is left out, so a copy without one is one kae cannot order.
 func attributedClaudeOAuthIn(token, uuid, org string, expiresAt, refreshExpiresAt time.Time) string {
 	obj := map[string]any{
 		"accessToken": token, "refreshToken": "rt-" + token,
-		"expiresAt": expiresAt.UnixMilli(), "refreshTokenExpiresAt": refreshExpiresAt.UnixMilli(),
 		"scopes": []string{"user:inference", "user:profile"}, "subscriptionType": "max",
+	}
+	if !expiresAt.IsZero() {
+		obj["expiresAt"] = expiresAt.UnixMilli()
+	}
+	if !refreshExpiresAt.IsZero() {
+		obj["refreshTokenExpiresAt"] = refreshExpiresAt.UnixMilli()
 	}
 	if uuid != "" {
 		obj["accountUuid"], obj["organizationUuid"] = uuid, org

@@ -1018,1012 +1018,343 @@ request already in flight, and managed daemon replacement remain live checks.
 
 ### Automatic quota credential source feasibility (2026-11-22)
 
-An offline Codex adapter overlay on `733cacc` built requests using fictional
-JWTs. It required the saved and candidate login to agree on the user and
-workspace in both the ID and access token, then checked that the existing GET
-builder used the candidate bearer and the matching workspace header. An aged
-capture with a matching current bearer passed. A different bearer user in the
-same workspace, incomplete claims and mixed identities failed. The fixture
-compared claims from known inputs.
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section
+keeps its conclusions.
 
-A disposable collector candidate on `e2fd6b4` used a fictional credential reader
-and mock HTTP transport. An expired capture produced a numeric forecast from
-three same-reset responses using the matched bearer. The refresh projection
-rechecked the scope without a request, and an unrelated bearer produced no
-request. A separate restart case detected that the first verified response after
-an identity gap could seed from prior history. The candidate now starts a fresh
-in-memory series for that source. Switching to a changed bearer and receiving a
-mock HTTP 401 preserved the independent request rejection signal. Snapshot bytes
-remained unchanged. The stream, cache and history excluded credential canaries.
-Its final adapter fixture also rejected duplicate and case-colliding fields in
-credential and JWT documents. The corrected adapter passed the same mocked
-collector run.
-
-On `70612d2`, the opt-in command path used a disposable managed Codex home and a
-fake HTTP transport. With persistent selection and a fresh runtime directory,
-the first tick created the empty state lock and sent one mock request. The
-ordinary watch and candidates in a shared or keyring store, with a
-redirected capture reference, or with a different user sent none. An exclusive
-state writer prevented the live-file read. The fake transport could acquire the
-writer lock, confirming release before dispatch. A real metadata-only preflight
-found no selected managed Codex isolated account. Live rotation and provider
-responses remain open.
-
-In a disposable Native wire trial based on `877bc0c`, a test-only runner method
-passed `--codex-live-file` to the existing subprocess runner. The unchanged
-strict decoder accepted the resulting stream. The actual CLI in an empty
-isolated home emitted baseline and complete snapshots and accepted an stdin
-refresh. The collector then stopped and reaped the CLI child. A separate
-executable with synthetic credentials and a fake HTTP transport sampled only
-the selected account. Its next stdin refresh preserved the prior
-`usage.observed_at` with empty forecasts. A fake HTTP 401 produced a request
-rejection independently of saved authentication freshness. This trial tested
-stream compatibility and teardown.
-
-On 2026-11-22, a disposable collector overlay based on `b15f60c` exercised
-the default shared Codex file with fictional credentials. It required the
-recorded shared selection and matching user and workspace. Two saved aliases
-held the same fictional identity. Only the selected alias sampled. At dispatch,
-the mock transport acquired the state writer lock, checked the request against
-the verified bytes and replaced the shared file. The next
-scheduled tick withheld an observation from the replacement login. Baseline
-and cache replay skipped the shared reader. Mismatched or missing identity,
-automatic or keyring storage, changed selection, a conflicting isolation
-fragment and a symlink all withheld the request. The saved snapshots stayed
-unchanged. The overlay used a mock transport and a temporary Codex home.
-
-An instrumented AppKit launch based on `877bc0c` exercised the Native
-`--quota-codex-live-file` implementation from `8dff422` with the actual CLI and
-an empty isolated home. It observed the owned watch's explicit trial argument
-and accepted its baseline and complete snapshots. The visible window was
-inactive and unfocused when the complete snapshot arrived. The fixture closed
-the window and reaped the CLI child. Both processes exited successfully. Live
-provider and rotation acceptance remain open.
-
-A disposable headless Native fixture based on `0fa79f4` connected the trial
-collector to the real CLI command path through a test-only overlay that injected
-the app, clock, scheduled ticks and mock HTTP transport. Scheduled samples of
-20%, 25% and 30% showed an estimate only on the third sample. The overview and
-outlook, including its accessibility description, showed `上限目安 ~2h34m` in
-Japanese and `Limit ~2h34m` in English. Cmd+R then showed the 30% reading with
-its original timestamp and cleared the estimate. The refresh made no provider
-request and left the cache and history unchanged. The fixture ran with `TZ=UTC`
-and reaped its CLI subprocess. It covers the CLI-to-view path with synthetic
-rate-limit data.
-
-An offline overlay on `d0fdb36` ran the real `kae use -i` handler between two
-disposable Codex accounts in the same fictional workspace. Both saved
-credentials were expired. The fixture supplied current file credentials and
-returned mocked quota responses. After the switch, a new collector loaded the
-prior history from disk. The newly selected account showed insufficient history
-until it had three readings of its own, then produced an estimate using those
-readings. Only the selected account's bearer reached the mock at each tick.
-The persisted observations stayed under their respective accounts, and the
-saved credentials stayed byte-identical. This covers forecast separation
-across a switch and collector restart with synthetic quota data.
-
-An isolated file replacement control exercised the production Codex reader
-within a single collector. After the file inode changed to a new fictional
-bearer for the same user and workspace, the next scheduled probe used it
-without a new capture. The reset deadline stayed fixed. The first new reading
-reported `credential_changed` and insufficient history. Later responses
-restored the estimate using only observations after the replacement.
-The saved login and selection stayed byte-identical. The in-memory HTTP
-fixture verified the expected header at each tick. Reports, cache and
-history contained no fixture credentials or identity strings.
-
-The [same-bearer recovery regression](../internal/cmd/quota_live_candidate_test.go)
+**Codex file-login collector (offline and disposable trials).** These used
+fictional JWTs and credentials, mock HTTP transports and disposable or temporary
+Codex homes. An adapter overlay on `733cacc` required the saved and candidate
+login to agree on the user and workspace in both the ID and access token, then
+checked that the existing GET builder used the candidate bearer and the matching
+workspace header. An aged capture with a matching current bearer passed; a
+different bearer user in the same workspace, incomplete claims and mixed
+identities failed. A collector candidate on `e2fd6b4` produced a numeric forecast
+from three same-reset responses with the matched bearer from an expired capture.
+The refresh projection rechecked the scope without a request, and an unrelated
+bearer produced no request. A restart case detected that the first verified
+response after an identity gap could seed from prior history, so the candidate now
+starts a fresh in-memory series for that source. A changed bearer with a mock HTTP
+401 preserved the independent request rejection signal. On `70612d2`, the opt-in
+command path used a disposable managed Codex home. With persistent selection and a
+fresh runtime directory, the first tick created the empty state lock and sent one
+mock request; the ordinary watch and candidates in a shared or keyring store, with
+a redirected capture reference, or with a different user sent none. On 2026-11-22,
+a collector overlay based on `b15f60c` exercised the default shared Codex file. It
+required the recorded shared selection and matching user and workspace, and only
+the selected of two saved aliases with the same fictional identity sampled.
+Mismatched or missing identity, automatic or keyring storage, changed selection, a
+conflicting isolation fragment and a symlink all withheld the request. Native
+trials on `877bc0c` (with the implementation from `8dff422`) passed
+`--codex-live-file` through the subprocess runner, and the unchanged strict
+decoder accepted the stream. A fixture on `0fa79f4` (run with `TZ=UTC`) showed an
+estimate (`上限目安 ~2h34m` in Japanese, `Limit ~2h34m` in English) only on the third
+of three scheduled samples, and a rotation fixture on `441645c` showed `~2h45m`
+before replacement, no estimate at `credential_changed`, and `~1h28m` after the
+third post-replacement sample. A replay on `e3ca772` cleared the outgoing estimate
+before starting the replacement. These used synthetic data. An offline overlay on
+`d0fdb36` ran the real `kae use -i` handler between two disposable Codex accounts;
+after a switch and collector restart the newly selected account needed three
+readings of its own, and persisted observations stayed under their respective
+accounts. An isolated file replacement control exercised the production Codex
+reader. After the file inode changed to a new fictional bearer for the same user
+and workspace, the next scheduled probe used it without a new capture, reported
+`credential_changed` with insufficient history, and later responses restored the
+estimate using only observations after the replacement. The
+[same-bearer recovery regression](../internal/cmd/quota_live_candidate_test.go)
 covers an atomic replacement with a different fictional user in the same
-workspace, followed by restoration of the original login. The intervening
-tick makes no request and adds no history sample. Once the original bearer
-is restored, the forecast requires fresh responses even though the gap
-between verified responses is within the estimator's accepted interval.
+workspace, followed by restoration of the original login. The intervening tick
+makes no request and adds no history sample. Once the original bearer is restored,
+the forecast requires fresh responses even though the gap between verified
+responses is within the estimator's accepted interval. An isolated collector
+restart fixture on `9406c10` compared a mock `401` with an omitted tick between
+the same successful readings. After the next success, the two cases had
+byte-identical quota history and usage cache files. A new collector seeded from
+those files and produced the same estimate in both cases, using a point before the
+gap and two after it. The running-watch rejection test separately confirms that
+the estimate waits for a third new reading when the collector that observed the
+`401` stays alive.
 
-An isolated collector restart fixture on `9406c10` compared a mock `401` with an
-omitted tick between the same successful readings. After the next success, the
-two cases had byte-identical quota history and usage cache files. A new
-collector seeded from those files and produced the same estimate in both
-cases, using a point before the gap and two after it. The running-watch
-rejection test separately confirms that the estimate waits for a third new
-reading when the collector that observed the `401` stays alive.
-
-The same-account rotation fixture on `441645c` replayed the scheduled CLI
-snapshots through the Native decoder and overview in Japanese and English.
-The 5-hour estimate showed `~2h45m` before replacement, disappeared from the
-account row and Quota Outlook at `credential_changed`, and returned as
-`~1h28m` after the third post-replacement sample. The restored estimate also
-appeared in the Outlook button's accessibility description. This replay used
-fictional credentials, mock quota responses and MyGo's in-process tester.
-
-A headless Native replay on `e3ca772` fed the CLI's switch report and quota
-snapshots from that fixture through the Native switch and collection handlers.
-Apply cleared the outgoing estimate and stopped its watch before starting the
-replacement. The outgoing reading remained visible as stale. The selected
-account's estimate appeared only after its third response, both in the list
-and in the event button's accessibility description in Quota Outlook. The replay passed
-in English and Japanese and closed both fixture streams. It used MyGo's
-in-process tester and did not drive the macOS menu-bar panel or VoiceOver.
-
-The CLI built from `733cacc` ingested fictional Claude statusline callbacks.
-Changing the supplied owner, workspace and observation-time canaries while
-keeping normalized windows equal left the stored record untouched. After a newer
-different reading, replaying an older callback replaced the windows with a new
-filesystem timestamp. This demonstrates why the file time cannot identify an
-ordered, account-attributable series.
-
-An installed Claude Code 2.1.323 PTY ran the real `kae statusline claude`
-bridge under macOS confinement with a loopback model fixture. Before the first
-response the callback had no quota windows. A fictional API-key launch still
-had no windows after a mock response supplied subscription limit headers.
-With fictional subscription OAuth state, the same response delivered the
-five-hour and seven-day windows to the callback. The bridge wrote their
-normalized percentages and reset times. A separate network-denied
+**Claude statusline bridge and print-mode stream.** The CLI built from `733cacc`
+ingested fictional Claude statusline callbacks. Changing the supplied owner,
+workspace and observation-time canaries while keeping normalized windows equal
+left the stored record untouched, and after a newer different reading, replaying
+an older callback replaced the windows with a new filesystem timestamp. This
+demonstrates why the file time cannot identify an ordered, account-attributable
+series. An installed Claude Code 2.1.323 PTY ran the real `kae statusline claude`
+bridge under macOS confinement with a loopback model fixture. With fictional
+subscription OAuth state, the model response delivered the five-hour and seven-day
+windows to the callback, and the bridge wrote their normalized percentages and
+reset times; before the first response, or with a fictional API-key launch, the
+callback had no windows. A separate network-denied
 `kae quota watch --local-only --json` run read that record for the fixture
 account, marked its time basis unknown, and emitted empty forecasts without
-creating history. This verifies the installed client-to-bridge-to-watch path
-with disposable inputs. The callback did not establish the owner or time of
-each quota measurement, and no real subscription was used.
-
-In a separate confined trial on November 22, Claude Code 2.1.323 ran
-`--print --verbose --output-format stream-json` with a loopback model.
+creating history. This verifies the installed client-to-bridge-to-watch path with
+disposable inputs. In a separate confined trial on November 22, Claude Code
+2.1.323 ran `--print --verbose --output-format stream-json` with a loopback model.
 With fictional subscription OAuth state, the model response produced a
 `rate_limit_event` whose `unifiedWindows` contained utilization, reset time and
-status for both the five-hour and weekly windows. The stream carried a session
-ID. The unsolicited `system` init and quota event supplied no account identifier or
-provider observation time. The same model response with fictional API-key
-authentication produced no quota event. A separate `/usage` invocation
-returned session cost and token totals, with no model requests or quota event.
-The confinement preflight permitted the mock endpoint and denied a second
-local port and access to an outside file canary.
+status for both windows. The stream carried a session ID. The unsolicited `system`
+init and quota event supplied no account identifier or provider observation time.
+An offline overlay on `7810d42` used the real shared and isolated switch handlers
+with two disposable Claude accounts. In shared mode, both a running watch and a
+fresh watch attributed a changed callback from the previous session to the
+incoming account. In isolated mode, the same delayed callback updated the outgoing
+account's usage in its private Claude configuration, and the incoming account
+received usage only after its own callback.
 
-On 2026-11-24, installed Claude Code 2.1.327 returned a structured
-`usage_report` from a confined `/usage` invocation. The trial used fictional
-subscription OAuth state, a temporary trust certificate and a loopback TLS
-proxy that served the provider hostnames locally. An isolated request reached
-the quota fixture with its expected fictional bearer and returned the
-five-hour and weekly meters. No model call was observed. The report did not
-contain an account identity or measurement time. Setting a custom model base
-URL in a separate loopback trial returned a report with no rate limits.
+**Stock Claude Code `/usage` and SDK trials (2.1.327 to 2.1.332).** On 2026-11-24,
+installed Claude Code 2.1.327 returned a structured `usage_report` from a confined
+`/usage` invocation using fictional subscription OAuth state and a loopback TLS
+proxy. The quota fixture received its expected fictional bearer and returned the
+five-hour and weekly meters. No model call was observed, and the report did not
+contain an account identity or measurement time. On 2026-11-30, Claude Code
+2.1.330 returned the same structured report in a confined trial with a fictional
+subscription. With the two supported meters in the mock response's `limits` array,
+the report returned both percentages and reset times. With only the legacy
+`five_hour` and `seven_day` fields, the report returned `limits: null`. With an
+hour of credential lifetime, the proxy observed no renewal. With 30 seconds
+remaining or an expired credential it observed two refresh-token requests per
+invocation, and one after a quota response of 401. When the proxy accepted
+fictional OAuth renewal, the replacement tokens were stored in the disposable
+credential file and the usage request used the replacement bearer. A stream-JSON
+trial sent `/usage` twice in the same disposable Claude process. The second report
+repeated the first response's percentages and the proxy saw only one quota request
+even though a second request would have returned different values. Receipt time
+alone cannot identify a new quota sample. On 2026-12-06, stock Claude Code 2.1.332
+on macOS returned both supported quota meters using the adapter's `/usage`
+arguments and a fictional subscription, with one quota request and no model
+request or refresh. The stock client also returned both windows to
+`kae quota claude --json` through the SDK `get_usage` control request against the
+loopback provider. A 401 triggered a renewal attempt and changed the fictional
+credential file even though the provider refused the exchange, and kae reported
+quota unavailable. With only a fictional access token in the environment, the
+client reported quota unavailable and made no quota request. An access-only
+variant (native credential shape, no refresh token) let the stock client use the
+access token with no refresh on a 401, and an access-only payload from the
+fixture's `security` command obtained both windows without writing a credential
+file. A profile with the same email and different user and organization, and a
+refused profile request, both still yielded windows in the detached command. An
+account-bound consumer therefore needs the new profile's user and organization as
+well as the windows.
 
-On 2026-11-30, Claude Code 2.1.330 returned the same structured report in
-a confined trial with a fictional subscription. With the two supported
-meters in the mock response's `limits` array, the report returned both
-percentages and reset times. With only the legacy `five_hour` and `seven_day`
-fields, the report returned `limits: null`. The two invocations used fresh
-temporary homes. Each made one usage request. Neither sent a model request,
-attempted credential renewal or wrote a transcript. The credential fixtures
-were unchanged. This trial verified the installed client against a local
-fixture, with no measurement of current production response coverage.
-A separate healthy-login invocation selected a private credential directory
-with a different fictional credential present in the config directory. The
-proxy saw the selected credential on the usage request and both credential
-files stayed unchanged. This did not test macOS Keychain access, concurrent
-processes or renewal for the selected store.
+**Installed-build readbacks (2026-12-06 to 2026-12-08).**
+`kae ls account --cached-only --json` showed owned statusline readings for
+inactive registered accounts whose saved five-hour windows had elapsed while
+weekly windows still had future resets.
+`kae relogin claude <account> --renew-managed --dry-run --json` returned
+`managed_keychain_unverified` for them in the desktop login session, while an
+exact, metadata-only Keychain lookup found the expected generic password items,
+and `lock_busy` for registrations with an active lease. A read-only comparison
+found an active account's five-hour statusline value of 89%, then 48%, then 89%
+again with the same reset: displayed changes can come from the local input, and
+the callback does not identify the provider's measurement time or which percentage
+was newer upstream. A local read-only check found the exact saved Claude Keychain
+items for three registrations. The non-interactive password read was refused for
+each item. The check recorded only the refusal class and did not call the
+provider.
 
-With an hour of credential lifetime, the proxy observed no renewal. With
-30 seconds remaining or an expired credential, it observed two refresh-token
-requests per invocation. It also observed one after a quota response of 401.
-The fixture declined renewal and the isolated credential file stayed byte-identical.
-The 401 trial exited successfully with no rate limits in the report. The expiry
-fixtures accepted the pre-existing fictional bearer at the usage endpoint even
-after the mock renewal failed. This is evidence about CLI behavior, not about
-whether a production endpoint would accept that bearer.
-
-In a follow-up, the same loopback proxy accepted fictional OAuth renewal and
-returned the corresponding fictional profile. Both the expired-credential
-and initial-401 runs stored the replacement access and refresh tokens in the
-disposable credential file. The usage request used the replacement bearer,
-with a retry after the initial-401 response. Both returned the plan meters
-without a model request. A separate fixture containing only
-`CLAUDE_CODE_OAUTH_TOKEN`, with no stored credentials or identity cache,
-emitted no structured usage report and made no quota or refresh request.
-
-A stream-JSON trial then sent `/usage` twice in the same disposable Claude
-process. The second report repeated the first response's percentages, and the
-proxy saw only one quota request even though a second request would have returned
-different values. Receipt time alone cannot identify a new quota sample. These
-results used no real login or external network destination.
-
-On 2026-12-06, stock Claude Code 2.1.332 on macOS returned both supported
-quota meters using the adapter's `/usage` arguments and a fictional subscription.
-The confined loopback fixture saw one quota request, no model request and no
-refresh during the read. The disposable credential file stayed byte-identical
-and no transcript was written. Production quota response coverage was outside
-the trial. A separate installed-bundle run verified the default native
-subscription login and returned both window IDs from the real provider.
-The installed overview displayed the selected registered Claude account's two
-windows and omitted the default-login action.
-
-The stock 2.1.332 client also returned both windows to `kae quota claude --json`
-through the SDK `get_usage` control request against the confined loopback
-provider. The successful read made one usage request with no model call or
-transcript and left the fictional credential unchanged. A 401 triggered a
-renewal attempt and changed the fictional credential file even though the
-provider refused the exchange. Kae reported quota unavailable. Consecutive
-requests on one SDK session reused the provider response. In a separate SDK
-session with only a fictional access token supplied in the environment, the
-client reported quota unavailable and made no quota request.
-
-An access-only variant kept the subscription and scope fields in the native
-credential shape and omitted the refresh token. Starting with no account cache,
-the stock client used that access token for both its profile and quota requests.
-The account cache then contained the user and organization reported by the
-fixture. A quota 401 produced no refresh request and left the disposable
-credential unchanged. A separate variant returned the access-only payload from
-the fixture's `security` command at the exact disposable service address. Claude
-Code obtained both windows without writing a credential file. A profile with the
-same email and different user and organization, and a refused profile request,
-both still yielded windows in the detached command. An account-bound consumer
-therefore needs the new profile's user and organization as well as the windows.
-These variants used fictional credentials and a loopback provider. The `security`
-variant did not exercise the Mac's actual Keychain.
-
-Later on 2026-12-06, `kae ls account --cached-only --json` showed owned
-statusline readings for inactive registered accounts. The saved five-hour
-windows had elapsed and the weekly windows still had future resets. The
-selected managed generations and shared-run roots had no newer usage file.
-For the same accounts, `kae relogin claude <account> --renew-managed --dry-run
---json` returned `managed_keychain_unverified` in the desktop login session.
-An exact, metadata-only Keychain lookup found the expected generic password
-items. This established item presence while the unattended credential check
-remained unavailable.
-
-On 2026-12-07 (JST), the installed menu-bar build `ed10bffa` exposed the
-same readings through accessibility as the cached CLI listing. Both inactive
-Claude accounts showed their older weekly windows. Both Codex account rows
-matched the CLI. The active Claude account showed no percentages because both
-reset periods had conflicting callbacks. The cached report retained both reset
-times and the overview omitted the conflict label. The supported one-shot
-Claude command independently returned both windows for the default login. Its
-response carried no registered account identity. The separate official Codex
-command returned a current weekly window and identified its registered account
-through the running App Server.
-
-After upgrading the locally installed CLI and menu-bar app to `d47f6a87`,
-the resident collector saved one verified App Server weekly window. Ordinary
-`kae ls --json` replayed the same 80% usage and reset for the same registration.
-Its `observed_at` matched the App Server receipt to the listing's second
-precision. A separate Codex registration retained its own weekly reading.
-
-The same installed build showed an account-attributed Claude response for the
-selected account and a new statusline record for one inactive Claude account.
-The overview and `kae ls account --cached-only --json` matched after the panel
-was closed and reopened without a manual refresh. The selected Claude account
-showed 45% for five hours and 38% for seven days. The inactive account showed
-0% and 97% with its own reset times, which a later scheduled provider response
-confirmed. Another inactive account still showed only its earlier weekly
-record and was marked stale. Both Codex weekly windows matched the CLI. The
-inactive Codex detail separated an unverified shared App Server login from the
-absence of a saved expiry estimate.
-
-A confined fictional test on stock Claude Code 2.1.332 returned an organization
-setting that supplied a different access token. The original profile still
-matched the requested user and organization, while the usage request used the
-other token and returned its meters. The documented host-provider option kept
-the original token in the Max and Team fixtures by taking precedence over that
-managed setting. The route remains experimental pending an account-binding
-check that respects managed policy. Neither test sent a model request, renewed
-credentials, or created a transcript.
-
-The confined client with an empty policy response also wrote an empty policy
-record and a fresh sync marker before the quota request. Both remained
-unchanged through the reply and process exit. The files were absent with an
-immediate or delayed authentication override and with a failed policy fetch.
-This provides a possible admission check for the pinned client in a fresh
-directory. Account-specific real reads through that route remain unverified.
-
-On 2026-12-08, a confined stock Claude Code 2.1.332 process read settings before
-and after the SDK usage request. An empty policy returned `ok` with no setting
-source. An immediate override and an override delivered before initialization
-finished returned `ok` with a policy source and a different effective
-credential. A failed policy fetch left the state `failed` even though the
-usage response succeeded. Repeating the usage call in the same process returned
-the same windows without a new provider request. In fresh profiles, the saved
-usage timestamp and windows appeared by process exit. The saved entry used the
-original profile UUID even when the request used the alternate credential.
-The timestamp can help detect replay. Binding the result to an account still
-requires evidence about the active credential and effective settings. These
-trials used fictional logins and did not cover a policy change after the
-precheck or reading a registered macOS Keychain store.
-
-In a follow-up confined trial on Claude Code 2.1.332, the mock provider
-returned identical percentages and reset times for the original and
-overriding credentials. With empty policy, profile and quota used the
-original credential. With the policy response held for eight seconds,
-the client had not reported successful initialization when the hold ended.
-The quota request used the overriding credential. The profile request used
-the original.
-Both SDK calls succeeded with identical window values. The trial observed
-no credential refresh, credential file, or transcript. This control shows
-why matching the values cannot attribute an SDK response. It did not
-exercise a policy change after initialization.
-
-A follow-up confined trial offered alternate fictional policy after successful
-initialization. Stock Claude Code 2.1.332 made no post-initialization settings
-request during a four-second hold. The settings snapshots stayed empty and the
-profile and quota requests used the original credential. The stock client's
-polling timer uses a one-hour interval. This verifies the short-lived process
-behavior in the empty-policy fixture. Attribution after a delivered policy
-change and real Keychain admission remain open.
-
-In a separate confined 2026-12-08 run, stock Claude Code 2.1.337 used a
-fictional native file login. With Team labels in the saved file and provider
-profile, the client requested server-managed settings before reading quota.
-Changing only the saved plan hint to Max left the provider profile on Team.
-The client then skipped the settings endpoint and the SDK reported Max in
-both its initialization and usage replies. The quota request still used the
-selected file in both cases. An immediate Team settings response containing
-a competing OAuth token did not change the token on the first quota request
-in this native-file fixture. These runs also saw ancillary GETs that the
-loopback fixture rejected. The trials sent no inference or refresh
-exchange or wrote a credential. The result disqualifies the reported plan
-label as an independent check of the effective account and settings route.
-
-On 2026-12-08, the installed kae `4506e705` command `kae quota claude --json`
-returned both subscription windows and reset times through the ordinary
-Claude Code 2.1.332 login. The response exposed no registration label or
-request owner. This verifies the live read through the official SDK path.
-When the selected registration's disputed five-hour reset elapsed, a
-subsequent `kae ls account --cached-only --json` stopped reporting that
-conflict. Its weekly reading remained available. The next five-hour value
-had not arrived from an attributable source.
-
-A separate Claude Code 2.1.332 trial used a named synthetic file store with a
-competing login in the home and a fresh client configuration. Process isolation
-denied writes and renames to both stores, and the loopback proxy did not
-forward requests. In both runs the profile and quota requests used the
-selected store and both stores remained unchanged. The healthy response yielded
-both windows. On a quota `401`, the SDK reported availability without either
-window. The proxy saw no refresh attempt or model request in either run.
-Both runs also made ancillary GET requests, so the fixture's narrower network
-assertion failed. Repeating the same cases with Claude Code 2.1.337 confirmed
-the selected file and the same distinction between two meters on success and
-an availability flag with empty meters on `401`. Follow-up 2.1.337 runs on
-2026-12-08 exercised an unexpired credential with a quota `401`, a credential
-within 30 seconds of expiry, and an expired credential. The loopback proxy
-observed no renewal connection or model request. The selected and competing
-stores stayed unchanged, and the latter two runs returned meters because the
-fixture accepted the bearer. Ancillary GETs still failed the narrow network
-assertion. The trials used fictional file stores. A native Keychain read and
-the production provider's handling of expired credentials remain unverified.
-
-Two confined stock 2.1.337 runs used the exact `CLAUDE_CONFIG_DIR` of a
-fictional account without a separate secure-storage override, matching the
-managed launch's environment selection. A different fictional login was
-readable in the fixture home. Each run obtained a profile and one quota
-response under the selected login, despite both accounts returning equal
-meters. The selected configuration was read-only. The client left both
-stores unchanged, made no model request or grant exchange, and contacted
-only the loopback provider. A third run denied reads of the selected file
-while leaving the other login readable. The SDK reported no meters and made
-no provider request. This verifies the tested file-backed route with a stable
-managed selection. The trials did not access macOS Keychain or exercise an
-account lease or remote policy override.
-
-The same stock Claude SDK read both fictional accounts from separate
+**Server-managed settings and account-binding trials (2.1.332 to 2.1.339,
+fictional logins, loopback providers).** A server-managed organization setting
+supplied a different access token: the profile still matched the requested user
+and organization while the usage request used the other token. The documented
+host-provider option kept the original token in the Max and Team fixtures. With an
+empty policy response the client wrote an empty policy record and a fresh sync
+marker before the quota request; the files were absent with an immediate or
+delayed authentication override and with a failed policy fetch. This provides a
+possible admission check for the pinned client in a fresh directory. On
+2026-12-08, 2.1.332 showed a policy source and a different effective credential
+for an override delivered before initialization finished, and a failed policy
+fetch left the state `failed` though usage succeeded. Repeating the usage call in
+the same process returned the same windows without a new provider request. In
+fresh profiles the saved usage timestamp and windows appeared by process exit,
+under the original profile UUID even when the request used the alternate
+credential; the timestamp can help detect replay. With identical percentages for
+both credentials and a policy response held for eight seconds, the quota request
+used the overriding credential while the profile request used the original, so
+matching values cannot attribute an SDK response. A 2.1.337 run showed that
+changing only the saved plan hint from Team to Max made the SDK report Max while
+the quota request still used the selected file, which disqualifies the reported
+plan label as an independent check of the effective account and settings route. A
+flag-setting override for an alternate credential left the profile and quota
+requests on the original file login, so effective settings alone cannot identify
+the credential used for a quota request. With a named synthetic file store and a
+competing login in the home, 2.1.332 and 2.1.337 used the selected store for the
+profile and quota requests with both stores unchanged and no refresh or model
+request. On a quota `401` the SDK reported availability without either window.
+2.1.337 runs on 2026-12-08 with an unexpired credential and a quota `401`, a
+credential within 30 seconds of expiry, and an expired credential observed no
+renewal connection. Two 2.1.337 runs used the exact `CLAUDE_CONFIG_DIR` of a
+fictional account without a separate secure-storage override, matching the managed
+launch's environment selection, with a different login readable in the fixture
+home; each obtained a profile and one quota response under the selected login
+despite equal meters, and denying reads of the selected file left no meters and no
+provider request. The stock SDK read both fictional accounts from separate
 disposable macOS Keychains through a read-only test broker. Each
-`CLAUDE_CONFIG_DIR` selected its own Keychain service. The loopback provider
-observed the same account on the profile and quota requests even though both
-accounts had equal meters. With the selected Keychain unreadable and the
-other still available to the broker, the SDK made no provider request and
-returned no meters. The Keychain payloads, default store and search list
-remained unchanged. This trial exercised native Keychain storage and the
-client's service selection. It used a broker in place of the stock `security`
-lookup, so ordinary login-Keychain access and its prompts remain open.
-
+`CLAUDE_CONFIG_DIR` selected its own Keychain service, and the loopback provider
+observed the same account on the profile and quota requests despite equal meters.
 In a confined Claude Code 2.1.339 trial on 2026-12-08, an explicitly empty
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` selected the ordinary unsuffixed service
-while `CLAUDE_CONFIG_DIR` pointed at a fresh isolated configuration. The
-system `security` executable read the fictional item in a disposable database
-through a broker restricted to the fixture. The loopback provider received
-the same login on the profile and quota requests. When the ordinary item was
-unavailable, the client returned no meters and made no provider request even
-though the alternate broker item was readable. The alternate account
-returned the same percentages in its own test. All fixture databases kept
-their original bytes. These runs establish selection by service name within
-the fixture. Search-list resolution and prompts on the real login Keychain
-remain separate acceptance cases.
-
-A separate stock 2.1.339 loopback run used a mock `security` lookup with the
-ordinary service and a clean configuration. A fresh profile request and the
-quota request used the same fictional account, despite a different cached
-profile in the fixture home. With the item absent, near expiry or expired,
-the client sent neither request and returned no meters. When quota returned
-`401`, the client returned no meters despite reporting availability. No
-credential writes or grant exchanges occurred in these cases. With a
-competing home credential file present, separate runs observed both possible
-sources. A clean probe must exclude the file fallback before attributing a
-reading to the ordinary Keychain service.
-
-The same mock Keychain routes were tried with fictional Team records and a
-loopback server-managed settings response. Under empty settings, the ordinary
-and managed probes both obtained current windows under the selected login.
-When settings supplied a competing OAuth token, both probes still fetched
-the selected profile and reported the override in SDK settings. Neither made
-a quota request or returned windows. The fixture's expectation of a quota
-response for every case failed. No credential writes or grant exchanges were
-observed. This covers the tested configuration differences with mock Keychain
-lookups. Prompt-free operation and prevention of writes on the actual
-Keychain remain separate checks.
-
-In a stock 2.1.339 loopback trial, a session-only Mod returned the official
-authorization handle's kind for fictional Max and Team logins. Both reported
-`bearer` and neither reported an account ID from the identity method. The
-Mod command sent no model request and recorded no token or handle value.
-In separate SDK runs, a user-tier pass-through Mod started successfully but
-did not report the fixture quota response marker. The provider returned the
-expected windows in the ordinary Max and the ordinary and managed Team
-cases. Authorization for a new quota request and silent startup with the
-actual Keychain remain unverified.
-
-A follow-up read the decrypt ACL metadata of the disposable items with
-Keychain interaction disabled. The trusted-app identity matched the fixture
-creator in both items and differed from the system `security` tool. The
-fixture files stayed byte-identical. The stock `security` trial stopped at
-preflight because the host session provided GUI access and creation of a
-separate non-graphical security session was denied. The metadata result covers
-only the helper-created items. See [Apple's ACL contents API](https://developer.apple.com/documentation/security/secaclcopycontents%28_%3A_%3A_%3A_%3A%29?language=objc).
-
-On 2026-12-08, a supervised macOS trial used signed Claude Code 2.1.339
-with a fresh configuration and the selected managed credential directory.
-Both the selected registration and an inactive registration returned
-five-hour and seven-day windows with a matching profile and stable item
-revision. A second inactive registration returned both windows and the
-expected profile, but the item revision changed and the probe discarded
-the first result. A supervised retry returned both windows with stable
-revision and matching identity. The cause of the initial change remains
-unverified. The operator saw no Keychain prompt in these runs. With the
-same managed configuration and a temporary HOME, a supervised trial
-could not obtain a profile or usage. The system `security default-keychain
--d user` command then found no default Keychain. Retaining the user's HOME
-keeps the Keychain search configuration visible to the client.
-
-On 2026-12-09, stock 2.1.339 ran a one-shot `/usage` with a fictional
-managed Keychain item and a loopback quota fixture. With ample access-token
-lifetime, the structured reply contained the session and weekly meters.
-The profile and quota requests used the same fixture login, and the renewal
-lock was absent after exit. With the token near expiry and renewal configured
-to respond slowly, the process exited successfully without a quota request
-or a structured meter. The renewal lock remained and the fixture still held
-its original grant. A successful one-shot exit alone cannot establish either
-a current reading or completed renewal.
-
-In a confined 2.1.339 trial with both directory variables unset, changing
-only HOME reached the standard Keychain service and obtained both windows.
-The client also attempted to update that item. When the fixture denied the
-update, the client wrote a private fallback file and attempted to delete the
-standard item. A fixture with initial setup completed behaved the same way.
-This configuration is unsuitable for ordinary login observation.
-
-A confined follow-up on 2.1.339 compared writable and read-only fixture homes
-while explicitly selecting the ordinary Keychain service. With a writable
-home, the client tried to update the standard item even with a healthy grant.
-When the Keychain stub denied that update, the client created a fallback
-credential file and attempted to delete the item. With home writes blocked,
-the same client obtained both windows without those operations. That
-restriction was measured with a stub and does not establish real Keychain
-access or prompt behavior. This trial gives no basis for enabling the ordinary
-SDK route on an unrestricted home.
-
-A separate supervised run exercised the managed-store collector in
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` selected the ordinary unsuffixed service while
+`CLAUDE_CONFIG_DIR` pointed at a fresh isolated configuration. The system
+`security` executable read the fictional item in a disposable database through a
+broker restricted to the fixture, and the loopback provider received the same
+login on the profile and quota requests. When the ordinary item was unavailable,
+the client returned no meters and made no provider request. These runs establish
+selection by service name within the fixture. A stock 2.1.339 run with a mock
+`security` lookup for the ordinary service used the same fictional account for a
+fresh profile request and the quota request despite a different cached profile in
+the fixture home. With the item absent, near expiry or expired the client sent
+neither request. With a competing home credential file present, separate runs
+observed both possible sources, so a clean probe must exclude the file fallback
+before attributing a reading to the ordinary Keychain service. On 2026-12-08, a
+supervised macOS trial used signed Claude Code 2.1.339 with a fresh configuration
+and the selected managed credential directory. Both the selected registration and
+an inactive registration returned five-hour and seven-day windows with a matching
+profile and stable item revision. A second inactive registration changed its item
+revision and the probe discarded the first result; a supervised retry returned
+both windows with stable revision and matching identity. The operator saw no
+Keychain prompt in these runs. With the same managed configuration and a temporary
+HOME, the trial could not obtain a profile or usage and
+`security default-keychain -d user` found no default Keychain, so retaining the
+user's HOME keeps the Keychain search configuration visible to the client. On
+2026-12-09, a one-shot `/usage` on stock 2.1.339 with a fictional managed Keychain
+item returned the session and weekly meters when access-token lifetime was ample;
+with the token near expiry and slow renewal, the process exited successfully
+without a quota request or a structured meter and the renewal lock remained. With
+both directory variables unset, changing only HOME reached the standard Keychain
+service, but the client also attempted to update that item and, when the fixture
+denied the update, wrote a private fallback file and attempted to delete the
+standard item. With home writes blocked the client obtained both windows without
+those operations. A supervised run exercised the managed-store collector in
 `6df1ac96` for an inactive registration on macOS. The stock 2.1.339 client
-returned both windows and a weekly reset time, and the collector accepted
-them after validating the profile and Keychain revision. The five-hour
-window arrived without a reset time. Replay of the response verified the
-overview, account detail and menu-bar gauges in the native UI. The targeted
-collector did not write into the live quota cache. This run covers the
-managed store for that registration.
+returned both windows and a weekly reset time (the five-hour window arrived
+without one), and the collector accepted them after validating the profile and
+Keychain revision. A supervised follow-up launched the installed menu-bar
+executable with `--kae-binary` pointing to a one-pass helper, which reused the
+same managed-store read and emitted the normal watch snapshot shape. When the
+parent atomically replaced the selected fictional credential file after the
+profile response and before the quota request, Claude Code used the replacement
+for quota and kept the original profile in its cache. A named file and a fresh
+profile therefore cannot establish account ownership if the file can change before
+the quota request. On 2026-12-08, the signed macOS arm64 Claude Code 2.1.339 from
+the [latest channel](https://downloads.claude.ai/claude-code-releases/latest)
+passed the confined SDK exchange for two fictional accounts with equal meters, and
+no request or meters resulted when the selected file was denied despite a readable
+competing login. The structured result supplied no account, organization, or
+observation time fields. The built `kae quota claude --json` returned the two
+meters on success and `claude_quota_reading_unavailable` with no meters on an HTTP
+401. One-shot checks of the default login with installed 2.1.332 and a
+signature-verified 2.1.337 binary (kagikae source at `b7360521` with a diagnostic
+overlay for the SDK usage response parser) returned the two subscription windows,
+and all tested identity and observation fields were absent or null.
 
-A supervised follow-up launched the installed menu-bar executable with
-`--kae-binary` pointing to a one-pass helper. The app started its watch
-without opening the overview. The helper reused the same managed-store read
-and emitted the normal watch snapshot shape. Registrations with held leases
-were skipped. An available inactive store returned both windows. Replaying
-that snapshot in the overview test verified the account row, detail and
-menu-bar gauges. The scope was the SDK read and native handoff. The regular
-collector's persistence and unattended browser or Keychain behavior
-were outside this trial.
+**Refresh-token and renewal trials (2.1.330, fictional credentials).** On
+2026-12-01, a confined `/usage` trial began with 30 seconds of access-token
+lifetime. Its loopback provider accepted one renewal before expiry. Claude Code
+wrote the new access and refresh pair to the selected mode-0600 split credential
+file and left the other config directory's credential unchanged, and two usage
+requests used the new bearer, including one from a second process sharing only the
+selected credential directory. A separate confined macOS trial used the documented
+refresh-token environment variables with `claude auth login --claudeai`: the
+selected private file and the explicitly addressed disposable Keychain each
+retained the replacement pair in separate runs, and a new `claude auth status`
+accepted each saved login. With storage deliberately blocked, Claude still printed
+`Login successful` and exited successfully, but no credential persisted and a new
+process reported itself signed out. Success therefore requires independent
+readback of the selected store.
 
-The confined 2.1.337 client preserved mock account, organization and
-observation fields placed in the usage response body. The proof fields
-placed only in HTTP headers did not reach the SDK response. The built
-`kae quota claude --json` adapter against the confined stock 2.1.337
-client returned both fixture windows on a successful read and rejected a
-401 with no meters. The fixture saw one quota request per invocation,
-unchanged credential stores, and no grant exchange or model request.
-
-In a separate confined 2.1.337 trial, the SDK reported a settings change
-after initialization and before quota collection. Two clean processes used
-their respective fictional file logins and received identical quota values.
-A third run reported a flag-setting override for the alternate fictional
-credential while the initial profile and quota requests both used the
-original file login. Effective settings alone cannot identify the credential
-used for a quota request. The fixture made no grant exchange or model request
-and kept both credential stores unchanged. Delivery of a server-managed
-change after initialization remains unverified.
-
-In the same harness, the parent atomically replaced the selected fictional
-credential file after the profile response and before the quota request.
-Claude Code used the replacement credential for quota and kept the original
-profile in its cache. The meters were identical in both control accounts and
-the replacement case. The child made no credential write. A named file and
-a fresh profile cannot establish account ownership if the file can change
-before the quota request.
-
-A confined file-alias comparison on Claude Code 2.1.337 tested how to hold
-the selected credential across the exchange. A normal symlink to the
-fictional credential file worked. A symlink to an inherited read-only
-descriptor under `/dev/fd` yielded no profile or quota request. A hard link
-to the original file kept both requests on the original account after the
-parent atomically replaced the original pathname. Overwriting that same
-inode in place instead sent quota under the replacement account and left the
-original profile cached. The child made no credential writes, renewal or
-model requests. This comparison covers fixture file binding on macOS.
-It leaves the real login Keychain and concurrent production writers unverified.
-
-In a confined 2.1.337 run, the selected fictional login file was unreadable,
-the cached profile still named that account, and a second fictional login file
-was readable. The SDK reported rate limits unavailable and returned no meters.
-The loopback provider received no request, and both credential stores stayed
-unchanged. This establishes the tested file behavior on denied reads. A named
-Keychain test that denied every credential read observed two calls naming the
-selected service, one unclassified call, and no calls naming the default service.
-The SDK again returned no meters
-and made no provider request. The test emulated Keychain. The behavior of an
-actual Keychain store and the identity of a successful quota response remain
-separate acceptance cases.
-
-On 2026-12-08, the signed macOS arm64 Claude Code 2.1.339 from the
-[latest channel](https://downloads.claude.ai/claude-code-releases/latest)
-passed the confined SDK exchange for two fictional accounts with equal
-meters. The loopback provider observed the selected login on the quota
-request. Denial of the selected file yielded no request or meters despite
-the readable competing login. Checks found the original credential stores
-unchanged and no refresh or inference. The structured quota result carried
-the two meter values and resets. It supplied no account, organization, or
-observation time fields. The built `kae quota claude --json` returned the
-two meters on success and `claude_quota_reading_unavailable` with no meters
-on an HTTP 401. Each invocation made one quota request in the fixture.
-The production Keychain and per-request identity remain separate checks.
-
-A confined follow-up on 2.1.339 compared a fictional Team login with empty
-server-managed settings and with settings providing a competing access token.
-Both runs received settings before SDK initialization completed. The latter
-SDK settings snapshot showed the competing credential, while the loopback
-server observed the selected native file login on both quota requests.
-The reports had identical percentages and resets. With only `TMPDIR` set,
-the client first tried to use the shared macOS temporary directory and exited
-before reading quota. Setting `CLAUDE_CODE_TMPDIR` to the existing private
-work directory let both runs finish under the same sandbox profile. The
-normal `kae quota claude --json` entry point also returned both windows with
-the fix, after the prior build exited without sending a quota request. The
-selected and competing files stayed unchanged. This comparison covers those
-fixture settings and file routing. Production Keychain remains a separate case.
-
-A separate 2.1.339 Team fixture compared the SDK settings before and after
-quota. A failed managed-settings fetch produced `served_settings_state:
-"failed"` and still returned both quota windows. In an empty-policy run,
-temporarily replacing the selected credential file made quota use the
-competing fictional login. The fixture restored the original inode and bytes
-before the quota reply. Both settings snapshots reported `ok`, identical
-effective settings and the same sources. The original file's metadata had
-changed. The provider observed exactly one quota request in each run, with no
-renewal or inference. The SDK settings and matching endpoint values alone
-cannot identify the account used for the request.
-
-On 2026-12-08, one-shot checks of the default login with the installed
-Claude Code 2.1.332 and a signature-verified 2.1.337 binary both returned
-the two subscription windows. The 2.1.337 check used kagikae source at
-`b7360521` with a diagnostic overlay for the SDK usage response parser.
-The diagnostic reported whether the tested identity and observation fields
-had non-null values. All those fields were absent or null in the response
-and its rate-limit objects. Account attribution and provider observation time
-still need independent evidence.
-
-A local read-only check found the exact saved Claude Keychain items for three
-registrations. The non-interactive password read was refused for each item.
-The check recorded only the refusal class and did not call the provider. This
-applies to kagikae's captured items and does not establish the access policy
-for Claude Code's own managed login items.
-
-On 2026-12-08, `kae ls account --cached-only --json` showed a verified
-managed login deadline for every registered Claude account. Quota windows
-were still stale or missing on these rows. The `--renew-managed --dry-run`
-check returned `managed_keychain_unverified` for the idle registration and
-`lock_busy` for the two registrations with an active lease. The preview made
-no provider request. The ordinary `kae quota claude --json` check returned both
-subscription windows in the same session. The Go adapter still lacks evidence
-to attribute that response to a registered row. Verify the stock Claude child
-with its own Keychain item to establish whether this route can read an idle
-managed login without prompting.
-
-The installed `ba8b8e3f` CLI and menu bar on 2026-12-07 showed the selected
-Claude account's previous verified weekly reading at 41%, with a receipt time
-of 03:35 JST. The overview marked it stale and kept it after closing and
-reopening. The five-hour window had elapsed and supplied no current value.
-The two nonselected Claude accounts still displayed older weekly observations.
-The selected and nonselected Codex accounts both had recent weekly readings.
-This check covers display and reopening. Fresh Claude quota, a new
-account switch and a new provider-authenticated expiry check were outside
-this readback.
-
-In a menu bar readback that same day, the CLI and native overview both displayed
-the registered active account's five-hour and weekly readings. The two inactive
-Claude accounts had only their previous weekly readings. The inactive Codex
-account displayed a fresh weekly response at its limit and identified the
-accepted quota authentication in the details, with zero reported managed
-terminal connections. The live App Server login remained unverified.
-
-A separate readback that evening identified a stale-source lag on the
-active Codex account. Its native weekly display and cached listing used a
-48% reading from 14:17 UTC. `kae quota codex --json` at 14:25 UTC obtained
-51% used for the same registered account and reset from its running managed
-App Server. No model turn was needed. The CLI reports used percentage, so
-the newer result corresponds to 49% remaining.
-
-On 2026-12-08, a normal Japanese `kae ls` on the installed `b8d796de`
-build showed 41% for the selected Claude account's weekly window.
-`kae quota claude --json` read 49% for the same reset from the ordinary
-login. Its response did not identify the registered account. The selected
-account's latest owned callback supplied only the five-hour window. One
-inactive account's callback supplied only the weekly window, and both
-windows in the other inactive account's latest callback had already reset.
-This comparison locates the missing fresh readings before text formatting.
-In a separate build with only the text formatter fix, a real listing kept
-the two percentages and countdowns adjacent and labeled the weekly reading's
-age separately. `--full` showed both observation ages.
-
-On 2026-12-08, local install of `895dc868` started the menu-bar app
-and its bundled CLI matched the installed executable byte for byte. The
-ordinary Japanese `kae ls account` showed the selected Claude account's
-previous weekly callback at 38%, with a separate age. The opted-in JSON
-included the original receipt time and the default JSON retained the
-existing conflict shape. The bundled helper's local watch returned the same
-callback receipt for the current registration with no weekly current value
-or forecast. The selected account and one inactive account still lacked a
-usable five-hour reading. The other inactive account lacked a weekly
-reading. Both Codex rows showed their weekly readings in the normal
-listing. The native fixtures checked receipt time in the expanded detail and
-kept the corresponding menu-bar gauge unknown. Agent Desktop
-1.4.0 could see the running app, but enumerated no display or overview
-surface in that inspection. The installed panel contents remain unverified.
-
-The confined elapsed-only fixture shows verified resets in both the listing
-and watch without a failed-request warning or new forecast samples. A clock
-rollback at watch completion preserves the previous receipt and the cooldown
-for another account whose request failed in the same pass.
-
-Another read-only comparison of the active Claude account found a five-hour
-statusline value of 89%, followed by 48%, then 89% again. The account-owned
-record and the CLI projection were examined separately. All three reported the
-same reset at 14:50 UTC. The independent shared Claude record also reported the
-48% value on a subsequent read. This establishes that the displayed changes
-can come from the local input. The callback does not identify the provider's
-measurement time or establish which conflicting percentage was newer upstream.
-The cached CLI then showed 97% used for the same five-hour period at 14:48 UTC.
-After the 14:50 UTC reset the five-hour value was absent. The weekly reading
-went from 29% to 21% and back to 29% by 14:53 UTC with the same weekly reset.
-
-The next desktop readback at 15:27 UTC returned `dated` for the active Claude
-account and both inactive accounts through the opted-in cached CLI report. The
-inactive accounts still had only their previous weekly windows. The renewal
-preview continued to report `managed_keychain_unverified` for each of these
-accounts. This verifies the current deadline observations independently of
-unattended credential access for a new quota read.
-
-On 2026-12-08 the installed CLI returned an ordinary Claude deadline with
-the selected registration and its generation. The managed-store metadata
-read reported an unverified observation binding for the selected registration
-and one inactive registration. The other inactive managed store reported a
-dated observation. A managed renewal preview for the inactive registration
-with an unverified binding returned `lock_busy`. These reads verified status
-and metadata without starting renewal.
-
-On 2026-12-01, a confined Claude Code 2.1.330 `/usage` trial began with
-30 seconds of access-token lifetime. Its loopback provider accepted one
-renewal before expiry. Claude Code wrote the new access and refresh pair
-to the selected mode-0600 split credential file and left the other config
-directory's credential unchanged. Two usage requests used the new bearer,
-including one from a second process with fresh HOME and XDG directories
-sharing only the selected credential directory. The processes sent no model
-requests and wrote no transcripts. This trial used a fixture Keychain shim
-and fictional credentials. It does not establish real Keychain persistence
-or exclusion of other writers through the managed store.
-
-A separate confined macOS trial used the documented refresh-token
-environment variables with `claude auth login --claudeai` on 2.1.330.
-A loopback OAuth fixture accepted a single fictional grant and verified the
-profile request used the replacement access token. The selected private
-file and the explicitly addressed disposable Keychain each retained the
-replacement pair in separate runs. The Keychain run used a local broker,
-created no plaintext fallback, and left the user-domain default and search list
-settings as they were. A new `claude auth status` accepted each saved login
-without the refresh-token environment variables. With storage deliberately
-blocked, Claude still printed `Login successful` and exited successfully
-after obtaining the profile. No credential persisted and a new process
-reported itself signed out. Success therefore requires independent
-readback of the selected store. All grants were fictional.
-
-The same installed CLI answered the stream control `initialize` while using
-fictional OAuth state, before any model request. Its `account` response reported
-the email from the local identity cache when the credential came from the
-isolated file store. Swapping only the cache changed the email with an
-identical credential. Removing the cache left the email absent. When the same
-credential was passed through `CLAUDE_CODE_OAUTH_TOKEN`, the control response
-reported the token source and omitted the email across those cache variations.
-The SDK exposes this initialization field through
+**Identity cache and telemetry.** The stream control `initialize` answered before
+any model request. Its `account` response reported the email from the local
+identity cache when the credential came from the isolated file store: swapping
+only the cache changed the email with an identical credential, and removing the
+cache left the email absent. When the same credential was passed through
+`CLAUDE_CODE_OAUTH_TOKEN`, the response reported the token source and omitted the
+email. The SDK exposes this field through
 [`initializationResult()`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkcontrolinitializeresponse).
+On 2026-11-24, Claude Code 2.1.327 sent a single fictional request in each of two
+confined runs against a loopback endpoint that supplied request IDs and rate-limit
+headers and received Claude's OTLP JSON logs. Each `api_request` event had the
+supplied response request ID and no quota fields. The stream's `rate_limit_event`
+had `unifiedWindows` and a session ID, with no occurrence of that response request
+ID. Changing only the local identity cache changed the account UUID in the
+telemetry event while the fixture accepted the identical bearer in both cases.
+This rules out those two producer fields as proof of response correlation and
+credential identity on the tested route.
 
-On 2026-11-24, Claude Code 2.1.327 sent a single fictional request in
-each of two confined runs. The loopback endpoint supplied request IDs and
-five-hour and weekly rate-limit headers, and received Claude's OTLP JSON
-logs. Each `api_request` event had the supplied response request ID and
-no quota fields. The stream's `rate_limit_event` had `unifiedWindows` and a
-session ID, with no occurrence of that response request ID. Changing only
-the local identity cache changed the account UUID in the telemetry event
-while the fixture accepted the identical bearer in both cases. The
-credential file remained unchanged and no real account or external endpoint
-was used. This rules out those two producer fields as proof of response
-correlation and credential identity on the tested route.
+**Read-only live probe and one-shot display (2026-11-25).** A read-only collector
+overlay resolved the live OAuth credential of the already selected account in the
+default shared Claude home. The unexpired bearer returned HTTP 200 from the
+Anthropic profile route, and the returned account UUID and organization UUID
+matched the local record and the email matched the captured registration. The same
+bearer then received HTTP 200 from a single GET to the existing usage endpoint
+with five-hour and weekly windows, a recent response Date, a request ID, and no
+Age header. The checks establish account binding for that request and provide
+client response timing. The overlay performed no login, refresh, credential write,
+or watch-history write. Installed Claude Code 2.1.327 also returned a structured
+`/usage` report with both windows in the existing signed-in environment.
 
-On 2026-11-25, a read-only collector overlay resolved the live OAuth
-credential of the already selected account in the default shared Claude
-home. The unexpired bearer returned HTTP 200 from the Anthropic profile route.
-The returned account UUID and organization UUID matched the local record, and
-the email matched both that record and the captured registration. The overlay
-then used the same bearer for a single GET to the existing usage endpoint. It
-received HTTP 200 with five-hour and weekly windows, a recent response Date,
-a request ID, and no Age header. The checks establish account binding for that
-request and provide client response timing. Provider measurement timing and
-forecast acceptance remain open. The overlay performed no login, refresh,
-credential write, or watch-history write. Its receipt retained only match
-booleans, status codes and the window count.
+**Live shared-file watches against real providers (2026-11-23 to 2026-11-25).**
+One `kae quota watch --codex-live-file --json` tick on `787ecf30` produced
+successful responses for one registered Claude account and one registered Codex
+account, with account-generation markers on the new points in
+`kae quota history --json`. Watches on `9eb6a24f`, `3d3d19c0`, `1a670418`,
+`721a8483` and the local install `7fc80226` received new responses over three or
+more scheduled cycles, with forecasts moving between `insufficient_history`,
+`flat`, `unstable`, `reached` and `missing_reset`; none produced a numerical ETA.
+On 2026-11-24, a disposable shared Codex probe matched the current default file
+login to the captured user and workspace and received a weekly window at each
+scheduled observation, and a collector run against the live shared file with the
+captured login already expired carried the file-login source marker and a weekly
+window. On `56d441a4`, an inactive signed window opened Settings with collection
+stopped, selected the already active shared Codex login and started the owned CLI
+watch, and the in-process overview tester found the live weekly response's
+current-login source label in the accessibility description. This covers live
+delivery from resident Settings to the overview view model. An offline comparison
+of an eight-response series (`52, 52, 52, 53, 53, 54, 54, 54` percent at
+ten-minute intervals) found that a steady synthetic trajectory
+(`52.2 + 0.0375 × elapsed minutes`, rounded down) matched the observed sequence,
+and freezing it after minute 50 produced the same displayed sequence through
+minute 70, diverging at minute 80. The real series has no independent stop marker.
+A read-only `kae quota history --json` replay on 2026-11-25 classified 28
+generation-marked Codex observations (of 75) as insufficient history (11), reached
+(9), unstable (6) and flat (2), and none paired a below-limit response with a
+later reached response in the same generation and reset within the collector's
+maximum gap. On `7fc80226`, a watch with
+`--include-local-usage --full-inventory --json --refresh-stdin` answered a newline
+with a complete snapshot whose weekly window came from the local file, with no
+live-file success marker or forecast, and unchanged cache and history files. That
+refresh reported `state: "unavailable"` together with `delivery: "local_file"`,
+which describes the local projection, while the scheduled snapshot in the same
+process had reported `state: "sampled"`.
 
-On 2026-11-25, the installed Claude Code 2.1.327 also returned a structured
-`/usage` report with a percentage and reset for both subscription windows in
-the existing signed-in environment. The first confined run omitted the macOS
-login environment and produced no report. Restoring that environment without
-passing authentication variables let `claude auth status --json` recognize the
-native login with networking denied. One `/usage` invocation in an empty
-temporary directory returned the report, with no ordinary assistant event and
-with session persistence disabled. The receipt records only result status,
-window kinds and field presence. This confirms that Claude Code can supply both
-windows for a one-shot display. Scheduled forecasts still need account binding
-and observation freshness.
-
-The connected Japanese Native flyout used its built CLI to request the same
-live subscription report. The action appeared after the saved overview loaded.
-An app-local accessibility activation returned both windows in the separate
-official Claude Code card. The flyout remained inactive and unfocused, then
-closed with the trial app. The receipt contains no account identity or values.
-
-A disposable Native replay on `190a35b` connected the ordinary local-only
-collector to that CLI. It opened a Japanese overview with the first Claude
-record and refreshed via the running watch after installing a second record
-from the same fixture. The five-hour window changed from 25% to 100% and the
-weekly window stayed at 40%. The reached window alone appeared in Quota Outlook
-with an accessible reset countdown and date. Choosing it opened the matching
-account period and focused the return action. The watch exited without writing
-forecast history. The replay used the MyGo tester and a network-denied CLI.
-
-An offline overlay on `7810d42` used the real shared and isolated switch
-handlers with two disposable Claude accounts. In shared mode, both a running
-watch and a fresh watch attributed a changed callback from the previous
-session to the incoming account. In isolated mode, the same delayed callback
-updated the outgoing account's usage in its private Claude configuration.
-The incoming account received usage only after its own callback. Neither
-mode created forecast history. The callbacks and credentials were fictional.
-The isolated contrast verifies directory ownership in the configured fixture;
-it does not attest the authenticated account behind a callback.
-
-On 2026-11-23, one completed `kae quota watch --codex-live-file --json`
-tick on `787ecf30` produced successful client responses for one registered
-Claude account and one registered Codex account. Readback through
-`kae quota history --json` found account-generation markers on the new
-points. The Codex weekly window was reached. The normalized Claude reading
-had a weekly reset and an unknown five-hour reset. Numeric forecasting and
-recovery from an expired Codex capture remain separate acceptance checks.
-
-The next scheduled provider sample, after the watch was reopened, carried the
-same account-generation markers. Its recorded Claude weekly reset differed
-from the previous one by 270,418,000 ns within the same wall-clock second.
-Its usage was unchanged. The estimator at the time required an exact deadline,
-which prevented this pair from supplying continuous weekly history.
-
-The reopened watch exited normally after three scheduled snapshots with
-successful responses. Across the original and reopened runs, the four Claude
-weekly points had reset times spanning about 600 ms on both sides of a
-whole-second boundary. An offline comparison using a maximum one-second range
-across the whole sequence retained all four points. Usage was flat throughout
-that comparison. The Codex weekly window stayed at its limit.
-
-On 2026-11-25, the first watch cycle reused cache and the next two cycles
-received new responses. A Claude registration's five-hour deadline shifted
-by 199 ms and then 79 ms over its latest three saved points. Its weekly
-deadline moved by the same intervals. Five-hour usage was unchanged and had a
-known deadline. Exact deadline comparison reported uncertain continuity.
-The replay of these deadline offsets covers continuing a flat series and
-estimating a rising fixture series, while still rejecting drift outside the
-tolerance. The live usage did not produce a numerical ETA.
-
-The watch on `9eb6a24f` then received new responses for two Claude and two
-Codex registrations in all three scheduled cycles and exited normally. For
-one Claude registration, `kae quota history --json` showed three five-hour
-observations over 1,202.511 seconds, with a 545.865 ms spread in reported
-reset times and unchanged usage. The live forecast progressed from
-`insufficient_history` to `flat`. The other Claude registration reported no
-five-hour reset, and its forecast stayed `missing_reset`. None of these
-responses produced a numerical ETA.
-
-On 2026-11-25, the opt-in trend stream on `3d3d19c0` completed three
-scheduled cycles. The second cycle supplied observed points for Claude's
-five-hour and weekly windows and Codex's weekly window. The final point
-matched the corresponding response time and displayed percentage for every
-reported series. On the third cycle, Claude reported `flat` and `reached`
-windows, and Codex reported `unstable` and `insufficient_history` windows
-with trends. The watch exited normally. Native graph rendering and keyboard
-navigation were verified separately with synthetic watch input. The live
-stream did not produce a numerical ETA.
-
-On 2026-11-25, the ordinary watch reported an unavailable Claude registration.
-A read-only check found an expired saved access token and a refresh deadline
-still in the future. After the operator used that account for a normal Claude
-request, the saved access token was usable and a complete watch snapshot
-sampled both Claude registrations. No additional Claude configuration home
-was created. The refreshed registration had one reached window and one with
-insufficient history for an estimate.
-
-On `1a670418` the live watch completed three scheduled samples in a single
-run. Each contained new responses for one Claude and one Codex registration.
-The Claude weekly forecast progressed from insufficient history to flat usage.
-Its five-hour reset remained unknown, and the Codex window stayed at its limit.
-The watch exited normally. This run did not exercise numeric forecast accuracy
-or establish that an expired Codex capture was replaced by a current login.
-
-The opt-in source label on `b8aabb7e` distinguished a new accepted
-file-login response from cache replay in a Japanese macOS fixture. A real
-scheduled watch tick returned one sampled Codex row without the success
-label and one row outside the isolated selection. The watch exited normally.
-That isolated-mode run left file-login acquisition after capture expiry open.
-
-On 2026-11-24, a disposable shared Codex probe matched the current default
-file login to the captured user and workspace and received a weekly window
-at each scheduled observation. Offline replay classified the pace as unstable.
-The probe did not seed the watch history or exercise credential rotation.
-In a separate fictional run the new CLI preserved all account rows through
-baseline, scheduled completion and stdin refresh. The earlier binary rejected
-the full-inventory option before output. A Japanese AppKit fixture opened the
-native Settings view without activation or focus and closed on exit.
-
-A signed, instrumented Japanese AppKit fixture chose the shared-file mode
-in Settings and received a snapshot with all fictional registrations from
-its owned CLI watch. The window was visible while the app remained inactive
-and unfocused. The fixture exited normally.
-
-A separate 2026-11-24 collector run used the live shared file with the
-captured login already expired. A disposable build opened the existing locks
-without creating them and kept the selection and credential checks. It
-redirected the quota cache and history to private temporary storage. The
-process sandbox blocked filesystem writes outside the trial directory
-apart from the null device. The scheduled response carried the file-login
-source marker and a weekly window. The temporary history contained a sample
-with its capture-generation marker. The collector exited normally.
-This run covers integrated CLI acquisition, with numeric
-forecast and credential rotation still open.
-
-On the same day, a confined collector built from `44983eeb` with the
-disposable IO overlay completed three scheduled shared-file reads over twenty
-minutes. Each was a fresh provider response for the same selected account
-and weekly reset. The temporary history held all three samples. The forecast
-moved from insufficient history to unstable pace when usage rose in the first
-interval and stayed level in the second. No numeric estimate was returned.
-The CLI exited normally and the harness removed the temporary quota cache and
-history. This exercises live data through the forecast state calculation.
-
-On `721a8483` with a disposable IO overlay, the live shared watch stored
-four new weekly samples and finished normally. The pace moved from insufficient
-history to unstable and then flat as the later readings held steady. The watch
-reported no numeric estimate and the harness removed its temporary cache and
-history. This confirms that a later flat interval can replace an unstable forecast.
-
-On `56d441a4`, an inactive signed Japanese window opened Settings with
-collection stopped. It read the real cached account inventory, selected the
-already active shared Codex login and started the owned CLI watch. The account
-count stayed the same, and the in-process overview tester found the live weekly
-response's current-login source label in the accessibility description. The CLI
-used the disposable IO overlay and kept stored writes in the trial directory.
-Its temporary history contained one generation-tagged weekly sample. The harness
-destroyed the Settings window and shut down the app, draining the watch. It
-deleted the temporary cache and history. This covers live delivery from resident
-Settings to the overview view model.
-Numeric forecast accuracy and credential rotation remain separate checks.
-
-The confined shared-file collector based on `721a8483` completed another
-series on 2026-11-24. It received eight fresh responses for the same selected
-account and weekly reset at ten-minute intervals. Reported usage was
-`52, 52, 52, 53, 53, 54, 54, 54` percent. The forecast first reported
-insufficient history, then flat and unstable pace, and finally flat again.
-The process exited with eight temporary history entries and the harness removed
-that history and cache. The series did not exercise numeric forecast accuracy.
-
-An offline comparison intersected the constant-rate bounds from each pair of
-whole-percent readings. A steady synthetic trajectory with underlying usage
-`52.2 + 0.0375 × elapsed minutes`, rounded down, matched the observed sequence
-at all scheduled times. Freezing that trajectory after minute 50 produced the
-same displayed sequence through minute 70 and the same conditional range. The
-fixtures first diverged on the next observation at minute 80. The real series
-has no independent stop marker. The comparison leaves numeric forecast criteria
-unchanged.
-
-On 2026-11-25, a read-only `kae quota history --json` replay used the
-collector's restart seeding and estimator at each saved response. Of 75 Codex
-observations, 28 kept an account-generation marker. The replay classified those
-as insufficient history (11), reached (9), unstable (6), and flat (2).
-None paired a below-limit response with a later reached response in the same
-generation and reset within the collector's maximum gap. The 48 Claude
-observations carried no generation marker. A synthetic control with stable
-increases and a reached response produced forecasts within the crossing
-interval. The test kept only aggregate results and made no provider request.
-The real history establishes the observed forecast states. It leaves numeric
-accuracy and credential rotation open.
-
-The local install at `7fc80226` completed one scheduled shared-file observation
-on 2026-11-24. The baseline showed a weekly window from the local file. The
-complete snapshot showed a remote response for the same window marked
-`file_login_sampled`. Neither snapshot listed a five-hour window. The forecast
-reported `insufficient_history`. The watch exited after the first complete
-snapshot.
-
-A second watch from the same local install completed four scheduled responses
-on 2026-11-24 at ten-minute intervals and exited successfully. All four were
-fresh `file_login_sampled` responses for the selected shared account's weekly
-window with the same reset. Usage was `58, 58, 59, 59` percent. The forecasts
-reported `insufficient_history` twice and then `unstable` twice, with no
-numeric estimate. The run saw no credential change and did not exercise
-rotation or numeric forecast accuracy.
-
-The same `7fc80226` install completed another scheduled shared-file watch on
-2026-11-24 using the selected shared account and ordinary quota storage.
-Three fresh `file_login_sampled` responses at ten-minute intervals provided
-only the weekly window, at `62, 62, 62` percent with the same reset. The
-forecast moved from `insufficient_history` to `flat` without a numeric
-estimate. No response reported rejected authentication. The bounded watch
-exited normally. This exercises scheduled acquisition and the forecast state
-transition with unchanged reported usage. Credential rotation and numeric
-accuracy remain open.
-
-A follow-up shared-file watch on the same install began with a 62% cache
-reading and received fresh weekly readings of `63, 63, 63, 64` percent at
-ten-minute intervals against the same reset. The cache baseline supplied no
-forecast. The scheduled forecast moved from `insufficient_history` to `flat`,
-then `unstable` when the reported usage changed. It supplied no numeric estimate.
-The watch exited normally. No response reported rejected authentication.
-
-On 2026-11-24, the same local install ran a shared-file watch with
-`--include-local-usage --full-inventory --json --refresh-stdin`. The first
-scheduled complete snapshot reported a verified remote response for the
-weekly window with `insufficient_history`. A newline on the same process
-returned a complete snapshot in 91 ms with the same inventory and selected
-account. Its weekly window came from the local file, and the snapshot
-contained neither a live-file success marker nor a forecast. Cache and
-history file contents, inode and modification time were unchanged across
-that refresh. The watch exited successfully when stdin closed.
-The refresh reported `state: "unavailable"` together with
-`delivery: "local_file"`. This state describes the local projection. The
-scheduled snapshot in the same process had reported `state: "sampled"`.
-
-The CLI change in `08a684d6` was exercised with the same selected
-shared account and the new refresh marker enabled. The initial scheduled
-snapshot replayed a local weekly reading without the marker. The stdin
-snapshot retained the reading, inventory and selection, and returned
-`refresh_projection: true`. Cache and history contents, inode and
-modification time were unchanged across the refresh.
-The native view test passed that projection and a scheduled failure with the
-same reading through the decoder. It verified their different labels and
-checked forecast warmup after a separate sampled response. The signed
-resident was upgraded to this revision with a CLI built from the same
-commit. It stayed inactive with the panel closed and one owned local-only
-watch.
+**Limits and items not verified.**
+- Codex: live rotation, provider responses for the opt-in path, numeric forecast
+  accuracy and recovery from an expired capture remain open; the real preflight
+  found no selected managed Codex isolated account.
+- Claude callbacks and fixtures: callbacks and the print-mode stream do not
+  establish a measurement's owner or provider observation time. The SDK trials
+  used fictional credentials against local fixtures, so production response
+  coverage and production acceptance of an expired bearer are unmeasured, and the
+  2.1.330 healthy-login trial did not test Keychain access, concurrent processes
+  or renewal.
+- Account binding: matching values, SDK settings, the plan label, the saved
+  timestamp and the one-shot response cannot attribute an SDK response to an
+  account; attribution and provider observation time need independent evidence.
+  The server-managed route stays experimental pending a check that respects
+  managed policy, and real account-specific reads, attribution after a delivered
+  policy change and delivery of a change after initialization are unverified.
+- Keychain: the trials used brokers, stubs or a mock `security` lookup, so real
+  login-Keychain access, prompts, search-list resolution, write prevention, silent
+  startup and authorization for a new quota request remain open. The item-refusal
+  check covers kagikae's captured items, not Claude Code's managed login items.
+- Renewal and collectors: the renewal trial used a fixture Keychain shim and does
+  not establish real Keychain persistence or exclusion of other writers, and a
+  successful one-shot exit cannot establish a current reading or completed
+  renewal. The managed-store collector run did not cover persistence or unattended
+  behavior, one item-revision change is unexplained, and concurrent production
+  writers are unverified.
+- Readbacks and live runs: the installed panel contents were not verified, the
+  native replays did not drive the macOS menu-bar panel or VoiceOver, and
+  credential rotation was not exercised in the live watches.
 
 ### Concurrent Claude shared-config launch
 
@@ -2261,379 +1592,239 @@ macOS remain unverified.
 
 ### Claude same-store relogin with ordinary launches
 
-On 2026-12-06, stock Claude Code 2.1.332 on macOS completed one official
-shared-config relogin without manual input. The installed CLI started the same
-active account through the mise shell alias and through an explicit
-`kae run --shared-config` invocation. Each launch completed one short live
-subscription request after relogin with tools disabled and session persistence
-off. The CLI bundled with the menu-bar app reported the updated
-`shared_config_login_at`. This checks relaunch and helper readback. Existing
-foreground turns were outside this check. A follow-up opened and dismissed
-the installed menu-bar overview through the app's accessibility status item.
-Its rows exposed the active Claude and Codex accounts and their reported quota
-windows. The Claude helper returned the updated shared login time alongside
-the earlier saved-snapshot expiry estimate. The window capture did not expose
-readable pixels, so the rendered login timestamp was not verified.
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section keeps
+its conclusions.
 
-On 2026-12-08, the installed scheduled job at `811d0449` published current
-managed sign-in deadline observations for the registered Claude accounts. An
-account with an active shared lease had previously reported
-`observation_binding_unverified`. After its turn in the job, it reported
-`dated` in the bundled CLI's cached listing. This verifies a current deadline
-observation while a managed session holds a lease. Credential replacement and
-adoption were outside this observation.
+**Installed-build relogin trials.** On 2026-12-06, stock Claude Code 2.1.332 on
+macOS completed one official shared-config relogin without manual input. The
+installed CLI started the same active account through the mise shell alias and
+through an explicit `kae run --shared-config` invocation, each completing one short
+live subscription request after relogin. The bundled CLI reported the updated
+`shared_config_login_at`. This checks relaunch and helper readback; existing
+foreground turns were outside it, and the rendered login timestamp in the menu-bar
+overview was not verified.
+
+On 2026-12-08, the installed scheduled job at `811d0449` published current managed
+sign-in deadline observations for the registered Claude accounts. An account with an
+active shared lease, previously `observation_binding_unverified`, reported `dated`
+in the bundled CLI's cached listing after its turn in the job. Credential
+replacement and adoption were outside this observation.
 
 On 2026-12-14, Claude Code 2.1.346 on macOS completed one official shared-config
-relogin for `main` with a build of `7d626c16`. The outgoing store held
-private workspace trust outside the current directory, which earlier builds
-refused with `claude_settings_conflict`. The preview then reported
-`apply_supported: true`. The apply opened the dedicated Chrome profile,
-selected a new store and reported `status: "applied"`. The new store held the
-outgoing store's five accepted workspaces plus the trial directory. The cached listing reported the new
-`shared_config_login_at`, and the `kae ls` login estimate moved to a later date. A foreground `kae run claude
-main` then completed one short live request, and its statusline showed the
-same quota windows as before. The next `kae quota list` reading kept the account's
-`quota_generation` and later reported a `dated` login observation. A
-running conversation, Keychain adoption timing and the Desktop chart were
-outside this check.
+relogin for `main` with a build of `7d626c16`. The outgoing store held private
+workspace trust outside the current directory, which earlier builds refused with
+`claude_settings_conflict`; the preview reported `apply_supported: true` and the
+apply reported `status: "applied"`, carrying the outgoing store's five accepted
+workspaces plus the trial directory into the new store. A foreground `kae run claude
+main` then completed one short live request, and the next `kae quota list` reading
+kept the account's `quota_generation`. A running conversation, Keychain adoption
+timing and the Desktop chart were outside this check.
 
-On the same day, stock Codex 0.177.3 renewed the idle shared-config login of
-`side` with a build of `2826511c`. Plain `kae relogin codex side` refused with exit `10` and
-`ownership_unverified` because neither the saved capture nor the ordinary
-`~/.codex/auth.json` recorded `login_owner_id`. `--browser-login prepare`
-then opened the mapped Chrome profile and reported `prepared`. After the
-person approved the login, `--browser-login apply` reported `applied` with a
-`preservation_id`. `kae run codex side` completed one short turn through the
-shared App Server. After that client exited, `kae run --resume <thread>
-codex side` ran `codex --no-daemon resume` and completed another turn in the
-same conversation. `kae quota list` then reported a weekly-only reading for
-`side`. Whether a later plain relogin would pass was not checked. The ordinary
-default daemon of the globally selected account was outside this check.
+On the same day, stock Codex 0.177.3 renewed the idle shared-config login of `side`
+with a build of `2826511c`. Plain `kae relogin codex side` refused with exit `10`
+and `ownership_unverified` because neither the saved capture nor the ordinary
+`~/.codex/auth.json` recorded `login_owner_id`. `--browser-login prepare` then
+`--browser-login apply` (after the person approved the login) reported `prepared`
+and `applied`. `kae run codex side` and `kae run --resume <thread> codex side`
+(`codex --no-daemon resume`) each completed a turn. Whether a later plain relogin
+would pass was not checked, and the ordinary default daemon of the globally selected
+account was outside this check.
 
-The bundled CLI's cached account JSON was also fed into the native account
-decoder in a headless test. The available windows and reset times reached
-the Overview and account detail. Both selected and nonselected
-Codex rows supplied their weekly gauge to the menu-bar model. The re-login
-list showed the managed deadlines for the Claude rows. This checks the real
-CLI data against the native presentation. The installed tray panel was closed
-during this test.
+Feeding the bundled CLI's cached account JSON into the native account decoder in a
+headless test checked the real CLI data against the native presentation.
 
-On 2026-12-02, stock Claude Code 2.1.332 used a temporary default HOME
-on macOS arm64 and a loopback provider. Two official browser login
-callbacks enrolled the same fictional account into the same store. With
-file fallback, the original interactive terminal used the new credential
-on its next turn. With a broker scoped to one disposable Keychain item,
-a fresh process used the new credential immediately. The original
-interactive terminal used the old credential on the next turn and the
-new one on a turn about 32 seconds later. The turns completed without
-restarting that terminal. The trials leave an in-flight request and the
-production login Keychain unverified.
+**Adoption by open clients (stock Claude Code, fictional credentials, loopback
+provider).** On 2026-12-02, stock Claude Code 2.1.332 on macOS arm64 used a
+temporary default HOME. Two official browser login callbacks enrolled the same
+fictional account into the same store. With file fallback, the original interactive
+terminal used the new credential on its next turn. With a broker scoped to one
+disposable Keychain item, a fresh process used the new credential immediately; the
+original terminal used the old credential on the next turn and the new one on a turn
+about 32 seconds later, without restarting. The trials leave an in-flight request
+and the production login Keychain unverified.
 
-On 2026-12-07, stock Claude Code 2.1.332 ran in two confined terminal
-processes against a loopback provider with fictional credentials. The first
-used the default credential directory under a disposable HOME. The second
-used separate configuration and project directories and pointed
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` to the first client's credential directory.
-Both clients first completed a turn with the original access credential. A
-separate official `claude auth login --claudeai` process exchanged the file's
-refresh grant once and saved the replacement pair in that file, with a later
-access expiry and the same owner. The provider rejected the original access
-credential on a control request. Both original terminal processes then
-completed their next turn using the replacement, with no additional exchange.
-A competing login in the second configuration directory stayed byte-identical.
-This tests file-store sharing and adoption after an explicitly triggered
-official exchange. The scheduled worker, kae-managed launch, production
-provider and real Keychain remain separate checks. For Keychain, the adapter
-addresses the default login and the explicit directory override as different
-items. See [credential resolution](CREDENTIAL-RULES.md#resolving-a-credentials-location).
+On 2026-12-07, stock Claude Code 2.1.332 ran in two confined terminal processes, the
+second with separate configuration and project directories and
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` pointing to the first client's credential
+directory. A separate official `claude auth login --claudeai` process exchanged the
+file's refresh grant once and saved the replacement pair in that file. After the
+provider rejected the original access credential on a control request, both original
+terminals completed their next turn using the replacement, with no additional
+exchange. This tests file-store sharing and adoption after an explicitly triggered
+official exchange. The scheduled worker, kae-managed launch, production provider and
+real Keychain remain separate checks. For Keychain, the adapter addresses the
+default login and the explicit directory override as different items. See
+[credential resolution](CREDENTIAL-RULES.md#resolving-a-credentials-location).
 
-On 2026-12-10, stock Claude Code 2.1.339 beside checkout `4c3d5324` used
-separate configuration and credential directories with fictional file
-credentials and a loopback custom endpoint. With `CLAUDE_SECURESTORAGE_CONFIG_DIR`
-set to the credential directory, the provider saw that directory's login.
-`claude auth status --json` still reported the identity cached in the
-configuration directory, even when the two identities differed. Leaving
-the override unset made the provider see the configuration directory's own
-login.
-This verifies which file supplied the request in the fixture and shows why
-status alone cannot attest the request's identity. First-party requests,
-real Keychain routing and overlapping refresh remain separate checks.
+A 2026-12-07 follow-up used a broker to map the default logical Keychain service of
+stock 2.1.332 to one item in a disposable macOS Keychain. After an official `claude
+auth login --claudeai`, both original ordinary processes received a fixture HTTP 401
+for the old token, reread the item, and retried successfully with the new token,
+with no extra grant exchange or plaintext fallback. Naming the default directory
+explicitly selected a different logical item, and an empty secure-storage override
+in a separate configuration selected the ordinary global item, so it cannot
+establish a pinned account. This covers the brokered macOS store and access-token
+adoption. It leaves the ordinary login Keychain, scheduled renewal, subscription
+sign-in extension, and concurrent credential writers unverified.
 
-On 2026-12-10, stock Claude Code 2.1.339 ran with a non-empty
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` in its process environment, fictional file
-credentials and a loopback custom endpoint. A sandbox denied the real Keychain,
-and a substitute `security` command reported each requested service as absent.
-An empty value in the `env` of `settings.json` in the configuration directory
-moved the request to the ordinary default service and the default
-credential file. A different directory in that file moved it to the
-other directory's login. Passing the same value through `--settings` had
-the same effect. The same empty value in `settings.local.json` in the
-configuration directory, or in either project settings file, left the request
-on the process's directory. This checks request routing with fictional
-credentials only.
+The same day, stock 2.1.337 gave the same sign-in-deadline results, and on 2.1.332
+and 2.1.337 two ordinary terminals sending turns concurrently after one explicit
+grant renewal each used the replacement credential. Official browser sign-in with a
+simulated approval on both releases replaced the login for the same user and
+organization and was adopted by both open terminals after a fixture 401. The
+ordinary login Keychain, a concurrent token exchange, and scheduled renewal against
+the live provider remain unverified.
 
-On 2026-12-14, stock Claude Code 2.1.346 repeated that setup with three
-credential directories, a sandbox that denied the Keychain and a loopback
-custom endpoint. At start, `--settings` won over the user settings, and the
-user settings won over the process environment. This held for `--settings`
-given as inline JSON and as a file. A `--settings` value without `env` left
-the user settings in effect. One running `-p --input-format stream-json`
-process then received turns while the user settings changed between them.
-When the value changed to another directory, the next turn used that
-directory's login. When the key was removed, the process stayed on the last
-value and did not return to the process environment. With `--settings`, the
-process kept the `--settings` directory through a change of the user
-settings. This checks precedence and live rereading with fictional
-credentials only.
+**Routing by `CLAUDE_SECURESTORAGE_CONFIG_DIR` (fictional credentials, loopback
+provider).** On 2026-12-10, stock Claude Code 2.1.339 beside checkout `4c3d5324`
+used separate configuration and credential directories. With
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` set to the credential directory, the provider saw
+that directory's login, while `claude auth status --json` still reported the
+identity cached in the configuration directory, even when the two identities
+differed. Leaving the override unset made the provider see the configuration
+directory's own login. This verifies which file supplied the request in the fixture
+and shows why status alone cannot attest the request's identity. First-party
+requests, real Keychain routing and overlapping refresh remain separate checks.
 
-A 2026-12-07 follow-up used a broker to map stock Claude Code 2.1.332's
-default logical Keychain service to one item in a disposable macOS Keychain.
-Creating the disposable Keychain left the default and search list unchanged.
-Two ordinary clients without storage overrides completed turns as the original
-fictional login. An official `claude auth login --claudeai` exchanged its
-grant once and the broker read the replacement back from the same item, with
-a later access expiry. On their next turns, both original processes received
-a fixture HTTP 401 for the old token, reread the item, and retried successfully
-with the new token. No extra grant exchange or plaintext fallback occurred.
-Naming the default directory explicitly selected a different logical item.
-An empty secure-storage override in a separate configuration selected the
-ordinary global item, so it cannot establish a pinned account. This trial
-covers the brokered macOS store and access-token adoption. It leaves the
-ordinary login Keychain, scheduled renewal, subscription sign-in extension,
-and concurrent credential writers unverified.
+Also on 2026-12-10, with a non-empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` in the
+process environment, an empty value in the `env` of `settings.json` in the
+configuration directory moved the request to the ordinary default service and the
+default credential file, and a different directory in that file moved it to the
+other directory's login. Passing the same value through `--settings` had the same
+effect. The same empty value in `settings.local.json` in the configuration
+directory, or in either project settings file, left the request on the process's
+directory. This checks request routing with fictional credentials only.
 
-On 2026-12-09, stock Claude Code 2.1.339 on macOS reported the same
-subscription login method and sign-in deadline from its ordinary configuration
-and from an empty temporary configuration with an explicitly empty
-secure-storage override. The temporary configuration acquired no credential
-file. The ordinary configuration also contained a credential file with a
-different deadline. This checks official status reporting for two routes in a
-real login environment. It does not establish account attribution, which
-store handles a model request, or adoption after renewal.
+On 2026-12-14, stock Claude Code 2.1.346 repeated that setup with three credential
+directories. At start, `--settings` won over the user settings, and the user
+settings won over the process environment, for `--settings` given as inline JSON and
+as a file; a `--settings` value without `env` left the user settings in effect. In
+one running `-p --input-format stream-json` process, when the user settings value
+changed to another directory, the next turn used that directory's login. When the
+key was removed, the process stayed on the last value and did not return to the
+process environment. With `--settings`, the process kept the `--settings` directory
+through a change of the user settings. This checks precedence and live rereading
+with fictional credentials only.
 
-In a separate 2026-12-07 loopback trial, stock Claude Code 2.1.332
-exchanged one fictional grant per case against the emulated default Keychain
-address. All cases advanced the access expiry. With the sign-in TTL omitted
-from the response, the existing sign-in deadline disappeared from the stored
-item and `claude auth status --json` reported no date. A shorter or longer
-`refresh_token_expires_in` shortened or extended both the stored and reported
-sign-in deadline, respectively. The trial held the response access TTL fixed
-and made no model requests. The responses were fixture-controlled. The live
-provider's lifetime policy and scheduled browser renewal still need verification.
-
-On 2026-12-10, stock Claude Code 2.1.339 signed in through both a simulated
-browser approval and a refresh-token exchange against a loopback provider.
-Both runs started with a populated profile for another fictional account.
-The replacement credential recorded the new user and organization IDs and
-the scopes granted by the provider. The profile in the same configuration
-matched those IDs. In a refresh-token control, the provider omitted account
-metadata and refused the profile request. The CLI exited successfully and
-reported a login, but the replacement credential carried no user or
-organization ID. These trials used an isolated configuration and file
-storage with the real Keychain blocked.
-
-On 2026-12-08, stock Claude Code 2.1.339 exchanged a fictional grant through
-`auth login --claudeai` using a loopback provider. The client made one exchange
-and saved the replacement once at the selected managed Keychain address in the
-simulator. The access expiry advanced. A fresh `auth status --json` process
-read that item and reported the expected configuration and identity without
-making a provider request. The fixture denied access to the real Keychain and
-observed no plaintext fallback or model request.
-
-A separate stock 2.1.339 trial used two configuration directories and the
-same explicit credential directory. While the fixture held one refresh
-connection, both processes used the single refresh lock in that credential
-directory. The second began its exchange only after the lock cleared. In a
-successful exchange trial, Claude saved one replacement in the shared file
-before the second client started. Requests from both clients used that
-replacement and their configuration files retained distinct settings. These
-used fictional credentials and a confined provider. Adoption by a client
-already waiting on the lock and real Keychain persistence remain acceptance
-cases.
-
-On 2026-12-10, stock Claude Code 2.1.339 ran the refresh-grant
-`claude auth login --claudeai`, with the grant and its scopes in its
-environment, against a fictional file store and a loopback provider. A
-sandbox denied the real Keychain and non-loopback connections. In one run a
-fixture held `.oauth_refresh.lock` and its `.owner` record in the credential
-directory for 4 seconds. The client exchanged the grant and saved the
-replacement after about 0.4 seconds, while the lock was still held. In
-another run the provider delayed its response by 3 seconds and the client
-created no renewal lock during the exchange, only a storage write lock
-when saving. This shows that the refresh-grant login neither takes nor waits
-for the renewal lock in that fixture. A login Keychain and concurrent
-in-session renewals remain separate checks.
-
-On 2026-12-10, stock Claude Code 2.1.339 ran with fictional file credentials
-and a loopback provider. A sandbox denied the real Keychain and non-loopback
-connections. The SDK quota reader's arguments and environment were used. With
-295, 290, 240, 120, 60 or 20 seconds of access lifetime left, or with an
-expired access token, the client renewed at startup, before answering
-`initialize`. It created `.oauth_refresh.lock` and its `.owner` record,
-saved the replacement and removed both. With 305, 330, 600 or 3600 seconds
-left it made no renewal request. The client also renewed on startup when it
-received no request. `claude auth status --json` renewed at 240 seconds,
-requesting only the token and profile endpoints, and made no renewal request at
-3600 seconds. `claude --version` made no request. With the token response
-delayed by 8 seconds, `auth status` printed its JSON at once but exited only
-after saving the replacement. While a fixture held the lock and then wrote a
-newer pair, the client waited and used that pair without its own exchange.
-After three HTTP 500 responses the original pair remained. An `invalid_grant`
-response emptied the stored access and refresh tokens and set the access
-expiry to zero. The fixture controlled every response, so the production
-provider's threshold and lifetimes remain unverified.
-
-The 2026-12-07 comparison repeated the sign-in-deadline controls on stock
-Claude Code 2.1.337 and observed the same shortened, extended, and absent
-deadlines. In a separate simulated Keychain trial on both 2.1.332 and
-2.1.337, two ordinary terminals sent their next turns concurrently after
-one explicit grant renewal. Each used the replacement credential and
-retained its own prior conversation. Both releases retried after the
-loopback provider rejected the old credential. The comparison disabled
-terminal title generation so the recorded requests represented the turns.
-The two terminals shared the fixture item and did not compete to write it.
-
-A follow-up on 2026-12-07 exercised stock Claude Code 2.1.332 and
-2.1.337's official browser sign-in with a simulated loopback approval.
-Both ordinary clients stayed open during sign-in. A broker mapped their
-default logical service to one item in a disposable macOS Keychain.
-For both releases, sign-in replaced the fictional login for the same user
-and organization, and a fresh `claude auth status --json` reported the
-longer deadline persisted in that item. Both original terminals then
-retried after a fixture 401, completed their next turns under the new
-credential, and retained their prior conversation context. The callback
-was simulated, and the only credential writer was the official login
-process. The ordinary login Keychain, a concurrent token exchange, and
-scheduled renewal against the live provider remain unverified.
-
-On 2026-12-07, the installed kagikae build from `5e7ad209` successfully
-enabled ordinary deadline observation on the existing Claude job.
-`claude auth status --json` from the ordinary route reported a first-party
-login and a date. The default login Keychain was the only user search
-entry, and no file fallback existed. The launchd run counter advanced
-from 4571 to 4575, the account cursor advanced, and the most recent
-pass exited 0. No ordinary deadline receipt appeared for the active
-registration during a full account rotation. This verified the
-installation, running job and ordinary CLI status. The reason why the
-job could not publish a deadline remains undetermined. Agent Desktop
-opened and closed the installed Japanese Overview and verified that
-there were no open kagikae windows afterward.
-
-The follow-up build `2e99d1ef` reported
-`registered_credential_unavailable` for the silent verification of the
-saved grant. Its official default-store estimate was present in the
-opt-in CLI status JSON. The Japanese Overview re-login list showed the
-same date in local time. Agent Desktop hid the panel and confirmed zero
-open kagikae windows. Isolated dispatch fixtures cover the account
-listings and their cached-only and place-only exclusions.
-
-The installed `c5423c2f` build returned the ordinary estimate, matching
-registration name and generation through the opt-in CLI status read.
-The installed CLI matched the menu-bar helper byte for byte. The Native
-fixtures verified the compact estimate and its withdrawal on registration
-or selection changes. Agent Desktop found the installed menu-bar item.
-Its semantic press timed out waiting for the Overview panel, so the new
-placed row was verified in the fixture only.
-
-On 2026-12-08, the installed `b8d796de` Claude automatic-status command
-with `KAE_CLAUDE_ORDINARY_STORE_DEADLINE=2` returned the current registration
-and generation. Its date matched `loginExpiresAt` from the stock Claude Code
-2.1.332 default login exactly. In the same environment, the cached listing
-reported `observation_binding_unverified` for two managed-store observations,
-including the selected registration. The third managed store still had a
-dated observation. A managed-renewal dry run returned `lock_busy` for the
-first two stores and `managed_keychain_unverified` for the third. The checks
-exercised the ordinary estimate, local managed-store diagnostics and renewal
-admission. They did not establish a renewal or equivalence between stores.
-
-A follow-up exercised the uncommitted named-relogin candidate based on
-`875ba205` through `kae relogin claude main --scope global --yes`. A
-temporary registered account had no dedicated browser mapping. The
-fixture's browser opener delivered an official callback and the command
-exited successfully. Both a fresh request and the next turn in the
-already-running terminal used the new credential from the same file.
-The fixture leaves the registered Chrome opener and production Keychain
-for real-environment verification.
-
-A follow-up with stock Claude Code 2.1.332 used fictional Team and
-Enterprise organizations. Before each named relogin the fixture removed
-the stored plan label and retained the OAuth scopes. The official flow
-exited after approval and wrote a new credential to the same file. The
-original terminal and a fresh process then completed a turn with the
-new credential for each organization. Live organization SSO and real
-Keychain storage were outside the fixture.
-
-A separate controlled comparison served two valid fictional identities.
-Without a storage override, both model requests used the original
-account. When user settings redirected secure storage to the second
-fixture credential, `claude auth status --json` kept the original email,
-organization and configuration directory. Both model requests used the
-second account's credential and completed. A control with the same
-override in the project settings alone used the original credential.
-This compares fresh processes and local settings. It does not measure
-live managed settings changes.
-
-On 2026-12-07, stock Claude Code 2.1.332 on macOS arm64 used separate
-launcher-provided configuration and secure storage directories in a confined
-loopback trial. The selected credential and the competing credential in the
-configuration directory represented different fictional users and organizations.
-The official client completed a turn as the selected user and kept its project
-working directory. Both credential files were unchanged. A separate run with
-two simulated Keychain services and no credential files selected the intended
-service, left the competing service untouched and completed a turn under the
-selected identity. These trials cover a fresh launch. The real Keychain,
-concurrent launches and natural token renewal remain unverified for this
+A 2026-12-07 comparison with two valid fictional identities found that, when user
+settings redirected secure storage to the second credential, `claude auth status
+--json` kept the original email, organization and configuration directory while both
+model requests used the second account's credential; the same override in the
+project settings alone used the original credential. A confined 2026-12-07 trial
+with separate launcher-provided configuration and secure storage directories
+completed a turn as the selected user. These trials cover a fresh launch. The real
+Keychain, concurrent launches and natural token renewal remain unverified for this
 split configuration.
 
-With combined candidate `5bfa8cc5`, stock Claude Code 2.1.332 started a
-file-backed Enterprise fixture request under the outgoing credential. The
-loopback provider held its response until an official named relogin
-completed and saved the replacement credential. The original terminal
-completed the held request and used the new credential for its next turn.
-This covers one overlapping request with explicitly delivered approval.
-The production Keychain, dedicated Chrome profile, and additional sign-in
-challenges remain outside this observation.
+On 2026-12-09, stock Claude Code 2.1.339 on macOS reported the same login method and
+sign-in deadline from its ordinary configuration and from an empty temporary
+configuration with an explicitly empty secure-storage override. This does not
+establish account attribution, which store handles a model request, or adoption
+after renewal.
 
-On 2026-12-02, stock Claude Code 2.1.332 performed two official
-`auth login --claudeai` grant exchanges with a loopback provider. The second
-used the rotating grant from the same private `CLAUDE_CONFIG_DIR` store.
-A fresh `auth status --json` without grant inputs confirmed the subscription
-without a provider call. Credential readback found the replacement pair in
-the same `0600` file and a later access deadline. The user, email, and
-organization matched, although auxiliary cached account fields changed.
-No alternate credential file was written, and no model request was made.
-Neither status report included a sign-in deadline.
+**Sign-in deadline and attribution (loopback provider).** In a 2026-12-07 loopback
+trial, stock Claude Code 2.1.332 exchanged one fictional grant per case against the
+emulated default Keychain address. All cases advanced the access expiry. With the
+sign-in TTL omitted from the response, the existing sign-in deadline disappeared
+from the stored item and `claude auth status --json` reported no date. A shorter or
+longer `refresh_token_expires_in` shortened or extended both the stored and reported
+sign-in deadline, respectively. The responses were fixture-controlled. The live
+provider's lifetime policy and scheduled browser renewal still need verification.
 
-When the fixture allowed the second exchange but blocked credential writes,
-Claude exited 1 and the old credential stayed unchanged. A fresh status
-still reported the subscription. The accepted but unpersisted replacement
-cannot be inferred from status alone. These trials used fictional credentials,
-blocked real Keychain and external traffic, and did not exercise natural
-renewal or concurrently running Claude clients.
+On 2026-12-10, stock Claude Code 2.1.339 signed in through both a simulated browser
+approval and a refresh-token exchange against a loopback provider, starting with a
+populated profile for another fictional account. The replacement credential recorded
+the new user and organization IDs and the scopes granted by the provider, and the
+profile in the same configuration matched those IDs. In a refresh-token control, the
+provider omitted account metadata and refused the profile request; the CLI exited
+successfully and reported a login, but the replacement credential carried no user or
+organization ID. These trials used an isolated configuration and file storage with
+the real Keychain blocked.
 
-With an emulated macOS Keychain, the same stock release replaced the
-credential in the original scoped item and advanced the access deadline.
-The fixture denied reads of two requests outside that item during renewal.
-It observed no writes to another item, no fallback file, and no model request.
-The verified user, email, and organization remained the same. The real
+**Refresh lock and renewal timing.** On 2026-12-08, stock Claude Code 2.1.339 made
+one exchange through `auth login --claudeai` against a loopback provider and saved
+the replacement once at the selected managed Keychain address in the simulator; a
+fresh `auth status --json` process read that item without a provider request. A
+separate stock 2.1.339 trial used two configuration directories and the same
+explicit credential directory: both processes used the single refresh lock in that
+credential directory, and the second began its exchange only after the lock cleared.
+Requests from both clients used the one replacement, and their configuration files
+retained distinct settings. Adoption by a client already waiting on the lock and
+real Keychain persistence remain acceptance cases.
+
+On 2026-12-10, stock Claude Code 2.1.339 ran the refresh-grant `claude auth login
+--claudeai` against a fictional file store and a loopback provider, with the real
+Keychain and non-loopback connections denied. With a fixture holding
+`.oauth_refresh.lock` and its `.owner` record for 4 seconds, the client exchanged
+the grant and saved the replacement while the lock was still held; with the provider
+delaying its response by 3 seconds, the client created no renewal lock during the
+exchange, only a storage write lock when saving. This shows that the refresh-grant
+login neither takes nor waits for the renewal lock in that fixture. A login Keychain
+and concurrent in-session renewals remain separate checks.
+
+Also on 2026-12-10, with the SDK quota reader's arguments and environment, stock
+2.1.339 renewed at startup, before answering `initialize`, with 295, 290, 240, 120,
+60 or 20 seconds of access lifetime left, or with an expired access token, creating
+and removing `.oauth_refresh.lock` and its `.owner` record. With 305, 330, 600 or
+3600 seconds left it made no renewal request. `claude auth status --json` renewed at
+240 seconds, requesting only the token and profile endpoints, and made no renewal
+request at 3600 seconds; `claude --version` made no request. While a fixture held
+the lock and then wrote a newer pair, the client waited and used that pair without
+its own exchange. After three HTTP 500 responses the original pair remained. An
+`invalid_grant` response emptied the stored access and refresh tokens and set the
+access expiry to zero. The fixture controlled every response, so the production
+provider's threshold and lifetimes remain unverified.
+
+**Ordinary deadline observation by installed builds.** On 2026-12-07, the installed
+build from `5e7ad209` enabled ordinary deadline observation on the existing Claude
+job, but no ordinary deadline receipt appeared for the active registration during a
+full account rotation; the reason remains undetermined. The follow-up build
+`2e99d1ef` reported `registered_credential_unavailable` for the silent verification
+of the saved grant, with its official default-store estimate in the opt-in CLI
+status JSON. The installed `c5423c2f` build returned the ordinary estimate, matching
+registration name and generation. The new placed row was verified in the fixture
+only, because the Agent Desktop semantic press timed out waiting for the Overview
+panel.
+
+On 2026-12-08, the installed `b8d796de` automatic-status command with
+`KAE_CLAUDE_ORDINARY_STORE_DEADLINE=2` returned a date matching `loginExpiresAt`
+from the stock Claude Code 2.1.332 default login. The cached listing reported
+`observation_binding_unverified` for two managed-store observations, and a
+managed-renewal dry run returned `lock_busy` for those two and
+`managed_keychain_unverified` for the third. These checks did not establish a
+renewal or equivalence between stores.
+
+**Named relogin fixtures.** The uncommitted named-relogin candidate based on
+`875ba205`, run as `kae relogin claude main --scope global --yes` for a temporary
+registered account without a dedicated browser mapping, exited successfully; both a
+fresh request and the next turn in the already-running terminal used the new
+credential from the same file. Fictional Team and Enterprise organizations behaved
+the same with stock 2.1.332, and with combined candidate `5bfa8cc5` an original
+terminal completed a request held during an official named relogin and used the new
+credential next. This covers one overlapping request with explicitly delivered
+approval. The registered Chrome opener, production Keychain, live organization SSO
+and additional sign-in challenges remain for real-environment verification.
+
+**Official grant exchanges (2026-12-02).** Stock Claude Code 2.1.332 performed two
+official `auth login --claudeai` grant exchanges with a loopback provider, the
+second using the rotating grant from the same private `CLAUDE_CONFIG_DIR` store. The
+replacement pair was in the same `0600` file with a later access deadline, and no
+alternate credential file or model request appeared. When the fixture blocked
+credential writes, Claude exited 1 and the old credential stayed unchanged, yet a
+fresh status still reported the subscription, so an accepted but unpersisted
+replacement cannot be inferred from status alone. These trials did not exercise
+natural renewal or concurrently running clients.
+
+With an emulated macOS Keychain, the same release replaced the credential in the
+original scoped item. In a follow-up with a second fictional credential supplied to
+the broker, the trial did not pass the strict store-boundary check. The real
 Keychain operation and production provider renewal remain unverified.
 
-A follow-up used the stock 2.1.332 binary with the same loopback confinement
-and supplied a second valid-shaped fictional credential to the broker.
-Claude read a different namespace twice. The loopback provider received the
-explicitly supplied grant and a profile request with its replacement access
-token. The broker accepted writes only to the selected item and rejected an
-additional write attempt for which it could not establish the exact scope.
-No credential fallback file or model request appeared. The trial did not
-pass the strict store-boundary check. A successful provider exchange and
-profile lookup therefore leave the production Keychain route unverified.
-
-A separate test overlay backed the one-shot Claude watch with three
-fictional account records and no credential access. Six worker processes
-with independent runtime and state directories shared the same data-root
-cursor. They selected alt, main, side, then wrapped to alt and selected main.
-After main was removed, the last worker selected side while alt was still
-available. Each pass persisted its selection. Production service registration
+**Separate-process watch.** A test overlay backed the one-shot Claude watch with
+three fictional account records and no credential access. Six worker processes with
+independent state directories shared the same data-root cursor and selected alt,
+main, side, then wrapped to alt and selected main; after main was removed, the last
+worker selected side while alt was still available. Production service registration
 and credential renewal have separate acceptance requirements.
 
 ### Claude credential selection on relaunch
@@ -4142,28 +3333,17 @@ a renewal request. The fixture used no real account or external endpoint.
 
 ### Codex quota rollout evidence
 
-On 2026-11-21, installed Codex 0.169.0 ran through a Unix socket in a disposable
-home with no account login. Its model endpoint was a loopback Responses fixture.
-The observer read only generated fixture rollouts. The original thread logged
-five `token_count` records with parseable timestamps and increasing ordinals:
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section keeps its conclusions.
 
-| Response | Recorded usage | Recorded reset |
-|----------|----------------|----------------|
-| Initial | 37% | Original deadline |
-| Changed | 54% | Original deadline |
-| Flat | 54% | Original deadline |
-| Missing quota headers | Unavailable | Unavailable |
-| New reset | 54% | New deadline |
-
-Both 54% responses on the original deadline had their own record. Rereading
-unchanged rows across turns preserved their timestamps and ordinals. The
-observed records carried no account or workspace field in their quota
-metadata. A persistent fork had one quota record from its new 63% response.
-Reverting the original paginated thread before its third turn produced a new
-rollout for the same thread. Its new 71% response had ordinal 26, below the
-original file's last quota ordinal, 38. The fork and revert rollouts contained
-no inherited quota records in this trial. After shutdown, an unrelated fixture
-append advanced the file's modification time with no change to the quota rows.
+**Rollout records (2026-11-21).** Installed Codex 0.169.0 ran through a Unix
+socket in a disposable home with no account login, against a loopback Responses
+fixture; the observer read only generated fixture rollouts. Both 54%
+responses on the original deadline had their own record, and rereading unchanged
+rows preserved their timestamps and ordinals. A persistent fork had one quota
+record from its new response. Reverting the original paginated thread before its
+third turn produced a new rollout for the same thread. Its new 71% response had
+ordinal 26, below the original file's last quota ordinal, 38. The fork and
+revert rollouts contained no inherited quota records in this trial.
 
 In the same paginated revert fixture, the new filename carried a distinct
 rollout ID and the session metadata kept its original thread ID. Its
@@ -4172,244 +3352,130 @@ recorded after the second turn. The pinned
 [HistoryPosition definition](https://github.com/openai/codex/blob/35145aba212e923f987ccefaf9086ceba31e3b7c/codex-rs/protocol/src/protocol.rs#L3491-L3504)
 describes the referenced rollout as an immutable prefix.
 
-The fixture received seven loopback model requests. Its separate proxy refused
-three requests. Real subscribed account and workspace attribution remains
-unverified.
+**Record identity and rewrites (synthetic files, same date).** A Go overlay
+using the existing bounded rollout reader found that appending an unrelated
+record slid the tail boundary and kept the selected line's absolute byte
+position, while appending an identical quota record moved that position. A
+filesystem trial compared an append with a truncate-and-regrow on the same open
+file: with controlled modification times, both could yield identical
+observations. When the rewrite preserved the last known line and changed earlier
+bytes, the bounded observations still matched the append, even through an open
+file descriptor. A follow-up fixture modeled the `cec57c8` comparison and hashed
+the whole prior prefix; it detected a middle rewrite, but a truncate-and-regrow
+that restored the exact prior bytes passed even that comparison.
 
-On 2026-11-21, a separate Go overlay used synthetic files and the existing
-bounded rollout reader to test identifying the selected line. Appending an
-unrelated record slid the tail boundary and kept the selected line's absolute
-byte position. Appending an identical quota record moved that position. The
-fixture gave position evidence only to complete newline-terminated records.
-The existing reader detected replacement during a read. A later read of the
-replacement could select the same position on a different file. The trial
-covers local record identity within an append-only file, with attribution and
-continuity across rollouts still open.
+**Resume and restart (confined standard-input/output transport).** The Unix
+socket transport exited with an operation-permission error before its listener
+was available, so Codex 0.169.0 was started over standard input/output with a
+loopback model fixture and an empty credential store. On the same connection,
+`thread/resume` kept the rollout byte-for-byte. After a server restart,
+resuming by ID preserved the same rollout path, device and inode and its exact
+byte prefix; later turns extended that prefix. A second trial reverted the
+thread to its second turn and found a distinct rollout with the same thread ID.
+After a restart, resuming by thread ID kept the new rollout's path, file
+identity and bytes, and each later turn appended to it, including equal usage at
+the same reset with distinct ordinals. The original rollout stayed
+byte-for-byte unchanged. These trials compared snapshots of the fixture files.
 
-A separate synthetic filesystem trial on the same date compared an append
-with a truncate-and-regrow operation on the same open file. With controlled
-modification times, both operations could yield identical device, inode, size,
-modification time and byte position observations. A digest of the last known
-line exposed a change to that line. When the rewrite preserved that line and
-changed earlier bytes, the bounded observations still matched the append, even
-through an open file descriptor.
+**Locator reads and Native projection.** A cold metadata-only trial copied the
+fixture rollouts and the stopped server's SQLite state to a new isolated home;
+with network access blocked, `thread/read` with `includeTurns: false` returned
+the replacement path and an empty `turns` array for the exact thread. With the
+fictional writer kept open, the same read agreed with the observed rollout
+before revert, after the replacement turn, and after a restart and resume, and
+an equality query through macOS SQLite under a write-denying sandbox selected
+the same path at all three. The unrestricted `-readonly` shell can modify or
+create the `-shm` sidecar. Native fixtures discarded the projection when the
+path changed during the read. Two path samples missed a change that restored the
+first path before the second lookup; a confined helper that kept one read-only
+SQLite connection and compared `PRAGMA data_version` rejected both that
+change-and-return and an unrelated commit, while a change after the final sample
+still allowed publication.
 
-A follow-up filesystem-only fixture modeled the `cec57c8` comparison and
-hashed the whole prior prefix. It
-detected a middle rewrite outside both bounded comparison regions. A
-truncate-and-regrow that restored the exact prior bytes passed even the full
-prefix comparison through the original descriptor. The fixture compared
-local file contents and identity. Writer lifecycle and account attribution
-remain open.
+**Packaged index helper.** An ad-hoc signed scratch app opened the headless
+current-caller route with the helper in `Contents/Helpers`. With the fixture
+writer stopped, the helper run with the bound absolute SQLite path produced the
+replacement generation and its partial-coverage marker. A separate-process
+fixture kept the fictional SQLite writer open while the same signed app read the
+replacement generation. The packaged checks cover a committed fictional WAL with
+or without an open writer. The stopped-image failure controls returned no
+events, and separate controls denied the off-list sentinel, database writes and
+sidecar creation.
 
-For a follow-up resume trial, the isolation control reached both fixture
-endpoints, refused unlisted TCP and Unix sockets and bound the fixture Unix
-socket. The Codex process exited with an operation-permission error before its
-listener was available. The standard-input/output transport started Codex
-0.169.0 under the same isolation controls with a loopback model fixture and
-an empty credential store.
+The integrated indexed build from `49b7945` produced the replacement record and
+partial-coverage marker in an inactive AppKit probe. A signed controller fixture
+using that helper, with a SQLite writer open, committed a new locator between
+acquisitions; refresh cleared the old rows, selected detail and location, and a
+deliberate reopen projected only the new generation. The earlier exact-ID query
+returned a path for a case-insensitive text index and an integer-affinity index;
+the corrected query in `d8905ba` returned no path for either while still
+resolving the exact text ID. With the corrected helper, a commit to a different
+fictional thread before the second sample on the same SQLite connection left the
+selected path unchanged but advanced `data_version`; the controller returned
+`source_changed` with no records or working location. The exact signed
+`d8905ba` helper under the production index sandbox profile, against a
+fictional WAL with the writer open, allowed content access to the named DB, WAL,
+SHM and helper and denied content access to the rollout and off-list sentinel
+files.
 
-On the same connection, `thread/resume` kept the rollout byte-for-byte.
-EOF stopped the first server. The thread was unloaded at the start of the
-second process. Resuming by ID preserved the same rollout path, device and inode
-and its exact byte prefix. Later turns extended that prefix and added their
-quota records. Both server processes exited successfully. This trial compared
-snapshots of one ordinary rollout.
+An instrumented signed build from `8d27430` (2026-11-21) reported partial
+coverage and 140 normalized records for the current caller in the Japanese
+native records window, and a bundle from `4ffc62a` returned 134 normalized
+events through the Native overview and Codex Tool views.
 
-A second confined stdio trial reverted the thread to its second turn and
-found a distinct rollout with the same thread ID. The new `history_base`
-pointed to the original rollout at the exact retained prefix. After restarting
-the server, resuming by thread ID kept the new rollout's path, file identity
-and bytes. Each later turn appended to the new rollout, including equal usage
-at the same reset with distinct ordinals. The original rollout stayed
-byte-for-byte unchanged through the second process exit. This trial compared
-snapshots of the fixture files. Writer-level tracing remains open.
-
-A cold metadata-only trial copied both hashed fixture rollouts and the stopped
-server's SQLite state to a new isolated home. The single indexed path was
-rebased into that home. With network access blocked, Codex 0.169.0 returned
-the replacement path and an empty `turns` array for the exact thread in
-`thread/read` with `includeTurns: false`. The original same-thread rollout was
-also present. This checks the persisted locator on a cold server. The active
-writer's path and the running managed observer's projection remain separate
-checks.
-
-A follow-up Codex 0.169.0 trial kept the fictional writer open while reading
-its exact thread with `includeTurns: false`. The response agreed with the
-observed rollout before revert, after the replacement turn, and after a
-restart and resume. At all three checkpoints, an equality query through
-macOS SQLite under a write-denying sandbox selected the same path. On a
-separate synthetic WAL database, the restricted reader left the existing
-database and sidecars unchanged and failed when the copy lacked its `-shm`
-sidecar. The unrestricted `-readonly` shell can modify or create that sidecar.
-The checked states were between transitions in isolated fixtures.
-
-A Native fixture exercised matching generation changes through an injected
-exact-index lookup. It discarded the projection when the supplied path
-disappeared or changed during the read. It had no production SQLite connection
-or app-server binding, and changes between lookups remain possible.
-
-A combined fixture ran that Native projection with macOS SQLite under
-write-denying confinement. It selected the replacement path committed only in
-the WAL and rejected a different path committed before its second lookup.
-A missing row, WAL or shared-memory sidecar produced unavailable with no
-events. The reader left the fixture files unchanged. Two path samples missed
-a change that restored the first path before the second lookup. A confined
-helper kept one read-only SQLite connection for both samples and compared
-`PRAGMA data_version` as well as the path. That rejected both the intervening
-change-and-return and an unrelated commit. A change after the final sample
-still allowed publication. The cost of rejecting unrelated writes remains open.
-
-The Native controller fixture cleared the rows, selected detail and working
-location when the verified path or its inode changed. Reopening the session
-created a new source and displayed only the replacement generation. The
-test supplied its own exact locator and used in-memory view interaction.
-
-An ad-hoc signed scratch app opened the headless current-caller route with
-the helper in `Contents/Helpers`. A split launch seeded a fictional indexed
-rollout, stopped the fixture writer, then ran the embedded helper with the bound
-absolute SQLite path. Both helper and app exited successfully. The app showed
-the replacement generation and its partial-coverage marker. The corresponding
-combined live-writer wrapper did not complete. A separate-process fixture kept
-the fictional SQLite writer open while the same signed app read the replacement
-generation. The database, sidecars and rollouts retained their hashes and
-metadata across the read. The writer then read its own row and exited cleanly.
-The stopped-image controls returned no events for missing helper, mismatched
-caller IDs, missing row, incompatible schema or index filename, and missing or
-linked WAL. Separate controls denied reading the off-list sentinel, opening the
-database for writing and creating a sidecar. The packaged checks cover a committed
-fictional WAL with or without an open writer.
-
-The integrated indexed build from `49b7945` used the same startup command in
-an instrumented, inactive AppKit probe. The signed helper produced the
-replacement record and partial-coverage marker. A signed copy with its helper
-withheld showed no records. Both windows closed, and the fictional store
-retained its files.
-A separate signed controller fixture used the `49b7945` helper. With a SQLite
-writer open, it committed a new locator between acquisitions and refreshed.
-Refresh cleared the old rows, selected detail and location. A deliberate reopen
-projected only the new generation. The controller test used in-memory UI interaction.
-
-An exact-ID helper fixture covered a case-insensitive text index and an
-integer-affinity index. The earlier query returned a path for both mismatched
-inputs. The corrected query in `d8905ba` returned no path for either and still
-resolved the exact text ID. The signed inactive AppKit probe also passed with
-the corrected helper and with that helper withheld.
-
-In a signed controller fixture using the corrected helper, the idle writer
-control kept both samples unchanged and returned the two projected rows.
-The mutation case committed to a different fictional thread before the
-second sample on the same SQLite connection. The selected path remained
-unchanged and `data_version` advanced. The controller returned `source_changed`
-with no records or working location and reaped the helper. The scratch fixture
-synchronized only the second request through the production launcher seam.
-
-The exact signed `d8905ba` helper ran under the production index sandbox
-profile against a fictional WAL with the writer open. Policy queries on the
-running child allowed content access to the named DB, WAL, SHM and helper.
-They denied content access to the rollout and off-list sentinel files in the
-store, declared home and temporary tree, and denied writing the DB or creating
-a new file in the store. The default system read control remained allowed.
-Two ordinary queries found the same exact locator and the child exited cleanly.
-Hashes, file identities, modes, sizes and timestamps of the checked files matched
-before and after the run. This check queried the child profile and exercised
-the normal read-only SQL. It did not trace every file open by the app or SQLite.
-
-On 2026-11-21, an instrumented signed build from `8d27430` used the inherited
-current caller and its configured store in the Japanese native records window.
-An earlier fictional preflight detected activation during regular MyGo
-startup. The accessory build first passed the same fictional check, then
-reported partial coverage and 140 normalized records for the current caller.
-The window was visible and inactive when the result was observed and closed on completion.
-The trial recorded only outcome, coverage, count and window lifecycle flags.
-It exercised the standalone records window. The receipt contained no raw
-content or screenshots, and the trial did not invoke the topic model.
-
-A follow-up instrumented bundle from `4ffc62a` drove the Native overview and
-Codex Tool views through MyGo's in-process tester. The exact-caller Herdr case
-kept its status visible while the indexed source returned partial coverage.
-Opening a recorded action and going back restored focus to that action.
-Returning to the session detail disposed the source once. Going back again
-restored the row and then the overview action in the view tester.
-Fictional controls covered both available and unavailable records. In the
-unavailable case, the session status remained
-visible, refresh was disabled and no alternate record was offered. The
-current-caller run used the real CLI query and returned 134 normalized events.
-The probe observed both native windows inactive and confirmed they closed.
-No physical input, raw content receipt, screenshot or model call was used.
-Event-kind coverage and physical tray navigation remain separate checks.
-
-The Codex 0.169.0 release source opens an already-plain rollout in append
-mode on ordinary resume. It can append a missing final newline before the
-next response, so a newly complete line alone does not prove a new quota
-observation. [Resume file operations](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/recorder.rs#L1996-L2035)
+**Codex 0.169.0 source checks.** The release source opens an already-plain
+rollout in append mode on ordinary resume. It can append a missing final newline
+before the next response, so a newly complete line alone does not prove a new
+quota observation. [Resume file operations](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/recorder.rs#L1996-L2035)
 
 The same release can replace the physical file for a logical rollout.
 Compression removes the plain file and later materialization publishes a new
 one at the plain path. Legacy migration can rename a staged replacement over
-its original path. These source checks leave runtime tracing and event-time
-account and workspace attribution open.
+its original path.
 [Compression](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/compression.rs#L925-L972) ·
 [Materialization](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/rollout/src/compression.rs#L115-L172) ·
 [Migration](https://github.com/openai/codex/blob/d32063f96c2dff1dc96af839b3952abb6acfeda4/codex-rs/thread-store/src/local/rollout_migration.rs#L831-L869)
 
-An isolated local-only watch projection then switched its synthetic selection
-with a Codex quota row already observed in the shared home. The same-workspace
-fixture kept the original row after selection alone. An unrelated append moved
-the reading to the new selection while its quota record and recording time
-stayed the same. With distinct workspace keys, the creator veto suppressed
-the shared reading after that append. The isolated-home control kept the
-display on its path owner. All fixture forecasts were empty, and the cache and
-history remained byte-for-byte unchanged.
+**Watch projection and shared switch (2026-11-21).** In an isolated local-only
+watch projection, an unrelated append moved a Codex quota reading to the new
+selection in the same-workspace fixture, while with distinct workspace keys the
+creator veto suppressed the shared reading. An overlay on `f0c146e` showed that
+an unrelated append between switch and first snapshot replayed the old account's
+cache and also placed the local reading on the incoming account. A disposable
+Darwin candidate on the same revision passed a bounded record match from the
+successful switch through inherited anonymous pipes, using separate processes
+for the switch, default watch projection, local-only projection and cached-only
+projection. With an unrelated append and a later legacy cache write, the same
+reading stayed on its original account across two rapid switches. An
+isolated macOS transport probe verified the kernel-reported direct-child PID
+on an accepted Unix connection and the parent PID on the connecting side. This
+supports testing a peer-verified handoff.
 
-On 2026-11-21, an overlay on `f0c146e` exercised the CLI's shared-switch
-handler with synthetic Codex accounts and a fresh collector. The unchanged-file
-control kept the old account's local reading. An unrelated append between
-switch and first snapshot replayed the old account's cache and also placed
-the local reading on the incoming account.
-
-A disposable Darwin candidate on the same revision passed a bounded record
-match from the successful switch through inherited anonymous pipes. It used
-separate processes for the switch, default watch projection, local-only
-projection and cached-only projection. With an unrelated append and a later
-legacy cache write, the same reading stayed on its original account across
-two rapid switches. An unsuccessful switch returned no handoff. Identical
-quota bytes at a new line position and a same-path replacement file at the
-original modification time followed the new active account. A separate pipe
-probe timed out an unanswered read, rejected a regular file and verified that
-a subsequent exec did not inherit the descriptor. These are isolated transport
-and projection results. The application runner and native Apply integration
-were outside that fixture.
-
-A Japanese AppKit window used overlays on `cb56d06` to drive shared Apply
-against the CLI in a synthetic home. The fixture appended an unrelated line
-after Apply and before the replacement watch's first read. The local-only
-watch displayed the original reading on the outgoing row and marked the
-incoming row active. The isolated window closed. A reused fixture had also
-displayed an earlier cached reading on the incoming row. The repeat used a
-fresh cache to isolate the switch.
-
-An isolated macOS transport probe verified the kernel-reported direct-child
-PID on an accepted Unix connection and the parent PID on the connecting
-side. This supports testing a peer-verified handoff. It does not establish
-that the app's pipe transport verifies the connecting process.
-
-On 2026-11-21, AppKit overlays on the `4397af7` transport passed the
+AppKit overlays on `cb56d06` and on the `4397af7` transport passed the
 synthetic shared Apply with local-only collection, standard collection and
-collection stopped. The stopped case refreshed the cached-only listing
-after Apply. A menu-bar trial opened the flyout through its show handler and
-ran the same local-only case. In all cases the fixture appended an unrelated
-line after Apply, the incoming account became active, and the original
-five-hour and weekly readings stayed on the outgoing account row. Each
-window closed. The CLI and native process tests cover the direct-child
-socket and legacy fallback. Physical pointer input was outside this trial.
+collection stopped; the stopped case refreshed the cached-only listing after
+Apply. In all cases the incoming account became active and the original
+five-hour and weekly readings stayed on the outgoing account row. The CLI and
+native process tests cover the direct-child socket and legacy fallback. An
+overlay on `c14f64d` repeated the shared Apply in Japanese.
 
-AppKit overlays on `c14f64d` repeated the synthetic shared Apply in Japanese.
-The result action offered a selection check while the local-only watch was
-running and included saved authentication for the standard watch. Both runs
-returned to the account list and closed. A separate tester check
-covered the narrow result layout and keyboard activation in Japanese
-and English, including the accessible resident report description.
+**Limits.**
+- Real subscribed account and workspace attribution remains unverified; the
+  observed records carried no account or workspace field.
+- Writer lifecycle and writer-level tracing remain open; the trials compared
+  snapshots and local file contents.
+- Record identity covers one append-only file; continuity across rollouts is
+  open. Runtime tracing and event-time attribution remain open after the source
+  checks.
+- The Native fixtures had no production SQLite connection or app-server binding;
+  changes between lookups remain possible, and the cost of rejecting unrelated
+  writes is open.
+- The combined live-writer wrapper did not complete, and the sandbox check did
+  not trace every file open by the app or SQLite.
+- These are isolated transport and projection results. The application runner
+  and native Apply integration were outside the private-pipe fixture, the probe
+  does not establish that the app's pipe transport verifies the connecting
+  process, and physical pointer input and tray navigation were not exercised.
 
 ### Local activity-model and material trials
 
@@ -4692,342 +3758,131 @@ window closed. The regular menu-bar app continues to use its on-device path.
 
 ### Native activity preview and current-session preflight
 
-On 2026-11-23, an instrumented signed AppKit trial opened the Japanese
-fictional Claude Management view inactive. Semantic presses opened the
-timeline and advanced the fixture. A status change in the same conversation
-kept the saved-work tab visible. A conversation change returned to the list,
-discarded the previous timeline and marked the older Herdr observation.
-The trial closed its window and recorded the application and window as
-inactive on opening and closing. Headless MyGo tests separately checked the
-row focus and the same-UUID reconnect under a different PID.
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section keeps its conclusions.
 
-On 2026-11-22, an instrumented signed build on `ae4d670` opened the Japanese
-overview in normal-window mode and used its current-records callback. The
-current-records window used the pinned Apple helper and a disposable indexed
-rollout. The helper received only the expected read and edit descriptors,
-their ordinal IDs and the approved project-relative example. One request
-returned a label that appeared in the native accessibility tree. Refresh
-cleared it. A separate rollout with no eligible operation displayed the empty
-state without a helper request. Both runs stayed inactive and closed normally.
-The probe checked the visible actions and invoked their handlers directly
-after in-process presses failed to dispatch in the inactive fixture. This
-checks the overview-to-model path with fictional input. Physical interaction,
-menu-bar mode and real current-caller generation remain open.
+**Procedure.** Each trial used a signed, instrumented AppKit build kept
+inactive and unfocused. View actions were invoked in-process (accessibility
+presses, or direct handler calls where presses failed to dispatch in the
+inactive fixture). Receipts kept only counts, states and booleans, and no real
+events were sent to a model unless stated below.
 
-On 2026-11-24, the signed helper bundled with `96aaaf39` ran on this Mac
-with fictional read and edit descriptors for `internal/overview/session_detail.go`.
-The default Japanese request returned `セッション詳細の確認`, with evidence IDs
-from the supplied descriptors, and the helper exited zero without stderr.
-This invocation exercised the bundled on-device model outside the app view.
+**Work-name generation (Japanese windows, bundled Apple helper).**
 
-On 2026-11-23, an inactive signed AppKit probe on `5d5cf7b1` used the
-validated launch identity of the current Codex session. The indexed reader
-published a partial saved-record view. Its selected range contained tool
-records and yielded no eligible task-label descriptors, so the view withheld
-the Apple generation action. No model request ran. The probe recorded
-availability and action presence, and closed without activating the window.
+- 2026-11-22, `ae4d670` and `adff768`: with fictional indexed rollouts, the
+  overview's current-records callback and the standalone current-caller window
+  each displayed a generated work name visible in the accessibility tree.
+  Refresh cleared it. The helper received only the expected read and edit
+  descriptors, their ordinal IDs and the approved project-relative example
+  `internal/overview/session_detail.go`. A rollout with no eligible operation
+  showed the empty state without a helper request. The SQLite WAL connection
+  stayed open, and the rollout and SQLite checksums were unchanged. A synthetic
+  verified Herdr caller with a second same-suffix rollout also worked.
+- 2026-11-24, `96aaaf39`: the signed helper, run on this Mac with fictional
+  read and edit descriptors, returned `セッション詳細の確認` with evidence IDs
+  from the descriptors and exited zero without stderr. This exercised the
+  bundled on-device model outside the app view.
+- **2026-11-25, Codex 0.171.0:** the signed-in client used direct tool mode in a
+  disposable project and saved one `apply_patch` request targeting
+  `notes.txt`; the edit did not write a file. After removing the temporary
+  login reference, the signed Japanese standalone window read the exact caller
+  via a copy of its index with a live WAL, matched the working directory and
+  offered work-name generation. An explicit in-window action displayed a label
+  from the bundled Apple helper. This covers the provider-produced request shape
+  and on-device generation from a disposable real session.
+- The same provider-produced record also generated a label from the connected
+  Japanese overview's 「現在の Codex の記録」 action. A signed AppKit fixture
+  opened the tray panel with focus disabled and the real CLI in local-only mode;
+  the activity window used the indexed caller reader and bundled Apple helper.
+  Both windows stayed inactive and unfocused.
 
-A later inactive signed AppKit check used the namespace-aware tool classifier
-with the same current-caller entry. The Japanese agent-coordination count was
-visible for the loaded records and its action opened the filtered list with
-the coverage marker still visible. No eligible file target was projected and
-the Apple helper was not invoked. The probe closed without activating the
-window and recorded only counts and UI outcomes.
+**Live current-caller reads without generation.**
 
-On `5fe29343`, the signed inactive probe with both helper pins opened the
-launching Codex session and displayed a partial saved-record view. The reader
-supplied no eligible work-name descriptors. The generation action was absent,
-and no Apple model request ran. The probe closed normally while inactive and
-unfocused. This checks the generation gate for that live observation.
+- On `5d5cf7b1`, `5fe29343`, `4c030ee7` and `e37c3c77`, the launching Codex
+  session showed a partial saved-record view with no eligible work-name
+  descriptors, so the generation action was absent or withheld and no model
+  request ran. On `4c030ee7` the blocked-generation reason was in the record
+  information control's accessible description. A later check with the
+  namespace-aware classifier showed the Japanese agent-coordination count and
+  its filtered list with the coverage marker.
+- 2026-11-23: the same indexed reader counted 11 same-thread structured
+  file-change edit records and projected eight structured subagent notices as
+  separate filter controls; Escape restored the count control. With the Herdr
+  variables removed, the explicit current-records action opened real saved work.
+  A Herdr-caller trial opened saved records from the new list action and Back
+  returned to session detail. A separate managed-server read was unavailable in
+  that environment.
+- 2026-11-24, `9530886e` and `f8e7f62a`: live refresh kept the open record's
+  detail and exposed new records in saved-source order.
+- Real-session generation remained open after the first probe, which returned
+  `incomplete_coverage`, 145 normalized events and zero eligible descriptors.
 
-A signed current-caller check on 2026-11-23 used the same indexed reader and
-counted 11 edit records from same-thread structured file-change items in the
-bounded range. The read reported partial coverage and zero work-name targets.
-The window stayed inactive and closed. The trial recorded counts and view
-outcomes, and did not invoke a model.
+**Activity window and lifetime.**
 
-A subsequent signed check on the same current caller projected eight
-structured subagent notices. The Japanese coordination filter exposed all
-eight as separate controls and retained the coverage marker. Escape closed
-the filtered list and restored its count control. The probe stayed inactive,
-closed the window, and used in-process view actions.
+- 2026-11-23: the Japanese fictional Management view opened the timeline,
+  advanced the fixture, kept the saved-work tab on a status change and returned
+  to the list on a conversation change, marking the older Herdr observation.
+  Headless MyGo tests separately checked row focus and the same-UUID reconnect
+  under a different PID.
+- 2026-11-17, `04bf150`: in the fictional activity window, Escape returned
+  focus to the inspected failed command. Manual Apple topic generation returned
+  `input`, and failure and end-not-observed states stayed independent. Adding
+  explicit native invalidation made the result appear without another input
+  action. This supports the local redraw workaround, not an SDK-only diagnosis
+  or a model-quality guarantee.
+- Frozen resident entry (`ed05205`): repository checks, native race tests,
+  build and vet passed. Actual route acceptance remained pending, because
+  computer use returned `cgWindowNotFound` for the candidate and an older
+  inert control, which does not establish an application regression. An isolated
+  `App.Run` harness passed all twelve observations (one owner on repeated open,
+  Return restoring the overview, fresh reopen, Quit closing all lifetimes). The
+  hide/focus harness on `9beb3d4` passed its seventeen lifetime observations
+  but its native focus-away, repeated-open focus and return-focus checks failed
+  (exit 1). Both are SDK callback and controller-retention evidence only.
+- 2026-11-18, static review of the unlaunched schema-count preflight (`d9f46dd`):
+  in MyGo v0.9.2 sources `Window.Hide` emits `OnHide`, but the default native
+  Hide menu uses `NSApplication hide:` without that callback. The candidate and
+  `current_activity_preview.go` rely on that callback, so the
+  application-Hide path needs delayed-reader acceptance before rollout. This is
+  a static finding, not a native observation.
 
-A signed Japanese Management window opened with the launcher's approved Codex
-caller context and the Herdr variables removed. A fixture managed-server report
-was unavailable. The explicit current-records action opened real saved work
-through the bundled indexed reader. Escape closed the reader and restored focus
-to the action. The window stayed inactive and unfocused, the model action was
-absent, and the process closed normally. The probe used in-process view actions.
+**Reader and display checks.**
 
-On 2026-11-24, an instrumented signed Japanese AppKit window at `9530886e`
-opened the approved launching caller's records through the pinned index helper.
-An in-process action opened the last record, then explicitly refreshed. The
-view kept that detail while showing the previous-records refresh status and
-retained the same record after publication. Both projections contained 204
-reduced records. Escape returned focus to the last-record action and closing
-cleared the projection. The window stayed inactive and unfocused. The receipt
-contains only counts and status flags. This covers a live refresh with the same
-record available before and after.
+- A separate independently reviewed count-only reader trial matched the current
+  runtime's supplied identity to one owned regular file and verified its embedded
+  identity. The bounded sample reached its record limit, clipped the tail prefix
+  and contained oversized and unsupported records; code-mode records remained
+  unclassified and no explicit structured command-exit field was observed. This
+  establishes bounded file access, not full coverage, task state or
+  authenticated identity.
+- 2026-11-18, `6498d2c`: with genuine inherited caller context, the first
+  automatic read displayed 80 neutral tool records with partial coverage and
+  unknown authentication and command outcomes. The repetitive list did not
+  communicate the project's theme or meaningful work units; source access alone
+  does not satisfy timeline usability. The current-record detail route and
+  continuous updates while focused were not verified. `661eb9f` normalizes
+  current-source short labels to the device clock.
+- `3ee6d0a`: the native list showed the short reported working location and the
+  path only in restricted details. This verifies the display, not a verified
+  project identity, generated theme or model connection. A fictional harness
+  checked estimate-badge presentation, not forecast availability or accuracy.
+- Header probe `33963f3` (against `739522e`, Apple M4, Go 1.27.4, synthetic
+  fixtures, filesystem caches uncontrolled) reduced warm unchanged-read
+  allocation and overread but was slower for the large-tail latency sample. It
+  does not support uniformly faster reads, lower resident-app RSS, disk-cold
+  performance or a continuous-refresh interval.
+- 2026-11-18 Apple-model experiments on fictional input (purpose input, report
+  headings, schema-6 report summaries) were not adopted. Content/specificity
+  checks were not a general accuracy estimate; the summary trial's responses
+  passed the protocol-shape check but showed semantic errors. No real user text,
+  report text or working location was sent to any experimental helper.
 
-On `f8e7f62a`, two bounded live refresh trials compared the normalized record
-keys in the same caller source. The count stayed at 197 in the first trial and
-198 in the second. Each refresh exposed five previously unseen operation records
-and changed the last-record action's target. In the second trial the greatest
-recorded byte position also advanced. This confirms newly visible records in
-saved-source order. The detail retained its original key during and after both
-refreshes. Escape restored the last-record action's focus. Closing cleared the
-projection, and both windows stayed inactive and unfocused. The probe output
-kept only counts and booleans.
-
-On 2026-11-25, the signed-in Codex 0.171.0 client used direct tool mode in a
-disposable project and saved one `apply_patch` request targeting
-`notes.txt`. The edit did not write a file. After removing the temporary
-login reference, the signed Japanese standalone window read the exact
-caller via a copy of its index with a live WAL. It matched the working
-directory and offered work-name generation. An explicit in-window action
-returned and displayed a label from the bundled Apple helper. The window
-closed inactive and unfocused. This covers the provider-produced request
-shape and on-device generation from a disposable real session.
-
-The same provider-produced record also generated a label from the connected
-Japanese overview's 「現在の Codex の記録」 action. A signed AppKit fixture
-opened the tray panel with focus disabled and the real CLI in local-only mode.
-The activity window used the indexed caller reader and bundled Apple helper.
-Window-scoped automation selected generation and observed the work name.
-Both windows stayed inactive and unfocused. The fixture closed its windows
-and removed its tray item.
-
-On 2026-11-17, native candidate `04bf150` opened the separate Japanese fictional
-activity window. Expanding a session, inspecting a failed command and pressing
-Escape returned focus to that command. Manual Apple topic generation returned
-`input`; the failure and end-not-observed states remained independent. After
-adding explicit native invalidation, the result and enabled action appeared
-without another input action. The earlier comparison retained the generating
-display until a row was clicked. This supports the local redraw workaround,
-not an SDK-only diagnosis or a model-quality guarantee. Both windows quit
-normally; the real quota app was not replaced by this fictional preview.
-
-On 2026-11-22, an instrumented signed build from `adff768` opened the
-standalone current-caller window in Japanese with a fictional indexed rollout.
-The probe showed the window inactive and captured its content to advance native
-frames. An in-process accessibility press displayed the generated work name.
-The probe recorded one completed bundled Apple helper request using two validated
-descriptors, including the approved example `internal/overview/session_detail.go`.
-Refresh cleared the label. The window closed without taking focus in this pass.
-The fictional SQLite WAL connection stayed open during the standalone run.
-Physical keyboard and VoiceOver acceptance remain open.
-
-On 2026-11-22, a signed Japanese management fixture opened saved activity
-from a synthetic verified Herdr caller. The pinned reader's read-only
-sandbox acquired the disposable SQLite index while its WAL connection was
-open. A second rollout filename with the same caller suffix was present.
-The indexed records supplied the Apple helper's descriptors on explicit
-generation. The work name appeared in the native accessibility tree and was
-cleared on return to session detail. The window stayed inactive and closed.
-The rollout and SQLite file checksums were unchanged. An outer test sandbox
-prevented the helper from applying its own sandbox, so the successful
-fixture launched normally and retained the helper's production sandbox.
-
-An instrumented signed probe in the same slice used the existing indexed reader
-on the launching real Codex session. The initial native run timed out before it could
-invoke generation. The count-only probe returned `incomplete_coverage`, 145
-normalized events and zero eligible work-name descriptors. It issued no model
-request and retained only the outcome and counts. Real-session generation
-remains open for a verified session with supported requests.
-
-An inactive signed AppKit probe on `1d8b970` repeated the current-caller window
-trial with the bundled Apple helper. The fictional fixture generated a work name
-on one explicit action and cleared it on Refresh. The live caller returned
-partial coverage with no eligible operations. Its window showed the no-operations
-state, made no model request and closed. The probe reported the window inactive.
-The live receipt retained only fixed states and booleans.
-
-On 2026-11-24, a signed Japanese current-caller window built from `4c030ee7`
-with the work-name accessibility change and pinned helpers returned partial
-coverage and no eligible file target. Its view tester found
-the blocked-generation reason in the record information control's accessible
-description. Saved records remained available. The inactive window closed
-normally. VoiceOver speech and model generation remain separate checks.
-
-The signed `e37c3c77` work-name probe loaded a partial view of the current
-caller through the digest-verified index helper. It found no eligible operation
-descriptors in the retained range. The inactive Japanese window displayed saved
-records, withheld generation, and closed without a model request.
-
-On 2026-11-23, an inactive signed Japanese AppKit trial read the current Herdr
-caller with the CLI and opened its actual saved records from the new list
-action. The pinned indexed reader exposed the records, and Back returned to
-the corresponding session detail. The label-generation action was unavailable
-in this observation. The fixture supplied quota data, kept only aggregate
-results and closed its owned processes. A separate existing managed-server
-read was unavailable in the same environment.
-
-A separate, independently reviewed, count-only reader trial used source digest
-`4d72342b36f3ab924b9a5a2ed3ec7cf83b370a546e05adc0f1220804bf400cf0`.
-With the activity window open, its single read matched the current runtime's
-supplied identity to one owned regular file and verified its embedded identity.
-Only nonidentifying availability/schema counts were retained. The bounded
-sample reached its record limit, clipped the tail prefix and contained oversized
-and unsupported records. Code-mode records remained unclassified, and no explicit
-structured command-exit field was observed in that sample. This establishes
-bounded file access, not full coverage, task state or authenticated identity.
-No real events were sent to a model or integrated into the fictional window.
-
-On 2026-11-18, native candidate `6498d2c` opened the separate current-caller
-window using genuine inherited caller context. Its first automatic read displayed
-80 neutral tool records, with partial coverage and unknown authentication and
-command outcomes. Returning focus refreshed the bounded sample. The repetitive
-request/response list did not communicate the project's theme or meaningful work
-units; source access alone does not satisfy timeline usability. This trial did
-not verify the current-record detail route or continuous updates while focused.
-The window quit normally, and no real records were sent to a model. Mixed UTC
-and device-local short clocks observed in this view have a regression check;
-`661eb9f` normalizes current-source short labels to the device clock. Its full
-native race suite and repository check passed; independent correctness and
-quality reviews found no blocking findings. A subsequent real-source window built from
-`661eb9f` displayed local record labels alongside the local observation clock
-and quit normally after inspection.
-
-After the working-location display decision, the reviewed `3ee6d0a` build
-showed the selected session's short reported location in the native list and its
-path only in restricted details. Escape restored the list without the full path.
-The window quit normally. This verifies the reported location display, not a
-verified project identity, generated theme or a connection to a model.
-
-A separate fictional native harness used the same production `3ee6d0a` views
-and estimator. The duration-first estimate badge was readable in the dark view;
-account accessibility descriptions included each eligible duration/ETA and the
-same-pace condition. Reached-limit and stale examples had no numeric ETA. This
-checks presentation and accessibility, not real forecast availability or accuracy.
-The harness quit normally; the resident real-data app was not replaced by it.
-
-On 2026-11-18, two isolated Apple-model purpose-input candidates used fictional
-initial requests, retained purpose anchors and later user updates. The first
-passed four of six predeclared checks. The simpler output candidate passed four
-of those six and one of four new held-out cases; it missed purpose changes,
-returned generic topics and dropped a workflow qualifier. These were not
-adopted as a real-session theme source. Eligible inference calls in the second
-comparison took about 0.7–2.7 seconds, with helper peak RSS about 22–23 MB;
-shared model-service resources were not measured. Long-input and coverage-gap
-cases returned before inference. No real user text or working location was sent
-to either experimental helper.
-
-Further fictional Japanese report-heading comparisons on 2026-11-18 kept
-source text, expected outcomes and helper inputs frozen before each one-time run:
-
-| Candidate | Original six | First held-out four | New held-out four |
-|---|---|---|---|
-| Caller-bound single-field heading | 6/6 | 1/4 | Not run |
-| Exact UTF-8 substring heading | 4/6 | 2/4 | 2/4 |
-| Literal first-sentence baseline | 3/6 | 2/4 | 1/4 |
-
-The unadopted schema-4 and schema-5 candidates are bound by their frozen-input
-manifest SHA-256 values, respectively:
-`4a9aa9f9d899401b9f8517cf25ed788bfb14cf12587a48e09e4da667f4c3b4f9`
-and `1da837bc56012b3ca170efb1b20a5d8756c88ab6c8487cb3baa3b04ff0ce3624`.
-
-These are the trials' common content/specificity checks, not a general accuracy
-estimate. The extractive candidate attempted all 14 cases without execution or
-availability failure. Its guard rejected one non-substring proposal, but accepted
-literal vague phrases in the deliberately underspecified cases. Safe rejection
-and protocol validity do not establish a useful heading. Neither candidate was
-adopted, and no real report text was acquired or sent to a model.
-
-A separate schema-6 report-summary trial on 2026-11-18 used the same fourteen
-fictional notes plus four longer notes, with frozen-input manifest SHA-256
-`fb3f954c3a9a2f38eb6dbecf69bede92796e28617a86b6448374126694c6c0af`.
-All eighteen responses passed the protocol-shape check, but inspection found a
-future comparison described as already in progress, an embedded instruction
-described as an executed change, a missing withdrawal and a changed intention
-to continue. The caller-bound wrapper did not prevent these semantic errors.
-No automatic summary publication was adopted. The full original note was the
-zero-inference baseline; neither blind reading accuracy nor shared model-service
-cost was measured, and no actual progress text was acquired.
-
-The frozen resident activity-entry candidate based on `ed05205`, bound by
-source-manifest SHA-256
-`56bdc0f44d46a5651d57a242258ebe878980a6f0c607ea9136bd3d2c8035186a`,
-passed repository checks, native race
-tests, build and vet, with no blocking static correctness or quality findings.
-Actual route acceptance remains pending: computer use returned `cgWindowNotFound`
-for the candidate and an older known-working inert control under reused app IDs.
-This does not establish an application regression or a successful opening.
-Single-window ownership, Return, hide/close disposal, fresh reopen and the Apply
-drain boundary still require the planned inert native journeys before rollout.
-
-The same frozen resident entry was then exercised through an isolated native
-`App.Run` harness, source correspondence manifest SHA-256
-`7ba90cedfa60b7026eed445d8c2df6866aa294efdf9e61e7c98dd0041c6c6fd3`.
-Only its external entrypoint and instrumentation differed; production window,
-controller and source files matched the frozen input. SDK show/visibility events
-and window inventory confirmed repeated open reused one owner, Return restored
-an overview before destroying activity, and reopen created a fresh owner. Return
-also recreated an overview after its original window was destroyed. Closing
-activity left overview alive; ordinary Quit closed all four activity lifetimes
-and left no SDK windows. The process exited 0 with all twelve fixed observations
-passing. Callback invocation and SDK Window.Close do not establish actual
-button/key input, return focus, visual/AX, tray, hide or Apply-boundary acceptance;
-those rollout checks remain open.
-
-On 2026-11-18, a separate isolated native hide/focus harness used base
-`9beb3d4` with an external entrypoint and two added harness/observation files;
-all other original module files matched that base. Its signed binary SHA-256 was
-`a6dfbc5a22e3407ffc02c63843ff5fb5c0390edb7637be2737eccecacaf4cace`.
-Seventeen observations passed, including reuse of one owner/window, completed
-fixture reads before disposal, SDK Hide clearing controller retention, fresh
-reopen, Return restoring overview before disposal, and Quit clearing all owners
-with no SDK windows left. Native focus-away, repeated-open focus and return-focus
-checks failed; the overall run failed with exit 1. This is SDK callback and
-controller-retention evidence, not physical input, visual/AX/tray acceptance,
-direct source/file-descriptor closure, in-flight cancellation/drain or the Apply
-boundary. Native focus and resident rollout acceptance remain open.
-
-On 2026-11-18, static correctness review of the separate, unlaunched schema-count
-preflight based on `d9f46dd` found an application-Hide lifetime gap. Candidate
-patch SHA-256 was
-`c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`.
-In the inspected MyGo v0.9.2 sources, `Window.Hide` emits `OnHide`, whereas the
-default native Hide menu uses `NSApplication hide:` without that callback.
-The candidate relies on `Window.OnHide` for cancellation/disposal; a final
-visibility check cannot cancel an active read. The repository's
-`current_activity_preview.go` uses the same window callback, so its standard
-application-Hide path also needs the delayed-reader acceptance before rollout.
-This is a static finding, not a completed native interaction or an actual-source
-observation. The count preflight was not launched; its correctness review has one
-Important finding and its quality review remains pending. The preceding SDK
-window-Hide harness does not cover this separate native application-Hide path.
-
-The `33963f3` header probe was compared against its `739522e` baseline on an
-Apple M4 using Go 1.27.4, one benchmark worker and a reported 30-iteration
-pass per subcase, plus Go's initial probe. Fixtures were synthetic, filesystem caches uncontrolled, and compile
-was separate from execution. Warm unchanged-read allocation was:
-
-| Fixture | Baseline bytes/read | Probe bytes/read |
-|---|---:|---:|
-| 20 tool records | 2,174,552 | 68,931 |
-| 499 tool records | 3,291,853 | 1,186,257 |
-| Bounded 2 MiB tail | 15,351,496 | 13,246,047 |
-
-The near-maximum metadata header allocated 8,192 more bytes and added two ReadAt
-calls per read. Both candidates passed all twelve benchmark subcases. The probe
-was slower for the large-tail latency sample, so this supports reduced allocation
-and overread, not uniformly faster reads, lower resident-app RSS, disk-cold
-performance or a continuous-refresh interval. Native visual/interaction and
-continuous-update acceptance remain separate.
+**Not verified.** Physical keyboard and VoiceOver acceptance, menu-bar mode,
+tray and physical input, native focus and resident rollout acceptance, the
+Apply boundary, the application-Hide path, and VoiceOver speech remain open.
 
 The source's continuous open-view lifetime and meaningful project/theme
 presentation remain open under
 [Current Codex saved-event trial](ROADMAP.md#current-codex-saved-event-trial).
-
-The `7cbbf6e` working-location heading was compared with its `9148616` baseline
-using fictional records at Japanese and English sizes, including an empty sample
-and a narrow enlarged-text resident context. The basename remains explicitly a
-reported working location. In the narrow resident case the baseline required
-16.17 DIPs of scroll and the candidate required none. An initial candidate hid
-the nested heading from accessibility; adding the basename to the containing
-control's description restored access without exposing the full path. Final
-headless accessibility checks passed, but actual VoiceOver, physical input and
-resident rollout acceptance remain unverified.
 
 ### Original progress display preparation (2026-11-18)
 
@@ -5352,582 +4207,268 @@ Working and blocked background sessions remain unverified.
 
 ### Claude saved-work preflight (2026-11-18)
 
-An isolated count-only runner matched a Herdr-reported Claude session UUID
-to the embedded identity in one owned regular transcript. It opened the file
-read-only, without following symlinks, and inspected a bounded prefix. The
-projection distinguished command, edit and read tool responses, a read with no
-matched response in the prefix, and a tool error. No numeric exit was projected.
-The runner reported partial coverage, closed the file and recorded aggregate evidence only. This
-trial does not establish freshness, general session coverage or authentication.
-The native preview uses fictional records and does not acquire a live source.
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section keeps its conclusions.
 
-On 2026-11-20, a macOS fixture opened one exact JSONL constructed from a supplied
-configuration root, project component and session UUID. It matched the UUID
-and launch directory in the transcript and projected one read operation.
-When the selected path was absent, a same-UUID file in another project was
-ignored.
-Identity conflicts, oversized or unfinished input, a FIFO, and symlinks at
-the file, project or root all produced no activity. Reopening the path and
-checking the open file's stamp refused rewrites and inode replacement. The same
-symlink cases were traversable through Go's `os.OpenRoot` alone. This trial supplied a
-fictional project component and tested the complete-input limit. The earlier
-real Herdr transcript exceeded that limit.
+**Reader contract.** An isolated count-only runner matched a Herdr-reported
+Claude session UUID to the embedded identity in one owned regular transcript.
+It opened the file read-only, without following symlinks, and inspected a
+bounded prefix. The projection distinguished command, edit and read tool
+responses, a read with no matched response in the prefix, and a tool error. No
+numeric exit was projected. The runner reported partial coverage and recorded
+aggregate evidence only. This trial does not establish freshness, general
+session coverage or authentication. The native preview uses fictional records
+and does not acquire a live source.
 
-A separate synthetic comparison on 2026-11-20 used candidate `1771283` with
-a disposable suffix prototype. The source manifest SHA-256 was
-`15c2aad762b837d4a41c27fc9bb62331a21303c59fcb52a089333d40a4380fba`.
-The 6.1 MiB input contained a matching read request and result near the end.
-The complete-input parser reported unavailable. The suffix prototype read at
-most 2 MiB and reported the
-read as finished with partial coverage. The request and result independently
-matched the supplied UUID and launch directory. A conflict in an inspected
-complete record produced no activity. A conflict outside the inspected range
-did not affect the suffix result.
-An orphaned response, a response without a matching directory and an earlier
-response replayed across the display cutoff did not establish completion.
-Separate synthetic tests exercised the checked-file reader and rendered the
-Japanese timeline. Real launch-root selection, recent-record coverage and live
-activation remain open.
+On 2026-11-20, a macOS fixture opened one exact JSONL constructed from a
+supplied configuration root, project component and session UUID, matched the
+UUID and launch directory, and projected one read operation. A same-UUID file
+in another project was ignored. Identity conflicts, oversized or unfinished
+input, a FIFO, and symlinks at the file, project or root all produced no
+activity. Reopening the path and checking the open file's stamp refused
+rewrites and inode replacement. The same symlink cases were traversable through
+Go's `os.OpenRoot` alone. This trial supplied a fictional project component
+and tested the complete-input limit. The earlier real Herdr transcript exceeded
+that limit.
 
-On 2026-11-20, the disposable suffix candidate based on `1771283` replayed
-the parent transcript generated by the standalone loopback fixture below. The
-replay manifest SHA-256 was
-`7834c2fe07036628083105a6fbfad674f329188c3b81bc8700b15a84094def4d`.
-From the original 138314-byte input, both readers projected one tool request,
-one response and one coverage gap. After synthetic leading padding increased the
-input to 2960014 bytes, the complete-input reader reported unavailable and the
-suffix reader projected the same row types and counts with partial coverage.
-The fixture supplied the launch root, project component and session UUID.
+**Bounded suffix reader.** On 2026-11-20, a disposable suffix prototype on
+candidate `1771283` read a 6.1 MiB synthetic input at most 2 MiB from the end
+and reported the read as finished with partial coverage, where the
+complete-input parser reported unavailable. A conflict in an inspected complete
+record produced no activity; a conflict outside the inspected range did not
+affect the suffix result. An orphaned response, a response without a matching
+directory and an earlier response replayed across the display cutoff did not
+establish completion. Real launch-root selection, recent-record coverage and
+live activation remain open.
 
-On 2026-11-21, a synthetic view test on `664a92c` connected the existing Claude
-fixture row action to the selected-file reader with a temporary root. Opening
-the row initiated the first read and showed the selected transcript's action.
-Hiding management discarded the timeline. After the selected file was removed,
-reopening reported unavailable saved activity and kept the idle session status.
-Same-UUID files in another root and another project stayed out of the timeline
-throughout. The unavailable CLI-backed view exposed no fixture read action.
-The test supplied the root and project and used a synchronous fixture reader.
-Real launch-root selection and provider coverage remain open.
+The same candidate replayed the parent transcript generated by the standalone
+loopback fixture. After synthetic leading padding increased the input to
+2960014 bytes, the complete-input reader reported unavailable and the suffix
+reader projected the same row types and counts with partial coverage. The
+fixture supplied the launch root, project component and session UUID.
 
-On 2026-11-21, an isolated AppKit comparison opened the fictional Claude
-activity in the management window. With `e8b392f` the selected timeline
-survived native application Hide. With `467131b` the selection and projected
-records were clear when the application became hidden and stayed clear after
-Show. Both prototypes exited after the check. The trial did not measure
-physical keyboard focus or exercise a live transcript.
+**Synthetic fixtures (2026-11-21 and 2026-11-22).** Synthetic view and AppKit
+fixtures (`664a92c`, `e8b392f`, `467131b`, `2daa022`, `e710542`,
+`2b07447`, `b975df2`, `0f47675`, `23ff2f9`, `049a269`, `93f2890`) showed
+that the saved-activity action is offered only after row disclosure, that
+hiding, minimizing, closing or a removed file clears or reports unavailable
+saved activity, that a canceled read discards its result, and that same-UUID
+files in another root or project stay out. They used synthetic data and
+in-process accessibility actions. Interrupting an outstanding OS read,
+VoiceOver speech, physical keyboard input and live integration remain open.
 
-A separate AppKit comparison minimized and restored the management window.
-The selected activity survived on `2daa022`. On `e710542` it was cleared while
-the window was minimized and remained clear on restore. Both trials exited
-normally.
+**Single-session pilot.** The isolated macOS [pilot](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
+exercised its launch and dismissal paths with a fictional parent transcript on
+`cec57c8`; these checks invoked the window's open handler from the fixture. The
+real trial on `cec57c8` matched a single Herdr session to its foreground
+Claude process and checked the exact file location from the process's allowed
+launch settings. The native press started one read attempt and published
+`unavailable` with no rows. The result verifies the selected-source activation
+and unavailable state; the reason for unavailability, projection of supported
+live records and physical input remained open.
 
-Two disposable fixtures on 2026-11-21 exercised cancellation separately.
-A file-reader overlay on `2b07447` canceled after the first file read returned
-in each of the complete and recent reader modes. It discarded the result and
-closed the selected file before returning. A view overlay on `b975df2` queued
-the first selection's result, dismissed the timeline, and reopened the same
-session before invoking that callback. The new result, session location and
-idle status remained visible.
-The fixtures cover cancellation after a read returns and disposal before UI
-publication. Interrupting an outstanding OS read and live integration remain open.
-
-The isolated macOS [pilot](ROADMAP.md#approval--one-session-claude-saved-activity-pilot-2026-11-21)
-exercised its launch and dismissal paths with a fictional parent transcript.
-The build used `cec57c8` with disposable application source SHA-256
-`cb166247d5ff6df15824b00e3b0a946e5c29f0ef384bfb0d219d0e2e7dde23fb`.
-The window started with zero read attempts. Invoking its open handler loaded
-the reduced operation, time and result rows. Back, application Hide,
-minimize, close and Quit cleared them. A late callback did not publish after
-dismissal. A second open attempt kept the view cleared in a separate overlay
-on the same revision with source SHA-256
-`f71e98c014e21154678dd886a75dff0e34e01743abf2571a384e937d2c62d4c4`.
-These checks invoked the window's open handler from the fixture.
-
-The selected-session pilot used `cec57c8` with disposable application source
-SHA-256 `8c020df7877bb99dc1bb20e6e1fc22578ad511ab9ec9ecf11640de35bdf61bb9`.
-A fictional transcript verified the named native button's accessibility
-press and the close path in this build. The real trial matched a single Herdr
-session to its foreground Claude process and checked the exact file location
-from the process's allowed launch settings. The native press started one
-read attempt and published `unavailable` with no rows. Closing cleared the
-view and its owner, and the app exited normally. The result verifies the
-selected-source activation and unavailable state. The reason for unavailability,
-projection of supported live records and physical input remain open.
-
-A diagnostic rerun used `d86cd1d` and a disposable reader overlay. A new
-one-session selection was verified against the foreground Claude process and
-its exact launch configuration. The inactive AppKit window used an in-process
-keyboard action to start one read. The recent reader reached framing and
-returned `unavailable` with no rows. This locates the rejection in recent
-framing, without identifying which boundary check failed. A fictional
-control supported four rows in complete mode. Both runs closed the window,
-released the reader, and retained only stage, coverage and count evidence.
-The diagnostic executable's SHA-256 was
-`e1c1829474f23ab123e210cac8108a2ce1c730b5747d236ec4423a9cd9341234`.
-
-On `e5774ae`, an inactive window displayed four operation rows with partial
-coverage from a fictional saved transcript. The selected suffix contained a
-complete oversized JSON line followed by the supported records. Closing the
-overlay disposed of the rows and reader, and the process exited normally.
-This isolates the oversized-line case. A follow-up single-session trial with
-the revised reader still returned `unavailable` with no rows. The process
-disposed of its reader and closed the inactive window. The framing subtype
-and a successful live projection remain open.
-
-Two aggregate diagnostics on `10720bc` localized the subsequent empty result.
-The recent reader passed framing. Independently bound operation records were
-present before the last oversized line and absent from the remaining pairing
-segment. Each trial selected one foreground Herdr-backed Claude session and
-released its reader on close.
-
-An inactive AppKit pilot using the reader in `8380560` displayed 119 operation
+**Diagnosing the empty live result.** Reruns on `d86cd1d`, `e5774ae` and
+`10720bc` located the rejection in recent framing and isolated the
+oversized-line case: independently bound operation records were present before
+the last oversized line and absent from the remaining pairing segment. An
+inactive AppKit pilot using the reader in `8380560` displayed 119 operation
 starts with partial coverage after one read of a selected foreground Claude
 session in Herdr. The earlier starts carry their recorded times and no inferred
-outcome. Closing the window cleared its rows and released the reader. This
-trial covered one parent transcript.
+outcome. This trial covered one parent transcript.
 
-The connected Sessions route in `552a9dd` opened a fictional parent and one
-direct child in an inactive Japanese AppKit fixture. Back restored the parent,
-then the Codex observation action remained available. A separate run displayed
+**Live Herdr parent trials.** The connected Sessions route in `552a9dd` showed
 one live Herdr Claude status with independently matched process and registry
-metadata. The transcript path was unverified, so the native view did not offer
-saved activity. Both runs closed their windows and exited. The runs used
-in-process accessibility actions and did not exercise physical input.
+metadata; the transcript path was unverified, so the native view did not offer
+saved activity. On 2026-11-21, a signed instrumentation build on `a9d5e2b`
+used the same Management entry for a live Herdr parent. The launcher took the
+session UUID from Herdr and matched its working directory to the foreground
+Claude process, checked the default launch root and derived the project
+component, then rechecked the process before supplying the descriptor on
+stdin. An in-process native accessibility press opened the saved-activity view,
+which published 16 reduced operation rows; the window was unfocused and the app
+inactive, and closing cleared the rows. Automatic source discovery, physical
+input, and child transcripts remain outside this check.
 
-An instrumented management trial based on `0f47675` supplied one fictional
-parent and an exact file scope. In a hidden, inactive macOS window, the row's
-native disclosure exposed the saved-activity action without reading the file.
-Pressing the action published operations with recorded times and an explicit
-tool error. Closing the window cleared the result. The fixture checked the
-callback and view for sensitive-field canaries. Its in-process tests covered
-focus on Back, stale callbacks, a wrong scope and disposal handlers for hide,
-minimize and selection changes. The native run exercised the close route and
-used fictional data.
-
-The signed macOS management fixture on `23ff2f9` exercised the
-`--claude-parent-pilot` entry with a supplied fictional Herdr observation.
-In-process native accessibility actions opened the row and then the saved
-activity. The selected file existed only after row disclosure. The view kept
-the observation source visible and showed the operation time and recorded tool
-error without exposing sensitive fixture fields. Closing the inactive window
-cleared the rows and returned exit zero without a separate Quit action. The
-route tests kept the observation source and time visible when the transcript
-was missing or its identity did not match. Complete and recent reader tests
-kept the parent request and excluded the competing result and another actor's
-activity.
-
-On 2026-11-21, a signed instrumentation build on `a9d5e2b` used the same
-Management entry for a live Herdr parent. The executable SHA-256 was
-`f88d4af1e720183c3610bb03c769a0a4335412dfa979c2826d362894e889c47f`.
-The launcher took the session UUID from Herdr and matched its working directory
-to the foreground Claude process. It checked the default launch root and
-derived the project component, then rechecked the process before supplying the
-descriptor on stdin. An in-process native accessibility press opened the
-saved-activity view, which published 16 reduced operation rows. The window was
-unfocused and the app inactive at each sampled stage. The probe closed the
-window programmatically, verified that the rows were cleared, and observed
-exit zero. The receipt retained aggregate results. Automatic source discovery,
-physical input, and child transcripts remain outside this check.
-
-On 2026-11-22, the signed fictional management fixture on `049a269`
-opened the Claude parent disclosure and then its saved-activity action. A
-native accessibility group exposed the exact UTC record timestamp and result.
-Back restored the expanded session, disposed of the rows and left the read
-count unchanged. The app was inactive at each sampled stage and exited
-normally. Headless Japanese tests on `93f2890` at 360 and 450 points exercised
-keyboard focus on the disclosure, the open action and Back. A separate 450-point
-render checked light and dark high contrast at normal and 1.5× text size.
-The light high-contrast status text and local background measured at least
-16:1 after the correction. These fixtures used synthetic data, local test
-keys and in-process native accessibility actions. VoiceOver speech and
-physical keyboard input remain separate checks.
-
-On 2026-11-22, a signed, instrumented Japanese AppKit fixture opened the
-existing Claude parent pilot with a fictional Herdr observation, a null
-binding and no configuration root or project component. The accessibility
-tree retained the supplied busy state and Herdr source. Expanding the row
-showed that saved activity was unavailable and exposed no action to open it.
-The fixture closed itself while inactive and unfocused.
-
-On 2026-11-23, consecutive live Herdr reads agreed on the selected Claude
-observation. The signed, instrumented Japanese AppKit pilot used that observation
-with a null binding. Its accessibility tree showed the reported busy state and
-Herdr source. Expanding the row exposed no saved-activity action, raw session
-UUID or full working directory. The app closed while inactive and unfocused
-and exited successfully. A separate metadata probe could not open the default
-session registry under its read restrictions, so saved-activity attribution
-was unverified in this trial.
-
-A follow-up on 2026-11-23 used the same-user Claude process list to open
-only the corresponding owned, regular PID entries in the default session
-registry. The full session UUID and working directory matched each currently
-observed Herdr Claude row uniquely. A second observation confirmed the same
-Herdr pane and terminal and an unchanged OS-reported process start time.
-The probe did not open any transcript. This verifies the metadata join for
-these sessions. For one row, `herdr pane process-info` also returned a unique
-foreground Claude PID whose registry entry matched the UUID and directory.
-The derived default project component contained an owned regular file for the
-exact UUID. Its metadata alone does not establish the transcript's embedded
-identity or a recorded child relationship.
+On 2026-11-22 and 2026-11-23, a pilot with a null binding exposed no
+saved-activity action. A follow-up on 2026-11-23 used the same-user Claude
+process list to open only the corresponding owned, regular PID entries in the
+default session registry. The full session UUID and working directory matched
+each currently observed Herdr Claude row uniquely. This verifies the metadata
+join for these sessions. The probe did not open any transcript, and file
+metadata alone does not establish the transcript's embedded identity or a
+recorded child relationship.
 
 The signed Japanese AppKit pilot then opened that parent through the saved
-activity action. It displayed supported operation records from the recent
+activity action and displayed supported operation records from the recent
 window. The parent exceeded the approved delegation-proof size limit, so the
-view displayed the unverified-link status and did not offer a child action.
-The accessibility check found neither the raw session UUID nor the full
-working directory. The window opened and closed inactive and unfocused,
-and the process exited normally. This verifies live parent activity and the
-limit state for this source. Live child activity remains unverified.
+view displayed the unverified-link status and did not offer a child action. This
+verifies live parent activity and the limit state for this source. A separate
+run on a live parent that passed the size limit offered no verified child; this
+does not establish whether the session ever delegated work outside the
+inspected range.
 
-A separate signed Japanese AppKit run selected a live Herdr parent whose
-file metadata passed the delegation-proof size limit. The probe selected
-the parent from metadata before opening any transcript. The view displayed
-supported operations without the size-limit status. No verified child was
-offered, so the probe did not open a child transcript. The inactive,
-unfocused window closed normally. The result does not establish whether this
-session ever delegated work outside the inspected range.
+**Live child verification.** On 2026-11-24, a private Herdr 0.9.5 server ran
+Claude Code 2.1.327 in a disposable pane against synthetic loopback replies.
+The bundled Claude hook reported the session UUID to Herdr, and
+`herdr pane get` and `herdr pane process-info` agreed on the session UUID and
+working directory. For this noninteractive run, `herdr agent list` returned no
+rows and the pane state was unknown. The production parent pilot exposed the
+verified child action and showed the recorded Read response. A follow-up in an
+interactive pane with the same versions matched the foreground Claude PID to the
+`claude agents --json` row and the status line to the generated parent
+transcript path.
 
-On 2026-11-24, a private Herdr 0.9.5 server ran Claude Code 2.1.327 in a
-disposable pane against synthetic loopback replies. The bundled Claude hook
-reported the session UUID to Herdr. `herdr pane get` and
-`herdr pane process-info` agreed on the session UUID and working directory
-through the hook report and foreground Claude launch. For this noninteractive
-run, `herdr agent list` returned no rows and the pane state was unknown.
-The headless MyGo test supplied an idle state and the known fixture project
-location. The production parent pilot exposed the verified child action and
-showed the recorded Read response. Back removed the child view. The visible
-text excluded the session UUID, transcript filename and fixture content.
+On 2026-11-26, the native candidate in `47faa42c` was tested with Claude Code
+using its existing login in a short Herdr pane. The Herdr session UUID and
+working directory matched the selected foreground process and the
+corresponding Claude PID metadata. The launcher passed that verified
+descriptor to an inactive Japanese AppKit pilot with a MyGo inspector. Native
+accessibility actions opened the selected parent and then its sole direct
+child from Claude's actual saved records. The child showed a Read operation,
+its recorded timestamp, and a recorded response. Back cleared the child and
+returned to the parent without exposing a repeat selection. The accessibility
+tree excluded the fixture name and contents, the transcript location, and the
+session UUID.
 
-A follow-up used the same isolated versions and synthetic replies in an
-interactive pane. `herdr agent list` and `herdr pane get` reported the same
-Claude session UUID and working directory. The foreground Claude PID matched
-the `claude agents --json` row in the disposable configuration root. The
-reduced status line matched that UUID, working directory, and the generated
-parent transcript path. While the startup permission dialog was open, Herdr
-reported `idle` and Claude reported `waiting`. After the synthetic turn, the
-headless MyGo test used the observed Herdr state and the matched location to
-open the child, display the recorded Read response and return to the parent.
-The launcher supplied these fields to the pilot.
-
-On 2026-11-26, the native candidate in `47faa42c` was tested with Claude
-Code using its existing login in a short Herdr pane.
-The Herdr session UUID and working directory matched the selected foreground
-process and the corresponding Claude PID metadata. The launcher passed that
-verified descriptor to an inactive Japanese AppKit pilot with a MyGo
-inspector. Native accessibility actions opened the selected parent and then
-its sole direct child from Claude's actual saved records. The child showed
-a Read operation, its recorded timestamp, and a recorded response. Back
-cleared the child and returned to the parent without exposing a repeat
-selection. The accessibility tree excluded the fixture name and contents,
-the transcript location, and the session UUID. The pane and pilot window
-were closed.
-
-On `5fe29343`, the connected launch accepted one supplied parent descriptor
-and a separate Claude CLI array on stdin. The signed fixture opened the
-Japanese Management view without activating or focusing the app. Its
-accessibility tree showed both sources and one saved-activity action. The
-action displayed the fictional parent's recorded Read response. Back
-restored both groups and removed the record. The fixture then closed normally.
-This check used the local MyGo inspector and fictional input.
-
-On `af162f77`, a signed Japanese AppKit fixture supplied the same session
-UUID and working directory in two snapshot rows with different fictional
-process IDs and in the verified parent. Both numbered location disclosures
-were operable. Only the parent exposed a saved-activity action. The action
-showed its recorded Read response, and Back restored both groups. The
-fixture stayed inactive and closed normally.
+**Connected launch and duplicate rows.** On `5fe29343`, the connected launch
+accepted one supplied parent descriptor and a separate Claude CLI array on
+stdin. On `af162f77`, with the same session UUID and working directory in two
+snapshot rows and in the verified parent, only the parent exposed a
+saved-activity action. Both checks used fictional input and the local MyGo
+inspector.
 
 ### Claude standalone session and subagent trial (2026-11-18)
 
-On 2026-11-24, Claude Code 2.1.327 ran in a disposable configuration against
-synthetic loopback replies. The sandbox refused a second port and an unrelated
-file. Separate runs produced a direct child and a nested pair. Claude wrote a
-metadata sidecar for each child. The direct sidecar's tool-use ID matched the
-parent tool result, which also named the child. The nested sidecar named its
-spawning agent and matched the tool call and response in that agent's saved
-records. The nested response omitted the child's structured ID. Its own saved
-file recorded the synthetic Read response. Both processes exited normally.
-This checks the installed producer and the matching fields with fixture data.
-It leaves live sidecar discovery and binding open.
+The full observation log is in git at `fa759188` (tag `v0.28.0`); this section keeps its conclusions.
 
-An overlay using the generated direct-child files tested the bounded parent
-suffix plus exact sidecar as a candidate. The matching files corroborated the
-visible launch. An incorrect tool-use ID, nested parent ID and oversized
-sidecar were rejected. A second parent had the same suffix and sidecar with
-a competing claim in the unread prefix. The candidate could not distinguish
-the two, while the complete projection rejected the conflict when it was in
-range. For the oversized input, the production entry displayed parent activity,
-reported the proof-size limit and withheld the child link. This rejects the
-bounded suffix and sidecar as a replacement for the complete uniqueness check.
+All trials used disposable configuration roots with synthetic (loopback or
+fictional) model replies and fixtures; no real account or transcript content
+was read.
 
-On candidate `ec6733a`, Claude Code 2.1.312 ran in an interactive PTY without
-Herdr, with a disposable HOME, a separate configuration root, hooks disabled,
-and synthetic model replies from a loopback fixture. In that root,
-`claude agents --json` returned the interactive session with the supplied
-full `sessionId`, matching `cwd`, and `idle` before the prompt and `busy`
-while the child request was held. In a different empty configuration root
-under the same HOME, the command returned an empty array and created
-`.claude.json` and `backups/`. The trial covers an interactive session and an
-empty-root contrast. It does not validate the earlier confinement controls,
-background sessions, actual account authentication, or all startup effects.
+**Sidecars (2026-11-24, Claude Code 2.1.327).** Separate runs produced a direct
+child and a nested pair, and Claude wrote a metadata sidecar for each child.
+The direct sidecar's tool-use ID matched the parent tool result, which also
+named the child. The nested sidecar named its spawning agent and matched the
+tool call and response in that agent's saved records. The nested response
+omitted the child's structured ID. An overlay tested the bounded parent suffix
+plus exact sidecar as a candidate: the matching files corroborated the visible
+launch, and an incorrect tool-use ID, nested parent ID and oversized sidecar
+were rejected. A second parent had the same suffix and sidecar with a competing
+claim in the unread prefix. The candidate could not distinguish the two, while
+the complete projection rejected the conflict when it was in range. For the
+oversized input, the production entry reported the proof-size limit and
+withheld the child link. This rejects the bounded suffix and sidecar as a
+replacement for the complete uniqueness check.
 
-`kae ls claude --places-only --json` returned the project directory holding
-the exact parent transcript. Its embedded session UUID and working directory
-matched the listing. Claude linked the saved parent `Agent` call to its tool
-result by tool-use ID. The result's `toolUseResult.agentId` matched the filename
-and embedded `agentId` of the child under the parent session's `subagents/`
-directory. The child records carried the same embedded parent `sessionId`,
-and the child transcript contained its own assistant record after the run.
-The parent result had `status: async_launched`, which establishes the
-delegation link and launch, with completion requiring separate evidence.
+**Interactive session list (candidate `ec6733a`, Claude Code 2.1.312; repeated
+on 2026-11-21 with 2.1.323 and `CLAUDE_CODE_PROJECT_DIR_NAME=fixture`).** In an
+interactive PTY without Herdr, with a disposable HOME, a separate configuration
+root and hooks disabled, `claude agents --json` returned the interactive
+session with the supplied full `sessionId`, matching `cwd`, and `idle` before
+the prompt and `busy` while the child request was held. In a different empty
+configuration root under the same HOME, the command returned an empty array and
+created `.claude.json` and `backups/`.
 
-On 2026-11-21, the standalone trial was repeated with Claude Code 2.1.323
-and `CLAUDE_CODE_PROJECT_DIR_NAME=fixture`. In the populated configuration
-root, the listing returned the expected UUID and CWD as `idle` and then
-`busy`. Its PID, owner and controlling terminal matched the disposable
-process. An empty configuration root returned no rows and created
-`.claude.json` and `backups/`. The parent transcript was written under
-`projects/fixture/`. The parent tool result again linked by ID to the child
-filename and embedded child ID. The child carried the parent session UUID.
+**Saved lineage.** `kae ls claude --places-only --json` returned the project
+directory holding the exact parent transcript. Claude linked the saved parent
+`Agent` call to its tool result by tool-use ID. The result's
+`toolUseResult.agentId` matched the filename and embedded `agentId` of the
+child under the parent session's `subagents/` directory, and the child records
+carried the same embedded parent `sessionId`. The parent result had
+`status: async_launched`, which establishes the delegation link and launch,
+with completion requiring separate evidence. A matching child `Read` result in
+the sidechain records establishes the recorded read, while the child's final
+outcome remains unknown; the fixture projector excludes the `api-request-blob`
+trace copy.
 
-A macOS preview harness passed that exact parent file to the native timeline
-with its known UUID and launch directory. The 360-point Japanese preview
-rendered a coordination request, its response and a coverage gap, then
-closed. Child linkage was checked separately in the fixture. This trial
-covers disposable roots and synthetic model replies.
-
-A second isolated Claude Code 2.1.323 run let the child read a disposable
-file. The child's assistant request and user result carried the same tool
-ID, parent session UUID, child ID, launch directory and sidechain marker.
-The parent transcript had no Read request. The child transcript also had an
-`api-request-blob` copy of the same result without a launch directory or
-sidechain marker. The fixture projector uses the sidechain messages and
-excludes the trace copy. A matching result establishes the recorded read,
-while the child's final outcome remains unknown.
-
-An isolated interactive run with Claude Code 2.1.323 and
-`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2` exercised a child delegating to a
+**Nested delegation (Claude Code 2.1.323,
+`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2`).** A child delegated to a
 grandchild. Claude saved their transcripts under the same `subagents/`
 directory. The main transcript's paired `Agent` result identified the direct
-child. The direct child's transcript contained a separate paired `Agent`
-result identifying the grandchild. Each link carried `status: async_launched`.
+child. The direct child's transcript contained a separate paired `Agent` result
+identifying the grandchild, and each link carried `status: async_launched`.
 The grandchild's transcript contained its own matched `Read` request and
-response, with the same main session UUID and working directory and the
-grandchild's own actor identifier. The main transcript contained no direct
-launch for the grandchild. The run used a disposable configuration and
-loopback model fixture, as in the direct-child trial.
-On `51d7eb9`, the fixture replay projected the direct child and returned no
-binding when given the grandchild as a direct child of the main transcript.
-The nested fixture was then replayed in the 360-point Japanese macOS preview.
-The grandchild appeared under its spawner. Its detail showed the full
-parent trail and the grandchild's `Read` request and response.
+response, and the main transcript contained no direct launch for it. On
+`51d7eb9`, the fixture replay returned no binding when given the grandchild as
+a direct child of the main transcript. On `e7647d4`, the verified nested link
+and matching Read were preserved; separate fictional sibling records with a
+shared tool-use ID stayed with their own actors, and missing and competing
+parent links withheld the affected child.
 
-Replaying those saved fixture bytes on `e7647d4` preserved the verified nested
-link and the matching Read. Separate fictional sibling records with a shared
-tool-use ID stayed with their own actors. Missing and competing parent links
-withheld the affected child.
+**Siblings and continuation (2026-11-22, Claude Code 2.1.323, no Herdr, private
+PTY).** The test used the documented
+[`CLAUDE_CODE_TMPDIR`](https://code.claude.com/docs/en/env-vars) to keep
+Claude's temporary files under the test root. Two sibling agents
+overlapped at the mock provider and each saved a completed Read with the same
+tool-use ID. The parent recorded distinct `async_launched` results binding the
+two actors. The next parent turn used the exposed `SendMessage` tool to
+continue the first child. Its additional Read was saved under the original
+actor in the same file and inode, preserving the original byte prefix. The
+current projector gave each sibling only its own Reads and kept the continued
+Read on the first sibling. This verifies the saved lineage and replay for the
+tested client and mock replies. A separate [saved-work check](#claude-saved-work-preflight-2026-11-18)
+covers a live Herdr session supplied by a launcher.
 
-On 2026-11-22, installed Claude Code 2.1.323 ran without Herdr in a private
-PTY against a loopback model fixture. The test used a disposable configuration
-and the documented [`CLAUDE_CODE_TMPDIR`](https://code.claude.com/docs/en/env-vars)
-to keep Claude's temporary files under the test root. Before launch, the
-isolation control passed a write inside the fixture and a connection to the
-mock provider, and rejected the outside canary, a second local port and fork.
-Two sibling agents overlapped at the mock provider and each saved a completed
-Read with the same tool-use ID. The parent recorded distinct `async_launched`
-results binding the two actors. The next parent turn used the exposed
-`SendMessage` tool to continue the first child. Its additional Read was saved
-under the original actor in the same file and inode, preserving the original
-byte prefix. The current projector gave each sibling only its own Reads and
-kept the continued Read on the first sibling. The harness reaped the confined
-process after forced termination. This verifies the saved lineage and replay
-for the tested client and mock replies. A separate [saved-work check](#claude-saved-work-preflight-2026-11-18)
-covers a live Herdr session supplied by a launcher. Automatic discovery remains open.
-
-A signed, instrumented Native build on `c11020a` replayed byte-identical copies
-of these Claude-generated transcripts through the explicit Management parent
-entry with a fictional Herdr observation. Both child actions were visible.
-Separate launches selected the continued child in Japanese and the sibling in
-English. The continued child showed two recorded Read responses. The sibling
-showed one. Native accessibility actions opened each record view and returned
-to the parent, clearing the child's rows and consuming that window's one read.
-The accessibility tree exposed no fixture filenames or tool-use IDs. Both
-windows stayed inactive and unfocused, closed normally and left the test files
-byte-identical. This covers the window's projection and cleanup for the saved
-fixture. Live source selection and VoiceOver speech remain open.
-
-On 2026-11-22, a disposable Management overlay on `e2fd6b4` exercised the
-existing Claude parent entry with fictional files at exact paths. Opening the
-parent and expanding its links left the child file untouched. Choosing one
-verified direct child opened its own records, and Back restored the parent and
-the originating control in the headless UI. Missing, malformed and mismatched
-child files preserved the parent view. This fixture used synchronous reads.
-
-An instrumented signed build from `fd8f70d` opened an inactive Management
-window with fictional parent and child files. It exercised one explicit child
-action, displayed two reduced child rows and returned to the parent. The Back
-action cleared the child rows and left no second action available. The window
-closed without taking focus. Separate runs closed, hid or minimized the
-inactive window with a child open and confirmed row disposal. Selecting the
-Account section in that window also disposed of the child rows. A 360-point
-headless keyboard fixture reached the last of several equal-time child choices,
-opened it and restored disclosure focus on Escape. Delayed and queued results
-were exercised in lifecycle tests.
-
-A separate run of that build matched one existing Herdr parent's launch scope.
-Its parent file exceeded the complete-input window, so no eligible child action
-appeared and no child transcript opened. The inactive window closed and the
-probe retained counts and fixed statuses. The pilot exposes one bound session.
+**Native windows (fictional files, signed instrumented builds).** Replaying
+these transcripts (`c11020a`) through the explicit Management parent entry
+showed both child actions, with the continued child showing two recorded Read
+responses and the sibling one. Missing, malformed and mismatched child files
+preserved the parent view (`e2fd6b4`), and closing, hiding or minimizing the
+inactive window with a child open disposed of the child rows (`fd8f70d`). A
+run against one existing Herdr parent whose file exceeded the complete-input
+window showed no eligible child action. The pilot exposes one bound session.
 The [saved-work check](#claude-saved-work-preflight-2026-11-18) also covers a
-short live parent whose direct child could be verified.
+short live parent whose direct child could be verified. A signed, instrumented
+window replaced one fictional binding with another while the first child
+records were visible. The replacement cleared the child and opened only the
+second parent's Search record. The window kept the one-child allowance consumed,
+stayed inactive and unfocused, and closed normally. The instrumented transition
+does not add a multi-session live entry point. On `c68f6c2`, the delegation
+proof at 8 MiB, one byte over the cap and with a conflicting delegation outside
+the displayed tail preserved the parent view and withheld the affected child.
 
-A signed, instrumented window replaced one fictional binding with another
-while the first child records were visible. The replacement cleared the
-child and opened only the second parent's Search record. The window kept the
-one-child allowance consumed, stayed inactive and unfocused, and closed
-normally. Native view tests also cover a queued child result and keyboard
-focus on the replacement row. The instrumented transition does not add a
-multi-session live entry point.
+**Same-directory collision (2026-11-22, Claude Code 2.1.323).** Two
+independently started interactive clients ran in the same disposable working
+directory. Under the read-only observation policy, `claude agents --json`
+returned both rows with distinct PIDs and session UUIDs. A signed Japanese
+window gave only the row with the launcher's matching PID, UUID, working
+directory and supplied file binding a saved-activity action, while both rows
+stayed visible. Wrong PID, working directory or UUID and a duplicate UUID with a
+different PID were rejected before opening a window.
 
-On `c68f6c2`, synthetic tests exercised the extended delegation proof at 8 MiB,
-one byte over the cap and with a conflicting delegation outside the displayed
-tail. The cap and conflict cases preserved the parent view and withheld the
-affected child. A signed, instrumented Native fixture with a 2,462,103-byte
-parent opened one direct child and showed two reduced rows. Back cleared those
-rows, then the window closed. It stayed inactive and unfocused. The confirmed
-Herdr parent's file size was above 8 MiB at the metadata preflight. No transcript
-content was read in that preflight. Live direct-child acceptance remains open.
-
-A follow-up on 2026-11-22 ran two independently started Claude Code
-2.1.323 interactive clients in the same disposable working directory
-with loopback model replies. Under the read-only observation policy,
-`claude agents --json` returned both rows with distinct PIDs and session
-UUIDs. A signed, instrumented Japanese window gave only the row with the
-launcher's matching PID, UUID, working directory and supplied file binding
-a saved-activity action. Both rows stayed visible. Wrong PID, working
-directory or UUID and a duplicate UUID with a different PID were rejected
-before opening a window.
-
-The same window opened the matched parent's saved records and selected one
-of its two direct children. It rendered two recorded Read responses and
-discarded the child on return to Sessions. The window stayed inactive
-and unfocused and closed normally. The disposable configuration tree was
-unchanged during observation, and the launcher reaped both clients. This
-covers a same-directory collision using the installed CLI with a confined
-fixture. It does not establish how to discover or verify a live multi-session
-configuration root.
-
-On 2026-11-23, a signed Japanese connected Management fixture supplied one
-standalone status-line binding. Its explicit parent action showed a recorded
-tool error, and Escape cleared the records and returned focus to the action.
-The view showed status-line provenance and withstood the check for absent child
-controls. The instrumented window stayed inactive and unfocused. Both the
-descriptor and transcript were fictional.
-
-On 2026-11-24, a standalone Claude session supplied the reduced status-line
-binding for one live parent. The read-only agent list and process metadata
-matched the session and launch directory independently. The exact parent
-contained several lines over the per-line limit. The Japanese in-process view
-showed one command with a recorded response through the bounded projection,
-then discarded it and restored focus on Back. This trial exercised the live
-file and standalone route through the view harness.
-
-The standalone and connected Sessions entries were then opened in signed,
-instrumented Japanese AppKit windows from `ca74301e`. Both used that same
-status-line observation and approved parent transcript. The connected entry
-used a fictional quota CLI. The work-record action received focus, and
-app-local Enter opened the saved activity with a recorded command response.
-App-local Escape removed the records and restored focus to the action.
-The accessibility trees omitted the checked session identifier, transcript
-path and command string. The windows stayed inactive and closed.
-
-With the read policy narrowed to the registry directory, the installed CLI
-failed to start the listing even though a control could read the target
-registry file. A temporary bootstrap home with a registry link and minimal
-fictional settings allowed startup from that home but did not reproduce the
-two observed rows. Passing the real fixture working directory instead
-produced a permission error while reading that directory. The narrowed
-policy continued to deny file writes, the configuration canary and both
-network probes. Neither check used a real home.
-
-A separate disposable macOS reader observed the two interactive clients
-directly through the owned registry directory. It compared the named PID
-with the running process's UID, executable and kernel start time. It also
-checked file identity and refused symlinks. The observer passed controls
-for registry reads, denied configuration-canary reads, denied writes and
-denied both network probes. Both running entries appeared. In separate
-controls the reader withheld a record claiming a different executable, a
-timestamp from before the named process started, a symlink and a retained
-record for an exited PID. These checks used a disposable registry and
-did not establish a saved-transcript binding.
-
-A follow-up on `fb7b51a` compared the reported working directory with macOS
-`PROC_PIDVNODEPATHINFO` before and after reading each disposable registry entry.
-Both interactive Claude Code 2.1.323 entries matched the kernel directory.
-Changing only one entry's reported directory withheld that entry while its
-Claude process was still running. The observer's control allowed registry
-reads and denied configuration-canary reads, writes and both network probes.
-Configuration-root selection still requires separate evidence.
-
-A signed Japanese fixture received the reduced snapshot through stdin.
-It displayed the work locations, observation time and idle or unknown
-states. No saved-activity action or raw UUID appeared in the accessibility
-tree. The window stayed inactive and unfocused, closed normally and the
-configuration tree remained unchanged. This checks the metadata-only
-route from a confined fixture. Actual root selection and live activation
-remain separate checks.
-
-The [supplied Claude session list](../desktop/PILOTS.md#supplied-claude-session-list)
+**Status line, registry reader and snapshots (2026-11-23 and 2026-11-24).** A
+standalone Claude session supplied the reduced status-line binding for one live
+parent; the read-only agent list and process metadata matched the session and
+launch directory independently. With the read policy narrowed to the registry
+directory, the installed CLI failed to start the listing even though a control
+could read the target registry file. A separate disposable macOS reader
+observed the two interactive clients directly through the owned registry
+directory, comparing the named PID with the running process's UID, executable
+and kernel start time; it withheld mismatched, pre-start, symlinked and
+exited-PID records. A follow-up on `fb7b51a` compared the reported working
+directory with macOS `PROC_PIDVNODEPATHINFO`. The
+[supplied Claude session list](../desktop/PILOTS.md#supplied-claude-session-list)
 also accepted output from installed Claude Code 2.1.327 observing an
-interactive process in a confined, disposable launch root. The signed Japanese
-window displayed the reported work location and its import time while
-inactive and unfocused. The accessibility tree withheld the session identifier
-and any saved-activity action. The fixture closed the window and reaped its
-Claude processes. Separate fictional window trials verified dismissal on app
-hide, window hide and minimize.
+interactive process in a confined, disposable launch root.
 
-On 2026-11-23, an overlapping macOS sandbox rule denied opening both the
-fixture and live registry directories. Excluding the permitted paths from
-that deny rule opened both directories while a fixture parent directory
-remained blocked. A separate probe then allowed only the registry directory
-and the file for the selected Herdr foreground Claude PID. It matched the
-exact conversation UUID and working directory, checked the registry start
-time against the process start, and rechecked the foreground identity after
-reading. A fixture denied access to a neighboring registry file. The live
-receipt kept only match results. No transcript or account data was read, and
-the result does not establish the saved project component or transcript path.
+**Live Herdr foreground process (2026-11-23 to 2026-11-25).** A restricted
+probe matched the exact conversation UUID and working directory of the selected
+Herdr foreground Claude PID. A macOS descriptor probe found no open descriptor
+for its UUID under the default root that held its registry entry (window from
+`9cc09d1f`; no transcript opened). On 2026-11-25, Claude Code 2.1.327's
+`claude agents --json --cwd` returned a row matching the verified live Herdr
+PID and session UUID while networking and file writes were denied. The matched
+row supplied no transcript path. The official listing establishes a
+corroborating live row in this setup.
 
-The same restricted probe supplied a matched live row to the signed Japanese
-session snapshot over standard input. The accessibility tree showed the short
-work location, import time, standard-input source and unknown process state.
-The view kept the unverified scope label and exposed neither a session ID nor
-a saved-activity action. The app opened and closed inactive and unfocused,
-and the instrumented launch exited successfully.
-
-On 2026-11-23, a macOS descriptor probe recognized a fixture transcript
-while its owner held the matching path open. It returned no match after
-close, for a different UUID or root, or for a nested subagent path. In the
-selected live Herdr foreground Claude process, the same probe found no open
-descriptor for its UUID under the default root that held its registry entry.
-The foreground identity matched before and after the sample. This probe
-queries open-file metadata only. It leaves the live transcript path unknown.
-
-On 2026-11-24, a signed instrumented Japanese window from `9cc09d1f`
-displayed the combined Sessions input using an actual Herdr Claude observation
-and its matching registry entry. The foreground process, full session ID,
-working directory and startup time matched across the restricted registry read.
-The native window exposed both source groups and the missing-binding status.
-The accessibility tree omitted the raw ID and the saved-activity action.
-The open-file metadata check yielded no matching transcript handle. No
-transcript was opened. The foreground Claude process stayed the same and
-the inactive window closed normally.
-
-On 2026-11-25, Claude Code 2.1.327's `claude agents --json --cwd` returned a
-row matching the verified live Herdr PID and session UUID while networking and
-file writes were denied. The matched row supplied no transcript path. Herdr
-and the kernel still reported the same foreground identity after the read.
-The official listing establishes a corroborating live row in this setup.
-The explicit saved-activity action still requires a transcript binding.
+**Not verified or still open.**
+- Live sidecar discovery and binding; automatic discovery; configuration-root
+  selection and how to discover or verify a live multi-session root.
+- The earlier confinement controls, background sessions, actual account
+  authentication and all startup effects of the session list.
+- The live transcript path and saved project component (no transcript content
+  was read); the explicit saved-activity action still requires a transcript
+  binding. The registry checks did not establish a saved-transcript binding.
+- Live direct-child acceptance, live source selection and VoiceOver speech.
 
 ### macOS terminal destination preflight (2026-11-18)
 

@@ -7329,9 +7329,9 @@ account's managed store, and moved the active account in `kae ls`; afterwards
 `settings.json` was back to its starting bytes and `/oauthAccount` named the
 starting account again. `kae relogin claude side --yes` (an inactive account,
 shared-config scope) opened the account's dedicated Chrome profile with the
-official sign-in tab; the first run was interrupted with SIGINT before the
-operator saw the window and exited 1 with `unsafe_refused`
-(`browser_verification_failed`), and the second exited 0 with `status`
+official sign-in tab; the first run was interrupted with SIGINT when the
+operator asked for the sign-in again, and that interrupted run exited 1 with
+`unsafe_refused` (`browser_verification_failed`); the second exited 0 with `status`
 `applied` after the operator signed in, updating that account's
 `shared_config_login_at` in `kae ls`.
 

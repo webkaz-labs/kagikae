@@ -104,7 +104,9 @@ func TestSettingsRenewalRenders(t *testing.T) {
 				if dark {
 					appearance = "dark"
 				}
-				writeTestPNG(t, dir, fmt.Sprintf("settings-renewal-%s-ja-%s-%d", state.name, appearance, width), tt.Image())
+				if dir != "" {
+					writeTestPNG(t, dir, fmt.Sprintf("settings-renewal-%s-ja-%s-%d", state.name, appearance, width), tt.Image())
+				}
 			}
 		}
 	}

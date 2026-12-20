@@ -10,6 +10,9 @@ commit gate and the smoke procedures beside the surfaces they check.
 **Every result is recorded here, under the check it settles, naming the exact
 candidate revision it was run against and the release tag when one exists.** This
 document owns the results; results recorded elsewhere are invisible to the next run.
+Superseded candidate records and uncited trials are removed, and long observation
+logs are condensed to their conclusions; git history keeps the full text, and a
+condensed section names the commit that holds it.
 
 ## Desktop app with stable CLI — synthetic ZIP trial (2026-12-10)
 
@@ -806,220 +809,6 @@ The app was left running; actual panel opening, native popup/keyboard interactio
 and live switching remain unverified. Synthetic interaction/renders and the full
 native race tests do not close those acceptance items.
 
-### List-first inert interaction and accessibility
-
-The native build from `b2ecbec`, still using MyGo v0.9.1, was opened with
-`--window` and an inert CLI fixture in an isolated home. Codex's standard computer
-use obtained actual macOS accessibility buttons, descriptions, scroll areas and
-the restart checkbox value. Its accessibility click opened the codex/side review;
-Back followed by Enter reopened the same target with leave-running selected.
-Applying to the fixture showed a busy state; returning to the list retained
-progress and disabled conflicting actions. Reopening showed the completed result
-and its original target/policy. The fixture changed only its private state.
-
-Agent Desktop had failed to resolve this window's accessibility element. The
-successful standard-tool read and action establish that this observation does
-not mean MyGo lacks native accessibility. VoiceOver, complete keyboard traversal,
-tray hide/reopen and Quit during Apply remain unverified by these interactions.
-
-On `b6687d5`, Agent Desktop 1.3.0 found the signed, inactive Japanese fixture
-window and returned `window_without_accessibility_element` for its snapshot.
-Its menu-bar extras query returned `ELEMENT_NOT_FOUND`. A separate
-`AXUIElementCopyAttributeValue` call for the exact same process returned an
-entry in `AXWindows`. A follow-up checked its role and title and identified it
-as the application object. A plain AppKit accessory window reproduced the
-same result. The fixture's AppKit view exposed named buttons within the process
-after its first render. The external check skipped the press on the
-application object. Both fixtures used fictional data.
-VoiceOver speech and menu-bar interaction remain open.
-
-The polished native build from `817db6e`, using MyGo v0.9.2, was also opened
-against the inert fixture. Actual screenshots showed the circular switch actions
-and provider-marked review. After removing an extra no-argument instance of the
-same temporary bundle, standard computer use obtained the AX tree, opened the
-codex/main review, observed a matching preview with Apply enabled and opened its
-plan-details disclosure. Back restored the source action; Enter and Space each
-reopened that target. The earlier lookup timeout does not establish a MyGo AX
-regression. This run did not exercise VoiceOver or a full keyboard traversal.
-
-The inert app then accepted a graceful quit with verified process exit. The
-same native build and its exact-candidate CLI were launched without `--window`
-for real-data menu-bar use. Process metadata confirmed one app and its owned
-`quota watch --json` child. No real-account preview or Apply was performed.
-Tray hide/reopen and Quit during Apply remain separate acceptance items.
-
-On 2026-11-21, a normal-window fixture built from `01f717f` with MyGo v0.10.0
-exposed separate AppKit account disclosures. The active account's `AXHelp`
-included `No reading`, `Unknown usage` and `Active (global)`. The measured
-account's `AXHelp` included `5h 0%` and its reset time. The visual layout
-showed both `No reading` and `0%`. Neither disclosure exposed child elements.
-A standalone test meter exposed `AXProgressIndicator` and value `0`, verifying
-that the probe could detect that role. This was an in-process read of AppKit
-elements in a temporary home. The app exited normally. External AX delivery,
-physical keyboard traversal and VoiceOver remain separate checks.
-
-An inactive signed Japanese AppKit fixture exposed the four management tabs,
-their selected state and the active tab's relationship to its named panel.
-Right, End and Home sent through the window's automation interface switched
-the panel and reported focus on the new tab. An inert Account preview failure
-exposed an alert and a retry action. The fixture ran one dry run and closed
-while inactive. The view tester verifies the one combined announcement. Native
-VoiceOver speech and physical keys remain separate checks.
-
-An inactive normal-window fixture on `90facf1` with the account label change
-exposed `codex / main · Active (global) · No reading` and
-`codex / side · 5h 0%` on the two AppKit disclosures. Their native disclosure
-values stayed `0` while closed. Reset and credential details remained in
-help. The before and after window captures matched, and the probe observed
-no app activation before it exited. This checks AppKit's labels and states.
-Actual VoiceOver speech and navigation remain open.
-
-On 2026-11-21, a normal-window trial used the Back labels from `cc3a4d5`
-and one synthetic CLI forecast. The inline account detail showed `Accounts`
-with the AppKit accessibility name `Back to account list`. The forecast detail
-showed `Outlook` with the name `Back to quota outlook`. An in-process AppKit
-press on each button returned to the originating account or forecast event and
-restored its reported accessibility focus. The window was unfocused and the
-probe captured a frame at each stage to expose the updated view. It exited 0.
-The trial covers the native button actions and names. The focused-view test
-covers one-press Escape. Physical input and normal foreground redraw remain
-separate checks.
-
-### Switch decision context and resident update (2026-11-18)
-
-An isolated inert harness preserved the production switch views from `1ace85a`
-and added publication-stage diagnostics. The normal window showed the target,
-leave-running default and resident effects without opening plan details. Changing
-the restart permission invalidated Apply; an explicit preview produced the new
-plan. After raising the window, preview and fake Apply results appeared without
-another key press, with CLI-reported resident outcomes kept distinct from the
-unverified existing sessions. Only fictional in-memory fixture state changed.
-
-Before raising that window, both accessibility and keyboard preview actions
-reached mutation and invalidation, but its view did not rebuild until input or
-Raise. MyGo v0.9.2's `ui/runtime.go` `holdFrame` suppresses occluded
-frames except after input. The foreground comparison supports occlusion as an
-explanation for this run; it does not establish a general queue or SDK defect.
-No SDK workaround was adopted. VoiceOver and menu-bar panel interaction remain
-outside this normal-window check.
-
-A signed switch fixture on `8003c40` exercised the keyboard model against
-the real CLI and fictional Codex accounts. Leave running was the default.
-Changing restart permission immediately cleared the prior plan and disabled
-Apply. An explicit dry run produced the matching replacement. Back and Escape
-restored the source row's action. The native inactive window did not reach
-that action by Tab. The fixture sent only dry runs and retained its files.
-
-On 2026-11-22, a signed fixture on `41e53c4` exercised the updated review with
-MyGo's keyboard tester and the actual CLI against fictional accounts. Return
-after the replacement preview opened Plan details, Tab reached Apply after the
-details closed, and Escape returned to the originating account action. The CLI
-received the leave-running and opt-in restart dry runs, and the fixture files
-retained their contents and metadata. The inactive AppKit window exposed an
-accessibility tree, but local native Tab events did not reach the originating
-action. The window closed without becoming active. Native keyboard traversal
-and VoiceOver remain open.
-
-An instrumented Japanese AppKit build on `e45af4d` used a fictional CLI and
-in-process Escape events. The first Escape collapsed quick-review details
-and kept Apply available. The next returned to the account list. Escape
-also collapsed the Account plan and kept Confirm available. The app and
-both windows stayed inactive at the sampled stages and closed normally.
-The CLI received two dry runs and no Apply. Focus restoration and preserving
-focus on the restart control during a replacement preview were tested in
-the view tester. Physical keys and VoiceOver were outside these checks.
-
-The operator then quit the older resident preview. Process inspection found both
-it and its owned watch absent. The signed native build from `b12c341`, with the
-existing CLI from `a323c1d`, was launched without `--window` under the same app ID.
-Process metadata confirmed one app and its owned CLI child; the launch log was
-empty at that check. This establishes launch and process ownership, not panel
-visibility, live switching or forecast accuracy. No real-account preview or
-Apply ran.
-
-A later signed `35efc39` build was launched in Japanese under the same resident
-app ID, still using CLI `a323c1d`. The previous owned app and watch exited before
-replacement. Process metadata confirmed one new app and its owned CLI child;
-the inspected launch log was empty. This verifies launch ownership, not panel
-visibility, live switching, timeline rollout or forecast accuracy.
-
-On 2026-11-24 the Japanese resident app moved from `400abb90` to the signed
-`15f331b8` bundle under the same app ID. AppKit reported the old app inactive
-with no visible panel before a normal quit. The old app and its watch exited.
-The replacement used the existing `7fc80226` CLI and the same local-only
-collection and current-activity project arguments. Process inspection found
-one resident app and one owned local-only watch. AppKit reported no activation
-or visible panel at the verification point. The startup log was empty. This
-verifies background launch and watch ownership.
-
-Later on 2026-11-24, the signed `49fb08f7` bundle replaced `15f331b8` with the
-same app ID and Japanese local-only settings. The previous app exited via a
-normal quit while inactive with its panel closed. AppKit and process checks
-found the replacement inactive with no visible panel and one owned local-only
-watch. The startup log was empty.
-
-On `65f1ed21`, a signed Japanese AppKit fixture supplied a fictional current
-weekly Codex response without a reset time. Outlook exposed the missing-reset
-message as an accessibility status. The window stayed inactive and unfocused
-and closed normally. The signed resident replacement used the same app ID and
-Japanese local-only arguments. AppKit and process checks found it inactive,
-with its panel closed and one owned local-only watch.
-
-On `2f971df1`, a signed inactive Japanese AppKit fixture at 360 points with
-large text showed Resume updates while a fictional task label paused the
-timeline. The in-process tester read the effect through accessibility help,
-activated the control and verified that the label cleared, focus stayed on
-Refresh, and the automatic update entry point accepted a later read. The fixture
-closed without activation. The resident replacement started with its panel
-closed and one owned local-only watch under the same app ID.
-
-The `059baacb` update used the signed index bundle build. Both bundled helper
-digests were present in the main executable and matched the shipped files.
-The Apple helper returned a result for fictional descriptors. An inactive
-probe with the same helper pins read the launching Codex session through the
-index and displayed partial saved activity. That observation supplied no
-eligible work-name descriptors and made no model request. The resident
-replacement kept the same app ID and Japanese local-only arguments. It started
-inactive with its panel closed and one owned watch.
-
-On `4c7bc40c`, the indexed bundle build emitted the signed bundle normally.
-Separate runs omitted one linker digest at a time while still packaging both
-helpers. Each exited with the missing helper's name and left the requested
-output directory absent. The check covers omitted digest bytes. The app still
-verifies each helper when it uses it.
-
-The signed `fea14e39` build replaced `059baacb` under the same app ID and
-Japanese local-only arguments. AppKit reported the old app inactive with its
-panel closed before a normal quit. Process inspection confirmed that the old
-app and watch exited. The replacement was inactive, with no visible panel,
-one owned local-only watch and an empty startup log. The Japanese forecast
-tooltips were rendered from fictional data in the headless tester. Physical
-tray interaction and VoiceOver speech are separate checks. The
-[live forecast check](#native-local-quota-outlook-with-existing-readings-2026-11-23)
-covers the numeric display.
-
-The signed `5fe29343` runtime bundle replaced `fea14e39` with the same app ID
-and Japanese local-only launch. AppKit and process inspection found the new app
-inactive with its panel closed, one owned local-only watch and an empty startup
-log. The previous app and watch had exited. The resident started without
-supplied Claude data. The Herdr metadata preflight found no Claude observation
-with a full session ID for the selected-parent trial, and opened no transcript.
-
-On `57450bf4`, an external macOS accessibility client read the Japanese
-switch-result button in a signed fixture. Its help contained one complete
-summary of the account, scope, restart policy and recorded outcome. The
-fixture used synthetic data, stayed inactive and unfocused, and closed
-normally. The resident then moved to the signed candidate under the same app ID
-and Japanese local-only arguments. AppKit reported the panel closed and the app
-inactive. Process inspection found one owned watch and an empty startup log.
-Spoken VoiceOver output remains a separate check.
-
-The signed `bbae5e26` bundle replaced `57450bf4` under the same app ID
-and Japanese local-only launch. Both helper files passed signature and linked
-digest checks. AppKit confirmed the resident inactive with the panel closed
-before and after replacement. The old app and its owned watch exited. The new
-resident had one local-only watch and an empty startup log.
-
 ### Global isolated switch with synthetic accounts (2026-11-21)
 
 A Japanese AppKit normal window from `670566b` exercised the native switch
@@ -1061,50 +850,6 @@ late-plan rejection. The AppKit trials used handler calls for activation.
 Native keyboard traversal, VoiceOver, menu-bar interaction for this flow,
 real-account switching and a new client's login after the mise prompt remain
 outside this evidence.
-
-### Global shared switch read by a new Codex client (2026-11-21)
-
-On `b2d701a`, a fixture captured two fabricated API-key accounts in a separate
-home with file storage. The installed Codex 0.169.0 `login status` returned the
-expected masked suffix for the outgoing account. After
-`kae use -s --json --no-restart codex main`, a newly started `login status`
-returned the expected target suffix, and the fixture's shared credential file
-matched the target. The report marked the fixture daemon absent, the running
-desktop app restart as opted out, and the session status as unknown. macOS
-sandboxing denied network access and reads and writes in the real user's home
-throughout the run. This verifies a new client's local read with restart disabled.
-In a separate fixture using the same kagikae candidate and Codex version, an
-already-running stdio App Server reported synthetic ChatGPT account `main`
-before and after `kae use -s --json --no-restart codex side` on the same
-connection. A fresh stdio App Server reported `side`, and the shared credential
-file continued to match `side` after the original server was queried again.
-`account/read` with `refreshToken: false` and `experimentalApi: false` exposed
-the user and workspace identifiers needed to distinguish the two accounts. In a
-separate protocol check, both values of `experimentalApi` returned the expected
-identifiers and left the synthetic auth files byte-identical.
-
-The App Servers could reach only a fixture loopback endpoint. The fixture
-substituted the desktop running-state check and observed no managed daemon.
-Both App Servers exited cleanly. Managed-daemon replacement, desktop app
-restart and real-account authentication remain separate acceptance checks.
-
-On 2026-11-23, the CLI built from `787ecf30` previewed a switch to a
-registered, non-active Codex account with `--dry-run --no-restart`
-and then with `--dry-run --yes`. Both plans succeeded. The daemon was
-absent and each plan warned about the unknown session state. The recorded
-account selection matched before and after the previews.
-
-A managed-daemon startup trial used the `43feb01` CLI, the same Codex version
-and synthetic file credentials. In the restricted test environment, Codex
-could identify its launched child using a fixture helper that read kernel
-process metadata for the fixture executable. Startup then failed before the
-control socket was ready. The upstream listener prepares a fixed host-local
-socket directory regardless of `CODEX_HOME` or `TMPDIR`. The fixture permits
-only sockets inside its isolated home, which is consistent with that failure.
-The fixture stop completed and the socket stayed unavailable. The trial did
-not reach the restart branch.
-[Codex 0.169.0 listener](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/app-server-transport/src/transport/unix_socket.rs#L93-L115)
-· [Host-local directory](https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/uds/src/daemon_directory.rs#L10-L23)
 
 ### Global shared switch read by a new Claude client (2026-11-22)
 
@@ -3248,51 +2993,6 @@ A named Herdr TUI 0.9.5 fixture detected Codex started through the same
 `--terminal-local` entry point. `herdr agent prompt` completed two turns.
 Closing the identified pane left the fixture's workspace root pane intact.
 
-### Herdr TUI orchestration launch with a symlinked Codex source
-
-On 2026-11-28, a local build of `7570c6ba` tried to start a registered
-file-login account in a disposable Git repository. The launch used
-`kae run --exec --shared-config --terminal-local --json codex side`
-with two additional `--pass-env` options for test paths. Herdr
-TUI and its server were both 0.9.5. The launch returned `unsafe_refused`
-for the symlinked `AGENTS.md` in the normal Codex home. The account's
-connection status was empty before and after. The parent never reached
-the Codex UI, so this run did not reach child launch or provider renewal.
-
-A later Herdr.app run on `23757be9` passed instruction validation. The real
-account's shared app-server timed out before the Codex UI appeared. Its
-SQLite backfill state had changed to `running` during the attempt. Codex
-0.172.0 indexes rollout metadata before opening its Unix listener. See
-[server startup](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server/src/lib.rs#L643-L824)
-and [state database initialization](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/state_db.rs#L87-L179).
-
-An isolated PTY comparison with Codex 0.172.0 used a private fixture home,
-fake credentials and blocked outbound IP traffic. Holding a synthetic
-SQLite backfill lease past the previous startup deadline reproduced exit 5
-on the installed build. With the fix, both compatible launches waited on
-the same starting process until it published its listener. Canceling the
-initiating launch and starting another also preserved that process.
-In a later Herdr.app run, the parent reached the terminal-local connection
-and a child launched without the login shell returned
-`launch_environment_mismatch`. The child environment was not captured.
-An isolated PTY test with Codex 0.172.0, fake credentials and blocked outbound
-IP traffic reproduced the refusal with synthetic launcher differences.
-Under the terminal-local allowlist, a parent and both children registered
-on the same engine. Changing only `HTTPS_PROXY` returned the same reason
-and named the variable without showing the fixture value.
-### Herdr.app launches two Codex children on one shared account
-
-On 2026-11-28, the operator's Herdr.app trial passed with locally installed
-kae `3ea00f28` and a registered account. A parent started by
-`kae run --exec --shared-config codex side -- codex` spawned two Codex children
-in independent worktrees. The account's connection report showed the parent
-and both children on the `terminal-local` route while both children were
-working. Each child completed its own initial turn and returned its own
-report. Each executor received a different child identifier via `--pass-env`
-and the same parent identifier and `KAE_ACCOUNT`. After cleanup, the account
-reported no connections and the original terminal list was restored. This
-trial covers launch, report delivery and executor environment isolation.
-
 ### Project Pin preview with synthetic bindings (2026-11-21)
 
 A disposable AppKit overlay of the Project preview on `b2d701a` used the actual
@@ -3634,132 +3334,12 @@ With candidate `5bfa8cc5`, the first terminal also ran through
 original rollout. This held for fictional accounts both within one
 workspace and across workspaces. The global credential stayed unchanged.
 
-### Resume a `kae run` conversation under another account
-
-On 2026-12-02, combined candidate `6f128404` ran stock Codex 0.173.0
-with fictional logins, temporary state and a loopback provider. After
-the outgoing terminal-local client exited normally, the same thread
-resumed through `kae run --terminal-local` under the selected account.
-A terminal already on the destination server stayed open and completed
-another turn. Connection status reported the resumed thread on the
-destination account and the default credential stayed unchanged.
-
-The macOS loopback trial also used `kae run --terminal-local --resume
-<thread-uuid> codex side` with stock Codex 0.173.0. The resumed thread
-and the already-open destination terminal each finished a turn under the
-destination account. The default login and its daemon state stayed unchanged.
-The December 2 loopback repeat held a fictional provider response in flight.
-The account-scoped connection report returned `idle`, `active`, then `idle`
-for the same thread and controller. Filtering by another PID removed the
-connection row while preserving the thread-level report.
-
-With stock Claude Code 2.1.332, a separate loopback trial launched
-account `main` through `kae run` and reopened its session under account
-`side` through the native `--resume` flag. The resumed request included
-the prior turn and used the destination login. The client denied a
-fixture Bash call under the passed permissions before and after resume.
-The macOS loopback rerun used `kae run --exec --no-prompt --resume
-<session-id> claude side` with its fixture permissions in the shared user
-settings. The resumed request retained the previous turn, used the
-destination credential and still refused the fixture Bash call. The client
-exited normally.
-
-On 2026-12-03, both loopback trials passed with the CLI from the local
-menu-bar installation. Its Go build information identified clean revision
-`1a9a3495`. The Claude 2.1.332 Enterprise fixture kept the original conversation
-history and rejected the same Bash request before and after the handoff.
-The Codex 0.173.0 fixture resumed the same thread with the destination account,
-while a terminal already on that account completed another turn.
-Both used temporary homes and fictional logins.
-
-These trials cover account selection, conversation continuity and the
-shared-server and permission cases above. Pane reuse, waiting for a
-safe boundary in an orchestrator, and recovery when a relaunch fails
-require end-to-end checks by the orchestrator.
-
 ### Menu-bar Pin keyboard preview (2026-11-25)
 
 The operator opened the Pin preview with the keyboard from the Japanese
 menu-bar prototype. Escape closed the preview and returned focus to
 「作業先の固定変更を確認」. This preview trial leaves VoiceOver speech
 and live Apply unverified.
-
-### Project Pin Apply with synthetic bindings (2026-11-21)
-
-The `e5770f0` Project view was exercised in English and Japanese AppKit
-windows against the `43feb01` guarded CLI. An in-process keyboard harness
-selected the account, previewed its effects and invoked a single Apply from
-the reviewed project directory. The harness then hid management and observed
-the confirmed account and mode after completion. An independent CLI read
-reported the new binding in the selected directory and the original binding
-in the sibling directory. The sibling tree and fixture configuration retained
-their contents, modes, modification times and symlink targets. The windows
-stayed inactive and closed on exit. Physical keys, menu-bar interaction,
-VoiceOver speech and real-account Apply remain separate acceptance checks.
-
-On `0a08cd9`, a separate inactive AppKit fixture changed a comment in the
-selected project's binding fragment after preview. The guarded CLI refused
-Apply from both the Japanese and English views. The preview cleared and
-keyboard focus moved to Reread. A simulated Space reloaded the selected project.
-Independent CLI readback confirmed the original bindings in both fixture
-directories. Across the project trees, configuration and account stores, the
-planned comment edit was the sole change.
-
-On 2026-11-22, an instrumented AppKit fixture on `f8a5adf` exercised stale Pin
-reviews in English and Japanese. It changed the selected fixture's fragment
-after preview. The app sent one guarded Apply and the actual CLI returned a
-refusal. An explicit reload reread the selected project, and the account picker
-was reachable afterward in the in-process tester. Separate CLI readback
-confirmed both original bindings. The selected and sibling fixture trees,
-configuration and data matched the expected state after the injected edit.
-Before reload, both native accessibility trees exposed the refusal message and
-reload control. Both runs exited with inactive windows.
-
-The keyboard handoff on `877bc0c` used the same guarded refusal in English and
-Japanese. With the AppKit window inactive, a fresh Space in the in-process
-tester started reload directly after the refusal. The actual CLI reread the
-selected project, and both original bindings remained in place. Separate
-view tests exercised held Space and Enter across completion and preserved focus
-when the user moved it during Apply. Physical key delivery and VoiceOver
-speech remain open.
-
-On 2026-11-22, an ad-hoc signed AppKit fixture on `3eecb95` used the MyGo
-automation socket to preview a fictional Japanese binding, focus Apply within
-the fixture and invoke its accessibility press action. The fixture reader
-and switcher verified the preview and guarded Apply arguments. After refusal,
-the automation tree exposed the notice and reread action. Its focus field
-did not identify the reread action. The window remained inactive and non-key
-and closed normally. VoiceOver cursor movement and speech remain open.
-
-The `e79a453` fixture exposed the Japanese refusal notice in the reread
-button's accessibility description. With Apply focused in the fixture,
-Space delivered through the MyGo automation socket moved the fixture's focus
-to Reread after refusal. The semantic press left Reread unfocused. Both runs
-verified the guarded Apply arguments and closed the window while it was still
-inactive and non-key. Physical key delivery and VoiceOver navigation and
-speech remain open.
-
-On 2026-11-24, an inactive Japanese AppKit fixture for `5d827c5a` used
-the actual CLI with two synthetic bindings. The automation tree exposed
-the Close button and its help naming the Preview action. An app-local press
-closed the preview, restored focus to Preview and left both bindings
-unchanged. The fixture exited normally. The signed Japanese resident was
-replaced with the same change using its existing CLI and one local-only
-watch. The updated resident stayed inactive with the panel closed.
-
-On 2026-11-23, the signed Japanese AppKit fixture applied a guarded rebind
-using the real CLI and synthetic accounts. An explicit reread confirmed the
-applied account and mode for the selected project. A separate run changed
-that fixture binding through the CLI before reread and displayed the mismatch.
-The MyGo automation tree exposed each result in the Project read control's
-accessibility description. Both runs preserved the sibling project tree and
-its binding. The windows closed inactive.
-
-A separate inactive AppKit fixture discarded the successful CLI Apply reply
-after the guarded write in a temporary home. In two runs, the explicit reread
-reported a matching recorded binding and a different recorded binding. Both
-messages kept the Apply outcome unconfirmed and appeared in the read control's
-accessibility description. The sibling project tree and binding stayed intact.
 
 ### Native folder binding, Profiles and ChatGPT quit hint on the real app (2026-12-18)
 
@@ -3811,48 +3391,6 @@ memory equivalence or a causal before/after reduction. Foreground panel use,
 startup peak and shared/GPU/service cost were not measured; another sample can
 change these values. This resident sample is separate from the executable-size
 trial and does not establish a RAM benefit from the smaller build.
-
-### MyGo upgrade resource comparison (2026-11-19)
-
-On one M4 Mac, isolated Japanese fictional-data fixtures used the same app
-source at `39b90b2` and `0b270e0` with the corresponding modules. Each version
-ran three times in the tray with the panel unopened and once with the regular
-overview visible. The fixtures made no CLI calls and quit after the last
-sample. Process memory uses `proc_pid_rusage` v4. Idle CPU is the change in
-`getrusage` user plus system time over about five seconds, as a percentage of
-one core. Ready time runs from entry into `run` to the fixture sample after
-native setup in `WhenReady`.
-
-| MyGo | Mode | Ready (ms) | RSS at 7 s (MiB) | Physical footprint at 7 s (MiB) | Idle CPU |
-|---|---|---:|---:|---:|---:|
-| 0.9.2 | Tray median | 89 | 90.8 | 22.9 | 0.047% |
-| 0.10.0 | Tray median | 94 | 91.8 | 23.2 | 0.039% |
-| 0.9.2 | Visible window | 101 | 106.7 | 48.4 | 0.057% |
-| 0.10.0 | Visible window | 99 | 104.8 | 36.0 | 0.062% |
-
-Window peak physical footprint was 93.7 and 94.5 MiB in the single launches.
-The uninstrumented stripped executables measured 11,358,498 and 11,393,666
-bytes with Go 1.27.4, `-buildvcs=false`, `mygo_noinspector` and `-trimpath`.
-These samples compare short app-only runs. Disk-cold launch, first paint,
-interaction, collector, model-service and long-running costs remain unmeasured
-in this comparison. A single visible-window sample cannot establish a memory
-improvement from the upgrade.
-
-### MyGo v0.10.0 tray resource comparison (2026-11-21)
-
-On 2026-11-21, the same resource fixture compared `54137fe` with `0b270e0` on
-the same Mac. Both used the identical MyGo v0.10.0 module and Go 1.27.4. Each
-revision ran three times with the tray panel unopened, no CLI child, and an
-isolated home. Launch order alternated and every fixture quit normally.
-The instrumented tray medians and separate uninstrumented stripped sizes were:
-
-| Revision | Ready (ms) | RSS at 7 s (MiB) | Physical footprint at 7 s (MiB) | Idle CPU | Stripped executable (bytes) |
-|---|---:|---:|---:|---:|---:|
-| `0b270e0` | 89.5 | 92.4 | 22.4 | 0.037% | 11,393,666 |
-| `54137fe` | 87.9 | 92.2 | 22.1 | 0.036% | 11,796,322 |
-
-These short app-only measurements leave first paint, panel use and collector
-cost open. They do not establish a change in startup time or idle memory.
 
 ### MyGo 1.0 beta account focus
 
@@ -3961,65 +3499,6 @@ showed neither. Selected account rows and filters read as checked on v0.11.1
 and as selected on beta. The comparison covers the synthetic overview and App
 settings, not the tray lifecycle, connected CLI data or spoken VoiceOver.
 
-### Pinned Desktop build and placement
-
-A separate stable baseline measured the release-shaped v0.11.1 app built from
-`3a9f662e` and installed from the generated declaration. The arm64 app and ZIP
-measured 32,983,239 and 13,047,982 bytes. In three local-only runs with the
-panel closed, time from process launch to the menu-bar readiness marker was
-1,237, 149 and 140 ms. At seven seconds, the app's median physical footprint
-was 29,541,552 bytes. The change in app CPU time from two to seven seconds
-rounded to 0.000% of one core in each run. The measurement includes the tray
-startup and excludes CLI child resources, a visible panel and provider
-requests. The readiness boundary differs from the earlier MyGo tests.
-
-The v0.11.1 placement fixture behind `727a6395` used two synthetic displays.
-Showing the already created flyout after the tray anchor changed left its old
-frame in place. Updating the anchor while hidden moved it to the new display
-before show. An inactive AppKit fixture reused the same window through open,
-hide and reopen, confirmed the window stayed non-key, and then quit. The
-synthetic fixture exercised the two-display geometry. Physical clicks on two
-monitors remain a separate acceptance check.
-
-An inactive Japanese AppKit build from `c2efdd12` rendered the connected
-Overview from a fictional CLI at 5h 61% and 7d 26%. MyGo Automation opened
-and dismissed the command palette, read re-login status and returned to the
-same quota readings. It then opened Management, selected the dark appearance
-and returned to Overview with focus on Settings. The palette's opener also
-regained focus after Escape. The application and its CLI child exited;
-the fixture used no account mutation commands.
-
-### Compact management and credential dates (2026-11-18)
-
-The management change adopted as `c1764d6` was compared with 20 fictional
-bindings, English and Japanese, text scale 1.5 and widths 360, 450 and 820 DIP. Reaching settings took 20–32
-scrolls of 250 DIP with expanded bindings and 2–5 with the collapsed disclosure.
-In the native inert journey, selecting the twentieth binding collapsed the
-section, brought the explicit read action into view and focused it. The fixture
-CLI log stayed empty before that action; pressing Return then issued only the
-existing account, binding and place reads for the chosen directory. Previous
-results retained their original scope until the replacement read. The window
-closed normally. This does not verify VoiceOver or real filesystem/credential IO.
-
-For saved-credential deadlines, the comparison behind `4344ebd` found that a
-separate date line increased some tested row heights by 17–21 pixels. Putting the date inside the existing re-login badge retained the
-baseline row heights across 24 fixture conditions. The visible date depends on
-the supplied expiring classification and recorded deadline; full local timestamp,
-offset and saved-account scope remain in accessibility metadata and details.
-These are headless layout checks and image inspection, not live expiry validation.
-
-### Native session-navigation clicks (2026-11-18)
-
-The Japanese macOS prototype built from the runtime changes in `64dab2a` and
-`f4466bd` opened as a normal window with an inert CLI. Computer use clicked
-the Codex filter, Sessions, the explicit session read, and two rows sharing a
-session-tree ID. Each detail showed the correct thread ID and working directory.
-The Back button and Escape restored the respective row's focus. Returning to the
-overview restored the Codex filter and the Sessions button's focus. The settled
-wait remained visible on return and disappeared at expiry. This exercised the
-native window and focus with synthetic metadata. The menu-bar panel and real
-providers were outside this check.
-
 ### Native re-login and wait visibility (2026-11-29)
 
 In a Japanese normal-window trial with an inert CLI, the overview re-login
@@ -4054,26 +3533,6 @@ kept the percentage and recorded reset for each. The English and Japanese
 aged one window before the other and kept the per-window marker until both
 were stale. Ageing the result issued no further CLI request.
 
-### Native renewal consent and pending-account review (2026-12-03)
-
-The macOS fixture at `8bc7cd63` used the MyGo v0.10.0 automation plugin on
-a private Unix socket. A temporary build showed the Japanese tray panel
-without keyboard focus. The inert CLI received only the selected tool's
-first-use enable or decline request. With a fictional pending browser
-approval, the overview marked the affected account and opened that
-account's re-login guide. Its primary action issued the matching
-`relogin --scope shared-config --dry-run` for both providers. Continuing in
-Chrome passed the reviewed profile identifier alongside the same account
-and scope. The panel displayed completion after each provider's expected
-fixture response and refused a Claude response with Codex preservation
-metadata.
-
-The temporary app opened the panel programmatically and showed the
-management window without requesting focus. The checks cover the native
-controls and CLI routing with synthetic responses. Opening the shipped
-tray item, saving live consent, and completing a live renewal from that
-build remain separate checks.
-
 ### Native account attribution and switch clarity
 
 Japanese and English fixture renders at 360 and 450 px put the unverified
@@ -4103,35 +3562,6 @@ read. Kagikae marked the series unstable. It also withheld numbers after a
 changed reset boundary without a corroborating drop. These results cover the rate
 fit and the bridge input, separate from clauth's UI and collection gates. They do
 not establish real-provider accuracy.
-
-### Native Herdr row to Codex saved activity (2026-11-18)
-
-The Japanese normal-window build used an inert CLI and a fixture-only Codex
-store. Computer use selected the Herdr source, explicitly read its observation,
-then opened saved activity from the matching session detail. The saved command
-request and coverage gap appeared after the load without another action. The
-Herdr status and observation time stayed visible. Back restored focus first to
-the saved-activity action and then to the Herdr row. A fresh process with a
-filename match but a different embedded session ID kept the Herdr observation
-visible and showed unavailable history, omitting the other file's activity.
-Hiding and showing the app returned to the session detail with the saved records
-closed. The window checks used synthetic records.
-
-A separate read of the genuine calling Herdr pane returned one available
-observation with a reference matching the current Codex launch ID. The check
-reported only availability, scope, row count and the match result. It did not
-open saved activity from that pane.
-
-On 2026-11-22, a MyGo in-process trial on clean candidate `3025f3e` used the
-genuine caller context for both sources. One explicit CLI read returned one
-matching live Herdr row with authentication unknown. Opening the detail did
-not read the Codex store. The explicit saved-activity action ran one bounded
-read of the same current caller and produced a partial activity projection.
-The Japanese view displayed its observation-gap marker. Back disposed the
-reader and restored focus to the detail's activity action in the tester.
-The receipt retained only status and reason codes, counts and outcome flags.
-The fixture used the bounded direct reader with generation disabled.
-The packaged index and physical desktop were outside this trial.
 
 ### Native Herdr manual source
 
@@ -4474,20 +3904,6 @@ On candidate `5b80fca`, another isolated native window received no watch stream
 from its fake CLI. The app loaded a cached listing and showed that collection was
 unavailable. A MyGo tester activated manual refresh. The next listing replaced
 the cached value, collection remained unavailable, and the fixture quit.
-
-### Narrow subscription listings on the local CLI (2026-11-24)
-
-`mise run install` installed the local CLI from `5a50a3e0`. Its completion
-refresh step exited successfully. The active local-build receipt matched the
-destination and the installed executable digest. Go build metadata reported
-that revision with `vcs.modified=true`. The tracked worktree was clean.
-
-The installed executable ran bare `kae --full` and `kae ls --full` on
-Japanese pseudo-terminals at 52, 80 and 120 columns using a disposable account
-and statusline data. Both commands showed adjacent percentages and countdowns
-with separate labeled dates at 52 and 80 columns, and the table at 120.
-Parsed `--full --json` output matched the previous build in the same fixture.
-The repeat blocked network and real keychain access.
 
 ### Native local quota outlook with existing readings (2026-11-23)
 
@@ -5613,76 +5029,6 @@ control's description restored access without exposing the full path. Final
 headless accessibility checks passed, but actual VoiceOver, physical input and
 resident rollout acceptance remain unverified.
 
-### Retained current-record timeline integration (2026-11-18)
-
-Candidate `c89b105` passed the repository gate, native race tests, vet, formatting
-and builds with Go 1.27.4. Cross-builds linked macOS arm64/amd64, Linux arm64/amd64
-and Windows amd64; foreign desktop windows were not run. Independent correctness
-and quality reviews closed with no blocking findings. The non-Darwin entry keeps
-its existing unavailable view; a Darwin Hide-observer registration failure still
-closes before caller resolution. The parser, source binding and model inputs are
-unchanged. Source-backed tests cover retained detail, expired handlers,
-unavailable replacement and the bounded refresh handoff.
-
-A frozen fictional header comparison retained source/account ambiguity, unknown
-project/theme and visible gaps. At 450 by 500 DIP the expanded resident view held
-five complete record controls rather than four; at 360 by 500 with 1.5 text scale
-it held three rather than one. Proposal SHA-256 was
-`b9726ee595d2542deb0dffbe6f3137437e9f360172bb0d4b56a49626c996e51d`.
-This measures layout capacity, not comprehension or actual VoiceOver behavior.
-
-The integrated pre-header fictional native build, signed SHA-256
-`3dd79aa3bc25e4518ab4ca1df44b0642eb813b47e9ac7f2745e9fadd0539d3ad`,
-opened records and details, retained details during refresh, and returned to a
-fresh collapsed view after the standard macOS Hide menu and explicit reopen.
-An earlier isolated native Hide bridge exercise cancelled and drained an inert
-blocked read with no UI publication. These separate observations do not prove
-in-flight production-file closure, all Apply boundaries or pixel anchoring.
-The schema-count preflight with patch SHA-256
-`c4b96f91ed20a2803352394f6f652a0d046bd271384a86a24fa9620d84eb1a40`
-remains unlaunched.
-The [historical finding](#native-activity-preview-and-current-session-preflight)
-explains why these separate observations left the held-read check open. The
-[original-progress evidence](#original-progress-display-preparation-2026-11-18)
-records the subsequent integrated fixture pass.
-
-On 2026-11-20, candidate `8cbc2cd` opened the standalone Japanese record view
-from one disposable rollout. An Agent Desktop v1.3.1 click on the last-record
-card opened its detail directly. The captured detail showed the supplied
-working directory under the record heading. The detail remained visible after
-a separate Back click. The subsequent Escape request was refused before key
-delivery when window focus could not be confirmed. The focused MyGo test
-verified Escape and focus restoration. Only the newly launched fixture process
-was terminated.
-
-On 2026-11-20, candidate `728ae9a` used the same isolated rollout in the
-standalone Japanese view. Agent Desktop v1.3.1 confirmed the foreground window
-before each coordinate click. The latest-record card opened its detail.
-Clicking the header Back arrow returned to the collapsed list. A separate run
-opened the detail, sent Escape to the fixture window, then sent Enter without
-pointer input between the keys. The captures showed the collapsed list after
-Escape and the same record detail after Enter, confirming keyboard activation
-of the original card. Both newly launched fixture processes exited.
-
-Two extracted publisher diagnostics completed their state callbacks without an
-immediate ready View at particular idle checkpoints; exposure was unmeasured.
-A separately instrumented SDK copy observed an exposed manual refresh rebuild
-its ready View about 13 ms after the pending View. The earlier delay remains
-unclassified. No publisher change, SDK replacement, uncapped rendering or wake
-workaround is included in the candidate.
-
-The Japanese menu-bar trial was started with the same
-`dev.kagikae.forecast-preview` identifier and a CLI built from the same candidate.
-Signed native SHA-256 was
-`4fb2da36085885cc055f1843b91ffe597d4ea6436420662a0b0299fc10e0ad45`.
-The old resident and its watcher were absent before startup. A subsequent process
-snapshot found one resident and one owned watcher, with empty startup stderr and
-no tray-fallback diagnostic. The windowless resident could not be acquired by
-computer use; this is not visual tray acceptance. This launch did not exercise
-account switching or continuous activity updates. It did not display real
-progress comments; the [saved-event content restrictions](SECURITY.md#current-codex-saved-event-trial)
-remain in place.
-
 ### Original progress display preparation (2026-11-18)
 
 The separate original-report candidate uses the existing guarded source and one
@@ -6003,16 +5349,6 @@ exited and its control socket disappeared. Replaying the captured JSON through
 the Native Japanese session view showed the recorded job failure with unknown
 process state and authentication, and offered no saved activity action.
 Working and blocked background sessions remain unverified.
-
-### Claude session registry preflight (2026-12-11)
-
-On 2026-12-11 the real-home registry of Claude Code 2.1.339 and 2.1.332 still
-held records of exited processes. One record named a PID that now belonged to
-a different process started days after the record's `procStart`. A PID alone
-therefore does not show a running session; the
-[direct registry read](SECURITY.md#claude-session-registry-observation) also
-compares the process start second. Only key names, PIDs and start times were
-compared; no values were printed.
 
 ### Claude saved-work preflight (2026-11-18)
 
@@ -7390,105 +6726,6 @@ the current period's elapsed time (about 2.6 days). An empty
 `quota_previous_periods` in `kae ls` is unrelated; that array fills missing
 standard periods from saved observations.
 
-## v0.26.0 candidate
-
-Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the
-version bump `ed1ffbd2`, preceded four fixes that landed before the tag:
-`9b17ce54` keeps Claude switching on Linux and other platforms, where no managed
-login can be enrolled, on the copy of the saved login (the reference switch had
-left those platforms unable to switch Claude); `3238dab4` keeps the Claude save
-lock kae made open until it removes it, which Linux CI had caught on ext4;
-`b4aabfdd` does the same for the path-mode install lock; `34e8e1cc` and
-`b24f8bac` hold the revision budget in two in-process worker tests that could
-fail under load. `6ad2e51a` rewrites the READMEs for a first reader.
-
-At `6ad2e51a`, `mise run check`, `git diff --check`, `mise run
-goreleaser-check`, `mise run release-evidence` and `mise run release-smoke`
-passed; at `574c7c39` the Desktop module's `go vet ./...` and `LC_ALL=C.UTF-8
-TZ=UTC go test -count=1 ./...` and § Smoke Checks on macOS passed, and CI was
-green. § Smoke Checks in an Ubuntu 24.04 arm64 container at `574c7c39` ran 180
-of 182 lines with exit 0, every Claude line included; the two `kae doctor
---json` lines exited 1 because doctor reports Cursor switching as unsupported on
-Linux.
-
-The operator reported using the reference switch on macOS several times without
-a problem before the tag; no scripted run of § Real-Machine Acceptance was
-recorded. Not run: the rest of § Real-Machine Acceptance and the Upstream
-Behaviour Assumptions re-recording.
-
-`mise run audit` is not green: the vulnerability scan is clean, while
-fingerprints differ for agy (digest), Claude 2.1.347 (recorded 2.1.284), Copilot
-1.0.126 (1.0.88), Cursor 2026.12.04-3564be9 (2026.09.08-6caf4ff) and OpenCode
-2.5.1 (1.18.32); Codex fingerprints are excluded by design. `mise run
-naming-agreement` refused the unreviewed Claude 2.1.347 bytes, so the naming
-comparison did not run for this version. Operator decision (question → answer):
-「上流のツールの版がずれている件。前回（v0.25.0）と同じく、記録したうえで公開してよいか。」→「良い」.
-
-The release workflow for the `v0.26.0` tag (on `bacf9676`) passed its check,
-release and signing jobs. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify --
-v0.26.0` returned `success` with zero minimum release age, using Packslip 1.12.1
-(its archive checked with `gh attestation verify --repo jdx/packslip`) and mise
-2026.12.2; it is not a default-policy pass.
-
-A pre-release scan of the tree and of `main`'s history found no credential:
-gitleaks' findings are test fixtures, and home paths and email addresses are
-placeholders.
-
-## v0.25.0 candidate
-
-Assessed on 2026-11-15 (JST) at `544b04d`. The release changes credential
-mutation paths (global `kae relogin`, `kae add` refusals, `--restore` for the
-active account), so a claude-only subset of § Real-Machine Acceptance ran. On
-macOS with Claude Code 2.1.312, the operator was handed a binary built from
-`544b04d` and a second account not used for work (`side`), per that section's
-precondition, with these steps and expectations: (1) `kae use claude side` and
-`kae add --no-login claude side`, where a refusal as worse than the stored copy
-was also acceptable; (2) `kae relogin claude` with the same account selected in
-the browser, exiting 0, then a fresh `claude -p "say hi" </dev/null` reply;
-(3) `kae add --restore claude side` refused with exit 64, naming `kae relogin`,
-before any login; (4) a `kae use claude main` / `kae use claude side` round
-trip with a fresh-process reply after each switch; (5) the Credential and Limit
-cells in `kae` and `kae doctor`. The operator answered 「期待通りだったのでプッシュとリリースしてよい」.
-Whether step 1 captured or refused was not reported, and the build the operator
-ran is recorded only as handed over; no transcript was kept. Not run: the rest
-of § Real-Machine Acceptance, other tools' live checks and the Upstream Behaviour
-Assumptions re-recording; authentication behaviour beyond these steps is carried
-by earlier evidence.
-
-`mise run check` (also under `LC_ALL=C.UTF-8`), `git diff --check`,
-`mise run goreleaser-check`, `mise run release-evidence` (all 40 full-mutation
-checks) and `mise run release-smoke` passed after the toolchain moved to Go
-1.27.4, which cleared the eleven reachable standard-library vulnerabilities
-govulncheck reported against Go 1.27.1; staticcheck v0.8.2 and golangci-lint
-v2.14.0 replaced versions that cannot read Go 1.27.4 export data.
-
-`mise run audit` is not green: the vulnerability scan is clean, while
-fingerprints differ for agy (digest), Claude 2.1.312 (recorded 2.1.284), Copilot
-1.0.112 (1.0.88), Cursor 2026.10.22-27dcf5f (2026.09.08-6caf4ff) and OpenCode
-2.2.2 (1.18.32); Codex fingerprints are excluded by design. `mise run
-naming-agreement` refused the unreviewed Claude 2.1.312 bytes, so the naming
-comparison did not run for this version. Operator decision (question → answer):
-「上流ツールの版が記録とずれている（claude 2.1.312（記録 2.1.284）、copilot、cursor、opencode、agy）。特に claude は、認証情報の保存先が kae の想定と一致するかの照合が「未レビューの版」で実行できない。どうするか？」→「記録して公開 (Recommended)」.
-
-### v0.25.0 publication result
-
-On 2026-11-15 (JST), main CI succeeded for source
-`da619f57a7c4bcc3d32d72e911e1c03e44da2791` after one rerun of the linux/arm64
-job, whose first attempt failed in `internal/wsrpc`
-(`TestCallEachCollectsTheWantedResponses/last_first`, a broken pipe from the test
-server; the package is unchanged by this release and 200 local runs passed). The
-release workflow then succeeded for tag `v0.25.0`, including signing the
-darwin/arm64 and linux amd64/arm64 archives with Packslip 1.6.0.
-
-`KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify -- v0.25.0` returned
-`status: success`, with Packslip 1.6.0 (its archive checked with
-`gh attestation verify --repo jdx/packslip` first) and mise 2026.11.3.
-Signature, source, archives and completion resources verified; a foreign signer
-identity was refused. The native binary reported `kae v0.25.0`. The native mise
-consumer passed under an isolated zero-age release policy, not the default age
-policy. The installer used verified-asset fixtures, so its HTTP transport was not
-exercised. No live login was part of this check.
-
 ## v0.24.1 candidate
 
 Assessed on 2026-10-08 (JST) at `846ae64`; the application fix is `ceb612b`.
@@ -7582,179 +6819,6 @@ through `scripts/install.sh --version v0.24.0`, after `gh attestation verify` pa
 for the darwin/arm64 archive. PATH resolved `~/.local/bin/kae`, which reported
 `kae v0.24.0`. `config.toml` and `state.json` compared byte-identical before and
 after. No credential migration was performed.
-
-## v0.23.0 candidate
-
-Assessed on 2026-10-05 (JST). Application commits since published v0.22.1 include
-the localization work (stages 0 to 5, accepted by the operator), place navigation
-and the claude 2.1.284 re-verification (`0a7f81c`); the reported version is
-`v0.23.0`.
-
-`mise run check` passed in the default locale and under `LC_ALL=C.UTF-8
-LANG=C.UTF-8`; the Japanese run was `KAE_LANG=ja LC_ALL=ja_JP.UTF-8 mise run
-test-fresh`, and `GOOS=linux go vet ./...` and `git diff --check` passed.
-`mise run goreleaser-check`, `mise run release-evidence`, `mise run release-smoke`
-and `mise run naming-agreement` passed. The last needed the new reviewed digest: the
-installed Claude was 2.1.284, and a login-free temp-HOME `security` shim showed it
-reads the same service names as kae writes (see [VALIDATION.md](VALIDATION.md)
-§ Upstream Behaviour Assumptions, claude).
-
-Not run, by the operator's decision: the real-machine account-switching checks of
-§ Real-Machine Acceptance and the fingerprint-table re-recording. `mise run audit`
-fails: its fingerprint test refuses the installed claude (2.1.284, recorded
-2.1.282, three literal counts moved: `CLAUDE_CONFIG_DIR`, `claudeAiOauth`,
-`oauthAccount`), agy (digest differs from the recorded 1.2.10 build), copilot
-(built-in package not materialized), cursor and opencode (artifact not readable).
-Authentication behaviour other than claude's naming is therefore carried by the
-v0.22.1 evidence and not re-measured here.
-
-### v0.23.0 publication result
-
-On 2026-10-05 (JST), main CI succeeded at tag source `ceda21f55b07cc94d709257b1d96fe6593df6e5c`,
-and the release workflow succeeded for tag `v0.23.0`, including the job that signed
-the published archives.
-
-`go run ./scripts/releaseverify v0.23.0` returned `status: success` with
-`KAE_RELEASE_VERIFY_FRESH=1`: archive contents, checksums, signer/source, Packslip
-resources, native version `kae v0.23.0`, the verified-assets installer and the mise
-consumer passed. Signature checks stayed enabled. This is not a pass under the
-default age policy. The command used Packslip 1.1.1 and mise 2026.9.3, each fetched
-into a temporary directory after its GitHub attestation verified; the verifier fixes
-both versions, and the machine's own mise is 2026.10.2. The first runs failed on
-GitHub's unauthenticated API rate limit at the consumer's release lookup, and the run
-after the limit reset passed. No live login was part of this check.
-
-Re-run on 2026-10-05 (JST) with the minimum tested mise, 2026.9.3, and Packslip 1.6.0 (each
-fetched into a temporary directory after its GitHub attestation verified),
-`go run ./scripts/releaseverify v0.23.0` returned `status: success` with
-`KAE_RELEASE_VERIFY_FRESH=1`, and its `toolchain` field recorded Packslip 1.6.0 and mise
-2026.9.3. The foreign-signer refusals and the native mise consumer passed. This
-is again an explicit isolated zero-age exception, not a pass under the default
-age policy.
-
-The direct local installation used the published v0.23.0 archive and checksum
-through `scripts/install.sh --version v0.23.0`, after `gh attestation verify` passed
-for the darwin/arm64 archive. PATH resolved `~/.local/bin/kae`, which reported
-`kae v0.23.0`. `config.toml` and `state.json` compared byte-identical before and
-after. No credential migration was performed.
-
-## v0.22.1 candidate
-
-Assessed on 2026-09-29 (JST). Application commits since published v0.22.0 are
-`50a11ff` and `a167ee4` (reset countdowns in the `Limit` cell, narrow-terminal
-stacked tables, display-width alignment and table emphasis) and `c2d8f59`
-(reported version `v0.22.1`). The change is human-text rendering only: JSON
-reports, credential IO, adapters and upstream verification metadata are
-unchanged, so the v0.22.0 upstream remeasure and credential-switching evidence
-stand without a re-run. No live login was part of this assessment.
-
-On `c2d8f59`: `mise run check` and `git diff --check` passed. `mise run audit`
-passed: govulncheck reported no vulnerabilities, and the fingerprint read matched
-the installed Claude 2.1.282, agy 1.2.10, OpenCode 1.18.32 and Copilot 1.0.88
-builds and the installed Cursor bundle (the run named its path, not its build
-string), with Codex excluded by design. `mise run naming-agreement` matched
-every case. `mise run goreleaser-check`, `mise run release-evidence` and
-`mise run release-smoke` passed. A GoReleaser snapshot was not built for this
-patch.
-
-The rendering was also run by hand in an isolated `scripts/smoke-env.sh` HOME
-with the file secret backend and a fixture `usage-exact.json`, under a
-pseudo-terminal: `kae ls` printed the stacked layout at 60 columns and the table
-at 200 columns, with the documented emphasis colors.
-
-### v0.22.1 publication result
-
-On 2026-09-29 (JST), [main CI](https://github.com/webkaz-labs/kagikae/actions/runs/36462863879)
-succeeded at tag source `474896bc84a213f6c7c68f5c561d931c211ffb9c`, and the
-[release workflow](https://github.com/webkaz-labs/kagikae/actions/runs/36463150912)
-succeeded for tag `v0.22.1`, including the job that signed the published
-archives.
-
-With `KAE_RELEASE_VERIFY_FRESH=1`, `go run ./scripts/releaseverify v0.22.1`
-returned `status: success`: archive contents, checksums, signer/source, Packslip
-resources, native version `kae v0.22.1`, the verified-assets installer and the
-mise consumer passed. Signature checks stayed enabled. This result is not a pass
-under the default age policy; the default policy was not tried for this tag. The
-command used Packslip 1.1.1 and mise 2026.9.3, fetched into a temporary
-directory and placed first on `PATH` after their GitHub attestations verified.
-The first run failed because GitHub's unauthenticated API rate limit refused
-the consumer's release lookup; the run after the limit reset passed. No live
-login was part of this check.
-
-The direct local installation used the published v0.22.1 archive and checksum
-through `scripts/install.sh`, after `gh attestation verify` passed for the
-darwin/arm64 archive. PATH resolved `~/.local/bin/kae`, which reported
-`kae v0.22.1`. `config.toml` and `state.json` compared byte-identical before
-and after. No credential migration was performed.
-
-## v0.22.0 candidate
-
-Assessed on 2026-09-29 (JST). Application commits since published v0.21.0 are
-`d20d078` and `a7c02be` (a bound directory's store path), `8800ce8` (subscription
-windows on `kae`, `kae ls` and `kae accounts`) and `cd2c4a0` (reported version
-`v0.22.0`). The upstream remeasure is the commit that adds this section.
-
-Listings read a local usage file, then the usage cache, then at most one usage
-request. They do not refresh or rotate tokens. `kae ls --pins` does not show
-windows. The new pin field is the store path already used for that binding.
-
-Live switch, rollback and bind were not re-run. The 2026-09-06 Claude global
-switch/rollback and bound-directory results, and the Copilot same-account
-apply/rollback, remain the evidence for credential switching. That reuse is not
-a new live login and not a statement that a current login is healthy. Optional
-account-combination checks stay optional. Usage display and the pin store link
-were checked by the commit gate, not by a live account.
-
-Rows re-read on 2026-09-29, and only those rows: Claude 2.1.282 login-free shim
-and bundle reads; Codex 0.157.1 declarations from tag `rust-v0.147.0` to
-`rust-v0.157.1`; agy 1.2.10 binary read, not executed, and no official-archive
-checksum was re-fetched; OpenCode 1.18.32 temp-root auth probes; Cursor bundle
-`2026.09.08-6caf4ff` for the three-item write and the refresh helper; Copilot
-1.0.88 directory rule, including a temp-HOME package extract. Login-gated rows
-keep their earlier provenance. Claude's reviewed naming digest is the 2.1.282
-file hash after a PATH shim reached both service families. No behaviour-site
-hash checker was added.
-
-On this tree, before the commit that adds this section: `mise run check` and
-`git diff --check` passed. `mise run audit` passed: govulncheck reported no
-vulnerabilities, and the fingerprint read matched Claude 2.1.282, agy 1.2.10,
-OpenCode 1.18.32, Cursor `2026.09.08-6caf4ff` and Copilot package 1.0.88. Codex
-stays excluded. `mise run naming-agreement` matched the reviewed 2.1.282 digest
-for the default, config, trailing, unicode, secure, relative and invalid-user
-cases. `mise run goreleaser-check`, `mise run release-evidence` and
-`mise run release-smoke` (completion and per-account store) passed. A local
-GoReleaser snapshot built darwin/linux × amd64/arm64 archives containing the
-binary, README, LICENSE and generated completions; the archive name stayed
-`0.21.0-SNAPSHOT` because tag `v0.22.0` does not exist yet, and the binary
-reported `kae v0.22.0`.
-
-### v0.22.0 publication result
-
-On 2026-09-29 (JST), [main CI](https://github.com/webkaz-labs/kagikae/actions/runs/36454876914)
-succeeded at tag source `23bda1b2a558d1cad76ef3a69a4dd8a9eee48df8`, and the
-[release workflow](https://github.com/webkaz-labs/kagikae/actions/runs/36455065063)
-succeeded for tag `v0.22.0`, including the job that signed the published
-archives. That tag contains the remeasure commit `43b0789` and the CI zsh
-install.
-
-The published consumer refused installation under mise 2026.9.3's default
-minimum age. The error dated the transparency-log record
-`2026-09-28T17:03:36Z`, after its allowed cutoff
-`2026-09-27T17:22:09.322994Z`. With `KAE_RELEASE_VERIFY_FRESH=1`,
-`go run ./scripts/releaseverify v0.22.0` returned `status: success`: archive
-contents, checksums, exact GitHub OIDC signer/source, Packslip resources,
-native version `kae v0.22.0`, the verified-assets installer and the mise
-consumer passed. Signature checks stayed enabled. This result is not a pass
-under the default age policy. The command used Packslip 1.1.1 and mise 2026.9.3
-placed first on `PATH`, because the operator mise was 2026.9.15 and `mise run`
-would have selected that one. No live login was part of this check.
-
-The direct local installation then used the published v0.22.0 archive and
-checksum through `scripts/install.sh`. PATH resolved the regular file
-`~/.local/bin/kae`, which reported `kae v0.22.0`. The removal receipt replaced
-the v0.21.0 receipt and kept that previous receipt in installation history.
-`config.toml` and `state.json` compared byte-identical before and after. No
-credential migration was performed.
 
 ## Uninstall and Packslip assessment
 

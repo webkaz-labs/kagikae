@@ -21,22 +21,18 @@ carries what that means and routes on to the full copy set. `kae doctor` naming
 `upstream_version` for a tool is the
 signal that its rows are due.
 
-**Which accounts to run any of this with, and it is the whole section's
-precondition rather than one procedure's.** Every check below applies a
-*capture-time* snapshot to a live credential store, and so does every check in
-§ Optional account-combination checks. The one exception is § Bound-directory credential store's **shim
-procedure**, which needs no account at all — but not that subsection as a whole:
-its closing two-account pin needs the real keychain and real accounts, and so needs
-this precondition like everything else. [VALIDATION.md](VALIDATION.md)
-§ Upstream Behaviour Assumptions records the measurement that makes it
-consequential: a
-refresh rotates the refresh token, the superseded one is single-use, so two stores
-holding copies of one account's credential invalidate each other — the copy that
-did not refresh last is dead, and offline it is indistinguishable from a healthy
-one. So: **use a throwaway or second account, never one you are working in, and
-re-capture with `kae add` immediately before the run** so the snapshot being
-applied is live. Applying a snapshot captured days earlier breaks a working login, and only
-`claude /login` recovers it.
+**Accounts for every check in this section and in § Optional account-combination checks:**
+
+- Use a throwaway or second account, never one you are working in. Each check
+  applies a capture-time snapshot to a live credential store, and a refresh
+  rotates the single-use refresh token, so of two stores holding one account's
+  credential the one that did not refresh last is dead, and offline it looks
+  healthy ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions).
+- Re-capture with `kae add` immediately before the run, so the applied snapshot
+  is live. A snapshot captured days earlier breaks a working login, and only
+  `claude /login` recovers it.
+- The one exception is the shim procedure of § Bound-directory credential store,
+  which needs no account; its closing two-account pin still needs this.
 
 Manual, on macOS, with real logged-in accounts and a fresh backup of
 `~/.claude.json`:
@@ -263,69 +259,32 @@ affected live acceptance before release.
 
 **If claude has just asked for a login it did not ask for before: read that account's
 `relogin_by` out of `kae ls --json` before you log back in** ([CLI.md](CLI.md)
-§ Credential freshness in listings). Logging in first destroys the measurement. What to
-record is below.
+§ Credential freshness in listings). Logging in first destroys the measurement. The
+deadline is not in `kae doctor --json`, which prints one only inside the two
+freshness codes' messages.
 
-**What the vendor documents, and it is worth having:**
+This checks whether kae's cached `refreshTokenExpiresAt` predicts when the provider
+rejects the refresh token, the timing `credential_stale` and `credential_expiring`
+rest on. No vendor page states it; the vendor's
+[Login expired](https://code.claude.com/docs/en/errors#login-expired) page documents
+only the consequence: a rejected refresh token clears the saved credentials, and
+only `/login` creates new ones. It is recorded when it happens, blocks no
+release and stays open. Do not re-capture first: the deadline under test is the one
+the existing capture holds.
 
-> "Claude Code tried to renew your saved claude.ai or Claude Console login and the
-> OAuth service rejected the stored refresh token, so Claude Code cleared the saved
-> credentials. After that, each request stops locally before it reaches the API,
-> because **only `/login` can create new credentials**."
-> — [Login expired](https://code.claude.com/docs/en/errors#login-expired)
+Record whichever of these happens, with the claude version:
 
-That settles the **consequence** half: a rejected refresh token ends in an interactive
-login, with no automatic recovery, and the failed refresh clears the credential —
-which is the behaviour kae already models as the tombstone (`Revoked`). So
-`credential_stale`'s *remedy* (name the tool's login flow first, re-capture second) is
-corroborated.
+1. **claude asks for a login it did not ask for before:** the account, the deadline
+   kae reported, the moment of the refusal, and whether that copy had been switched
+   to or run under since capture (a copy the tool refreshed after capture is not the
+   one whose deadline was recorded).
+2. **the reported deadline passes and claude keeps serving:** the account, the
+   deadline, and how far past it the session went on working.
 
-**What it does not settle, and what this gate is actually for:** that kae's locally
-cached `refreshTokenExpiresAt` accurately predicts *when* that rejection happens. That
-timing claim is what `credential_stale` and `credential_expiring` both rest on, and no
-vendor page states it. It is settled only by a dated observation:
-[ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions is explicit that kae depends
-on undocumented upstream *behaviour*, and that where docs and the binary disagree the
-binary wins.
-
-**This is an observation to record when it happens, not a run to schedule.** It
-blocks no release and stays open.
-
-**Do not apply § Real-Machine Acceptance's account precondition here.** This observation
-applies nothing and provokes nothing, and its "re-capture with `kae add` immediately
-before the run" half destroys the record: the deadline under test is the one the
-*existing* capture holds, and re-capturing replaces it.
-
-**Either of two moments produces a record — whichever happens, it is the only one.**
-
-1. **claude asks for a login it did not ask for before.** Record which account; the
-   deadline kae was reporting for it; the moment of the refusal; and whether that copy
-   had been switched to, or run under, since it was captured.
-2. **the reported deadline passes and claude keeps serving.** Record the same first
-   two, and how far past it the session went on working.
-
-**The deadline is not in `kae doctor --json`**, which prints one only inside the two
-freshness codes' messages — so doctor is silent about a snapshot still reading `ok`,
-and that is the refusal earlier than the lead-time window, the under-warn outcome below.
-
-The last item of record 1 is what decides whether it measures anything: a copy the tool
-refreshed after capture is not the copy whose deadline was recorded, so the interval
-compares two different things. Note the claude version, since this is an undocumented
-upstream behaviour like every other in
-[VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions.
-
-**Every one of these is a result, and the under-warn case is the one with user harm.**
-A refusal near the recorded deadline confirms the timing claim `credential_stale` and
-`credential_expiring` rest on. A refusal well *past* it, or record 2, means
-`refreshTokenExpiresAt` is pessimistic and kae **over**-warns. A refusal well *before*
-it means kae **under**-warns — it was reporting `ok` for a login already dead, which is
-the direction a user cannot see coming and cannot work around.
-
-**A scheduled run needs an aged specimen**: capture immediately after a `/login`,
-then leave that account untouched past `relogin_by` while working in another. An
-account in rotation is refreshed before its deadline arrives, so this needs a spare
-account nobody works in; without one, the opportunistic record above is what is
-available.
+A refusal near the deadline confirms the timing. A refusal well past it, or record 2,
+means kae over-warns. A refusal well before it means kae under-warns: it reported
+`ok` for a dead login, the direction with user harm. Which branch could cost a
+working credential is not established.
 
 ## v0.28.0 candidate
 
@@ -352,13 +311,6 @@ App Server receipts were written by v0.27.0 without the new members, which the
 candidate reads as `unknown` as designed; `kae quota pick --tool codex --explain`
 showed the same row fields. A Codex row with a live `rateLimitReachedType` and a
 row at zero were not observed.
-
-The same day, before the candidate, the five-hour history of the active Claude
-account crossed a reset: the previous period ended at its reset with its last
-observation at 32%, the next period started as a separate period, and
-`if_previous_period_repeats` read half an hour before that reset had projected
-32% through its last segment five minutes before the reset. One period is not yet a measure of how often the previous
-pattern repeats.
 
 ### v0.28.0 publication
 

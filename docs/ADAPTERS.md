@@ -51,7 +51,7 @@ rejection reason. The worker does not read its contents.
 An explicit null reset carries the percentage with an unknown reset. An invalid
 meter can be omitted while the other window remains available in an unambiguous
 report. See
-[kae quota](CLI.md#kae-quota-semantics) for version eligibility and output,
+[kae quota](CLI.md#kae-quota-semantics) for version eligibility and output, and
 [Quota collection](SECURITY.md#quota-collection)
 for subprocess and retention boundaries.
 

@@ -378,7 +378,7 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-15）:** S3 では、設定が管理ログインを指している間の `credential_owner_mismatch` の警告（`kae use -i`・`kae run -i`・固定したディレクトリが保存済みのログインから store を作るため別のアカウントで動くおそれがある、という文面）も不要になるので、あわせて取り除く。それまでこの警告は修復の手順を案内しない。
 
-**承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（`~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR` が管理ログインの場所を指すと素の `claude` の要求がそのログインに届くこと。2026-12-10 の loopback 試験で偽の認証情報について確かめた）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。
+**承認（2026-12-14）:** `kae use` と `kae run -s` の到達形は、本番の Keychain での前提確認（`~/.claude/settings.json` の `env` の `CLAUDE_SECURESTORAGE_CONFIG_DIR` が管理ログインの場所を指すと素の `claude` の要求がそのログインに届くこと。2026-12-10 の loopback 試験で偽の認証情報について確かめた）を行わず、Claude の設定の env で管理ログインへ向ける参照の形に決める。実装には、どのログインが要求を受けて更新されたかを後から確かめられる記録を含め、使って問題が出たら再検討する。再検討の手順は `git show c6bd2274:docs/ACCEPTANCE.md` の「Managed login named in Claude's user settings」節にある。
 
 Two consequences follow from the approved target. An account with no managed
 login stops at launch and names `kae relogin claude <account> --scope shared-config`;
@@ -414,9 +414,18 @@ to open shared-config processes. Kae reads the selected production Keychain
 item without a dialog through `/usr/bin/security`, attended and from a
 one-shot LaunchAgent (observed on 2026-12-13 with Claude Code 2.1.339; a locked
 screen and a wake from sleep are untested). One production renewal on 2026-12-13
-kept the grant's user and organization (observed once). Keep the default separate-profile launches off the selected
-generation until live proof shows that every reuse binds the credential,
-including open shared-config processes. The opt-in `kae run -i --managed-login`
+kept the grant's user and organization (observed once). Two more premises
+passed with kae `d1265d4f` and Claude Code 2.1.346. Binding on every reuse
+(2026-12-13): a launch with its own configuration directory and
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` on the selected generation answered before and
+after the expiry while an open `kae run claude` session kept answering across the
+renewal, and the per-account item was untouched; an open process adopting a
+replacement that the other launch wrote was not exercised. Claude's refresh lock
+for a launch without a kae lease (2026-12-14): the lock and its owner record
+appeared in the generation's directory; whether kae's own renewal or a selection
+change can race such a launch is untested. Keep the default separate-profile
+launches off the selected generation until an open shared-config process is
+shown to adopt a replacement written by another launch. The opt-in `kae run -i --managed-login`
 is the exception: a `/login` inside its session replaces the credential other
 sessions read, and kae detects that only with the warning after the session
 exits. Pin activation and `use -i` also have no process
@@ -528,7 +537,7 @@ explicitly named `kae run` keep their account selections.
   the request and refuses a second process for that managed store when
   the server cannot be verified. A loopback
   fixture on Codex 0.171.0 shows that a quota read can trigger renewal attempts
-  when the access token has under a minute left. Two-terminal trials (stock
+  with 30 seconds left on the access token. Two-terminal trials (stock
   Codex 0.173.0, 2026-12-06) cover routing with a fixture and continuity of the original threads
   through a live quota read. Unrelated homes retain the
   one-shot path when no conflicting
@@ -662,7 +671,7 @@ explicitly named `kae run` keep their account selections.
   subscription sign-in have different deadlines. Ordinary use can renew
   the access token. The [Claude authentication guide](https://code.claude.com/docs/en/authentication#check-when-a-stored-login-ends)
   directs the user to sign in again before the earlier date in the sign-in
-  estimate. Confined trials (2026-11-22) verified short-token renewal, persistence and readback with fictional
+  estimate. Confined trials (Claude Code 2.1.330, 2026-11-30 and 2026-12-01) verified short-token renewal, persistence and readback with fictional
   credentials. The [official refresh-token option](https://code.claude.com/docs/en/env-vars)
   exchanges the supplied grant. Copying a live grant does not create an
   independent renewal route. Verify an attributable natural rotation and

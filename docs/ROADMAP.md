@@ -1031,9 +1031,9 @@ show target, scope, effects and applicable restart choices before execution.
 Synthetic AppKit, CLI and Codex 0.169.0 checks with fabricated accounts
 (2026-11-21 and 2026-11-22) cover isolated preview, Apply and readback. On
 2026-11-25 Computer Use reached the restart-enabled preview with macOS keyboard
-events, and the operator applied it and saw the ChatGPT desktop app relaunch; the
-installed CLI and native Apply restarted the official managed daemon (Codex
-0.171.0) with a disposable login. Live authentication remains open.
+events, and the operator applied it and reported the ChatGPT desktop app relaunch.
+In a separate trial with a disposable login, the installed CLI and native Apply
+restarted the official managed daemon (Codex 0.171.0). Live authentication remains open.
 The operator owns the real-account switch after local installation.
 Current-session app-server observation is tracked separately.
 

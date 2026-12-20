@@ -82,10 +82,8 @@ kagikae/
     namingagreement/      # login-free production writer/upstream read comparison
                           # Go script packages are outside the released binary
                           #   (.goreleaser.yaml builds `.` only), so the dispatch-only
-                          #   rule above is about kae's main.go. This listing named one
-                          #   of them and called it "a second package main" while a
-                          #   third had already existed for a release — derive the set
-                          #   with `grep -rln '^package main$' --include='*.go'` rather
+                          #   rule above is about kae's main.go. Derive the set with
+                          #   `grep -rln '^package main$' --include='*.go'` rather
                           #   than counting here
 ```
 
@@ -243,7 +241,7 @@ set**: `doctor identity_drift` (both frames — the active account's live state,
 bound directory's own store), both recaptures (`kae use`'s switch-away and
 `kae run -s`'s post-child), `kae use`'s target recapture, and the per-directory
 harvest's attribution guard. Comparing whole payloads
-made a correct switch look like drift a day later. Credentials keep the strict
+would make a correct switch look like drift a day later. Credentials keep the strict
 byte comparison (`snapshotArtifactDiffers`): one differing bit there is a
 different credential.
 
@@ -288,13 +286,10 @@ Adapters may implement optional capability interfaces, type-asserted by `cmd`
   `kae ls`/`accounts`/`status` freshness column, the active account's live login
   (`kae status` and doctor) and the bound-directory sweep all
   route through it, so none of them can disagree with another about the same
-  credential — that branch was written three times briefly, which is exactly how a
-  boundary drifts (two predicates on separate bodies had already drifted once on the
-  exact-tick case). `needsRelogin` is the second predicate on the same deadline, for
+  credential; do not reimplement the band boundary in a caller. `needsRelogin` is the second predicate on the same deadline, for
   the recapture-downgrade guard that needs only the past/not-past half.
   A zero `RefreshExpiresAt` alongside a refresh token means *unknown* and yields no
-  deadline at all — so no state, never `ok`; treating it as "never expires" is the
-  failure that keeps being rediscovered.
+  deadline at all — so no state, never `ok`; never treat it as "never expires".
 
   `doctor`'s `credential_superseded` is deliberately **not** a sixth consumer of this
   classifier, and nobody should fold it in. It asks a different question of a
@@ -533,12 +528,11 @@ build child environment entries (`internal/cmd/run.go`). Interactive children ru
   `claude-keychain-access-<hash>.json`) remain; there is no doctor or
   one-shot sweep.
 - Keychain items are captured and restored **verbatim**: the item's bytes
-  are stored as-is and written back unchanged through `security -U`. The
-  pointer is only a structure guard (the payload must parse as JSON
-  containing it). kagikae must not re-serialize the payload — Claude Code
-  stores compact, unsorted JSON and rejects a pretty-printed or key-sorted
-  payload even when it is semantically identical, reporting "not logged in".
-  The write must go through the `security` CLI (not the Security.framework
+  are stored as-is and written back unchanged through `security -U`; the
+  pointer is only a structure guard. Never re-serialize the payload: Claude Code
+  rejects a pretty-printed or key-sorted payload even when it is semantically
+  identical, reporting "not logged in" ([ADAPTERS.md](ADAPTERS.md) § Credential
+  storage resolution). The write must go through the `security` CLI (not the Security.framework
   API directly): `/usr/bin/security` is in the item's ACL trusted-app list,
   so the owning tool can still read the item without a keychain prompt.
 - Structure guards refuse (exit 10) rather than "best effort" write.
@@ -757,8 +751,8 @@ Ordinary binding writes rely on harvest rather than preservation records; what
 makes that safe is the **harvest**: the copy in the store can be newer than the
 snapshot (the tool refreshes it in place), so before overwriting or deleting one kae
 copies a newer usable copy into the account snapshot — which is what keeps
-"re-running `kae pin <tool> <account>` reproduces it" true rather than a claim that
-was falsified the moment claude's rotation was measured (docs/CLI.md § kae pin).
+"re-running `kae pin <tool> <account>` reproduces it" true under claude's token
+rotation (docs/CLI.md § kae pin).
 
 **The harvest writes an account snapshot from inside a per-directory lock, which no
 tool lock covers.** A concurrent `kae add --no-login <tool> <account>`, a
@@ -781,7 +775,7 @@ the payload, then re-reads `account.toml` before stamping `captured_at`, rather 
 saving the copy it loaded earlier — the same seam rule `App.mutateState` states for
 `state.json`, and for the same reason: writing back an older copy would silently
 revert artifact records a concurrent `kae add` had just rewritten. The re-read's
-*missing* case is the one that mattered in review: `account.Save` starts with
+*missing* case matters most: `account.Save` starts with
 `MkdirAll`, so saving a stale copy after a concurrent `kae account rm` would
 **resurrect** an `account.toml` whose payloads are already being deleted — metadata
 naming secrets that are not there, which is exactly the class of half-state
@@ -799,8 +793,8 @@ outright.
 
 A third lock (name `state`) guards `state.json`, and it is what makes that file
 safe to share: the per-tool locks deliberately let `kae use claude <a>` and
-`kae use codex <b>` run at the same time, so each held a copy of the whole
-document loaded before the other saved, and writing that copy back reverted the
+`kae use codex <b>` run at the same time, so each could hold a copy of the whole
+document loaded before the other saved, and writing that copy back would revert the
 other tool's field with nothing reporting it. Every state write therefore goes
 through an `App` state seam: normally `mutateState`, with the synced-and-fragment
 variant described below. Each takes this lock, **re-reads the file**, applies
@@ -841,13 +835,11 @@ the crash state before rename is retried.
 
 ## Account lifecycle boundaries
 
-Keep account removal and rename orchestration separate. The 2026-09-07 comparison
-found different lock lifetimes (removal holds the state lock across preflight and
-updates; rename releases it before copying and reacquires it), config-absence handling
-and cleanup retry behavior. A common lifecycle would need callbacks or exception
-settings, or change lock lifetime. A lock/reload wrapper alone would leave the
-ordering knowledge in callers. Reconsider common orchestration only when it can
-reduce that knowledge while preserving the competing-update and partial-failure
+Keep account removal and rename orchestration separate: they differ in lock lifetime
+(removal holds the state lock across preflight and updates; rename releases it before
+copying and reacquires it), config-absence handling and cleanup retry (compared
+2026-09-07). Reconsider common orchestration only when it can reduce the ordering
+knowledge in callers while preserving the competing-update and partial-failure
 controls.
 
 ## Caching
@@ -856,9 +848,8 @@ Commands are short-lived. Credential read caches opt in through the context:
 
 - `keychain.WithReadCache(ctx)` coalesces repeated
   `security find-generic-password` reads of the same **upstream** tool service.
-  The switch path uses it so `Detect`, the backup, and the recapture share one
-  keychain read instead of three; `WriteItem`/`DeleteItem` invalidate the
-  cached service. The attribute-only presence probe (`ItemExistsForAccount`, which
+  The switch path uses it (§ Switch Transaction); `WriteItem`/`DeleteItem`
+  invalidate the cached service. The attribute-only presence probe (`ItemExistsForAccount`, which
   resolves codex's `auto` store) is cached under the same key and invalidation.
   `kae status` and `kae doctor` use it so the active account's live freshness read
   reuses what `Detect` (and in doctor `credential_account_conflict`) already read.
@@ -890,11 +881,10 @@ fresh observations after mutation; `TestBoundDirectoryConsumerPolicies` and
 `TestBoundDirectoryGlobalReaderAndReferenceSources` keep the consumer distinctions
 visible through the same seam.
 
-Command-wide index memoization was rejected in the 2026-09-06 single-bound-directory
-fixture: the observed duplicate reads did not justify extending observation lifetimes
-and adding invalidation across mutations. Reconsider only with a workload that shows
-material benefit and controls for fresh observations after writes; this measurement
-is not a performance guarantee for larger inventories.
+Do not memoize the index command-wide: in a single-bound-directory fixture
+(2026-09-06) the duplicate reads did not justify longer observation lifetimes and
+invalidation across mutations. Reconsider only with a workload that shows material
+benefit and keeps fresh observations after writes.
 
 Neither credential cache is ever open **across** a child run (`run -s`, `kae add`'s login
 flow), where the child can rotate the live credential behind kae's back and a cached
@@ -911,9 +901,7 @@ tool, reassembled in canonical `constants.Tools` order, output unchanged), so
 the most-run command does not pay the sum of the per-tool live probes; a
 per-tool `Detect` failure stays a tool warning, not a fatal error.
 
-`internal/freshness` is a pure parser (no IO, no cache): it reads expiry and
-refresh-token presence from a captured credential payload and is shared by the
-switch-time stale warning and `doctor` credential-health. The "live value vs
+`internal/freshness` is a pure parser (no IO, no cache; § Adapter Interface). The "live value vs
 stored snapshot" comparison underneath the switch-away recapture
 (`valuesDiverge`) and the post-login change check (`loginChangedAuth`) is one
 shared helper (`snapshotArtifactDiffers`); each caller keeps its own stored
@@ -949,9 +937,8 @@ source and backend-read error policy.
   ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
 - macOS `security add-generic-password -U` updates in place but requires the
   same service/account pair. The account is derived from the environment being
-  written wherever the spec carries one, rather than read back from the live item —
-  the direction kae once had backwards, and which
-  `TestKeychainSpecsAreAccountScoped` now refuses for every shipped spec. A rollback
+  written wherever the spec carries one, rather than read back from the live item;
+  `TestKeychainSpecsAreAccountScoped` enforces this for every shipped spec. A rollback
   of a backup whose record predates the account field is the one path that still
   reads the live item, and `internal/artifact/artifact.go` says why.
   [ADAPTERS.md](ADAPTERS.md) § Keyring item contract states the rule in full.
@@ -974,7 +961,6 @@ source and backend-read error policy.
   the Editor, never a decode-then-encode round-trip, or user comments are
   silently lost. After writing, `editConfig` reloads `app.Config` so the
   in-memory view matches disk.
-
 
 ## Shared global mise file
 

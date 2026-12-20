@@ -201,7 +201,7 @@ var messages = map[string][2]string{
 	"appVersionLocal":                        {"kagikae local build", "kagikae ローカルビルド"},
 	"appVersionLocalRevision":                {"kagikae local build (%s)", "kagikae ローカルビルド（%s）"},
 	"cliVersionNotConnected":                 {"kae not connected", "kae 未接続"},
-	"cliVersionReading":                      {"kae checking version…", "kae の版を確認中"},
+	"cliVersionReading":                      {"Checking kae version…", "kae の版を確認中"},
 	"cliVersionUnknown":                      {"kae version unknown", "kae の版を確認できません"},
 	"versionMismatch":                        {"The app and kae versions differ.", "アプリと kae の版が異なります。"},
 	"automaticRenewalLastCheck":              {"Last check of %s/%s at %s: %s", "%s/%s の最後の確認 %s: %s"},

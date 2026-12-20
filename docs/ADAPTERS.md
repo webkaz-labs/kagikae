@@ -2208,8 +2208,10 @@ retained, and deleting
 the private login does not reapply the capture on the next run. The launcher
 links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `thread-writer-locks`, `skills`, `rules`, and `prompts`
-when supported by the effective configuration and the shared denylist. The
-local Codex home and the private home each maintain their own session indexes.
+when supported by the effective configuration and the shared denylist. When the
+shared home has no `sessions`, `archived_sessions` or `thread-writer-locks`, kae
+creates it empty there, as Codex would. The local Codex home and the private
+home each maintain their own session indexes.
 
 Codex keeps a second process off a conversation by an exclusive lock on
 `thread-writer-locks/<thread>.lock` in its own home, so the locks go with the
@@ -2219,11 +2221,15 @@ neither saw the other's turn, and a later reading of its history lost a turn;
 shared locks refused the second with `already has an active writer` until the
 first let the conversation go, 60 seconds after its last client left. A
 `thread-writer-locks` directory of `.shared-run`'s own, left by an earlier
-launch, is moved over: when it holds only `.lock` files and kae can take every
-one of their locks, kae removes them and the directory while it holds them, then
-links the shared one. When a lock is held or anything else is there, the
-directory stays as any local copy does, and kae warns that the account's
-conversations are not kept off those of the shared home. The resume
+launch, is moved over. Codex takes `.coordination.lock` there, shared, before it
+creates a conversation's lock and exclusively before it removes one, so kae first
+takes it exclusively: while kae holds it, no conversation lock appears or goes.
+When kae can take it and the lock of every conversation, and the directory holds
+nothing but `.lock` files, kae removes them and the directory while it holds the
+locks, then links the shared one. When a lock is held, anything else is there, or
+Codex creates the directory again before the link, the directory stays as any
+local copy does, and kae warns that the account's conversations are not kept off
+those of the shared home. The resume
 preview's record lookup is in [SECURITY.md](SECURITY.md) § Resume record
 lookup. The shared
 instruction sources support the symlink exception in [CLI.md](CLI.md)

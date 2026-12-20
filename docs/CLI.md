@@ -606,10 +606,8 @@ the terminal session once the turn ends, then run
    restart is a warning: the switch stays applied and is not rolled back, and the
    exit code stays `0`. When the transaction failed or rolled any tool back, there
    is no restart. A profile switch reconciles once, after the whole transaction.
-   With codex 0.160.1 (2026-10-06), a TUI connected to the daemon showed the new
-   account after the restart and still answered, a task running in it finished
-   before the new daemon started, and `codex exec` did not connect to the daemon.
-   What is still open is in [ROADMAP.md](ROADMAP.md) § Current work order.
+   Which sessions go through the daemon, and what a restart did to them, is in
+   [ADAPTERS.md](ADAPTERS.md) § Resident processes. What is still open is in [ROADMAP.md](ROADMAP.md) § Current work order.
 
    **Post-switch adoption check.** An applied switch that wrote codex's real home
    then records the first adoption probe for § Session adoption after a switch.
@@ -1590,8 +1588,8 @@ With `--json`, an invalid UUID or incompatible target or option combination
 exits `64` with `error_code` set to `usage`. The `reason` is
 `invalid_resume_id` for an invalid UUID or `unsupported_option` for a conflicting invocation.
 
-Claude Code 2.1.346 and later binds a conversation to the account and
-organization it started as. Resuming it under another account stops at
+A Claude conversation is bound to the account and organization it started as
+(§ kae use Semantics). Resuming it under another account stops at
 startup, before any request, at a choice made by the person; the observed
 choices were exit, change login and copy the conversation to the new account.
 The observed resume across organizations offered no persistent approval, while
@@ -4845,10 +4843,7 @@ The preserved unit is the adapter's artifact, not necessarily the containing
 file. Claude's file driver selects `/claudeAiOauth`: an unfamiliar object or
 unknown deadline inside that member can be retained, but malformed containing
 JSON fails the read and stops login. kae has no raw-file recovery for a broken
-document (declined 2026-10-07): kae never writes a unit it cannot read, claude
-2.1.288 copies a corrupted `~/.claude.json` aside itself and treats an unparsable
-`.credentials.json` as no login (a static read of its binary), and valid JSON
-without the declared pointer is upstream drift. Reconsider it on a reported case
+document: kae never writes a unit it cannot read. Reconsider it on a reported case
 where an unreadable unit held a recoverable login that the tool's own login then
 overwrote, or on an upstream release that drops the corrupted-config copy.
 `TestPreservationUnknownFormatInterruptedLoginAndRecovery`
@@ -8309,10 +8304,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
     daemon's answer could not be read — doctor is where a protocol change has to
     surface, and a switch warns on `unknown` for the same reason. Without `--yes`
     this half says nothing.
-  - **On by default**, because with codex 0.160.1 (2026-10-06)
-    `codex app-server daemon version` started no daemon when none ran (it exited
-    non-zero, which this half skips) and gave the same answer with IP traffic
-    denied. kae runs
+  - **On by default**, because `codex app-server daemon version` starts no daemon
+    when none runs and answers with IP traffic denied
+    ([ADAPTERS.md](ADAPTERS.md) § Resident processes); its non-zero exit then is
+    skipped. kae runs
     `codex app-server daemon version` with `CODEX_HOME` set to the real codex home,
     in the same concurrent round as `upstream_version`'s `--version` probes and
     under that round's 5 s deadline, and reads its `status` and `socketPath`. A daemon that reports itself running at an
@@ -8327,17 +8322,8 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   No socket with no running daemon, and a matching account, are silent. Neither
   account is printed. Doctor never restarts anything. The socket half only reads
   codex's auth state, and kae itself connects to nothing but the socket.
-  The daemon answers `account/read` from a workspace-routing cache held in its
-  memory, and was not seen to contact the network for it in its steady state. When
-  the cache has no answer — for example when the daemon's own discovery at start-up
-  has not succeeded, as offline, or the daemon's auth has changed since — a
-  client's `initialize` alone makes the daemon send its discovery request to the
-  backend, the request it also sends on its own when it starts. On a 401 the
-  daemon reloads its own stored login and, if that still meets a 401, refreshes
-  it, only while the stored login names the account it holds, as it does for any
-  client. A failing
-  discovery makes `account/read` answer with an error, which reads `unknown`
-  (codex 0.160.1 in an isolated home and its rust-v0.160.1 source, 2026-10-06).
+  When the daemon contacts the network to answer `account/read` is in
+  [SECURITY.md](SECURITY.md) § Resident processes; an error answer reads `unknown`.
 - `chatgpt_app`: an app home of `kae app` needs the user (§ kae app Semantics): one of
   kae's own files in it is open to other users, the app holds its own login, the app is
   open with an older copy than the account's login or with an expired one, a removal did

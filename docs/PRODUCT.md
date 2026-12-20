@@ -521,11 +521,10 @@ is the safe direction.
   running client and conversation open. A request already sent keeps its
   original authorization. The shared write and the client's adoption can occur
   at different times. Show the session as pending until adoption is observed.
-- Claude Code 2.1.346 and later binds a conversation to the account and
-  organization it started as. After a switch, such a conversation does not
-  send its next request under the new login unless the pair has a persistent
-  approval: it stops before sending, at a choice made by the person (observed
-  2026-12-14).
+- Claude Code binds a conversation to the account and organization it started
+  as ([CLI.md](CLI.md) § kae use Semantics). After a switch, such a conversation
+  does not send its next request under the new login unless the pair has a
+  persistent approval: it stops before sending, at a choice made by the person.
   Which pairs offer a persistent approval is not settled: one resume at
   startup across organizations offered none, while the real home holds an
   approval for a pair across organizations. Such a conversation is pending

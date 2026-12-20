@@ -7203,6 +7203,11 @@ which upstream keeps in memory and never writes to `auth.json` (lines 1128 to 11
 
 ## v0.28.0 candidate
 
+At `a10c8869` (the version bump on top of the merged implementation),
+`mise run check`, `mise run audit`, `mise run goreleaser-check` and
+`mise run release-evidence` exited 0, as did the Desktop module's vet, tests
+and build on the merge before it.
+
 The candidate adds the `exhausted` quota status and the `credits` and
 `stop_kind` row fields (CHANGELOG). Its isolated evidence is the Go suite:
 `internal/cmd` holds the status, pick and one-account cases, the stop-kind
@@ -7226,7 +7231,7 @@ The same day, before the candidate, the five-hour history of the active Claude
 account crossed a reset: the previous period ended at its reset with its last
 observation at 32%, the next period started as a separate period, and
 `if_previous_period_repeats` read half an hour before that reset had projected
-32% through its end. One period is not yet a measure of how often the previous
+32% through its last segment five minutes before the reset. One period is not yet a measure of how often the previous
 pattern repeats.
 
 ## v0.27.0 candidate

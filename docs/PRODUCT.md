@@ -520,9 +520,7 @@ is the safe direction.
   as ([CLI.md](CLI.md) § kae use Semantics). After a switch, such a conversation
   does not send its next request under the new login unless the pair has a
   persistent approval: it stops before sending, at a choice made by the person.
-  Which pairs offer a persistent approval is not settled: one resume at
-  startup across organizations offered none, while the real home holds an
-  approval for a pair across organizations. Such a conversation is pending
+  Which pairs offer a persistent approval is not settled. Such a conversation is pending
   until the person chooses. Resuming a conversation under another account
   stops the same way, at startup. The stored approvals are upstream's, in the
   record [ADAPTERS.md](ADAPTERS.md) § Verified Upstream Versions describes.

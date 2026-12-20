@@ -619,11 +619,11 @@ is a credential nothing reads.
 
 ### Resident processes
 
-On codex 0.160.0 and 0.160.1 (2026-10-06) a running codex kept the credential it
+On codex 0.160.0 (2026-10-06) a running codex kept the credential it
 read when it started: it re-read `auth.json` only on its own recovery path and
 discarded what it read when the account id on disk differed (its log said
-`Skipping auth reload due to account id mismatch`), and a daemon could answer after
-a switch that it held no account. Upstream declined to let a running session follow
+`Skipping auth reload due to account id mismatch`); on 0.160.1 (the same day) a
+daemon answered after a switch that it held no account. Upstream declined to let a running session follow
 a changed `auth.json` (openai/codex#43010, closed as not planned; read 2026-10-06).
 What that leaves running, and how kae reaches each one:
 
@@ -873,7 +873,9 @@ writes agy's keychain item or files. `kae doctor agy` reports one `unsupported`
 warning. Accounts captured earlier stay listed, their driver tokens
 (`agy-keychain`, `agy-file-snapshot`) stay readable in `account.toml`, and
 `kae env set agy …` / `kae run --env` are unchanged. `Identity` still reads
-`google_accounts.json`. The former drivers are described in this file at commit
+`google_accounts.json`, a legacy file that current agy, which resolves the
+account server-side, no longer writes, so it may be stale; record the identity with
+`kae add --identity` or `kae account set-identity`. The former drivers are described in this file at commit
 946336dc.
 
 ## OpenCode
@@ -889,8 +891,10 @@ cursor off macOS; [CLI.md](CLI.md) § Exit Codes lists what is refused and how a
 profile skips it, and no refused operation writes opencode's files.
 `kae run --env opencode` and `kae env` keep working: API-key environment
 variables never touch the store. Accounts captured earlier stay listed, and their
-identity and expiry still read from the saved snapshot. The former driver is
-described in this file at commit 946336dc.
+expiry still reads from the saved snapshot. `Identity` reads the live
+`$XDG_DATA_HOME/opencode/auth.json` (default `~/.local/share/opencode/auth.json`;
+an absolute `XDG_DATA_HOME` only). The former driver is described in this file at
+commit 946336dc.
 
 ## Cursor CLI (`cursor-agent`)
 
@@ -2338,7 +2342,7 @@ at 64); an explicit name always wins. The per-tool source:
 | codex | `auth.json` `id_token` email claim (JWT), else `tokens.account_id`. A login whose conflict verdict is a Conflict (§ Resident processes) is refused at capture, whatever account name its email would give |
 | opencode | the `/openai` access token's `https://api.openai.com/profile` email claim (JWT), else `/openai` `accountId` (an opaque UUID) |
 | copilot | `config.json` (JSONC) `/lastLoggedInUser.login` |
-| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email the Antigravity login writes (the keychain token itself is opaque) |
+| agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email an older Antigravity login last wrote (legacy, may be stale) (the keychain token itself is opaque) |
 | cursor | `cursor-agent status` prints `✓ Logged in as <email>` (observed 2026-06-16: single line, no ANSI, exit 0); the `Identifier` parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, or an empty identity is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. |
 
 A detection failure (logged out, unreadable, or sanitizes to empty) is a usage

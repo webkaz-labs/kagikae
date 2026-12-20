@@ -537,7 +537,7 @@ identifiers, their comparison also distinguishes users in the same workspace.
 Older responses that omit the user identifier retain workspace-only comparison.
 
 A direct terminal started with `codex --no-daemon` is outside the managed
-handoff. With Codex 0.173.0 (2026-12-02), a fresh direct terminal used the
+handoff. In a loopback trial with Codex 0.173.0 (2026-12-02), a fresh direct terminal used the
 selected login while the original terminal kept its outgoing login. To use the new account in a direct session, exit
 the terminal session once the turn ends, then run
 `codex --no-daemon resume <session-id>` to reopen that conversation.

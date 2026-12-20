@@ -1083,7 +1083,12 @@ cred 1609459200000;      /tmp/kae add --no-login claude dead      # expired in 2
                                                             #  a second run of it
 grep -q '"code": "credential_expiring"' "$HOME/A.json"      # assert: "soon" is reported,
 grep -qF 'snapshot \"soon\" needs an interactive re-login in' "$HOME/A.json"
-grep -q 'kae add --restore claude soon' "$HOME/A.json"      #  named with its remedy
+REMEDY='kae relogin claude soon'; [ "$(uname)" = Darwin ] || REMEDY='kae add --restore claude soon'
+grep -qF "$REMEDY" "$HOME/A.json"                           #  named with its remedy: the
+                                                            #  managed relogin on macOS, the
+                                                            #  global login for an inactive
+                                                            #  account elsewhere (CLI.md
+                                                            #  § Named Claude relogin)
 grep -qE 'needs an interactive re-login in [0-9]+ day' "$HOME/A.json"
                                                             #  and with its day count
 grep -qF 'snapshot \"dead\" is stale' "$HOME/A.json"           # assert: credential_stale
@@ -1096,13 +1101,14 @@ test "$(grep -c healthy "$HOME/A.json")" -eq 0              # assert: NO credent
 # --- B. the inventory column (ls / accounts / status) ---
 cd "$HOME"                             # bare ls also lists places from cwd: not the checkout
 /tmp/kae ls --no-color > "$HOME/B.txt"
-grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B.txt"   # assert: a Credential
-grep -qE '^claude +healthy .+ ok( {2,}.*)?$'                "$HOME/B.txt"   #   column reading
-grep -qE '^claude +soon .+[0-9]+ day\(s\) left( {2,}.*)?$'  "$HOME/B.txt"   #   these three
-grep -qE '^Tool +Account +Active +Credential$' "$HOME/B.txt"   # assert: piped default has
-                                                                     #   no Identity / Driver
+grep -qE '^Tool +Account +Global selection +Login ends by$' "$HOME/B.txt"   # assert: piped default
+                                                     #   has no Identity / Driver, and Login ends
+                                                     #   by in place of Saved credential
 /tmp/kae ls --full --no-color > "$HOME/B-full.txt"
-grep -qE '^Tool +Account +Identity +Active +Driver +Credential$' "$HOME/B-full.txt"
+grep -qE '^Tool +Account +Identity +Global selection +Driver +Saved credential$' "$HOME/B-full.txt"
+grep -qE '^claude +dead .+saved login stale( {2,}.*)?$'     "$HOME/B-full.txt"   # assert: a Saved
+grep -qE '^claude +healthy .+ ok( {2,}.*)?$'                "$HOME/B-full.txt"   #   credential column
+grep -qE '^claude +soon .+[0-9]+ day\(s\) left( {2,}.*)?$'  "$HOME/B-full.txt"   #   reading these three
 /tmp/kae accounts --no-color > "$HOME/B-acc.txt"
 grep -qE '^Tool +Account +Active +Credential +Captured$' "$HOME/B-acc.txt"
 /tmp/kae accounts -f --no-color > "$HOME/B-acc-full.txt"   # assert: -f puts both back

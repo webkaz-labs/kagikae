@@ -3,13 +3,10 @@
 Long-term work, ordered by user impact. [RELEASE.md](RELEASE.md) owns the release
 procedure; § Current work order carries the near-term order.
 
-An entry leaves once nothing in it is still owed; what shipped is in the release
-tags and git log. Before an entry goes, repoint anything outside this file that
-names it or defers a question here. `git grep -in roadmap -- ':!docs/ROADMAP.md'`
-is the superset to start from; read every hit, including a citation that sits alone
-on a wrapped continuation line, because no grep decides whether what a hit names
-still exists. A reference that defers a question here without naming the file is
-stage 3 of the docs scan, filed below.
+An entry leaves once nothing in it is still owed
+([DOCUMENTATION.md](DOCUMENTATION.md) § Placement and retention). A reference that
+defers a question here without naming the file is stage 3 of the docs scan, filed
+below.
 
 ## Current work order
 
@@ -3190,35 +3187,6 @@ is anywhere near that, and only by demand.
 - `kae shell init` convenience wrappers
 - list and filter every tool project directory on the machine (every `.claude/`,
   not only those around the current directory)
-
-## Delete the prose that is not load-bearing
-
-**A standing criterion, not owed work.**
-
-**Keep** what a wrong sentence costs a credential or a user: `docs/ADAPTERS.md`'s
-allowlists, `docs/CREDENTIAL-RULES.md`, `docs/CLI.md`'s contract, `AGENTS.md`'s safety
-rules, a trap in neither the code nor git log, and **anything a program parses or
-executes** — `git grep ReadFile -- '*.go' | grep docs`, plus `docs/VALIDATION.md`'s
-fenced blocks, which `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one
-passes green with fewer assertions.
-
-**Delete** the rest rather than declaring it best-effort: rationale narration,
-epistemology in script headers, and measurement stories about **this repository's own
-history** — not the upstream ones in [VALIDATION.md](VALIDATION.md) § Upstream
-Behaviour Assumptions, which are the re-verification instrument and are not in git log.
-A sentence goes when it reports what a past session did or found **and** the reason,
-rule or trap around it still stands without it. A rule stays; the round that produced
-it does not.
-
-**A citation is prose with a consumer.** `docs-check` resolves neither a bare `§A` nor
-a version name, so nothing checks those; repoint to a form the gate does resolve
-whenever one exists.
-
-- **Review the affected scope** — [AGENTS.md](../AGENTS.md) § Review scope owns
-  the correctness and independent quality stages and their targeted fix verification.
-  Unchanged material does not require a new full review round.
-- **No new prose-verifier** unless the defect it catches has a product consumer.
-  `docs-check`'s link and citation resolution stays; it is decidable and cheap.
 
 ## Review Triggers
 

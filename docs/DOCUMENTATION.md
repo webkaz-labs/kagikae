@@ -15,6 +15,26 @@ maintenance and evidence requirements.
 - State an observed fact a contract or open item rests on in that document, in a
   sentence or two bounded by the tool version and date observed. Do not keep a
   trial log elsewhere for it to cite.
+- Keep what a wrong sentence costs a credential or a user: ADAPTERS' allowlists,
+  CREDENTIAL-RULES, CLI's contract, AGENTS' safety rules, a trap that is in neither
+  the code nor git log, and **anything a program parses or executes** (find readers
+  with `git grep ReadFile -- '*.go' | grep docs`; VALIDATION's fenced blocks, which
+  `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one passes green
+  with fewer assertions).
+- Delete rationale narration, epistemology in script headers and measurement
+  stories about this repository's own history rather than declaring them
+  best-effort. Upstream measurements in VALIDATION § Upstream Behaviour
+  Assumptions stay: they are the re-verification instrument and are not in git
+  log. A sentence goes when it reports what a past session did or found **and**
+  the reason, rule or trap around it still stands without it.
+- A citation is prose with a consumer. `docs-check` resolves neither a bare `§A`
+  nor a version name, so repoint to a form it does resolve whenever one exists.
+- Add no prose-verifier unless the defect it catches has a product consumer.
+  `docs-check`'s link and citation resolution is decidable and cheap and stays.
+- Before a ROADMAP entry leaves, repoint anything outside ROADMAP that names it or
+  defers a question there. `git grep -in roadmap -- ':!docs/ROADMAP.md'` is the
+  superset to start from; read every hit, including a citation alone on a wrapped
+  continuation line, because no grep decides whether what a hit names still exists.
 - Route detailed guidance from AGENTS with a specific reading trigger. Do not
   reproduce an existing contract or move a historical narrative merely to retain it.
 - Before deleting, establish where a reader can recover necessary information.

@@ -7282,6 +7282,18 @@ as not shown before a tag. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify
 signature as the Desktop project and the pairing on Apple Silicon; it is not a
 default-policy pass.
 
+On 2026-12-20 (JST), `sh scripts/install.sh --version v0.27.0 --with-app`
+installed the published release on Apple Silicon macOS, first into new
+`--install-dir` and `--app-dir` directories and then over the v0.26.0 CLI and
+app at the defaults, with the running app quit first. Both runs exited 0 and
+matched the CLI archive and `kagikae-0.27.0.zip` against `checksums.txt`; the
+placed app passed `codesign --verify --deep --strict` with no quarantine
+attribute, and the CLI and the app's helper were the same bytes as
+`desktop_cli_sha256`. The first run also wrote its installation receipt to the
+real state directory despite the other `--install-dir`; that receipt was
+removed. After the replacement no permission dialog appeared, and the menu-bar
+icon opened the panel (operator). Not checked: the browser download path.
+
 ## v0.26.0 candidate
 
 Assessed on 2026-12-19 (JST) at `6ad2e51a`. The first assessment, at the

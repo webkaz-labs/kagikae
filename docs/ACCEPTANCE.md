@@ -10,8 +10,9 @@ commit gate and the smoke procedures beside the surfaces they check.
 **Every result is recorded here, under the check it settles, naming the exact
 candidate revision it was run against and the release tag when one exists.** This
 document owns the results; results recorded elsewhere are invisible to the next run.
-Superseded candidate records and uncited trials are removed, and long observation
-logs are condensed to their conclusions; git history keeps the full text, and a
+Only the current release candidate and records that a current document or code
+cites are kept: a release removes the previous candidate record, uncited trials
+are removed, and long observation logs are condensed to their conclusions; git history keeps the full text, and a
 condensed section names the commit that holds it.
 
 ## Desktop app with stable CLI — synthetic ZIP trial (2026-12-10)

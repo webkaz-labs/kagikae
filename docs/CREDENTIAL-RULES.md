@@ -1,22 +1,19 @@
 # Credential rules
 
-Fifteen rules about a credential **copy** — where one lives, and who may
-overwrite, harvest, attribute, order or delete one, in what order. Read this file
-before touching any of that. Do not trust a list of the call sites; find them:
+Rules about a credential **copy** — where one lives, and who may overwrite,
+harvest, attribute, order or delete one, in what order. Read this file before
+touching any of that. Do not trust a list of the call sites; find them:
 `git grep -ln 'dirCredential\|supersedes\|harvest\|Attribut\|unintendedLinks\|buildLsPins\|EnvConflict\|codexApp' internal/`
-— checked against all fifteen rules: each has a call site in the result, and
-`EnvConflict` is the only term that reaches `internal/adapter/`, so a rule about
+— `EnvConflict` is the only term that reaches `internal/adapter/`, so a rule about
 adapter-level code is silently missing without it.
 
-**This is not every credential rule.** They live here rather than in
-[AGENTS.md](../AGENTS.md) — the one document loaded into every session — because
-none of them is consulted in *every* task. Its § Implementation Boundaries routes
-credential work here, so **this file is the
-normative text** and a code comment citing `AGENTS.md` for one of these rules means
-the section here. That section also keeps the credential rules an ordinary task does
-consult, so a question this file does not answer may still have an answer there.
+**This is not every credential rule.** [AGENTS.md](../AGENTS.md) § Implementation
+Boundaries routes credential work here, so **this file is the normative text** and a
+code comment citing `AGENTS.md` for one of these rules means the section here. That
+section also keeps the credential rules an ordinary task does consult, so a question
+this file does not answer may still have an answer there.
 
-Each rule carries its own measurement and date. Keep them with the rule.
+An observation a rule rests on stays beside the rule, with its version and date.
 
 ## Resolving a credential's location
 
@@ -26,11 +23,10 @@ adapter may evaluate it. claude derives its keychain service name from
 **NFC-normalized**, with no path cleaning at all — so a trailing slash is a
 different item, and a decomposed non-ASCII component must be normalized before
 hashing or kae writes an item claude never reads), and kae's own isolation modes
-are what set that variable. Modelling the name as a
-constant made every bound directory on macOS run the previous account with
-every offline guard green, because the tool reads the keychain first and its
-first token refresh creates the per-directory item and deletes the file kae
-wrote. So: resolve a credential's location by asking the adapter with an env
+are what set that variable. A name modelled as a constant makes every bound
+directory on macOS run the previous account with every offline guard green,
+because the tool reads the keychain first and its first token refresh creates the
+per-directory item and deletes the file kae wrote. So: resolve a credential's location by asking the adapter with an env
 built for the target directory (`dirCredentialSpec`), never by recomputing a
 path or a service name at the call site; and when a write to the authoritative
 store fails, return the error — a fallback to the secondary store reports
@@ -98,10 +94,10 @@ path): kae and the tool read the *same* variable differently (a **relative**
 `XDG_DATA_HOME` / `COPILOT_HOME` resolves against the *tool's* cwd, and kae is
 invoked from anywhere in the project — so following it verbatim is not by itself
 the fix), and a store chosen by something outside the variable that still has an
-env-visible trigger (agy skipped the keychain on an ssh/wsl detector, which reads
-variables, though its sibling container detector read `/.dockerenv` and its 1s
-keyring timeout had no proxy at all; kae no longer switches agy, so the example
-is kept for the shape — [ADAPTERS.md](ADAPTERS.md) § Antigravity CLI). The third leaves **no proxy at all** — a
+env-visible trigger (agy's pre-stop model: it skipped the keychain on an ssh/wsl
+detector, which reads variables, though its sibling container detector read
+`/.dockerenv` and its 1s keyring timeout had no proxy at all; that model is in
+[ADAPTERS.md](ADAPTERS.md) at commit 946336dc). The third leaves **no proxy at all** — a
 flag outranks the variable (copilot's deprecated `--config-dir` beats
 `COPILOT_HOME`) — and an unobservable branch must not be turned into a warning
 on the observable one; record it in `docs/ADAPTERS.md` and move on. In every
@@ -139,24 +135,20 @@ in [ADAPTERS.md](ADAPTERS.md) § Keyring item contract — and the rule is two
 rules over two kinds, not one: a **keychain item** where the adapter declares it
 `KeychainDirBindable`, and a **file** credential only where it is no longer the
 copy its own store reads (the account's own store, or a store a migration just
-moved the credential out of). Do not restate that anywhere; link to it. This rule
-read "keychain items only" for a release, which is a licence to restore a gate that
-leaves a full plaintext copy of a live account behind.
-The item is still the case that most needs the sweep, and that is the part worth
-remembering: it lives under a per-directory service name that appears nowhere in
-kae's data dir, so kae cannot *address* one without already knowing the string it
-hashes from.
-This used to say such an item "cannot be enumerated on darwin"; that is too strong
-and was corrected on 2026-08-04 — `security dump-keychain` lists item attributes
-(service, account, dates) with no prompt, which is how five stale per-directory
-items were found on a real machine. **The sweep's design does not change**: an
+moved the credential out of). Do not restate that anywhere; link to it. A gate of
+keychain items only would leave a full plaintext copy of a live account behind.
+The item is still the case that most needs the sweep: it lives under a per-directory
+service name that appears nowhere in kae's data dir, so kae cannot *address* one
+without already knowing the string it hashes from.
+Such items can be enumerated on darwin: `security dump-keychain` lists item
+attributes (service, account, dates) with no prompt (2026-08-04; it found five stale
+per-directory items on a real machine). **The sweep's design does not change**: an
 enumeration tells you an item exists, never whether another directory still reads
 it, and only a fragment says that (§ A store tree is history; a fragment is the
-binding). Two rules come out of the correction. Never pass `-d` — it prompts per
-item and prints the secret. And an
-empty enumeration is not proof of nothing: it reads only file-based keychains, so a
-future move to the Data Protection keychain would make this silently return zero,
-the same trap as comparing two empty greps.
+binding). Two caveats. Never pass `-d` — it prompts per item and prints the secret.
+And an empty enumeration is not proof of nothing: it reads only file-based keychains,
+so a future move to the Data Protection keychain would make this silently return
+zero, the same trap as comparing two empty greps.
 Things that must move in lockstep with it — not a closed list: a **new**
 per-directory mechanism is a row in `bindModes` (`internal/cmd/modes.go`), and the
 row covers both: the `dirCredentialStores`
@@ -184,84 +176,75 @@ measurement **and** an identity-only artifact for attribution to read; `docs/ROA
 ## A chokepoint is not complete coverage
 
 **A chokepoint is not the same as complete coverage.** `writeDirCredential` is where
-the harvest belongs for the store it writes — put it in a separate "repair" step and
-the overwrite paths stay unconditional, which ships a release that fixes a login and
-then destroys it. But it cannot see a **sibling** store of the same bound directory,
-which is what a re-bind to a different **account** moves the credential to, so
-`kae pin` and `kae pin <tool> <account>` also run a pin-level pass **before**
-materializing while the delete sweep still runs **after** the new binding
-(`docs/ADAPTERS.md` § Per-directory credential store is normative for all of it).
-**A `-s` ↔ `-i` toggle is no longer one of those cases and naming it as one is how
-this passage read until 2026-08-08** — since the per-account credential store, both
+the harvest belongs for the store it writes — in a separate "repair" step the overwrite
+paths stay unconditional, which fixes a login and then destroys it. But it cannot see
+a **sibling** store of the same bound directory, which is what a re-bind to a different
+**account** moves the credential to, so `kae pin` and `kae pin <tool> <account>` also
+run a pin-level pass **before** materializing while the delete sweep still runs
+**after** the new binding (`docs/ADAPTERS.md` § Per-directory credential store is
+normative for all of it). **A `-s` ↔ `-i` toggle is not one of those cases**: both
 modes read the *account's* store, so a toggle moves the sessions and leaves the
-credential exactly where it was (measured; `TestRunPinModeToggleRemovesTheOldModesItem`
-says the same in its body). What a toggle can still strand is the per-directory
-credential a binding from **before** the split left in the store it moves off, which
-is what makes a re-pin a migration.
+credential exactly where it was (`TestRunPinModeToggleRemovesTheOldModesItem`). What a
+toggle can still strand is the per-directory credential a binding from **before** the
+split left in the store it moves off, which is what makes a re-pin a migration.
 **One of these sites is not a chokepoint kae controls at all — `kae relogin`'s flow,
 where the write that replaces the copy is the *tool's*.** A pass placed after it sees
 only what the login wrote, never what the login destroyed, so "capture the result
 back" is not the same requirement as "keep what was there" and that command harvests
-on both sides. Two things make it worth remembering rather than deriving: the copy at
-risk is the **account's**, so it can be a login the acting directory's binding says
-nothing about; and this command is what every bound-credential refusal names as its
-remedy, so following kae's own advice is what destroyed it (measured 2026-08-08, end
-to end).
+on both sides. The copy at risk is the **account's**, so it can be a login the acting
+directory's binding says nothing about, and this command is what every bound-credential
+refusal names as its remedy.
 **And the chokepoint's refusal is not free either: for the account's own credential
-store it now skips the write rather than overwriting.** That store is read by every
+store it skips the write rather than overwriting.** That store is read by every
 directory bound to the account, so a bind is not entitled to spend it, and the refusal
-is reachable whenever nothing can say whose the copy is — which made "bind a second
-worktree to an account you are using" a logout of both, measured 2026-08-08.
+is reachable whenever nothing can say whose the copy is — without it, binding a second
+worktree to an account in use logs out both.
 **Who can say is not the directory being bound**, and reading its cache as evidence
 about the account's store is the same defect one level up: a shared bind's config dir
 belongs to the pin-id, so it still carries the *previous* binding's label, and a re-bind
-between two accounts read that as `Conflicting` — the arm that overwrites — about a store
-the label says nothing about. The evidence is the directories **currently reading that
-store**, read from the fragments before a bind rewrites them; so a first bind with a
-sibling reader that agrees now harvests and writes, and only a store with no reader at
-all is kept. **`Conflicting` needs the acting directory to be one of the readers that
-disagree** — the first version of this took a majority of the readers, and a sibling that
-had been logged in as somebody else then let an unrelated first bind destroy the only copy
-of that login, which is the same defect one level in. **And no caller outvotes a disagreeing
-reader, including `kae relogin`, which ran the login itself** — that override was built
-and reverted once, because the evidence it rested on does not exist offline; what was
-measured is in `docs/ADAPTERS.md` § Per-directory credential store with the rest of the
-reader model, and it is the reason to reach for the message rather than the predicate
-when this refusal is in somebody's way. Two corollaries that are easy to
-miss: the delete path erases its own
+between two accounts would read that as `Conflicting` — the arm that overwrites — about
+a store the label says nothing about. The evidence is the directories **currently
+reading that store**, read from the fragments before a bind rewrites them; so a first
+bind with a sibling reader that agrees harvests and writes, and only a store with no
+reader at all is kept. **`Conflicting` needs the acting directory to be one of the
+readers that disagree** — a majority of the readers would let a sibling that had been
+logged in as somebody else make an unrelated first bind destroy the only copy of that
+login. **And no caller outvotes a disagreeing reader, including `kae relogin`, which ran
+the login itself**: the evidence such an override would rest on does not exist offline
+(`docs/ADAPTERS.md` § Per-directory credential store, with the rest of the reader
+model), so when this refusal is in somebody's way, reach for the message rather than the
+predicate. Two corollaries that are easy to miss: the delete path erases its own
 evidence (`unpin --purge` may only delete once nothing points at the store, which is
 exactly when no reader is left to attribute it), so a caller that has just torn a binding
 down has to say so; and a reader is not an independent observer, because a bind writes
 kae's own label into it. `docs/ADAPTERS.md` § Per-directory credential store is normative
 for the condition; three things about it are easy to get wrong. It is keyed on the
-*attribution* refusal alone (`Unattributed`) — marking every refusal from
-`dirIdentityConfirms` also caught the `Conflicting` one, which must still overwrite, so
-a re-bind silently did not switch. **Nothing of kae's is written when the copy is kept**,
-and the label is the half that matters: an intermediate version wrote it, and kae's own
-label is exactly what a later bind's attribution reads — so `kae pin` again confirmed
-against a cache kae had planted and harvested the copy the first bind refused, filing
-another account's token under this one's name (measured). Skipping it restores the rule
-the rest of that function states, that the identity follows a *successful* credential
-write. **A keep must also retract a label it can show is stale** — not writing one is only
-half of it. Leaving the previous binding's label behind is how a keep destroys what it
-kept: the next run's fragment names the new account, so the directory is one of the store's
-readers and that label is its only reading. What separates a stale label from a live one is
-the **mode** — a shared config dir is one per pin×tool, an isolated one and the globally
-isolated home are keyed by the account, so a disagreement in *those* is a login as somebody
-else and deleting it destroys the only record of whose the credential is. Two other
-derivations were tried and both destroyed a login (the label alone; reader membership,
-which reads every directory as a stranger when the walk is incomplete). What it costs is that the acceptance block must seed the cache the **tool** would
-have written wherever it expects a harvest, which is the honest fixture anyway. And the
-pass words its consequence as *this bind leaves it in place* rather than predicting the write:
-keyed on its own store's dirs it said "this bind replaces it" about a copy nothing
-replaced, and that wording survived the entire suite until an assertion existed.
+*attribution* refusal alone (`Unattributed`) — the `Conflicting` refusal from
+`dirIdentityConfirms` must still overwrite, or a re-bind silently does not switch.
+**Nothing of kae's is written when the copy is kept**, and the label is the half that
+matters: kae's own label is exactly what a later bind's attribution reads, so writing it
+would let `kae pin` confirm against a cache kae had planted and harvest the copy the first
+bind refused, filing another account's token under this one's name. Skipping it keeps
+the rule the rest of that function states, that the identity follows a *successful*
+credential write. **A keep must also retract a label it can show is stale** — not writing
+one is only half of it. Leaving the previous binding's label behind is how a keep
+destroys what it kept: the next run's fragment names the new account, so the directory
+is one of the store's readers and that label is its only reading. What separates a stale
+label from a live one is the **mode** — a shared config dir is one per pin×tool, an
+isolated one and the globally isolated home are keyed by the account, so a disagreement
+in *those* is a login as somebody else and deleting it destroys the only record of whose
+the credential is. Neither the label alone nor reader membership (which reads every
+directory as a stranger when the walk is incomplete) separates them. What it costs is
+that the acceptance block must seed the cache the **tool** would have written wherever it
+expects a harvest, which is the honest fixture anyway. And the pass words its consequence
+as *this bind leaves it in place* only where the write keeps, rather than predicting the
+write from its own store's dirs.
 Two more traps that outlive the specific code. Harvesting is not deleting — they belong
 on opposite sides of the write, so do not "simplify" them into one pass. And a
 suppression that keeps two speakers from repeating each other must be keyed on **what
-was actually reported**, not on which store *kind* a pass would have looked at: the
-second version silenced precisely the cases where the pass had nothing to say, which
-are the destructive ones. Both were found by review after a version that looked
-complete and passed its tests.
+was actually reported**, not on which store *kind* a pass would have looked at: keyed on
+kind it silences precisely the cases where the pass had nothing to say, which are the
+destructive ones.
 
 ## Never harvest a copy you cannot attribute
 
@@ -276,17 +259,16 @@ name its account, only the fragment being *replaced* does — read it before
 overwriting or removing it, and only trust it for the mechanism it describes. For a
 delete, an account kae cannot name at all is a reason to keep the item; so is a
 payload kae cannot read **or date**, which may be a working login in a shape kae has not
-been taught. Two exceptions today, and both turn on **what the user asked for**, not on
+been taught. Two exceptions, and both turn on **what the user asked for**, not on
 the state — a housekeeping sweep keeps, `kae unpin --purge` takes.
 A usable copy whose account no longer exists is deleted by `kae unpin --purge`
 (refusing would strand a live token nothing can address) and **kept** by the sweep a
-bind runs — deleting there destroyed the newest copy of a renamed account's credential,
-which is why the two answer differently. That pair is reached for a store holding **its
+bind runs — deleting there would destroy the newest copy of a renamed account's
+credential, which is why the two answer differently. That pair is reached for a store holding **its
 own** credential (`TestRunRebindSweepKeepsALostAccountsCredential`); where the credential
 is the account's, a bind's sweep returns earlier still and keeps the copy without
 reporting it.
-**Neither of those is where a rename is caught, and relying on them is what cost a login
-until 2026-08-16**: re-binding repoints the fragment, so the store it leaves behind has no
+**Neither of those is where a rename is caught**: re-binding repoints the fragment, so the store it leaves behind has no
 reader and the harvest can only refuse. So `kae account rename` harvests for itself,
 **into the name it is renaming from, before its first write** — that ordering is what
 keeps the copy attributable, since the readers still name the old account, and the
@@ -366,10 +348,9 @@ asymmetry runs both ways: a caller may owe `orderable` to the **losing** side to
 which `supersedes` deliberately does not require of it. Neither direction is the safe
 default — read which question the caller is asking ("may I overwrite this copy" and
 "may I tell the user it is dead" take opposite answers), and `pinSupersededChecks` and
-`recaptureWouldDowngrade`'s `preserve` carry the worked examples — the second one added
-after the rule was written and broken anyway, so treat a **new** consumer as owing the
-question rather than as covered by the rule. Taking a
-subset of it is how a copy with no deadline came to read as superseded by anything:
+`recaptureWouldDowngrade`'s `preserve` carry the worked examples; treat a **new**
+consumer as owing the question rather than as covered by the rule. Taking a subset of
+it makes a copy with no deadline read as superseded by anything:
 claude sets `Known` on the mere *presence* of `expiresAt` and parses a non-numeric one
 to the zero time, so an upstream type change yields a payload that is `Known`,
 un-`Revoked` and undated at once.
@@ -403,8 +384,8 @@ the recaptures' questions with T as the account, and every one must hold:
   the switch-away recapture's first downgrade refusal;
 - `supersedes` orders the live copy after T's snapshot.
 
-Any other case keeps the switch's earlier behavior: the switch's backup, taken before,
-holds the live copy, and the switch-away recapture decides about it. A refreshed tool
+Any other case leaves the live copy to the switch's backup, taken before, and the
+switch-away recapture decides about it. A refreshed tool
 is left out of that recapture, whose refusal would otherwise name a backup and a remedy
 for a login kae has kept. Every form of `kae use` that applies a snapshot shares this
 seam, `--auto` included. `kae run -s` does not recapture its target: it leaves the
@@ -519,12 +500,10 @@ it was and names no backup; `kae run -s` does not (its
 backup predates the child) and creates a second one, reason `run-unattributable`, whose
 id every such refusal names. Three consequences that outlive the code: a message may not
 imply a copy survives when kae could not back it up; a *new* refusal on either recapture
-owes the same backup — **and so does widening an existing one**, which is what the
-second instance actually was, so a rule keyed on "new" would have read as not applying
-(it did); and that backup is a preserved artifact rather than an undo target, so a bare
-`kae rollback` must not target it (`latestRestorable`). Ported without re-asking the
-question, this shipped the logout twice in one branch — once on attribution, once on
-ordering.
+owes the same backup — **and so does widening an existing one**; and that backup is a
+preserved artifact rather than an undo target, so a bare `kae rollback` must not target
+it (`latestRestorable`). The question applies again to every seam that reuses these
+predicates, on attribution and on ordering alike.
 **A login that holds other saved logins is kept and never adopted either.** A codex
 `auth.json` with `other_sessions` ([ADAPTERS.md](ADAPTERS.md) § Live auth locations) is
 declined by the recaptures like a mixed login and refused by `kae add`, and a switch or
@@ -567,8 +546,8 @@ under-reading it would adopt a logged-out payload as live. What it may not do is
 "cannot log in". Same one level up: a payload kae cannot parse at all may be a working
 login in a shape kae has not been taught (`liveUnreadable` says exactly that), so the
 strongest honest claim is that kae cannot *compare* it — and a weak claim takes a weak
-consequence. Flattening these told a user to undo a rollback that had just restored a
-credential which was probably fine. `docs/CLI.md` § `kae rollback --json` is normative
+consequence. Flattening these would tell a user to undo a rollback that has just
+restored a credential which is probably fine. `docs/CLI.md` § `kae rollback --json` is normative
 for the three wordings.
 
 ## A restore is not unconditional
@@ -609,17 +588,15 @@ leftovers, and wrong for anything that reports on the **live** binding — a lef
 reported as `bound to <dir>` names a directory that is not bound and a remedy that
 lands where nothing reads. For what is bound *now*, read the fragment
 (`readFragmentAt` → `boundStoreDir`, which derives the store from its mode and
-account). The two functions look interchangeable and are not; `pinChecks` has
-skipped an unpinned directory since it shipped, and the doctor credential sweep
-still shipped its first draft without that gate. Every command that reports on
-bindings needs the same gate, so the doctor consumers now share one walk of it
+account). The two functions look interchangeable and are not; `pinChecks` skips an
+unpinned directory. Every command that reports on bindings needs the same gate, so
+the doctor consumers share one walk of it
 (`boundDirStores`) — **use it rather than re-deriving the walk**; `kae ls --pins`
 (`buildLsPins`) keeps its own display-shaped one and is not the last consumer.
 Note also that `fragmentInfo.Accounts` covers **every** bound tool, shared mode
 included.
-Which of that walk's guards a test can actually kill was measured (2026-08-04/05),
-because three of them read like they must be load-bearing and are not — write the
-reason in a comment rather than a test that cannot fail. In `boundDirStores` the
+Three of that walk's guards read like they must be load-bearing and are not — write
+the reason in a comment rather than a test that cannot fail. In `boundDirStores` the
 `!exists` arm, the unreadable-fragment arm and the `dirExists(<bound dir>)` gate all
 **converge**: a missing or gone directory parses to an empty account map, which
 `boundStoreDir` already answers "not bound" from, and all three arms `continue`

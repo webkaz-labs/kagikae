@@ -5753,6 +5753,9 @@ deadline until the next scheduled tick.
   UTC RFC3339Nano. The corresponding snapshot account carries the same
   `quota_generation` when known. Consumers match the account and capture
   generation before using its advice.
+- An account entry carries neither `credits` nor `stop_kind` (§ kae quota
+  Semantics). A reader that needs them reads `kae quota list` or
+  `kae quota pick --explain`.
 
 The evidence can differ from the displayed reading or a separate read-only
 pick. A live watch can evaluate an accepted new response at its response time.

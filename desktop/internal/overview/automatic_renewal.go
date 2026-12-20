@@ -713,14 +713,15 @@ func (a *App) renewalDetails(c *ui.Context, r *automaticRenewal, tool string) {
 	}
 	t := c.Theme()
 	switch {
-	case report.stopped && !report.stoppedAt.IsZero():
-		full := a.text("automaticRenewalStopped:"+tool) + " " +
-			fmt.Sprintf(a.text("automaticRenewalStoppedAt"), minuteTime(report.stoppedAt, exactForm))
-		brief := fmt.Sprintf(a.text("automaticRenewalStoppedBrief"), minuteTime(report.stoppedAt, shortForm))
-		settingsBrief(c, brief, full).TextColor(t.Text)
-		ui.Text(c, a.text("automaticRenewalResume:"+tool)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	case report.stopped:
-		ui.Text(c, a.text("automaticRenewalStopped:"+tool)).FillWidth().FontSize(t.Rem(.8))
+		if report.stoppedAt.IsZero() {
+			ui.Text(c, a.text("automaticRenewalStopped:"+tool)).FillWidth().FontSize(t.Rem(.8))
+		} else {
+			full := a.text("automaticRenewalStopped:"+tool) + " " +
+				fmt.Sprintf(a.text("automaticRenewalStoppedAt"), minuteTime(report.stoppedAt, exactForm))
+			brief := fmt.Sprintf(a.text("automaticRenewalStoppedBrief"), minuteTime(report.stoppedAt, shortForm))
+			settingsBrief(c, brief, full).TextColor(t.Text)
+		}
 		ui.Text(c, a.text("automaticRenewalResume:"+tool)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	case report.status != "job_not_registered":
 		settingsBrief(c, a.text("settingsRenewalJob:"+tool), a.text("automaticRenewalJob:"+tool))
@@ -744,10 +745,10 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 	t := c.Theme()
 	deadlines := slices.ContainsFunc(checks, func(check automaticRenewalCheck) bool { return !check.LoginExpiresAt.IsZero() })
 	tracks := []ui.Track{ui.FitContent(), ui.FitContent(), ui.FitContent()}
-	headers := []string{"renewalCheckAccount", "renewalCheckTime", "renewalCheckResult"}
+	headers := []string{a.text("renewalCheckAccount"), a.text("renewalCheckTime"), a.text("renewalCheckResult")}
 	if deadlines {
 		tracks = append(tracks, ui.FitContent())
-		headers = append(headers, "renewalCheckDeadline")
+		headers = append(headers, a.text("renewalCheckDeadline"))
 	}
 	// An empty last track takes the rest, so the columns stay together.
 	tracks = append(tracks, ui.Fr(1))
@@ -757,8 +758,8 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 	}
 	ui.Grid(c.Key("renewal-checks-" + tool)).FillWidth().MinWidth(0).ColumnTracks(tracks...).AlignItems(ui.Start).
 		GapX(t.Space(1.5)).GapY(t.Space(.25)).MarginTop(t.Space(.5)).Children(func() {
-		for _, key := range headers {
-			cell(a.text(key)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
+		for _, heading := range headers {
+			cell(heading).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 		}
 		for _, check := range checks {
 			ui.Text(c, check.Account).MinWidth(0).FontSize(t.Rem(.8)).Bold().
@@ -783,10 +784,6 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 			}
 		}
 	})
-}
-
-func (a *App) automaticCheckLine(tool string, check automaticRenewalCheck) string {
-	return a.automaticCheckText(tool, check, exactForm)
 }
 
 // automaticCheckText is the last-check line with its times, to the minute, in

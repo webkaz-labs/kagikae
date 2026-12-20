@@ -587,3 +587,55 @@ func TestSessionsClaudeMarksConversationsAtTheAccountChoice(t *testing.T) {
 		t.Errorf("read the secret store: %v", backend.ops)
 	}
 }
+
+// The account-choice conditions do not depend on the windows: a row the
+// windows cannot settle (no_window, indistinguishable) that meets them reads
+// pending with account_choice; the other rows keep their unknown reason.
+func TestSessionsClaudeAccountChoiceWithoutDistinctWindows(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		reason string
+	}{
+		{name: "no target window", reason: constants.AdoptionReasonNoWindow},
+		{name: "indistinguishable", reason: constants.AdoptionReasonIndistinguishable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _ := choiceApp(t,
+				choiceSession{owner: "main"}, choiceSession{owner: "alt"}, choiceSession{owner: "none"},
+				choiceSession{owner: "main", launch: "guarded"}, choiceSession{owner: "stranger"})
+			now := app.Now().UTC()
+			value := claudeadapter.SessionValue{FiveHourResetsAt: now.Unix() + 3600, SevenDayResetsAt: now.Unix() + 86400}
+			for i := range 5 {
+				if err := claudeadapter.RecordStatuslineSession(app.Paths.StateDir, fmt.Sprintf("session-%d", i), value, now.Add(-time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out := captureStdout(t, func() int {
+				return runSwitch(context.Background(), app, commonOpts{Format: formatText, Force: true}, constants.ToolClaude, "alt")
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			if tc.reason == constants.AdoptionReasonIndistinguishable {
+				writeTargetWindows(t, app, "alt", value.FiveHourResetsAt, value.SevenDayResetsAt)
+			}
+			code, raw := captureStdout(t, func() int { return runClaudeSessions(app, true) })
+			mustExit(t, constants.ExitOK, code, raw)
+			report := decodeReport[claudeSessionsReport](t, raw, "sessions_claude_report")
+			var got []string
+			for _, row := range report.Sessions {
+				if row.Adoption == nil {
+					t.Fatalf("row %s has no adoption: %s", row.SessionID, raw)
+				}
+				got = append(got, row.SessionID+"="+string(row.Adoption.State)+"/"+string(row.Adoption.Reason))
+			}
+			held := constants.AdoptionPending + "/" + constants.AdoptionReasonAccountChoice
+			other := constants.AdoptionUnknown + "/" + tc.reason
+			want := "session-0=" + held + " session-1=" + other + " session-2=" + other + " session-3=" + other + " session-4=" + held
+			if strings.Join(got, " ") != want {
+				t.Errorf("rows = %q, want %q", strings.Join(got, " "), want)
+			}
+			if report.Adoption == nil || report.Adoption.State != constants.AdoptionPending {
+				t.Errorf("report adoption %+v, want pending", report.Adoption)
+			}
+		})
+	}
+}

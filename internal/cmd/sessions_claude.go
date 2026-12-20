@@ -103,8 +103,9 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 	var adoptions []*sessionadoption.Row
 	report.Sessions, adoptions = claudeSessionRows(records, registry.Sessions, adopt)
 	if receipt != nil {
-		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, adoptions)
+		// The mark can turn an unknown row pending, so the summary follows it.
 		app.markClaudeAccountChoice(context.Background(), report.Sessions, registry.Sessions)
+		report.Adoption = summaryOf(receipt.Account, receipt.SwitchedAt, adoptions)
 	}
 	if jsonOutput {
 		return encodeJSON(report)
@@ -113,15 +114,17 @@ func runClaudeSessions(app *App, jsonOutput bool) int {
 	return constants.ExitOK
 }
 
-// markClaudeAccountChoice adds the reason account_choice to each pending row
-// whose running session may be stopped at Claude's account choice under the
-// live login (docs/CLI.md § Session adoption after a switch). It judges as the
-// check before a switch does, for those sessions only; what it cannot judge
-// adds nothing.
+// markClaudeAccountChoice marks pending with the reason account_choice each
+// row whose running session may be stopped at Claude's account choice under
+// the live login (docs/CLI.md § Session adoption after a switch): a pending
+// row, or an unknown one the windows could not settle (no_window,
+// indistinguishable), since a held conversation has not answered under the new
+// login. It judges as the check before a switch does, for those sessions only;
+// what it cannot judge changes nothing, and adopted rows stay adopted.
 func (app *App) markClaudeAccountChoice(ctx context.Context, rows []claudeSessionRow, running []claudeadapter.RegistrySession) {
 	pending := map[string]bool{}
 	for _, row := range rows {
-		if row.Adoption != nil && row.Adoption.State == constants.AdoptionPending && row.Registry != nil {
+		if row.Registry != nil && accountChoiceCandidate(row.Adoption) {
 			pending[row.SessionID] = true
 		}
 	}
@@ -161,9 +164,25 @@ func (app *App) markClaudeAccountChoice(ctx context.Context, rows []claudeSessio
 	}
 	for i := range rows {
 		if owner, ok := owners[rows[i].SessionID]; ok && !approvals.Approved(claudeadapter.AccountMove{From: owner, To: live}) {
-			rows[i].Adoption.Reason = constants.AdoptionReasonAccountChoice
+			// Rows and the summary's adoption rows share the object.
+			*rows[i].Adoption = sessionadoption.Row{State: sessionadoption.Pending, Reason: constants.AdoptionReasonAccountChoice}
 		}
 	}
+}
+
+// accountChoiceCandidate is whether a row's adoption may carry account_choice:
+// pending, or unknown because the windows cannot tell the logins apart.
+func accountChoiceCandidate(row *sessionadoption.Row) bool {
+	if row == nil {
+		return false
+	}
+	switch row.State {
+	case sessionadoption.Pending:
+		return true
+	case sessionadoption.Unknown:
+		return row.Reason == sessionadoption.ReasonNoWindow || row.Reason == sessionadoption.ReasonIndistinguishable
+	}
+	return false
 }
 
 // claudeSessionRows joins the records (newest seen first) and the running

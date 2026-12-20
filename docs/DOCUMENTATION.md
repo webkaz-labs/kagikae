@@ -15,14 +15,16 @@ maintenance and evidence requirements.
   parses or executes** (find readers with
   `git grep ReadFile -- '*.go' | grep docs`; VALIDATION's fenced blocks, which
   `scripts/smoke-run.sh` runs: emptying one exits 2, *thinning* one passes green
-  with fewer assertions). Upstream measurements in VALIDATION § Upstream Behaviour
-  Assumptions stay: they are the re-verification instrument and are not in git log.
-- Remove the rest when it stops being needed instead of keeping it as history: a
-  record superseded by a later one, a finished trial, rationale narration,
-  epistemology in script headers, and measurement stories about this repository's
-  own history, rather than declaring them best-effort. A sentence goes when it
-  reports what a past session did or found **and** the reason, rule or trap around
-  it still stands without it.
+  with fewer assertions). Upstream measurements in
+  [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions stay: they are the
+  re-verification instrument and are not in git log.
+- Delete everything else when it stops being needed, rather than declaring it
+  best-effort or keeping it as history: a record superseded by a later one, a
+  finished trial, and in particular rationale narration, epistemology in script
+  headers and measurement stories about this repository's own history. A sentence
+  goes when it reports what a past session did or found **and** the reason, rule or
+  trap around it still stands without it. A rule stays; the round that produced it
+  does not.
 - State an observed fact a contract or open item rests on in that document, in a
   sentence or two bounded by the tool version and date observed. Do not keep a
   trial log elsewhere for it to cite.

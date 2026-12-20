@@ -1471,10 +1471,8 @@ nothing — and `kae pin` would still report success, with the fragment sitting 
 A tree binding is meant for every directory below the bound one, and that reach is
 mise's rather than kae's: mise loads the bound directory's
 `.config/mise/conf.d/kagikae.toml` from each directory beneath it. This block checks it
-on a **kae-rendered** tree fragment — the acceptance check R4 in
-[ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode names — through
-`mise env` and `mise hook-env`, in the bound directory, 1 and 3 levels below it, and in
-its parent. Temp HOME, file driver, file backend; the bound directory is inside the
+on a **kae-rendered** tree fragment, through `mise env` and `mise hook-env`, in the
+bound directory, 1 and 3 levels below it, and in its parent. Temp HOME, file driver, file backend; the bound directory is inside the
 temp HOME, and `scripts/smoke-run.sh`'s header states why the mise calls here cannot
 reach the operator's own mise config.
 

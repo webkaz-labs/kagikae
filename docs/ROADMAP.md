@@ -98,8 +98,9 @@ The Packslip lifecycle was tested with temporary binaries and ephemeral trust
 (2026-09-09); an upgrade across published releases is untested.
 
 The operator-requested tree mode is implemented
-for claude, with its R3 real-machine check recorded through § Place navigation and the
-tree mode; its codex slice stays gated on R1 and R2 there.
+for claude, with its R3 real-machine check recorded in
+[ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`); its codex slice
+stays gated on R1 and R2 in § Place navigation and the tree mode.
 
 Localized human output (Japanese), requested by the operator on 2026-09-30, is
 implemented and accepted.

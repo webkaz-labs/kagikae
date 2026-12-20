@@ -235,8 +235,8 @@ type isolationEntry struct {
 // than the directory that selects it. That is what the shared mode's own
 // account-agnostic store cannot express: two directories bound to one account
 // each hold a copy there, and claude's refresh token rotates single-use, so the
-// first refresh in either one logs the other out (docs/ADAPTERS.md §
-// Per-account credential store).
+// first refresh in either one logs the other out (docs/ADAPTERS.md § Per-account
+// credential store).
 func (app *App) isolationEntryFor(tgt runTarget, dir string) isolationEntry {
 	entry := isolationEntry{Tool: tgt.Tool, Account: tgt.Account, EnvVar: isolationEnvVar(tgt.Tool), Dir: dir}
 	if cred, ok := app.credentialEntry(tgt.Tool, tgt.Account); ok {

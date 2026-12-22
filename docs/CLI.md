@@ -2167,7 +2167,8 @@ kae then goes on as after any other login:
 - one that had finished is captured, and `--restore` puts the previous login back;
 - one that had logged the tool out and left no login fails `auth_missing` (exit `3`), and
   the previous login is restored from the backup without `--restore` too. This holds for
-  a login that ends so without an interrupt as well.
+  a login that ends so without an interrupt as well. Without an account name kae cannot
+  detect one then, so it exits `64` instead, after the same restore.
 
 A signal before the login starts keeps it from starting, changes nothing and exits `128`
 plus the signal's number. One during the capture or the restore is dropped. SIGKILL,
@@ -2175,7 +2176,14 @@ SIGQUIT and a power loss still end kae midway; `kae rollback --to <id>` with the
 backup (`kae backup list`) puts the previous login back. What the official login did at
 its provider stays done: `codex login` can revoke the previous login before the browser
 approval ([ROADMAP.md](ROADMAP.md)), and a restored copy of a revoked login needs a new
-login. The global `kae relogin` runs the same flow.
+login. The global `kae relogin <tool>` runs the same flow.
+
+`kae relogin claude <account> --scope global` differs while the official login runs:
+SIGINT and SIGTERM end that login, and kae captures nothing, even when the login had
+finished just before. The login of the same account then stays live without being
+registered (exit `11`), and another account's is replaced by the previous login (exit
+`10`; § Named Claude relogin). Once the official login has ended by itself, a signal
+stops neither the capture nor the restore.
 
 **An existing account is not given another account's login.** When the named (or
 detected) account already has a snapshot, kae compares the live login with it before
@@ -2203,21 +2211,32 @@ kae's other records that are no secrets, unless the owner comparison finds the s
 credential to be the same account's. The first that decides counts:
 
 1. claude: the identity digest in the snapshot's metadata. One captured without an
-   organization matches the account in any organization.
+   organization matches the account in any organization. The digest covers the address,
+   so the same user under another address does not match, as in the identity record.
 2. claude: the account that the identity file of the account's managed login names, by
    user id and organization id and not by address. Another organization is another
    account, as in the identity record. A managed login of another user does not count
-   when the address recorded for the account is the live login's: a `/login` inside the
-   managed login can have changed it.
+   when the address recorded for the account, or the one `--identity` gives, is the live
+   login's: a `/login` inside the managed login can have changed it.
 3. Every tool that reports an email: the `identity` in the snapshot's metadata, when it
    and the live login's are both email addresses, letter case aside. A label or a login
-   handle is not compared, and neither is an older address when the command gives
-   `--identity`.
+   handle is not compared, so kae cannot tell two copilot accounts apart here, and
+   neither is an older address when the command gives `--identity`.
+
+The live claude login is the one whose ids its credential carries. A live identity record
+that names another user is older than the credential: its address and digest do not count
+for the login. If the managed login does not decide then, and the snapshot's metadata
+holds a digest or an address to compare, kae refuses, because the capture would save the
+two together.
 
 When one of them names another account, kae refuses with the same exit code and
-consequences, and the message says which record it is. An address can change, so for a
-different address or user id it also names `kae account set-identity <tool> <account>
-<its address>`, after which that login is accepted. When none of them decides, the
+consequences, and the message says which record it is. An address can change, so when
+the address of the live login settles it (3, and 2 for another user whose live identity
+record is that user's) the message also names `kae account set-identity <tool> <account>
+<its address>`, after which that login is accepted. Otherwise no address settles it, and
+the way to give the name to that login is `kae account rm` or `kae account rename`;
+after a rename the account's managed Claude login still holds the name, and the next
+`kae add` names the command that frees it. When none of them decides, the
 capture proceeds. The comparison reads no further credential; with no live identity
 record it reads the saved one, once, to see that the snapshot records none.
 
@@ -4532,7 +4551,8 @@ changed login as the registered account, stdout reports `schema_version: 1`,
 Other outcomes return the usual JSON error. When the saved login leaves only
 Claude's interactive `/login`, the JSON form refuses before launching it and
 names the terminal command. If the caller cancels, kae still compares the live
-login under its locks and captures nothing. Kae attempts the comparison and
+login under its locks and captures nothing (§ kae add Semantics, **Interrupting a login**, says
+from when on a cancellation no longer counts). Kae attempts the comparison and
 any restoration within a 10-second budget and names the backup when the
 restoration fails. When the credential is unchanged but the account profile now
 names another account, kae restores only that profile.

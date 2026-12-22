@@ -558,7 +558,8 @@ counting a recorded identity that is missing or not a record as none, and
 `liveOwnerDiffers`, then `recaptureWouldDowngrade`; for a snapshot without an identity
 record also `recordedElsewhereDiffers`, which asks the digest in its metadata, the
 identity file of the account's managed login and the recorded address, and takes silence
-as no evidence), because a login
+as no evidence; the live identity record counts for them only while it names the user
+whose ids the credential carries), because a login
 flow lets the user pick any account, an auto-detected name can collide, and the one
 copy that is never backed up is the snapshot it would overwrite. Its refusal restores
 the pre-login backup and so discards the login it declined. That is not the loss this rule guards against: the

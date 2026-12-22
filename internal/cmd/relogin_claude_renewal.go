@@ -160,7 +160,7 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		if err != nil || current.path != "" || ctx.Err() != nil || app.checkClaudeConfiguredData(configured.DataDir) != nil {
 			return claudeRenewalOutcome{}, unavailable
 		}
-		return claudeRenewalOutcome{}, app.claudeManagedLoginRequiredHere(name)
+		return claudeRenewalOutcome{}, app.claudeManagedLoginRequiredHere(ctx, name)
 	}
 	home := generation.path
 	specs, err := (claude.Claude{}).Artifacts(ctx, app.Env)

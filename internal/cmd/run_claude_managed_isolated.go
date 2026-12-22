@@ -92,7 +92,7 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 	managed.sharedRunDir, managed.generation, err = native.selectedClaudeLoginGeneration(account)
 	managed.dir = managed.generation.path
 	if err == nil && managed.dir == "" {
-		err = app.claudeManagedLoginMissingHere(constants.ExitAuthMissing, account)
+		err = app.claudeManagedLoginMissingHere(ctx, constants.ExitAuthMissing, account)
 	}
 	if err == nil {
 		err = validateClaudeAuthSettings(ctx, managed.dir, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile())

@@ -748,6 +748,7 @@ var messages = map[string][2]string{
 	"switchReason:identity_unrecorded":           {"Switch stopped. kae has no saved identity for this account.", "このアカウントの識別情報が kae に保存されていないため、切替を中止しました。"},
 	"switchRecaptureHint":                        {"In a terminal outside bound directories, log in as this account again. Then review the switch again.", "固定したディレクトリの外の端末で、このアカウントにもう一度ログインしてください。その後、切替をもう一度確認してください。"},
 	"switchRecaptureSwitchFirstHint":             {"Switch to another account first. Then log in as this account again in a terminal outside bound directories.", "先に別のアカウントに切り替えてください。その後、固定したディレクトリの外の端末で、このアカウントにもう一度ログインしてください。"},
+	"switchRecaptureThenReloginHint":             {"This account also has no managed login, so the next review offers its re-login.", "このアカウントには管理ログインもないため、次の確認で再ログインを案内します。"},
 	"switchRecaptureUnnamedHint":                 {"Update kae, then review the switch again.", "kae を更新してから、切替をもう一度確認してください。"},
 	"switchManagedLoginCommand":                  {" Sign in with kae relogin claude %s.", "再ログイン: kae relogin claude %s"},
 	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. While Claude's settings do not point at a managed login, ordinary terminals read the global login instead.", "管理起動用のログインの更新です。Claude の設定が管理ログインを指していない間は、通常の端末はこのログインではなく全体のログインを使います。"},

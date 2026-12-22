@@ -67,7 +67,7 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 		return envDir{}, false, err
 	}
 	if generation.path == "" {
-		return envDir{}, false, app.claudeManagedLoginRequiredHere(account)
+		return envDir{}, false, app.claudeManagedLoginRequiredHere(ctx, account)
 	}
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
 }
@@ -103,16 +103,21 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 		if saved && read == claudeIdentityRecorded {
 			return nil
 		}
-		recapture, remedy := app.claudeRecaptureRemedy(account)
-		return errf(constants.ExitUnsafeRefused,
-			"kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s",
-			account, remedy).
-			withReason(constants.ReloginReasonOwnershipUnverified).withClaudeRecapture(recapture)
+		return app.claudeIdentityUnrecorded(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	if actual != expected {
 		return claudeLoginOfAnotherAccount(account)
 	}
 	return nil
+}
+
+// claudeIdentityUnrecorded is the refusal to use the managed login of an account
+// whose capture gives no identity to compare it with; callers pick the exit code and
+// reason.
+func (app *App) claudeIdentityUnrecorded(exit int, account string) *cmdError {
+	recapture, remedy := app.claudeRecaptureRemedy(account)
+	return errf(exit, "kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s", account, remedy).
+		withClaudeRecapture(recapture)
 }
 
 func claudeLoginOfAnotherAccount(account string) error {
@@ -135,17 +140,33 @@ func claudeManagedLoginMissing(exit int, account string) *cmdError {
 
 // claudeManagedLoginRequiredHere is claudeManagedLoginRequired where kae can enroll a
 // managed login; elsewhere it names no re-login, which would not enroll one there.
-func (app *App) claudeManagedLoginRequiredHere(account string) error {
-	return app.claudeManagedLoginMissingHere(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonManagedLoginRequired)
+func (app *App) claudeManagedLoginRequiredHere(ctx context.Context, account string) error {
+	return app.claudeManagedLoginMissingHere(ctx, constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonManagedLoginRequired)
 }
 
 // claudeManagedLoginMissingHere is claudeManagedLoginMissing where kae can enroll a
 // managed login (claudeManagedLoginPlatform); elsewhere it says where one is enrolled.
-func (app *App) claudeManagedLoginMissingHere(exit int, account string) *cmdError {
-	if app.claudeManagedLoginPlatform() {
+// The re-login refuses a capture that records no identity, so for that account it names
+// the capture that comes first.
+func (app *App) claudeManagedLoginMissingHere(ctx context.Context, exit int, account string) *cmdError {
+	if !app.claudeManagedLoginPlatform() {
+		return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
+	}
+	if recorded, err := app.claudeCaptureRecordsIdentity(ctx, account); err != nil || recorded {
 		return claudeManagedLoginMissing(exit, account)
 	}
-	return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
+	recapture, remedy := app.claudeRecaptureRemedy(account)
+	return errf(exit, "claude/%s has no managed login kae can use yet, and kae has no account identity to compare a new one with; first capture the account again: %s; after that, run: %s",
+		account, remedy, claudeReloginCommand(account)).
+		withClaudeRecapture(recapture)
+}
+
+// claudeCaptureRecordsIdentity reports whether claude/account's capture saved an
+// identity, going by its metadata alone: a record from before the digest was kept says
+// only that one was saved.
+func (app *App) claudeCaptureRecordsIdentity(ctx context.Context, account string) (bool, error) {
+	record, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
+	return err == nil && (record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present), err
 }
 
 // claudeSwitchNeedsManagedLogin reports whether kae use claude refuses an account
@@ -173,9 +194,7 @@ func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts 
 		if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonManagedLoginRequired {
 			continue
 		}
-		// A record from before the digest was kept says only that an identity was saved.
-		record, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
-		if err == nil && (record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present) {
+		if recorded, _ := app.claudeCaptureRecordsIdentity(ctx, account); recorded {
 			missing = append(missing, account)
 		}
 	}
@@ -285,7 +304,7 @@ func deleteClaudeManagedBinding(st *state.State, key string) {
 func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envDir, func(), error) {
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
-		return envDir{}, nil, app.claudeManagedLoginRequiredHere(account)
+		return envDir{}, nil, app.claudeManagedLoginRequiredHere(ctx, account)
 	}
 	if err != nil {
 		return envDir{}, nil, err

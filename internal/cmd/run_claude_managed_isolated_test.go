@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -448,6 +449,45 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An account whose capture records no identity cannot be compared with its managed
+// login, and the re-login would stop at the same comparison, so both routes of a
+// launch on that login name the capture.
+func TestManagedLaunchWithoutASavedIdentityNamesTheCapture(t *testing.T) {
+	t.Chdir(t.TempDir())
+	app := applyTestApp(t, nil)
+	app.Env.LookPath = managedClaudeFixtureLookPath
+	stubManagedKeychain(t, false)
+	generation, _ := managedGenerationFixture(t, app, "main-uuid", attributedClaudeCredential(refreshedToken, "main-uuid", app.Now().Add(time.Hour)), true)
+	dir := app.Paths.AccountDir("claude", "main")
+	record, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ClaudeIdentityDigest = ""
+	delete(record.Artifacts, claude.OAuthIdentityArtifact)
+	if err := account.Save(dir, record); err != nil {
+		t.Fatal(err)
+	}
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("claude was started")
+		return 0, nil
+	})
+	check := func(route string, code int, out string) {
+		t.Helper()
+		report := decodeReport[errorReport](t, out, "error_report")
+		if code != constants.ExitAuthMissing || report.Reason != constants.RunAuthUnverified || len(report.ReloginCommand) != 0 || report.Recapture == nil ||
+			!strings.Contains(report.Message, "capture the account again: ") ||
+			!strings.Contains(report.Message, strings.Join(report.Recapture.Command, " ")) {
+			t.Errorf("%s: exit %d, %s", route, code, out)
+		}
+	}
+	opts := commonOpts{Format: formatJSON, RunManagedLogin: true}
+	code, out := captureStdout(t, func() int { return runRun(t.Context(), app, opts, runModeIsolated, "claude", "main", nil) })
+	check("isolated", code, out)
+	code, out = captureStdout(t, func() int { return finish(opts, app.verifyClaudeHomeOwner(t.Context(), "main", generation)) })
+	check("shared config", code, out)
 }
 
 // The command line reaches the same route: cmdRun starts the child with the

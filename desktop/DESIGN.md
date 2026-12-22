@@ -2089,7 +2089,7 @@ See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
 
 A Claude switch that stops before any write because the account has no managed
-login (`managed_login_required`), or because that login signs in as another
+login (`managed_login_required` without a `recapture`), or because that login signs in as another
 account (`ownership_mismatch`) or as none the CLI could read
 (`ownership_unverified` with a `relogin_command`), names that reason, in
 shared and in isolated mode. It offers **Open re-login
@@ -2097,14 +2097,16 @@ steps** and the CLI's `relogin_command` with a copy action, in the failed previe
 and in the result. The first opens the account's re-login panel in Overview, or
 its guide in Management.
 
-`ownership_unverified` without the account's `relogin_command` means that the
+`ownership_unverified` without the account's `relogin_command`, or
+`managed_login_required` with a `recapture` in its place, means that the
 saved account records no identity, and a re-login would stop at the same check. The
 app then offers no re-login and does not take the command of the account's row. It
 says that the identity is missing and offers the report's `recapture` command with
 a copy action, only when it is exactly one the CLI names for that account
 ([CLI.md](../docs/CLI.md) § Output Rules). The app never composes it: the wrong
 login can replace the active account's live one. With `switch_first` the hint asks
-for a switch to another account first. Without a usable command, as from a CLI
+for a switch to another account first. After `managed_login_required` it adds that the
+next review offers the re-login, which the account still needs. Without a usable command, as from a CLI
 before `recapture`, it asks to update kae and review the switch again.
 
 A failed shared switch says in one sentence what it left of the current login, from

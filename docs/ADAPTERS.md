@@ -1485,7 +1485,9 @@ source exports the generation of the account's
 as the exact path. Claude derives the Keychain service from a hash of that
 path, so a stable link cannot stand in for the generation. An account with no
 selected managed login refuses the opt-in with `managed_login_required` and is
-not given its credential store instead. The opt-in also refuses (exit `10`)
+not given its credential store instead. On macOS that refusal points to
+`kae relogin claude <account>`, and first to capturing the account again when its
+metadata records no identity. The opt-in also refuses (exit `10`)
 a selected generation that does not sign in as the account captured under the
 name: a name freed after a rename can still hold the earlier account's
 generations. A generation that signs in as another account

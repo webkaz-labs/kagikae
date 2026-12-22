@@ -285,13 +285,17 @@ func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
 
 // switchRecaptureHint is the step that saves an account without an identity again.
 func (a *App) switchRecaptureHint(recapture switchRecapture) string {
-	switch {
-	case recapture.Command == "":
+	if recapture.Command == "" {
 		return a.text("switchRecaptureUnnamedHint")
-	case recapture.SwitchFirst:
-		return a.text("switchRecaptureSwitchFirstHint")
 	}
-	return a.text("switchRecaptureHint")
+	hint := a.text("switchRecaptureHint")
+	if recapture.SwitchFirst {
+		hint = a.text("switchRecaptureSwitchFirstHint")
+	}
+	if recapture.ThenRelogin {
+		return a.sentences(hint, a.text("switchRecaptureThenReloginHint"))
+	}
+	return hint
 }
 
 // switchFailureText is the status of a failed switch: its refusal, or that it

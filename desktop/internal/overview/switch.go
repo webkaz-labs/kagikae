@@ -36,9 +36,10 @@ func isSwitchReloginRefusal(code string) bool {
 	return code == switchManagedLoginRequired || code == switchOwnershipMismatch || code == switchOwnershipUnverified
 }
 
-// switchIdentityUnrecorded is the app's code for an ownership_unverified report
-// without the account's relogin_command: the saved account records no identity, and a
-// re-login would stop at the same check (docs/CLI.md § kae use Semantics).
+// switchIdentityUnrecorded is the app's code for a report without the account's
+// relogin_command that is ownership_unverified or carries a recapture: the saved
+// account records no identity, and a re-login would stop at the same check
+// (docs/CLI.md § kae use Semantics).
 const switchIdentityUnrecorded = "identity_unrecorded"
 
 const (
@@ -94,9 +95,11 @@ type switchOutcome struct {
 // switchRecapture is the CLI's recapture for switchIdentityUnrecorded: the login that
 // saves the account again, after a switch to another account with SwitchFirst.
 // Command is "" when the CLI names none the app knows, as one before recapture.
+// ThenRelogin: the account has no managed login either, so its re-login follows.
 type switchRecapture struct {
 	Command     string
 	SwitchFirst bool
+	ThenRelogin bool
 }
 
 func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
@@ -273,9 +276,10 @@ func (result *switchOutcome) refuse(exit int, report switchRefusal) {
 	}
 	if relogin {
 		result.ReloginCommand = claudeReloginCommandLine(result.Target.Account, report.Relogin)
-		if report.Reason == switchOwnershipUnverified && result.ReloginCommand == "" {
+		if result.ReloginCommand == "" && (report.Reason == switchOwnershipUnverified || len(report.Recapture.Command) > 0) {
 			result.ErrorCode = switchIdentityUnrecorded
 			result.Recapture = report.recapture(result.Target.Account)
+			result.Recapture.ThenRelogin = report.Reason == switchManagedLoginRequired
 		}
 	}
 }

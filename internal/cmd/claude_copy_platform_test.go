@@ -472,8 +472,8 @@ func TestToolsToRestoreSkipsTheSupersededToolInEitherOrder(t *testing.T) {
 func TestManagedLoginRefusalOffMacOSNamesNoRelogin(t *testing.T) {
 	app := testApp(t, nil)
 	errs := []error{
-		app.claudeManagedLoginRequiredHere("side"),
-		app.claudeManagedLoginMissingHere(constants.ExitAuthMissing, "side"),
+		app.claudeManagedLoginRequiredHere(t.Context(), "side"),
+		app.claudeManagedLoginMissingHere(t.Context(), constants.ExitAuthMissing, "side"),
 	}
 	check := func(lang, text, macOS string) {
 		t.Helper()
@@ -490,7 +490,7 @@ func TestManagedLoginRefusalOffMacOSNamesNoRelogin(t *testing.T) {
 			check("ja", l10n.Render(err), "macOS だけ")
 		}
 	})
-	if got := jsonReasonOf(t, app.claudeManagedLoginRequiredHere("side")); got != constants.ReloginReasonManagedLoginRequired {
+	if got := jsonReasonOf(t, app.claudeManagedLoginRequiredHere(t.Context(), "side")); got != constants.ReloginReasonManagedLoginRequired {
 		t.Errorf("reason %q, want %s", got, constants.ReloginReasonManagedLoginRequired)
 	}
 }

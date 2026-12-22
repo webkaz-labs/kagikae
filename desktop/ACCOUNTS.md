@@ -741,7 +741,8 @@ copies it, and **Open re-login steps** opens that account's re-login in the app.
 If instead kae has no saved identity for the account, a re-login does not help. The
 screen says so and gives the command from the CLI that logs in as that account and
 saves it again. For the account in use, it can ask you to switch to another one
-first. An older CLI gives no command; update kae, then review the switch again.
+first. If the account has no managed login either, review the switch again after
+that: the screen then offers the re-login. An older CLI gives no command; update kae, then review the switch again.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview

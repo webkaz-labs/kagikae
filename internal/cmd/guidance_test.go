@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
@@ -277,6 +280,119 @@ func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
 	}
 }
 
+// The managed re-login refuses an account whose capture records no identity, so a stop
+// for want of a managed login names the capture first and its report carries that
+// command alone. The two commands it names, in order, make the switch work.
+func TestManagedLoginRequiredWithoutAnIdentityNamesTheCaptureFirst(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		active, reference bool
+		recapture         []string
+	}{
+		{"inactive", false, false, []string{"kae", "add", "--restore", "claude", "side"}},
+		{"active", true, false, []string{"kae", "relogin", "claude"}},
+		{"inactive under the reference", false, true, []string{"kae", "add", "claude", "side"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			app := testApp(t, nil)
+			writeFile(t, app.ConfigPath, "version = 1\n")
+			t.Chdir(t.TempDir())
+			app.Env.LookPath = managedClaudeFixtureLookPath
+			later := app.Now().AddDate(0, 0, 30)
+			credential := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			writeFile(t, credential, claudeOAuthPayload(sideToken, app.Now().Add(time.Hour)))
+			if err := os.Remove(filepath.Join(app.Env.Home, ".claude.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
+			mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture without an identity")
+			if !tc.active {
+				captureClaudeManaged(t, app, "main", mainToken, later)
+			}
+			prepareClaudeReferenceHome(t, app)
+			run := func(argv ...string) (int, string) {
+				t.Helper()
+				code, out, stderr := captureBoth(t, func() int { return root(argv, func(string) *App { return app }) })
+				return code, out + stderr
+			}
+			if tc.reference {
+				if code, out := run("use", "claude", "main"); code != constants.ExitOK {
+					t.Fatalf("switch to main: %s", out)
+				}
+			}
+			be, err := app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			gets := 0
+			app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
+			for _, argv := range [][]string{{"use", "claude", "side", "--json"}, {"use", "--dry-run", "claude", "side", "--json"}, {"run", "-i", "--managed-login", "claude", "side", "--json"}} {
+				wantExit, wantReason := constants.ExitUnsafeRefused, constants.ReloginReasonManagedLoginRequired
+				if argv[0] == "run" {
+					wantExit, wantReason = constants.ExitAuthMissing, ""
+				}
+				code, out := run(argv...)
+				report := decodeReport[errorReport](t, out, "error_report")
+				if code != wantExit || report.Reason != wantReason || report.Recapture == nil ||
+					!slices.Equal(report.Recapture.Command, tc.recapture) || len(report.ReloginCommand) != 0 {
+					t.Errorf("kae %v: exit %d, %s", argv, code, out)
+				}
+				first, then, _ := strings.Cut(report.Message, "; after that, run: ")
+				if !strings.Contains(first, "run: "+strings.Join(tc.recapture, " ")) || then != "kae relogin claude side" {
+					t.Errorf("kae %v: %q", argv, report.Message)
+				}
+			}
+			if gets != 0 {
+				t.Errorf("the refusals read the secret backend %d times", gets)
+			}
+			app.backendForTest = nil
+
+			relogin := func() error {
+				goos := app.Env.GOOS
+				defer func() { app.Env.GOOS = goos }()
+				app.Env.GOOS = "darwin"
+				record := fixtureClaudeOAuth("side")
+				var err error
+				withRunWithEnv(t, func(context.Context, []string, string, ...string) (string, string, int) {
+					return "", keychain.NotFoundMarker, 44
+				}, func() {
+					err = app.reloginManagedClaude(ctx, "side", func(_ context.Context, _ string, _ adapter.Env, home string, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+						writeFile(t, filepath.Join(home, claudeRunConfigName), claudeIdentityFile("side-uuid"))
+						writeFile(t, filepath.Join(home, ".credentials.json"), attributedClaudeCredential(refreshedToken, "side-uuid", later))
+						return claude.BrowserLoginIdentity{Email: "side-uuid@example.com", WorkspaceDigest: claude.OAuthIdentityDigest([]byte(record))}, func(context.Context) error { return nil }, nil
+					}, true)
+				})
+				return err
+			}
+			if err := relogin(); err == nil {
+				t.Error("the managed re-login must refuse a capture without an identity")
+			}
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				seedClaude(t, app, refreshedToken, "side-uuid")
+				writeFile(t, credential, claudeOAuthPayload(refreshedToken, later))
+				return 0, nil
+			})
+			if code, out := run(tc.recapture[1:]...); code != constants.ExitOK {
+				t.Fatalf("%v: %s", tc.recapture, out)
+			}
+			code, out := run("use", "claude", "side", "--json")
+			if report := decodeReport[errorReport](t, out, "error_report"); code != constants.ExitUnsafeRefused || report.Recapture != nil ||
+				!slices.Equal(report.ReloginCommand, claudeReloginArgv("side")) {
+				t.Errorf("after the capture: exit %d, %s", code, out)
+			}
+			if err := relogin(); err != nil {
+				t.Fatalf("the re-login after the capture: %v", err)
+			}
+			if code, out := run("use", "claude", "side"); code != constants.ExitOK {
+				t.Fatalf("the switch after both commands: %s", out)
+			}
+			if got := activeClaude(t, app); got != "side" {
+				t.Errorf("active account %q", got)
+			}
+		})
+	}
+}
+
 // The listings run many times a day, so naming the re-login of an account captured
 // before the record kept its identity digest costs no read of the secret backend.
 func TestManagedReloginGuidanceReadsNoSecret(t *testing.T) {
@@ -515,7 +631,9 @@ func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
 
 	fragment := filepath.Join(dir, fragmentRelPath)
 	writeFile(t, fragment, readFile(t, fragment)+"EXTRA=1\n")
-	wants("a damaged binding", relogin(), "cannot confirm the original bound credential mapping of "+app.displayPath(dir), fragmentRelPath, "kae pin <profile>")
+	for _, got := range []string{relogin(), stopped("relogin", "--dry-run"), stopped("relogin", "claude", "--dry-run")} {
+		wants("a damaged binding", got, "cannot confirm the original bound credential mapping of "+app.displayPath(dir), fragmentRelPath, "kae pin <profile>")
+	}
 	if code, out := captureStdout(t, func() int { return runPin(ctx, app, text, "main", modeShared, false) }); code != constants.ExitOK {
 		t.Fatalf("pin: %s", out)
 	}

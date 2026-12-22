@@ -58,8 +58,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 	}
 	bound, exists, err := readReloginBinding(ctx, dir)
 	if err != nil {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
-			withReason(constants.ReloginReasonUnavailable))
+		return finish(opts, app.errBoundMappingUnconfirmed(dir).withReason(constants.ReloginReasonUnavailable))
 	}
 	if exists {
 		tool, err := reloginPreviewTool(bound.Accounts, explicitTool)
@@ -81,8 +80,7 @@ func runCurrentReloginPreview(ctx context.Context, app *App, opts commonOpts, ex
 		}
 		target, err := app.reloginBoundTarget(dir, tool, name, bound)
 		if err != nil || target.scope == "" {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
-				withReason(constants.ReloginReasonUnavailable))
+			return finish(opts, app.errBoundMappingUnconfirmed(dir).withReason(constants.ReloginReasonUnavailable))
 		}
 		if target.scope == constants.ReloginScopeSharedRun {
 			// The unnamed relogin there runs the named shared-config login.

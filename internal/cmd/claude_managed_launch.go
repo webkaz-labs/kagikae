@@ -347,11 +347,12 @@ func (app *App) savedClaudeIdentity(ctx context.Context, name string, read claud
 }
 
 // savedClaudeIdentityDigest is the workspace digest of the saved account's
-// captured identity, which a launch requires.
+// captured identity, which a launch requires. The re-login compares with it too, so
+// without one the refusal names the capture.
 func (app *App) savedClaudeIdentityDigest(ctx context.Context, name string) (string, error) {
 	expected, _ := app.savedClaudeIdentity(ctx, name, claudeIdentityWithBackend)
 	if expected == "" {
-		return "", app.claudeRunLoginError(constants.RunAuthUnverified, name)
+		return "", app.claudeIdentityUnrecorded(constants.ExitAuthMissing, name).withReason(constants.RunAuthUnverified)
 	}
 	return expected, nil
 }

@@ -47,19 +47,27 @@ func TestSwitchWithoutASavedIdentityOffersNoRelogin(t *testing.T) {
 		name, report  string
 		mode          switchMode
 		command, hint string
+		noLogin       bool // 管理ログインも無い（managed_login_required）
 	}{
-		{"inactive", restore, switchShared, "kae add --restore claude side", "switchRecaptureHint"},
-		{"isolated", restore, switchIsolated, "kae add --restore claude side", "switchRecaptureHint"},
-		{"inactive under the reference", `,"recapture":{"command":["kae","add","claude","side"]}`, switchShared, "kae add claude side", "switchRecaptureHint"},
-		{"active under the reference", `,"recapture":{"command":["kae","add","claude","side"],"switch_first":true}`, switchShared, "kae add claude side", "switchRecaptureSwitchFirstHint"},
-		{"active", `,"recapture":{"command":["kae","relogin","claude"]}`, switchShared, "kae relogin claude", "switchRecaptureHint"},
-		{"earlier CLI", "", switchShared, "", "switchRecaptureUnnamedHint"},
-		{"another account's re-login", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, "", "switchRecaptureUnnamedHint"},
-		{"another account's capture", `,"recapture":{"command":["kae","add","claude","main"],"switch_first":true}`, switchShared, "", "switchRecaptureUnnamedHint"},
+		{"inactive", restore, switchShared, "kae add --restore claude side", "switchRecaptureHint", false},
+		{"isolated", restore, switchIsolated, "kae add --restore claude side", "switchRecaptureHint", false},
+		{"no managed login", restore, switchShared, "kae add --restore claude side", "switchRecaptureHint", true},
+		{"isolated without a managed login", restore, switchIsolated, "kae add --restore claude side", "switchRecaptureHint", true},
+		{"no managed login, unknown capture", `,"recapture":{"command":["kae","add","claude","main"]}`, switchShared, "", "switchRecaptureUnnamedHint", true},
+		{"inactive under the reference", `,"recapture":{"command":["kae","add","claude","side"]}`, switchShared, "kae add claude side", "switchRecaptureHint", false},
+		{"active under the reference", `,"recapture":{"command":["kae","add","claude","side"],"switch_first":true}`, switchShared, "kae add claude side", "switchRecaptureSwitchFirstHint", false},
+		{"active", `,"recapture":{"command":["kae","relogin","claude"]}`, switchShared, "kae relogin claude", "switchRecaptureHint", false},
+		{"earlier CLI", "", switchShared, "", "switchRecaptureUnnamedHint", false},
+		{"another account's re-login", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, "", "switchRecaptureUnnamedHint", false},
+		{"another account's capture", `,"recapture":{"command":["kae","add","claude","main"],"switch_first":true}`, switchShared, "", "switchRecaptureUnnamedHint", false},
 	} {
 		for _, stage := range []string{"preview", "result"} {
 			t.Run(tc.name+"/"+stage, func(t *testing.T) {
-				a := managedLoginRefusalApp(t, "ownership_unverified", tc.report)
+				reason := switchOwnershipUnverified
+				if tc.noLogin {
+					reason = switchManagedLoginRequired
+				}
+				a := managedLoginRefusalApp(t, reason, tc.report)
 				a.Accounts[1].ReloginCommand = []string{"kae", "relogin", "claude", "side"}
 				target := switchTarget{Tool: "claude", Account: "side", Mode: tc.mode}
 				a.managementSwitchMode = tc.mode
@@ -69,6 +77,7 @@ func TestSwitchWithoutASavedIdentityOffersNoRelogin(t *testing.T) {
 					view := ui.NewTester(screen, 600, 900)
 					texts := strings.Join(view.Texts(), "\n")
 					if !strings.Contains(texts, a.text("switchReason:"+switchIdentityUnrecorded)) || strings.Count(texts, a.text(tc.hint)) != 1 ||
+						strings.Contains(texts, a.text("switchRecaptureThenReloginHint")) != (tc.noLogin && tc.command != "") ||
 						strings.Contains(texts, "kae relogin claude side") || view.HasText(a.text("accountReloginOpen")) || view.HasText(a.text("switchUnknown")) {
 						t.Fatal("the stopped switch does not name the capture alone", texts)
 					}

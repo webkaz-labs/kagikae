@@ -122,7 +122,8 @@ Usage:
                                        to the front
   kae app list [--light] [--json]      list the shared one and those ChatGPT apps
   kae app rm codex <account> [--dry-run] [--yes] [--json]
-                                       delete one with its local conversations
+                                       delete one with its settings; the shared
+                                       conversations stay
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
                                        Identity and Driver, absolute reset times

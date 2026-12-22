@@ -633,10 +633,10 @@ The others are what `kae` will not do:
   process, and `--no-restart` turns both off ([SECURITY.md](SECURITY.md) § Resident
   processes, [CLI.md](CLI.md) § kae use Semantics).
 - `kae app` opens the ChatGPT desktop app with another saved codex account beside the
-  shared one (macOS), with its own login copy, conversations and settings. It is an
+  shared one (macOS), with its own login copy and settings. Its conversations are those of
+  every codex account on this Mac, unless the configuration keeps them apart. It is an
   explicit start, not a switch: it changes no live login, and `kae use` leaves such an app
-  alone. kae quits none of these apps, and does not merge their conversations with the
-  shared history ([CLI.md](CLI.md) § kae app Semantics).
+  alone. kae quits none of these apps ([CLI.md](CLI.md) § kae app Semantics).
 - Companion-auth lockstep is **opt-in and auth-only**: kae drives the env/config
   the companion CLIs already read (a kae-owned `GIT_CONFIG_GLOBAL` that includes
   the user's own `~/.gitconfig`, an env token resolved at mise eval time, or a

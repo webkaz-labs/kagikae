@@ -148,7 +148,8 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        to the front
   kae app list [--light] [--json]      list the shared one and those ChatGPT apps
   kae app rm codex <account> [--dry-run] [--yes] [--json]
-                                       delete one with its local conversations
+                                       delete one with its settings; the shared
+                                       conversations stay
   kae status [-f] [--json]             status report (alias: kae s);
                                        -f/--full on status, accounts and ls adds
                                        Identity and Driver, absolute reset times
@@ -312,7 +313,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        省略すると、共通のアプリを開くか前面に出す
   kae app list [--light] [--json]      共通と専用の ChatGPT アプリの一覧
   kae app rm codex <account> [--dry-run] [--yes] [--json]
-                                       この Mac の会話履歴ごと削除
+                                       設定ごと削除（共有の会話は残る）
   kae status [-f] [--json]             状態の報告（別名: kae s）。status、
                                        accounts、ls の -f/--full は識別子と
                                        ドライバーの列、リセット日時、記録の経過を追加

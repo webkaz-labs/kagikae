@@ -350,11 +350,6 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if plans, applied, err = app.planSwitch(ctx, targets); err != nil {
 		return nil, err
 	}
-	for i, plan := range plans {
-		residents := report.Results[i].residentSlot
-		report.Results[i] = app.plannedSwitchResult(plan, applied[i], opts, choice)
-		report.Results[i].residentSlot = residents
-	}
 	if waited {
 		planResidents(ctx)
 	}
@@ -363,9 +358,12 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	defer releaseLeases()
-	// Under the leases each reference was resolved again.
+	// Under the leases each reference was resolved again and its login's owner checked.
 	for i, plan := range plans {
 		applied[i] = referenceApplyPlan(plan)
+		residents := report.Results[i].residentSlot
+		report.Results[i] = app.plannedSwitchResult(plan, applied[i], opts, choice)
+		report.Results[i].residentSlot = residents
 	}
 
 	// Validate every target before the transaction's first write. In particular,
@@ -502,8 +500,10 @@ func (app *App) planSwitch(ctx context.Context, targets []runTarget) (plans, app
 func (app *App) plannedSwitchResult(plan, applied toolPlan, opts commonOpts, choice *claudeAccountChoice) switchResult {
 	res := switchResult{
 		Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-		Applied: !opts.DryRun, Actions: app.actionsOf(applied.Specs),
-		Warnings: plan.Warnings,
+		Applied: !opts.DryRun, Warnings: plan.Warnings,
+	}
+	if !plan.KeepIdentity {
+		res.Actions = app.actionsOf(applied.Specs)
 	}
 	if plan.Reference != "" {
 		res.Actions = append(res.Actions, app.claudeReferenceAction())

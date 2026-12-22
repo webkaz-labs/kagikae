@@ -112,6 +112,7 @@ type App struct {
 	switchStage                      runner.OperationStage
 	switchTurnWaitSince              time.Time
 	switchStop                       *switchStopControl // nil outside a restarting Codex switch
+	switchStopLate                   bool               // the last result applied after its wait was asked to stop
 	switchPreviewing, switchApplying bool
 	switchCancel                     context.CancelFunc
 	switchGeneration                 uint64

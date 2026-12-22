@@ -309,8 +309,8 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	if result != nil {
 		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
 			status(reason)
-			if slices.Contains(codexTurnRefusals, result.ErrorCode) {
-				a.switchTurnRefusalView(c, result.ErrorCode, statusFocus)
+			if isCodexTurnRefusal(result.ErrorCode) {
+				a.switchTurnRefusalView(c, result, statusFocus)
 			}
 			return
 		}
@@ -332,6 +332,9 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			status("switchIsolatedApplied")
 		default:
 			status("switchUnknown")
+		}
+		if a.switchStopLate {
+			ui.Text(c, a.text("switchWaitAlreadyEnded")).FillWidth().FontSize(t.Rem(.85))
 		}
 		if !result.Confirmed {
 			a.switchReasonView(c, result.ErrorCode, result.Target.Account)
@@ -529,28 +532,27 @@ func (a *App) switchReasonView(c *ui.Context, code, account string) {
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
 }
 
-// switchTurnHints holds the next step a Codex turn refusal adds to its reason.
-var switchTurnHints = map[string]string{
-	"codex_turn_wait_timeout":       "switchTurnRetryLater",
-	"codex_turn_started":            "switchTurnRetryLater",
-	"codex_turn_status_unavailable": "switchTurnRetryUnverified",
-}
-
 // switchTurnRefusalView explains a Codex switch stopped at its turn check and
 // offers it again, with the restart or without it.
-func (a *App) switchTurnRefusalView(c *ui.Context, code string, statusFocus *string) {
+// The retry keeps the original consent to quit ChatGPT, which it states.
+func (a *App) switchTurnRefusalView(c *ui.Context, result *switchOutcome, statusFocus *string) {
 	t := c.Theme()
 	ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
-	if hint := switchTurnHints[code]; hint != "" {
+	if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
 		ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
 	}
 	ui.Text(c, a.text("switchTurnUnchanged")).FillWidth().FontSize(t.Rem(.85))
+	retryEffect := ""
+	if result.Target.Restart && !result.Target.KeepDesktop {
+		retryEffect = a.text("switchRetryQuitsChatGPT")
+		ui.Text(c, retryEffect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	effect := a.text("switchNoRestartEffect")
 	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 	_, canRetry := a.switchRetryTarget(true)
 	_, canSwitchDirect := a.switchRetryTarget(false)
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		a.switchRunAction(c, "switch-retry", "refresh", a.text("switchRetry"), "", !canRetry, statusFocus, func() { a.retrySwitch(true) })
+		a.switchRunAction(c, "switch-retry", "refresh", a.text("switchRetry"), retryEffect, !canRetry, statusFocus, func() { a.retrySwitch(true) })
 		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, func() { a.retrySwitch(false) })
 	})
 }

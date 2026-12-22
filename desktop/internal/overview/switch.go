@@ -227,12 +227,23 @@ func reportedSessionAdoption(applied bool, value string) string {
 // was interrupted.
 const switchTurnWaitCanceled = "codex_turn_wait_canceled"
 
-// codexTurnRefusals are the CLI's reasons for stopping a restarting Codex switch
-// at its turn check, before any write.
-var codexTurnRefusals = []string{"codex_turn_wait_timeout", "codex_turn_status_unavailable", switchTurnWaitCanceled, "codex_turn_started"}
+// codexTurnRefusalHints maps each CLI reason for stopping a restarting Codex
+// switch at its turn check, before any write, to the next step the result adds
+// to it ("" for none).
+var codexTurnRefusalHints = map[string]string{
+	"codex_turn_wait_timeout":       "switchTurnRetryLater",
+	"codex_turn_started":            "switchTurnRetryLater",
+	"codex_turn_status_unavailable": "switchTurnRetryUnverified",
+	switchTurnWaitCanceled:          "",
+}
+
+func isCodexTurnRefusal(code string) bool {
+	_, ok := codexTurnRefusalHints[code]
+	return ok
+}
 
 func switchRefusalLabel(code string) string {
-	if slices.Contains(codexTurnRefusals, code) || code == switchManagedLoginRequired || code == switchClaudeAccountChoice {
+	if isCodexTurnRefusal(code) || code == switchManagedLoginRequired || code == switchClaudeAccountChoice {
 		return "switchReason:" + code
 	}
 	return ""
@@ -484,6 +495,7 @@ func (a *App) runSwitch(target switchTarget, step switchStep, inline bool) {
 	var onStage func(runner.OperationStage)
 	var interrupt, now chan struct{}
 	a.switchStop = nil
+	a.switchStopLate = false
 	version := a.quotaSwitchVersion
 	if target.managedRestart() && target.Restart {
 		onStage = func(stage runner.OperationStage) {
@@ -515,7 +527,7 @@ func (a *App) runSwitch(target switchTarget, step switchStep, inline bool) {
 			collector.WaitStopped()
 		}
 		result := switcher.executeWithStages(context.Background(), target, step, onStage, interrupt)
-		if result.ErrorCode == switchTurnWaitCanceled && closed(now) {
+		if result.ErrorCode == switchTurnWaitCanceled && isClosed(now) {
 			// The wait ended before any write; apply the same account without the
 			// restart, which has no turn to wait for.
 			direct := target
@@ -536,6 +548,8 @@ func (a *App) runSwitch(target switchTarget, step switchStep, inline bool) {
 				return
 			}
 			a.switchApplying = false
+			// A stop pressed as the CLI left its wait cannot stop the switch.
+			a.switchStopLate = a.switchStop != nil && a.switchStop.stopping && result.Confirmed && result.Applied
 			a.switchStop = nil
 			a.switchTurnWaitSince = time.Time{}
 			a.quotaSwitchVersion++
@@ -609,8 +623,8 @@ func (a *App) rememberFutureSwitchUsage() {
 // CanQuit protects application-owned mutation work; hiding/closing views is safe.
 func (a *App) CanQuit() bool { return !a.mutationRunning() }
 
-// closed reports whether ch is closed; a nil channel never is.
-func closed(ch chan struct{}) bool {
+// isClosed reports whether ch is closed; a nil channel never is.
+func isClosed(ch chan struct{}) bool {
 	select {
 	case <-ch:
 		return true
@@ -642,7 +656,7 @@ func (a *App) stopSwitchWait(switchNow bool) {
 // and mode, with or without the managed restart.
 func (a *App) switchRetryTarget(restart bool) (switchTarget, bool) {
 	result := a.switchResult
-	if a.switchApplying || result == nil || !slices.Contains(codexTurnRefusals, result.ErrorCode) || !a.canStartSwitch() {
+	if a.switchApplying || result == nil || !isCodexTurnRefusal(result.ErrorCode) || !a.canStartSwitch() {
 		return switchTarget{}, false
 	}
 	target, ok := a.switchAccountTarget(result.Target.Tool+"/"+result.Target.Account, restart)

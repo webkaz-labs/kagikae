@@ -184,7 +184,7 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 				if kind != "systemError" {
 					continue
 				}
-				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"thread/turns/list","params":{"threadId":%q,"itemsView":"notLoaded","sortDirection":"desc","limit":4}}`, id, ids[i]))
+				want = append(want, turnsRequest(id, ids[i]))
 				if tc.turns == "!" {
 					replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
 				} else {

@@ -406,7 +406,8 @@ account (§ Backups): a restore addresses the item it captured, by identity.
 A snapshot is rewritten by `kae add`, `run -s`'s post-child recapture,
 `kae use`/bare `use`'s switch-away recapture of the currently-active
 account when its live credential diverges from the snapshot — which
-declines a live credential the snapshot itself supersedes, so a copy an earlier
+declines a live credential the snapshot itself supersedes (for codex, an older login of the
+same owner), so a copy an earlier
 rollback put back cannot be laundered over the newer one, and both recaptures
 decline one they cannot attribute to the account they would file it under — and
 `kae use`'s **target recapture** of the switch target from a live login that is that
@@ -1180,6 +1181,7 @@ Defined in `internal/constants`; JSON uses exactly these tokens:
 - error codes: `ok`, `error`, `invalid_config`, `auth_missing`, `lock_busy`,
   `unsupported`, `cli_missing`, `not_found`, `permission`, `secret_store`,
   `unsafe_refused`, `auth_unchanged`, `usage`
+- what a failed switch left (`live_state` of an error): `unchanged`, `restored`
 - artifact kinds: `json-pointer`, `file`, `keychain`
 - drivers: `claude-file-patch`, `claude-keychain-patch`, `codex-auth-json`,
   `codex-keyring`, `agy-keychain`, `agy-file-snapshot` and `opencode-file-patch`

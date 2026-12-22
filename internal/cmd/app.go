@@ -137,6 +137,10 @@ type App struct {
 	// test cannot otherwise fail without a file owned by another user. Nil in
 	// production.
 	euidForTest func() int
+	// lockWait is how long this command waits for a busy lock (waitForLocks);
+	// lockWaitForTest, when not nil, replaces the wait of a command that waits.
+	lockWait        lockWait
+	lockWaitForTest *lockWait
 	// sleepForTest replaces the waits of the reconcile (App.sleep), such as the one
 	// for a desktop app to quit; a test advances its clock (Now) there instead of
 	// sleeping. Nil in production.
@@ -472,9 +476,10 @@ func (app *App) acquireConfigLock() (*lock.Lock, error) {
 // earlier in the command can already be stale — see docs/ARCHITECTURE.md
 // ("Locking") for the lost update it closes. Two rules follow for callers: a
 // *decision* about the state must be made inside mutate, not from a copy read
-// before the lock; and a busy lock fails loudly rather than retrying, which is
-// safe here because the critical section is one read plus one atomic write and
-// a switch that reaches it has a backup to restore from.
+// before the lock; and a busy lock fails loudly, at once or after the wait of a
+// command that waits (waitForLocks), which is safe here because the critical
+// section is one read plus one atomic write and a switch that reaches it has a
+// backup to restore from.
 func (app *App) mutateState(mutate func(*state.State)) (*state.State, error) {
 	return app.mutateStateChecked(func(st *state.State) error {
 		mutate(st)
@@ -487,7 +492,7 @@ func (app *App) mutateState(mutate func(*state.State)) (*state.State, error) {
 // for account removal, whose config edit must stay between its state preflight
 // and state save without releasing and reacquiring the state lock.
 func (app *App) mutateStateChecked(mutate func(*state.State) error) (*state.State, error) {
-	l, err := app.acquireNamedLock(lockNameState, busyRecordingState)
+	l, err := app.acquireStateLock()
 	if err != nil {
 		return nil, err
 	}
@@ -512,7 +517,7 @@ func (app *App) mutateStateChecked(mutate func(*state.State) error) (*state.Stat
 // isolation lifecycle locks. Unlike mutateState this never writes, including on
 // a refusal path.
 func (app *App) inspectState(inspect func(*state.State) error) error {
-	l, err := app.acquireNamedLock(lockNameState, busyRecordingState)
+	l, err := app.acquireStateLock()
 	if err != nil {
 		return err
 	}
@@ -542,7 +547,7 @@ func (app *App) mutateSyncedAndFragment(prepare func() error, mutate func(*state
 }
 
 func (app *App) mutateSyncedWithRegenerator(prepare func() error, mutate func(*state.State) bool, regen func(*state.State) error) (*state.State, error) {
-	l, err := app.acquireNamedLock(lockNameState, busyRecordingState)
+	l, err := app.acquireStateLock()
 	if err != nil {
 		return nil, err
 	}
@@ -778,6 +783,9 @@ type errorReport struct {
 	// ResumeAccountChoice is the resume preview's account_choice of a refused
 	// Claude resume.
 	ResumeAccountChoice *claudeResumeChoice `json:"resume_account_choice,omitempty"`
+	// LiveState is what a failed shared switch left (liveStateError), absent when
+	// kae cannot tell.
+	LiveState constants.LiveState `json:"live_state,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -825,6 +833,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			Recapture:           recapture,
 			AccountChoice:       choice,
 			ResumeAccountChoice: resumeChoice,
+			LiveState:           liveStateOf(err),
 		})
 		return exit
 	}

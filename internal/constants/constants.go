@@ -632,6 +632,18 @@ const (
 	CodeCancelled     ReportErrorCode = "cancelled"
 )
 
+// LiveState is what a failed shared switch left, an error report's live_state.
+type LiveState string
+
+func (LiveState) Tokens() []string {
+	return Strings[LiveState](LiveStateUnchanged, LiveStateRestored)
+}
+
+const (
+	LiveStateUnchanged LiveState = "unchanged" // failed before the first write to a current login
+	LiveStateRestored  LiveState = "restored"  // every current login is back from the backup
+)
+
 // ErrorCode returns the stable token for an exit code.
 func ErrorCode(exit int) ReportErrorCode {
 	switch exit {

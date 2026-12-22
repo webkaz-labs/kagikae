@@ -33,10 +33,10 @@ func (c *countingBackend) reset() {
 }
 
 // Acceptance: a single kae use reads each target snapshot payload from the
-// secret backend once (the stale-warning read and the applySnapshot read share
-// the context-scoped secret.WithReadCache). codex makes both reads: a claude
+// secret backend once before its locks and once under them (the stale-warning read
+// and the applySnapshot read share the context-scoped secret.WithReadCache). codex makes both reads: a claude
 // switch applies no snapshot (docs/CLI.md § kae use Semantics).
-func TestSwitchReadsTargetSnapshotOnce(t *testing.T) {
+func TestSwitchReadsTargetSnapshotOncePerPhase(t *testing.T) {
 	app := testApp(t, nil)
 	fileBE, err := secret.Resolve(secret.BackendFile, app.Env.GOOS, secret.Stores{Dir: app.Paths.SecretsDir()})
 	if err != nil {
@@ -58,7 +58,7 @@ func TestSwitchReadsTargetSnapshotOnce(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "codex", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch to side: %s", out)
 	}
-	if got := counter.gets[target]; got != 1 {
-		t.Fatalf("expected 1 backend read of the target snapshot %s, got %d", target, got)
+	if got := counter.gets[target]; got != 2 {
+		t.Fatalf("expected 2 backend reads of the target snapshot %s, got %d", target, got)
 	}
 }

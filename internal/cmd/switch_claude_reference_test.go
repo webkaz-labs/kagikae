@@ -3,8 +3,10 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -235,6 +237,22 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 				}
 				if got := strings.Count(stderr, unconfirmed); got != want {
 					t.Errorf("warned %d times, want %d: %s", got, want, stderr)
+				}
+				if !tc.refused {
+					var row switchResult // claude's, which comes first
+					if tc.auto {
+						row = decodeReport[bareUseReport](t, out, "apply_report").Results[0]
+					} else {
+						row = decodeReport[switchReport](t, out, "switch_report").Results[0]
+					}
+					if got := strings.Count(fmt.Sprint(row.Warnings), unconfirmed); got != want {
+						t.Errorf("the report warns %d times, want %d: %s", got, want, out)
+					}
+					// A dry-run reads nothing, so it cannot tell that the record stays.
+					writes := slices.ContainsFunc(row.Actions, func(act action) bool { return act.Pointer == "/oauthAccount" })
+					if left := tc.traced && !tc.dryRun; writes == left {
+						t.Errorf("actions list the account record: %v, though the switch leaves it: %v; %s", writes, left, out)
+					}
 				}
 				if traced := app.claudeLoginMismatchReport() != nil; traced != tc.traced {
 					t.Errorf("kae ls reports the /login as side: %v, want %v", traced, tc.traced)

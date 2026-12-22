@@ -386,7 +386,9 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 1. resolve tool/account (or profile -> per-tool accounts)
    kae use, when the live claude account changes: refuse while open conversations
    may stop at Claude's account choice (checkClaudeAccountChoice), before any lock
-2. acquire per-tool locks (all requested tools; fail fast with lock_busy)
+2. acquire per-tool locks (all requested tools; lock_busy at once, or after the
+   bounded wait of § Locking), then read the accounts, the references and state
+   again under them
 3. detect live state; build artifact specs per tool
    for a manual shared switch that may restart Codex, recheck its daemon and
    turns after transaction validation and immediately before backup
@@ -402,6 +404,8 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 7. on any failure: restore the backup for already-applied tools, report
 8. update state.json (under the state lock, re-reading the file); prune old
    backups
+   from step 6 until state.json is recorded or the backup is restored, SIGINT,
+   SIGTERM and SIGHUP do not end kae
 9. release locks
 10. reconcile resident processes (no lock): restart a managed daemon that holds
     an account other than the one now live and read the restart's report, then
@@ -416,7 +420,11 @@ before it writes. The transaction carries forward the observed socket identity
 or absence for the bounded recheck in step 3.
 A tool that implements `ResidentHolder`
 is then probed once without a lock before step 2, so the advance notice reaches
-stderr before anything is written. Only a run
+stderr before anything is written. When step 2 waited for a lock, the probe runs once
+more under the locks and its plan replaces the first: the process that held the lock can
+have changed the live account or restarted the daemon. A notice already given is not
+repeated. The keychain cache opens after that probe, so that the backup reads the login
+that is live then. Only a run
 that may restart the daemon connects to it; `--dry-run`, `--no-restart` and the
 hook shape only check that its socket exists ([CLI.md](CLI.md) § kae use
 Semantics). `--dry-run` gives the same notice and adds the `planned` outcomes to
@@ -433,11 +441,13 @@ invocation (the recapture in step 5 adds no extra read or auth prompt); writes
 in step 6 invalidate the cache. The cache key is service+account, matching the
 specs: every keychain artifact kae ships is identified by both, so a service
 holding more than one legitimate item — codex's per-`CODEX_HOME` `Codex Auth` —
-is never conflated. The cache opens before the locks, and a running daemon can
+is never conflated. The cache opens before the locks, and until they are held
+another kae process can replace what it holds, so every switch starts this cache and
+the secret-store cache anew under the locks and loads the target accounts, the
+managed login references and `state.json` again. A running daemon can
 refresh its login at any time, so a switch that makes the final Codex turn check
-starts the cache anew after it: the backup and the recapture read the login the
-daemon holds then. A switch without that check keeps what it read before the
-locks.
+starts the keychain cache once more after it: the backup and the recapture read the
+login the daemon holds then.
 
 `--dry-run` runs steps 1–3 and the resident socket check, and prints the plan from the
 artifact specs; it also
@@ -486,8 +496,8 @@ with kae's claude entry, made before the locks, first on the child's `PATH` for 
 nothing. Only under the user's own `CLAUDE_CONFIG_DIR`, which the child keeps, does
 it write the identity back after the child, when it changed, warning then
 ([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool,
-and of claude elsewhere, whose restore leaves a login the child refreshed for the
-already active account live ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is
+and of claude elsewhere. Their restore leaves a codex or claude login the child refreshed
+for the already active account live ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is
 not unconditional).
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.
@@ -499,7 +509,8 @@ lock (held for the entire child run) -> backup (reason "run") -> apply
 -> restore the backup -> prune -> unlock
 ```
 
-From the backup to the end of the restore `runner.SignalHold` keeps SIGINT, SIGTERM,
+From the backup to the end of the restore `runner.SignalHold` (which a switch and a
+rollback use around their writes) keeps SIGINT, SIGTERM,
 SIGHUP and a write to a closed output from ending kae, when the run has something to
 put back. `runner.RunInteractive` passes on to the child what the terminal did not
 send it, or does not start it. The programs kae itself runs in that time (`security`)
@@ -607,8 +618,26 @@ then the exclusive account lease before reading or removing the credential.
 
 Advisory `flock`-based locks per tool under the runtime dir. Lock acquisition
 is non-blocking; a busy lock fails with `lock_busy` (exit 4) instead of
-queueing, because a queued switch could interleave with the other process's
-restore step. The resolved configuration file has an adjacent lock,
+queueing.
+
+Three commands that a person types retry for a bounded time instead: shared
+`kae use` without `--auto`, `kae rollback` and `kae run -s` (`App.waitForLocks`).
+They try the tool locks, and `run -s` the lifecycle reader before them, in the same
+order for five seconds in all, and each state lock for two. What they read before the
+locks may be stale by then, so they read it again under them (§ Switch Transaction).
+A bare rollback whose newest backup changed during the wait stops, because the
+undo target is no longer the one the user saw. `run -s` waits only before its
+backup, where an interrupt still ends it. A switch and a rollback also wait for the
+state lock when they record the result, for those two seconds at most: they have
+written the logins by then, so an interrupt does not end that wait. No other command
+waits, the hook and the status line included. Every wait has a limit and keeps the
+lock order, so two of them cannot deadlock. The holder of the state lock never
+waits for `claude-user-settings`, whose writers take the state lock inside it.
+
+A switch and a `run -s` take the state lock once before their backup, so a state lock
+that stays busy stops them before anything is written.
+
+The resolved configuration file has an adjacent lock,
 `config.toml.lock` by default. CLI and app processes that share the config use
 the same lock even when their runtime directories differ. Account removal,
 rename, identity edits and Chrome profile changes take the tool lock first,
@@ -871,11 +900,12 @@ Commands are short-lived. Credential read caches opt in through the context:
   reuses what `Detect` (and in doctor `credential_account_conflict`) already read.
 - `secret.WithReadCache(ctx)` + `secret.Cached(be)` coalesce reads of **kae's
   own** secret store. The switch path uses it so each target snapshot payload is
-  read once — the switch-time stale warning and `applySnapshot` share it instead
-  of reading twice; `Set`/`Delete` invalidate the key. `kae rollback` uses it
+  read once under the locks — the switch-time stale warning and `applySnapshot`
+  share it instead of reading twice; what was read before the locks is not reused; `Set`/`Delete` invalidate the key. `kae rollback` uses it
   from its lock-free resident probe through the restore: a backup's payload does
   not change, so the probe's read stays valid under the locks. `kae status`, `kae ls`
-  and `kae accounts` share snapshot reads between usage and freshness. The
+  and `kae accounts` share snapshot reads between usage and freshness; `kae status`
+  also compares the live login's owner with the same read. The
   canonical Claude listing request reads the saved credential under the tool
   lock before freshness reuses the command cache. A Codex listing GET reads its
   capture under the tool lock in a fresh read context. The `Cached` wrapper omits `Enumerator`, so `doctor`

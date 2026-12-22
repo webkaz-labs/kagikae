@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -40,6 +41,17 @@ type residentSlot struct {
 	// done is the success the reconcile settled (residentDone), held for the line
 	// after the command's result line; nil when there is none or it was said.
 	done *message
+	// said is the notices printed so far. The residents are planned again after a wait,
+	// and a notice that still holds is not repeated.
+	said []residentLine
+}
+
+// say prints line, unless slot has said it before.
+func (s *residentSlot) say(line residentLine) {
+	if !slices.ContainsFunc(s.said, func(l residentLine) bool { return l.warn == line.warn && l.m.Error() == line.m.Error() }) {
+		s.said = append(s.said, line)
+		line.print()
+	}
 }
 
 // printDone says the held success once: indented under the command's result line
@@ -119,7 +131,8 @@ type pendingRestart struct {
 }
 
 // residentsBeforeSwitch is steps 1 and 2 of the reconcile for one tool, run
-// before anything is written and without a lock. When the tool keeps resident
+// before anything is written: without a lock, and once more under the locks when kae
+// waited for one, which replaces the first plan. When the tool keeps resident
 // processes, it looks at the daemon of the real home once — a run that may
 // restart it probes it against target, the credential the switch will leave
 // live; one under --dry-run, --no-restart or the hook shape only checks that its
@@ -221,18 +234,18 @@ func (app *App) replanResidentDaemon(ctx context.Context, tool string, target cr
 	plan.record(slot)
 	manual := func() string { return app.residentRestartCommand(plan.holder, plan.spec) }
 	if !announced || !plan.owed {
-		noticeResidents(mode, plan.probe.observed, daemonOffTarget(plan.probe.observed, plan.changes), nil, manual)
+		slot.noticeResidents(mode, plan.probe.observed, daemonOffTarget(plan.probe.observed, plan.changes), nil, manual)
 	}
-	warnProbeOriginator(plan.probe, manual)
+	slot.warnProbeOriginator(plan.probe, manual)
 }
 
 // warnProbeOriginator says that the probe named the daemon's client. A daemon that
 // differs is restarted into one no client has initialized, and a restart that
 // fails or is left pending names the manual restart itself.
-func warnProbeOriginator(probe daemonProbe, manual func() string) {
+func (s *residentSlot) warnProbeOriginator(probe daemonProbe, manual func() string) {
 	if probe.originated && (probe.observed == constants.ResidentObservedMatches ||
 		probe.observed == constants.ResidentObservedUnknown) {
-		warnMessage(probeOriginatorMessage(manual()))
+		s.say(warnLine(probeOriginatorMessage(manual())))
 	}
 }
 
@@ -275,20 +288,21 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 		residents = append(residents, session)
 	}
 	manual := func() string { return app.residentRestartCommand(holder, spec) }
-	noticeResidents(mode, observed, daemonOffTarget(observed, plan.changes), apps, manual)
-	warnProbeOriginator(plan.probe, manual)
+	slot.noticeResidents(mode, observed, daemonOffTarget(observed, plan.changes), apps, manual)
+	slot.warnProbeOriginator(plan.probe, manual)
 	// The session warning follows the notice, so the entries are built above it.
 	if counted {
-		terminals.notice()
+		terminals.notice(slot)
 	} else if plan.changes {
-		warnMessage(mode.op.session(mode.dryRun))
+		slot.say(warnLine(mode.op.session(mode.dryRun)))
 		if routes, ok := mode.op.sessionRoutes(); ok {
-			warnMessage(routes)
+			slot.say(warnLine(routes))
 		}
 	}
 	// The array is complete before an entry points into it.
 	slot.Residents = residents
 	plan.record(slot)
+	slot.quits = nil
 	for i, a := range apps {
 		if a.plan.owed() {
 			slot.quits = append(slot.quits, pendingQuit{
@@ -353,9 +367,9 @@ func daemonOutcomeBefore(observed string, changes bool, mode residentMode) (outc
 // kae cannot ask about or cannot tell about gets its own warning. manual builds
 // the manual restart (residentRestartCommand). absent, matches and a present
 // daemon that is not off target print nothing.
-func noticeResidents(mode residentMode, observed string, daemon bool, apps []desktopEntry, manual func() string) {
+func (s *residentSlot) noticeResidents(mode residentMode, observed string, daemon bool, apps []desktopEntry, manual func() string) {
 	if observed == constants.ResidentObservedUnknown {
-		warnMessage(daemonUnknownMessage(manual()))
+		s.say(warnLine(daemonUnknownMessage(manual())))
 	}
 	app := residentAppNone
 	for _, a := range apps {
@@ -366,25 +380,25 @@ func noticeResidents(mode residentMode, observed string, daemon bool, apps []des
 	switch stance := mode.stance(); stance {
 	case stanceOptedOut, stanceHook:
 		if m, ok := suppressedMessage(suppressedReason(stance == stanceHook), daemon, app != residentAppNone, manual); ok {
-			warnMessage(m)
+			s.say(warnLine(m))
 		}
 	case stanceDryRun:
 		if action, ok := residentAction(daemon, app); ok {
-			noteMessage(mode.op.planned(action))
+			s.say(noteLine(mode.op.planned(action)))
 		}
 	default:
 		if action, ok := residentAction(daemon, app); ok {
-			noteMessage(mode.op.ahead(action))
+			s.say(noteLine(mode.op.ahead(action)))
 		}
 	}
 	for _, a := range apps {
 		switch {
 		case a.entry.Observed == constants.ResidentObservedUnknown:
-			warnMessage(desktopUnknownMessage())
+			s.say(warnLine(desktopUnknownMessage()))
 		case a.withheld:
-			warnMessage(desktopWithheldMessage())
+			s.say(warnLine(desktopWithheldMessage()))
 		case a.plan.consent == consentCannotAsk:
-			warnMessage(desktopCannotAskMessage())
+			s.say(warnLine(desktopCannotAskMessage()))
 		}
 	}
 }

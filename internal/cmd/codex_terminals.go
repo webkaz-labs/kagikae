@@ -141,24 +141,24 @@ func (n codexTerminals) entry() residentEntry {
 	return entry
 }
 
-// notice prints what the counts say, before the write.
-func (n codexTerminals) notice() {
+// notice has slot say what the counts say, before the write.
+func (n codexTerminals) notice(slot *residentSlot) {
 	switch {
 	case n.Staying == 1:
-		warnf("codex: 1 open terminal outside the managed daemon keeps the account it started with; to move it to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>")
+		slot.say(warnLine(msgf("codex: 1 open terminal outside the managed daemon keeps the account it started with; to move it to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>")))
 	case n.Staying > 1:
-		warnf("codex: %d open terminals outside the managed daemon keep the account they started with; to move one to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>", n.Staying)
+		slot.say(warnLine(msgf("codex: %d open terminals outside the managed daemon keep the account they started with; to move one to the live account, exit it once its turn ends and, in the same directory, run: codex --no-daemon resume <session-id>", n.Staying)))
 	}
 	switch {
 	case n.Unknown == 1:
-		warnf("codex: could not tell whether 1 open terminal keeps the account it started with")
+		slot.say(warnLine(msgf("codex: could not tell whether 1 open terminal keeps the account it started with")))
 	case n.Unknown > 1:
-		warnf("codex: could not tell whether %d open terminals keep the account they started with", n.Unknown)
+		slot.say(warnLine(msgf("codex: could not tell whether %d open terminals keep the account they started with", n.Unknown)))
 	}
 	switch {
 	case n.OwnLogin == 1:
-		notef("codex: 1 open terminal has a login of its own (kae run, a bound directory or an isolated home) and keeps it, as intended")
+		slot.say(noteLine(msgf("codex: 1 open terminal has a login of its own (kae run, a bound directory or an isolated home) and keeps it, as intended")))
 	case n.OwnLogin > 1:
-		notef("codex: %d open terminals have a login of their own (kae run, a bound directory or an isolated home) and keep it, as intended", n.OwnLogin)
+		slot.say(noteLine(msgf("codex: %d open terminals have a login of their own (kae run, a bound directory or an isolated home) and keep it, as intended", n.OwnLogin)))
 	}
 }

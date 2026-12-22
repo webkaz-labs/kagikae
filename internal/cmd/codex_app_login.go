@@ -47,11 +47,8 @@ func (app *App) codexAppLoginSource(ctx context.Context, name string) (codexAppS
 			newest, expires = payload, login.Expires
 		}
 	}
-	var shared quotaSourceFile
-	if data, err := filepath.EvalSymlinks(app.Paths.DataDir); err == nil {
-		if payload, err := shared.read(ctx, filepath.Join(app.codexSharedHomeAt(data, name), codexSharedAuthFile), true); err == nil {
-			consider(payload)
-		}
+	if payload := app.readCodexSharedRunLogin(ctx, name); payload != nil {
+		consider(payload)
 	}
 	if payload, current := app.readCodexSharedSourceLogin(ctx); payload != nil && current() {
 		consider(payload)

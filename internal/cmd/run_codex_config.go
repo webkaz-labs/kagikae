@@ -903,6 +903,21 @@ func (app *App) newerCodexSharedSourceLogin(ctx context.Context, ad codex.Codex,
 	return current()
 }
 
+// readCodexSharedRunLogin reads the login of the account's shared-config runs, or nil
+// when kae cannot read one.
+func (app *App) readCodexSharedRunLogin(ctx context.Context, name string) []byte {
+	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return nil
+	}
+	var file quotaSourceFile
+	payload, err := file.read(ctx, filepath.Join(app.codexSharedHomeAt(data, name), codexSharedAuthFile), true)
+	if err != nil {
+		return nil
+	}
+	return payload
+}
+
 // readCodexSharedSourceLogin reads the ChatGPT file login in the user's own
 // Codex home, or nil when it has none kae can use. current reports whether that
 // home, its settings and the login are still the ones read.

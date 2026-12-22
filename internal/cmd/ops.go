@@ -387,7 +387,16 @@ func (app *App) createBackup(ctx context.Context, be secret.Backend, plans []too
 // restoring a backup it just created treats any missing payload as a hard error,
 // because it wrote them moments ago.
 func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.Meta, only map[string]bool, degradeLostIdentity bool) error {
+	_, err := app.restoreBackup(ctx, be, meta, only, degradeLostIdentity)
+	return err
+}
+
+// restoreBackup is applyBackup that also reports whether it checked everything it put
+// back: false when it could not resolve where a tool keeps its login now, or when the
+// backup could not read the Claude user settings.
+func (app *App) restoreBackup(ctx context.Context, be secret.Backend, meta backup.Meta, only map[string]bool, degradeLostIdentity bool) (checked bool, err error) {
 	current, unresolved := app.currentSpecs(ctx, meta)
+	checked = true
 	// A tool whose declaration cannot be resolved gets no moved-store check at all:
 	// restoreSpec falls back to the record, which is the pre-fix behaviour. Say so
 	// before writing, because the alternative is reporting "previous state restored"
@@ -397,6 +406,7 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 		if only != nil && !only[u.Tool] {
 			continue
 		}
+		checked = false
 		warnf("could not resolve where %s keeps its credential now (%v), so this restore "+
 			"writes the store the backup recorded without checking whether %s has moved it",
 			u.Tool, u.Err, u.Tool)
@@ -406,13 +416,13 @@ func (app *App) applyBackup(ctx context.Context, be secret.Backend, meta backup.
 			continue
 		}
 		if err := app.restoreRecord(ctx, be, current, rec, degradeLostIdentity); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if meta.ClaudeUserSettings != nil && (only == nil || only[constants.ToolClaude]) {
-		return app.restoreClaudeUserSettingsRef(ctx, *meta.ClaudeUserSettings, false)
+	if ref := meta.ClaudeUserSettings; ref != nil && (only == nil || only[constants.ToolClaude]) {
+		return checked && !ref.Unread, app.restoreClaudeUserSettingsRef(ctx, *ref, false)
 	}
-	return nil
+	return checked, nil
 }
 
 // restoreOwnBackup is applyBackup for a transaction that never writes the Claude

@@ -69,7 +69,7 @@ func TestUseCodexWaitsForObservedTurnsBeforeSwitch(t *testing.T) {
 func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long bool, wantNotes []string) {
 	t.Helper()
 	f := newResidentFixture(t)
-	f.app.codexTurnPollInterval = time.Nanosecond
+	f.app.codexTurnPollInterval = time.Millisecond
 	authPath := filepath.Join(f.app.Env.Home, ".codex", "auth.json")
 	var reads atomic.Int32
 	var earlyWrite atomic.Bool
@@ -234,7 +234,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				t.Skip("requires Unix peer PID support")
 			}
 			f := newResidentFixture(t)
-			f.app.codexTurnPollInterval = time.Nanosecond
+			f.app.codexTurnPollInterval = time.Millisecond
 			late := strings.HasPrefix(test.name, "late ")
 			var scans atomic.Int32
 			ctx, cancel := context.WithCancel(context.Background())
@@ -438,7 +438,7 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
-			f.app.codexTurnPollInterval = time.Nanosecond
+			f.app.codexTurnPollInterval = time.Millisecond
 			// Below the observer's own limit, so that a dial's deadline is the
 			// unreadable limit's.
 			f.app.codexTurnUnreadableTimeout = 2500 * time.Millisecond
@@ -542,7 +542,7 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
-			f.app.codexTurnPollInterval = time.Nanosecond
+			f.app.codexTurnPollInterval = time.Millisecond
 			takeOver := f.daemonTakeover(t, tc.counts...)
 			var scans atomic.Int32
 			f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
@@ -645,7 +645,7 @@ func TestUseCodexKeepsALoginRefreshedDuringTheFinalCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
-			f.app.codexTurnPollInterval = time.Nanosecond
+			f.app.codexTurnPollInterval = time.Millisecond
 			f.app.Env.GOOS = "darwin"
 			writeFile(t, filepath.Join(f.app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
 			sim := &keychainSim{present: true}

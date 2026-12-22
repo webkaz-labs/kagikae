@@ -741,6 +741,11 @@ func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
 	for _, plan := range copied {
 		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan, recaptured[plan.Tool]) {
 			// Warned before the write it replaces, as every warning on this path is.
+			if _, ok := loginDaterFor(plan.Tool); ok {
+				warnf("%s refreshed its login during the run and %s/%s was already the active account, so the live %s login stays as the child left it; backup %s holds the older one, which %s may be unable to refresh",
+					plan.Tool, plan.Tool, plan.Account, plan.Tool, meta.ID, plan.Tool)
+				continue
+			}
 			warnf("%s refreshed its credential during the run and %s/%s was already the active "+
 				"account, so restoring backup %s would put back a copy %s can no longer refresh; leaving "+
 				"the live %s credential as the child left it",
@@ -1013,25 +1018,30 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// A claude child in its login's directory takes the leases of a shared-config
 	// launch, whose isolation lifecycle reader comes before the tool locks in the
 	// global order (docs/ARCHITECTURE.md § Locking).
+	var lifecycle []string
 	if claudeReference && private {
-		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
-		if err != nil {
-			return 0, err
-		}
-		defer releaseLocks(lifecycle)
+		lifecycle = append(lifecycle, constants.ToolClaude)
 	}
 	// The lock is held for the entire child run: shared mode mutates the live
 	// credential store, so a concurrent switch would corrupt the restore.
-	locks, err := app.acquireLocks(tools)
+	stopWaiting := app.waitForLocks()
+	defer stopWaiting()
+	locks, _, err := app.acquireLocksWaiting(ctx, tools, lifecycle...)
 	if err != nil {
 		return 0, err
 	}
 	defer releaseLocks(locks)
-
-	st, err := app.loadState()
+	// Another process may have changed the accounts before the locks were held.
+	if plans, err = app.loadPlansWithSnapshots(ctx, targets); err != nil {
+		return 0, err
+	}
+	st, err := app.loadStateBeforeWrites()
 	if err != nil {
 		return 0, err
 	}
+	// Nothing from here on may wait: a signal does not end kae while it has something
+	// to put back.
+	stopWaiting()
 	// On macOS a claude child runs on the account's managed login, held under its lease
 	// for the child run, and the claude plan keeps only the identity artifacts the
 	// backup holds.
@@ -1250,17 +1260,16 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			declined = append(declined, declinedRecapture{plan, outsideLoginReason(plan.Tool, plan.Account), declinedOneAccount})
 			continue
 		}
-		if why, preserve := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
-			if preserve {
-				// kae cannot order the two copies, so it may neither say the live one is
-				// finished nor let the restore below take it. Same treatment as an
-				// unattributable copy: back it up and name it.
-				declined = append(declined, declinedRecapture{plan, why, declinedOneAccount})
+		if why, kind := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
+			if kind == declinedWorthless {
+				// No backup for this one: there is nothing to keep.
+				warnSnapshotUnchanged(plan.Tool, plan.Account, why)
 				continue
 			}
-			// No backup for this one: what it declines is a tombstone or a provably older
-			// credential, so there is nothing to keep.
-			warnSnapshotUnchanged(plan.Tool, plan.Account, why)
+			// kae cannot order the two copies, or the older one may still refresh, so it may
+			// neither say the live one is finished nor let the restore below take it. Same
+			// treatment as an unattributable copy: back it up and name it.
+			declined = append(declined, declinedRecapture{plan, why, kind})
 			continue
 		}
 		if credentialConflicted(plan.Tool, plan.Specs, values) {
@@ -1306,6 +1315,11 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		}
 		for _, d := range declined {
 			warnRecaptureDeclined(d.plan.Tool, d.plan.Account, d.why, preID, declinedByRun, d.kind)
+			// The backup records the active account, which the run did not change.
+			if active := st.Active[d.plan.Tool]; d.kind == declinedOlder && preID != "" && active != "" && active != d.plan.Account {
+				infof("after that rollback, the live %s login is %s/%s's while kae still records %s/%s as the active account",
+					d.plan.Tool, d.plan.Tool, d.plan.Account, d.plan.Tool, active)
+			}
 		}
 	}
 

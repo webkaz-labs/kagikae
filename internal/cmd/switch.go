@@ -8,10 +8,12 @@ import (
 	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -135,9 +137,10 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 		}
 	}
 	opts.CheckConversations = true
+	defer app.waitForLocks()()
 	report, err := buildSwitch(ctx, app, opts, target, name)
 	if err != nil {
-		return finish(opts, err)
+		return finishSwitch(opts, err)
 	}
 	// kae use -s is the documented teardown of kae use -i: after switching the
 	// real home in place, drop the switched tools from state.synced and
@@ -180,40 +183,48 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 // caller that needs them first (bare use) resolves, and warns about a dropped
 // tool, once.
 func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
-	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
-		return nil, err
-	}
-	// Before the wait for Codex turns, which can take minutes.
-	choice, err := app.checkClaudeAccountChoice(ctx, opts, targets, profileName == "")
+	turns, choice, err := app.checkBeforeSwitch(ctx, opts, targets, profileName == "")
 	if err != nil {
 		return nil, err
 	}
-	var turns *codexTurnCheck
+	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
+}
+
+// checkBeforeSwitch refuses a switch that open conversations or this directory do
+// not allow and waits for running Codex turns. It writes nothing.
+func (app *App) checkBeforeSwitch(ctx context.Context, opts commonOpts, targets []runTarget, single bool) (turns *codexTurnCheck, choice *claudeAccountChoice, err error) {
+	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
+		return nil, nil, err
+	}
+	// Before the wait for Codex turns, which can take minutes.
+	if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, single); err != nil {
+		return nil, nil, err
+	}
 	if protectedCodexSwitch(opts, targets) {
 		holdNativeInterrupt(ctx)
 		// A profile with an uncaptured target should fail before waiting on Codex.
 		for _, target := range targets {
 			_, found, err := account.Load(app.Paths.AccountDir(target.Tool, target.Account))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !found {
-				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
+				return nil, nil, errUncapturedWithRemedy(target.Tool, target.Account)
 			}
 		}
 		turns, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		reportOperationStage(ctx, codexTurnChecked)
 		if turns.waited {
 			// Conversations may have opened meanwhile. The wait asks nothing again.
 			if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
-	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
+	return turns, choice, nil
 }
 
 func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
@@ -222,28 +233,29 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
 	})
 }
 
-func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (*switchReport, error) {
+func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (_ *switchReport, err error) {
+	writing := false // a current login may have been written
+	defer func() {
+		if writing {
+			err = leftAs(err, "")
+		}
+	}()
 	// Coalesce the `security` reads a single switch makes of each tool's
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
 	// keychain invocations (and auth prompts). Writes below invalidate the
-	// entry. The final Codex turn check starts it anew: a daemon can refresh its
-	// login meanwhile.
+	// entry. Both caches start anew under the locks, and this one again after the
+	// final Codex turn check: a daemon can refresh its login meanwhile.
 	ctx = keychain.WithReadCache(ctx)
 	// Coalesce kae's own secret-store reads too: each target snapshot payload is
 	// read for the stale warning (accountFreshness), the transaction preflight,
 	// and applySnapshot. secret.Cached + this cache collapse them to one backend
 	// hit. Like the keychain cache, it never spans a child run.
 	ctx = secret.WithReadCache(ctx)
-	// Plans include each captured snapshot; uncaptured targets fail before
-	// anything is written.
-	plans, err := app.loadPlansWithSnapshots(ctx, targets)
+	// Before anything is locked or written, so a target that cannot be applied fails
+	// here; planned again under the locks.
+	plans, applied, err := app.planSwitch(ctx, targets)
 	if err != nil {
-		return nil, err
-	}
-	// A claude plan applies by reference; one that cannot fails before anything is
-	// locked or written.
-	if err := app.planClaudeReferences(ctx, plans); err != nil {
 		return nil, err
 	}
 
@@ -269,32 +281,13 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// snapshot; a dry-run, which runs neither, computes it here.
 	snapFresh := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
-	// applied is what each plan writes, backs up and needs from its snapshot: a
-	// reference plan only its identity artifacts.
-	applied := make([]toolPlan, len(plans))
 	for i, plan := range plans {
-		applied[i] = referenceApplyPlan(plan)
-	}
-	for i, plan := range plans {
-		res := switchResult{
-			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-			Applied: !opts.DryRun, Actions: app.actionsOf(applied[i].Specs),
-			Warnings: plan.Warnings,
-		}
-		if plan.Reference != "" {
-			res.Actions = append(res.Actions, app.claudeReferenceAction())
-		}
-		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if plan.Tool == constants.ToolClaude {
-			res.AccountChoice = choice
-			res.Warnings = append(res.Warnings, choice.warnings()...)
-		}
 		// A reference plan does not apply its snapshot, so the snapshot's freshness
 		// says nothing about what goes live.
 		if opts.DryRun && beErr == nil && plan.Reference == "" {
 			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, isActive(active, plan.Meta))
 		}
-		report.Results = append(report.Results, res)
+		report.Results = append(report.Results, app.plannedSwitchResult(plan, applied[i], opts, choice))
 	}
 	if opts.DryRun {
 		// A dry-run validates the snapshot whenever the backend is available: it
@@ -322,12 +315,17 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// --no-restart and the hook shape, only checks that the daemon's socket exists
 	// and owes no restart; the restarts a real run owes
 	// ride in the results and run in the caller, once the transaction has
-	// succeeded and the deferred releaseLocks below has run.
+	// succeeded and the deferred releaseLocks below has run. Done again after a wait
+	// for the locks: the process that held them can have changed the live account or
+	// restarted the daemon.
 	mode := residentModeOf(opts)
 	mode.compareCodexUser = turns != nil
-	for i, plan := range plans {
-		app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+	planResidents := func(ctx context.Context) {
+		for i, plan := range plans {
+			app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+		}
 	}
+	planResidents(ctx)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -336,19 +334,38 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for i, plan := range plans {
 		tools[i] = plan.Tool
 	}
-	locks, err := app.acquireLocks(tools)
+	locks, waited, err := app.acquireLocksWaiting(ctx, tools)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseLocks(locks)
+	// Another process may have changed any of what was read before the locks.
+	ctx = secret.WithReadCache(keychain.WithReadCache(ctx))
+	if waited {
+		// The account that is live too, so the conversations a switch may stop.
+		if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
+			return nil, err
+		}
+	}
+	if plans, applied, err = app.planSwitch(ctx, targets); err != nil {
+		return nil, err
+	}
+	if waited {
+		planResidents(ctx)
+		// A tool can have refreshed its login since that read.
+		ctx = keychain.WithReadCache(ctx)
+	}
 	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseLeases()
-	// Under the leases each reference was resolved again.
+	// Under the leases each reference was resolved again and its login's owner checked.
 	for i, plan := range plans {
 		applied[i] = referenceApplyPlan(plan)
+		residents := report.Results[i].residentSlot
+		report.Results[i] = app.plannedSwitchResult(plan, applied[i], opts, choice)
+		report.Results[i].residentSlot = residents
 	}
 
 	// Validate every target before the transaction's first write. In particular,
@@ -364,7 +381,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 
-	st, err := app.loadState()
+	st, err := app.loadStateBeforeWrites()
 	if err != nil {
 		return nil, err
 	}
@@ -420,14 +437,21 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// The adoption lower bound: before the first credential store write.
 	writesBegin := app.Now()
 
+	writing = true
+	// Until the result is recorded or the backup is back, a signal must not end kae
+	// between a login and its record.
+	hold := runner.HoldSignals()
+	defer hold.Release()
+	ctx = runner.WithSignalHold(ctx, hold)
 	appliedTools := map[string]bool{}
 	for _, plan := range applied {
 		if err := app.applyPlan(ctx, be, plan); err != nil {
 			appliedTools[plan.Tool] = true // partially-applied tool needs restore too
-			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
+			checked, restoreErr := app.restoreBackup(ctx, be, meta, appliedTools, false)
+			if restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)
 			}
-			return nil, errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err)
+			return nil, leftRestored(errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err), checked)
 		}
 		appliedTools[plan.Tool] = true
 	}
@@ -439,19 +463,59 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if err := app.saveActiveWith(updates, profileName, adoptionReceipts(adoption, updates, writesBegin)); err != nil {
 		// live state changed but the record failed: restore so state.json and
 		// reality cannot diverge.
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+		checked, restoreErr := app.restoreBackup(ctx, be, meta, nil, false)
+		if restoreErr != nil {
 			return nil, doubleFailure(msgf("recording state"), err, restoreErr, meta.ID)
 		}
-		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
+		return nil, leftRestored(errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err), checked)
 	}
 	for _, plan := range plans {
 		if plan.Reference != "" {
 			app.noteClaudeReferenceRevision(ctx, plan.Account, plan.Reference, constants.ClaudeRevisionObserverUse)
 		}
 	}
+	hold.Release()
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil
+}
+
+// planSwitch plans targets with their captured snapshots: plans as the switch records
+// and reports them, a claude plan with its reference, and applied as what each plan
+// writes, backs up and needs from its snapshot, a reference plan only its identity
+// artifacts.
+func (app *App) planSwitch(ctx context.Context, targets []runTarget) (plans, applied []toolPlan, err error) {
+	if plans, err = app.loadPlansWithSnapshots(ctx, targets); err != nil {
+		return nil, nil, err
+	}
+	if err := app.planClaudeReferences(ctx, plans); err != nil {
+		return nil, nil, err
+	}
+	applied = make([]toolPlan, len(plans))
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
+	return plans, applied, nil
+}
+
+// plannedSwitchResult is the report's row of plan before the switch adds to it.
+func (app *App) plannedSwitchResult(plan, applied toolPlan, opts commonOpts, choice *claudeAccountChoice) switchResult {
+	res := switchResult{
+		Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
+		Applied: !opts.DryRun, Warnings: plan.Warnings,
+	}
+	if !plan.KeepIdentity {
+		res.Actions = app.actionsOf(applied.Specs)
+	}
+	if plan.Reference != "" {
+		res.Actions = append(res.Actions, app.claudeReferenceAction())
+	}
+	res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
+	if plan.Tool == constants.ToolClaude {
+		res.AccountChoice = choice
+		res.Warnings = append(res.Warnings, choice.warnings()...)
+	}
+	return res
 }
 
 // switchPreconditionKey carries a check a caller of buildSwitch needs to hold
@@ -497,7 +561,25 @@ func (app *App) switchFreshnessOf(ctx context.Context, be secret.Backend, acc ac
 	if err != nil {
 		return switchFreshness{}
 	}
+	if w.Empty() && acc.Tool == constants.ToolCodex {
+		w = app.codexRunLoginNewer(ctx, be, acc, active)
+	}
 	return switchFreshness{warning: w, stale: !w.Empty() && state == constants.CredentialStale}
+}
+
+// codexRunLoginNewer warns that the account's shared-config runs hold a later login than
+// the snapshot, once the snapshot's access token has expired or is due for renewal.
+func (app *App) codexRunLoginNewer(ctx context.Context, be secret.Backend, acc account.Account, active bool) message {
+	saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(acc.Tool))
+	if !ok {
+		return message{}
+	}
+	due := codex.Codex{}.ManagedLoginRefreshStart(saved)
+	if due.IsZero() || app.Now().Before(due) || !laterLogin(acc.Tool, app.readCodexSharedRunLogin(ctx, acc.Name), saved) {
+		return message{}
+	}
+	return msgf("the saved login has expired or expires soon, and kae run codex %s has a newer login of its own, so codex may ask you to sign in; %s",
+		acc.Name, accountLoginRemedy(acc.Tool, acc.Name, app.loginRoute(acc.Tool, active)))
 }
 
 // withFreshness appends each result's freshness warning to its warnings and returns

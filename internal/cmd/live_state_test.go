@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -48,12 +49,14 @@ func TestFailedSwitchReportsTheLiveState(t *testing.T) {
 	breakSettings := func(t *testing.T, app *App) {
 		writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{")
 	}
+	opts := commonOpts{Format: formatJSON, NoRestart: true}
 	for _, tc := range []struct {
 		name, tool string
 		before     func(*testing.T, *App) // the command
 		during     func(*testing.T, *App) // the last check before its backup
 		exit       int
 		want       constants.LiveState
+		keptByAuto bool // --auto leaves the isolated selection as it is
 	}{
 		{
 			name: "busy lock", tool: constants.ToolCodex, exit: constants.ExitLockBusy, want: constants.LiveStateUnchanged,
@@ -76,6 +79,9 @@ func TestFailedSwitchReportsTheLiveState(t *testing.T) {
 		{
 			name: "apply failed", tool: constants.ToolClaude, exit: constants.ExitPermission, want: constants.LiveStateRestored,
 			during: func(t *testing.T, app *App) {
+				if os.Geteuid() == 0 {
+					t.Skip("root writes a read-only directory")
+				}
 				dir := filepath.Join(app.Env.Home, ".claude")
 				if err := os.Chmod(dir, 0o500); err != nil {
 					t.Fatal(err)
@@ -90,7 +96,7 @@ func TestFailedSwitchReportsTheLiveState(t *testing.T) {
 		},
 		{name: "claude user settings not read", tool: constants.ToolClaude, exit: constants.ExitUnsafeRefused, during: breakSettings},
 		{
-			name: "isolated selection not removed", tool: constants.ToolCodex, exit: constants.ExitError,
+			name: "isolated selection not removed", tool: constants.ToolCodex, exit: constants.ExitError, keptByAuto: true,
 			before: func(t *testing.T, app *App) {
 				if _, err := app.mutateState(func(st *state.State) { st.Synced = map[string]string{constants.ToolCodex: "side"} }); err != nil {
 					t.Fatal(err)
@@ -99,50 +105,80 @@ func TestFailedSwitchReportsTheLiveState(t *testing.T) {
 			},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app := lockWaitApp(t)
-			seedManagedLoginsOf(t, app, "main", "side")
-			be := &failingBackend{Backend: testBackend(t, app), refuse: func(string) bool { return false }}
-			app.backendForTest = be
-			if tc.before != nil {
-				tc.before(t, app)
-			}
-			// The current logins, the selection and, for a switch that wrote nothing,
-			// state.json as a whole.
-			current := func() []string {
-				st, err := app.loadState()
-				if err != nil {
-					t.Fatal(err)
+		runs := map[string]func(context.Context, *App) int{
+			"kae use": func(ctx context.Context, app *App) int { return runSwitch(ctx, app, opts, tc.tool, "main") },
+			"bare":    func(ctx context.Context, app *App) int { return runUseBare(ctx, app, opts, false, "main", false) },
+			"--auto":  func(ctx context.Context, app *App) int { return runUseAuto(ctx, app, opts, "main", false) },
+		}
+		if tc.keptByAuto {
+			delete(runs, "--auto")
+		}
+		for command, run := range runs {
+			t.Run(tc.name+"/"+command, func(t *testing.T) {
+				app := lockWaitApp(t)
+				app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{tc.tool: "main"}}
+				seedManagedLoginsOf(t, app, "main", "side")
+				be := &failingBackend{Backend: testBackend(t, app), refuse: func(string) bool { return false }}
+				app.backendForTest = be
+				if tc.before != nil {
+					tc.before(t, app)
 				}
-				var claude any // a restore writes the members in another order
-				if err := json.Unmarshal([]byte(readFile(t, filepath.Join(app.Env.Home, ".claude.json"))), &claude); err != nil {
-					t.Fatal(err)
+				// The current logins, the selection and, for a switch that wrote nothing,
+				// state.json as a whole.
+				current := func() []string {
+					st, err := app.loadState()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var claude any // a restore writes the members in another order
+					if err := json.Unmarshal([]byte(readFile(t, filepath.Join(app.Env.Home, ".claude.json"))), &claude); err != nil {
+						t.Fatal(err)
+					}
+					left := []string{readFile(t, codexAuthFile(app)), fmt.Sprint(claude), fmt.Sprint(st.Active, st.ActiveProfile, st.Synced)}
+					if tc.want == constants.LiveStateUnchanged {
+						left = append(left, readFile(t, app.Paths.StateFile()))
+					}
+					return left
 				}
-				left := []string{readFile(t, codexAuthFile(app)), fmt.Sprint(claude), fmt.Sprint(st.Active, st.ActiveProfile, st.Synced)}
-				if tc.want == constants.LiveStateUnchanged {
-					left = append(left, readFile(t, app.Paths.StateFile()))
+				was := current()
+				ctx := withSwitchPrecondition(context.Background(), func() error {
+					if tc.during != nil {
+						tc.during(t, app)
+					}
+					return nil
+				})
+				code, out, stderr := captureBoth(t, func() int { return run(ctx, app) })
+				mustExit(t, tc.exit, code, out+stderr)
+				report := decodeReport[errorReport](t, out, "error_report")
+				if report.LiveState != tc.want {
+					t.Errorf("live_state %q, want %q: %s", report.LiveState, tc.want, out)
 				}
-				return left
-			}
-			was := current()
-			ctx := withSwitchPrecondition(context.Background(), func() error {
-				if tc.during != nil {
-					tc.during(t, app)
+				if tc.want != "" && !slices.Equal(current(), was) {
+					t.Errorf("the report names a state that kae did not leave: %v, was %v", current(), was)
 				}
-				return nil
 			})
-			code, out, stderr := captureBoth(t, func() int {
-				return runSwitch(ctx, app, commonOpts{Format: formatJSON, NoRestart: true}, tc.tool, "main")
-			})
-			mustExit(t, tc.exit, code, out+stderr)
-			report := decodeReport[errorReport](t, out, "error_report")
-			if report.LiveState != tc.want {
-				t.Errorf("live_state %q, want %q: %s", report.LiveState, tc.want, out)
-			}
-			if tc.want != "" && !slices.Equal(current(), was) {
-				t.Errorf("the report names a state that kae did not leave: %v, was %v", current(), was)
-			}
-		})
+		}
+	}
+}
+
+// A failure before the accounts are known leaves the logins as they were too. An isolated
+// use changes none, so it says nothing about them.
+func TestBareUseWithoutAProfileReportsTheLiveState(t *testing.T) {
+	opts := commonOpts{Format: formatJSON}
+	for name, tc := range map[string]struct {
+		run  func(*App) int
+		want constants.LiveState
+	}{
+		"bare":   {func(app *App) int { return runUseBare(context.Background(), app, opts, false, "", false) }, constants.LiveStateUnchanged},
+		"--auto": {func(app *App) int { return runUseAuto(context.Background(), app, opts, "", false) }, constants.LiveStateUnchanged},
+		"-i":     {func(app *App) int { return runUseBare(context.Background(), app, opts, true, "", false) }, ""},
+	} {
+		app := testApp(t, nil)
+		code, out, stderr := captureBoth(t, func() int { return tc.run(app) })
+		mustExit(t, constants.ExitUsage, code, out+stderr)
+		if report := decodeReport[errorReport](t, out, "error_report"); report.LiveState != tc.want {
+			t.Errorf("%s: live_state %q, want %q", name, report.LiveState, tc.want)
+		}
 	}
 }
 

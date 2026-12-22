@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 
-	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -23,24 +21,30 @@ func (e *liveStateError) MessageFormat() (string, []any) {
 	return "%v", []any{e.error}
 }
 
-// leftUnchanged marks err as raised before the first write to a current login.
-func leftUnchanged(err error) error { return &liveStateError{err, constants.LiveStateUnchanged} }
-
-// leftRestored marks err as raised after applyBackup put back tools (nil: all) from
-// meta, unless that restore left something unchecked: a tool whose current store it
-// could not resolve, or Claude user settings the backup could not read.
-func (app *App) leftRestored(ctx context.Context, err error, meta backup.Meta, tools map[string]bool) error {
-	covers := func(tool string) bool { return tools == nil || tools[tool] }
-	if ref := meta.ClaudeUserSettings; ref != nil && ref.Unread && covers(constants.ToolClaude) {
+// leftAs marks err with what the switch left, unless err already says it; "" says that
+// kae cannot tell.
+func leftAs(err error, left constants.LiveState) error {
+	var marked *liveStateError
+	if err == nil || errors.As(err, &marked) {
 		return err
 	}
-	_, unresolved := app.currentSpecs(ctx, meta)
-	for _, u := range unresolved {
-		if covers(u.Tool) {
-			return err
-		}
+	return &liveStateError{err, left}
+}
+
+// finishSwitch is finish for a shared switch, the one place that reports what a failed one
+// left. buildSwitchTargets marks every failure after its first write to a current login,
+// so any other error left the logins as they were.
+func finishSwitch(opts commonOpts, err error) int {
+	return finish(opts, leftAs(err, constants.LiveStateUnchanged))
+}
+
+// leftRestored marks err as raised after restoreBackup put the logins back, or, unless it
+// checked them all, as one whose result kae cannot tell.
+func leftRestored(err error, checked bool) error {
+	if !checked {
+		return leftAs(err, "")
 	}
-	return &liveStateError{err, constants.LiveStateRestored}
+	return leftAs(err, constants.LiveStateRestored)
 }
 
 // liveStateOf is the mark err carries, "" without one.

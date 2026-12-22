@@ -140,7 +140,7 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 	defer app.waitForLocks()()
 	report, err := buildSwitch(ctx, app, opts, target, name)
 	if err != nil {
-		return finish(opts, err)
+		return finishSwitch(opts, err)
 	}
 	// kae use -s is the documented teardown of kae use -i: after switching the
 	// real home in place, drop the switched tools from state.synced and
@@ -169,12 +169,12 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 
 func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name string) (*switchReport, error) {
 	if err := app.requireConfig(); err != nil {
-		return nil, leftUnchanged(err)
+		return nil, err
 	}
 	app.pinnedGlobalScope()
 	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintUse, dropRefused: true}, target, name)
 	if err != nil {
-		return nil, leftUnchanged(err)
+		return nil, err
 	}
 	return buildSwitchResolved(ctx, app, opts, targets, profileName)
 }
@@ -185,7 +185,7 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
 	turns, choice, err := app.checkBeforeSwitch(ctx, opts, targets, profileName == "")
 	if err != nil {
-		return nil, leftUnchanged(err)
+		return nil, err
 	}
 	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
 }
@@ -236,8 +236,8 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
 func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (_ *switchReport, err error) {
 	writing := false // a current login may have been written
 	defer func() {
-		if err != nil && !writing {
-			err = leftUnchanged(err)
+		if writing {
+			err = leftAs(err, "")
 		}
 	}()
 	// Coalesce the `security` reads a single switch makes of each tool's
@@ -447,10 +447,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for _, plan := range applied {
 		if err := app.applyPlan(ctx, be, plan); err != nil {
 			appliedTools[plan.Tool] = true // partially-applied tool needs restore too
-			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
+			checked, restoreErr := app.restoreBackup(ctx, be, meta, appliedTools, false)
+			if restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)
 			}
-			return nil, app.leftRestored(ctx, errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err), meta, appliedTools)
+			return nil, leftRestored(errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err), checked)
 		}
 		appliedTools[plan.Tool] = true
 	}
@@ -462,10 +463,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if err := app.saveActiveWith(updates, profileName, adoptionReceipts(adoption, updates, writesBegin)); err != nil {
 		// live state changed but the record failed: restore so state.json and
 		// reality cannot diverge.
-		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
+		checked, restoreErr := app.restoreBackup(ctx, be, meta, nil, false)
+		if restoreErr != nil {
 			return nil, doubleFailure(msgf("recording state"), err, restoreErr, meta.ID)
 		}
-		return nil, app.leftRestored(ctx, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err), meta, nil)
+		return nil, leftRestored(errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err), checked)
 	}
 	for _, plan := range plans {
 		if plan.Reference != "" {

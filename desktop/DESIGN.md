@@ -2085,14 +2085,16 @@ A refresh does not hold back a switch while the app has a previous list: neither
 read in flight nor a failed one disables the action, because the CLI resolves and
 checks the target again. The CLI's plan does not report whether the current
 selection is shared or isolated, so an older list cannot confirm the mode of a
-one-click switch: while a read is in flight, or after the last one failed or ended
-with CLI warnings, the plan opens the review instead of applying. This includes a
-menu bar read, whose failure shows nowhere else. The review in Overview and the
+one-click switch: while a read is in flight, after the last one failed, or after an
+account-only read ended with CLI warnings and left the previous rows in place, the
+plan opens the review instead of applying. A failed menu bar read counts too,
+although its failure shows nowhere else. A full read that ended with warnings
+replaces the list, so the list counts as current. The review in Overview and the
 one in Management then say why the list may be older and that the current mode
-comes from it, and the Overview review offers to read the CLI state again. A plan is compared with the new list
-when it arrives, and a changed selection or target asks for a fresh plan; a failed
-read keeps the plan. The action stays disabled before the first list, while a disagreement about the
-selection is being confirmed, while collection settings change, while the source
+comes from it, and the Overview review offers to read the CLI state again. A plan is
+compared with the new list when it arrives, and a changed selection or target asks
+for a fresh plan; a failed read keeps the plan. The action stays disabled before the
+first list, while a disagreement about the selection is being confirmed, while collection settings change, while the source
 moves to the demo and while another change runs. The reason is then text on the
 screen, in addition to the tooltip: in Overview below the account list and in the
 open account card, in Management in the selected account's switch panel, or below

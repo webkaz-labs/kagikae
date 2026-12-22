@@ -236,8 +236,8 @@ func (a *App) quickSwitchDisabledReason() string {
 }
 
 // switchOlderList says why the shown list may be older than the CLI's state: a
-// read of it is in flight, or the last one failed or ended with CLI warnings. It
-// is "" for a current list.
+// read of it is in flight, the last one failed, or an account-only read ended with
+// CLI warnings and left the previous rows in place. It is "" for a current list.
 func (a *App) switchOlderList() string {
 	read := &a.accountInventory
 	switch {

@@ -335,6 +335,13 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if err != nil {
 		return err
 	}
+	// Before the Chrome profile, which needs the identity too and whose setup would
+	// not supply it.
+	if scheduled == nil {
+		if err := app.checkClaudeReloginIdentity(ctx, name); err != nil {
+			return err
+		}
+	}
 	warnMessages(uncarried.warnings())
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {

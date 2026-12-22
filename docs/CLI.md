@@ -4413,6 +4413,11 @@ isolated and shared-config scopes, never the global store, and the name must
 match its verified binding; if more than one distinct store qualifies, choose
 one with `--scope` (exit `64`, reason `ambiguous_scope`).
 
+The managed relogin compares the new login with the identity the account's capture
+records. When the capture records none, it stops with exit `10` and
+`ownership_unverified` before Chrome and before any write, naming the login that
+captures the account again (`recapture`, § Output Rules).
+
 Isolation and credential values that point into kae's own directories, such as
 those a bound directory's mise fragment or the global fragment of
 `kae use -i` exports into an activated shell, or the home `kae run -i` gives
@@ -6813,10 +6818,10 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
   adds `relogin_command` (§ Recovery guidance). The managed re-login refuses a
-  Claude account whose capture records no identity, so two errors add
+  Claude account whose capture records no identity, so these errors add
   `recapture` instead for such an account: one that has no identity to compare
-  its managed login with, and one that finds no managed login where kae enrolls
-  them (macOS). `recapture` holds `command`, the argument vector
+  its managed login with, the managed re-login's own refusal, and one that finds
+  no managed login where kae enrolls them (macOS). `recapture` holds `command`, the argument vector
   of the login that captures the account again, and `switch_first: true` when
   the account is active and `command` needs a switch to another account first.
   Without a managed login, the message also names the

@@ -345,7 +345,6 @@ func TestManagedLoginRequiredWithoutAnIdentityNamesTheCaptureFirst(t *testing.T)
 			if gets != 0 {
 				t.Errorf("the refusals read the secret backend %d times", gets)
 			}
-			app.backendForTest = nil
 
 			relogin := func() error {
 				goos := app.Env.GOOS
@@ -364,9 +363,17 @@ func TestManagedLoginRequiredWithoutAnIdentityNamesTheCaptureFirst(t *testing.T)
 				})
 				return err
 			}
-			if err := relogin(); err == nil {
-				t.Error("the managed re-login must refuse a capture without an identity")
+			var refused *cmdError
+			if err := relogin(); !errors.As(err, &refused) || exitOf(err) != constants.ExitUnsafeRefused ||
+				refused.reason != constants.ReloginReasonOwnershipUnverified || len(refused.relogin) != 0 ||
+				refused.recapture == nil || !slices.Equal(refused.recapture.Command, tc.recapture) ||
+				!strings.Contains(err.Error(), "run: "+strings.Join(tc.recapture, " ")) || strings.Contains(err.Error(), "--setup-browser") {
+				t.Errorf("the managed re-login of a capture without an identity must name the capture: %v", err)
 			}
+			if gets != 0 {
+				t.Errorf("the re-login's refusal read the secret backend %d times", gets)
+			}
+			app.backendForTest = nil
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 				seedClaude(t, app, refreshedToken, "side-uuid")
 				writeFile(t, credential, claudeOAuthPayload(refreshedToken, later))

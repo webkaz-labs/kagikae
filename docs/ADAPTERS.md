@@ -2185,8 +2185,8 @@ configuration serves every workspace, so an MCP server that any workspace turns
 off in the shared source is not added beside a running Claude: a warning names
 the kind, and a launch with no other Claude of the account running adds it. Once
 such a launch from one workspace has added a server that another workspace turns
-off, a launch from that other workspace returns `lock_busy` until the first
-ends; starting from the workspace that turns it off first avoids that. A launch
+off, a launch from that other workspace returns `lock_busy` until no other Claude
+of the account runs; starting from the workspace that turns it off first avoids that. A launch
 also closes inheritance records an earlier one left open, under the same lock,
 so a value removed afterwards stays removed. A value the shared source withdrew
 or turned off is not taken back from a running Claude: the launch returns

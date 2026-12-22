@@ -423,8 +423,8 @@ func TestClaudeRunInheritancePointerAcceptsOnlyAccountMoveKeys(t *testing.T) {
 	}
 }
 
-// Every setting kae inherits or carries has a name in claudeRunKindNames: a message
-// leaves out a kind without one.
+// Every setting of doc that kae inherits or carries has a name in claudeRunKindNames: a
+// message leaves out a kind without one. Add a setting that kae starts to inherit to doc.
 func TestClaudeRunSettingKindsNameEverySetting(t *testing.T) {
 	const doc = `{"theme":"dark","hasCompletedOnboarding":true,"lastOnboardingVersion":"2.1.0","mcpServers":{"mcp-one":{"command":"one"}},
 		"projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["mcp-two"]}},
@@ -715,6 +715,37 @@ func TestClaudeSharedConfigLaunchClosesARecordAnEarlierOneLeftOpen(t *testing.T)
 	writeFile(t, private, "{}")
 	launch()
 	assertClaudeRunFields(t, readFile(t, private), map[string]string{trust: ""})
+}
+
+// A value set again or replaced in the private configuration and then removed there does
+// not come back beside a running Claude.
+func TestClaudeSharedConfigLaunchKeepsALaterRemoval(t *testing.T) {
+	app := testApp(t, nil)
+	chdirTo(t, t.TempDir())
+	workspace := claudeRunWorkspaces(t.Context())[0]
+	trusted := `{"projects":{` + mustClaudeRunJSON(t, workspace) + `:{"hasTrustDialogAccepted":true}}}`
+	for _, tc := range []struct {
+		name, shared, pointer string
+		private               []string // what the private configuration holds before each later launch
+	}{
+		{"trust given again", trusted, claudeRunTrustPointer(workspace), []string{"{}", trusted, "{}"}},
+		{"server replaced", `{"mcpServers":{"mcp-one":{"command":"one"}}}`, "/mcpServers/mcp-one", []string{`{"mcpServers":{"mcp-one":{"command":"own"}}}`, "{}"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), tc.shared)
+			home := t.TempDir()
+			private := filepath.Join(home, claudeRunConfigName)
+			for _, doc := range append([]string{""}, tc.private...) {
+				if doc != "" {
+					writeFile(t, private, doc)
+				}
+				if err := app.carryClaudeRunSettings(t.Context(), "side", home); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertClaudeRunFields(t, readFile(t, private), map[string]string{tc.pointer: ""})
+		})
+	}
 }
 
 // addClaudeSharedLink leaves an entry that another launch made first, and a canceled

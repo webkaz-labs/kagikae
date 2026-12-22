@@ -63,11 +63,20 @@ type claudeRunUpdate struct {
 	added, withheld         message
 }
 
-// writes reports whether the update changes the private configuration or its inheritance
-// records. The records alone are left to write when an earlier launch could not close
-// them, and until then a value removed from the configuration counts as never delivered.
+// writes reports whether the update changes the private configuration or closes a record,
+// one of two digests, that an earlier launch left open: until then a value removed from
+// the configuration counts as never delivered. Other records alone are not worth a write,
+// and writing one for a value changed here would let a later removal of it come back.
 func (u claudeRunUpdate) writes() bool {
-	return !bytes.Equal(u.updated, u.local) || !sameClaudeRunRecords(u.journal, u.final)
+	if !bytes.Equal(u.updated, u.local) {
+		return true
+	}
+	for pointer, digests := range u.journal {
+		if len(digests) > 1 && !slices.Equal(digests, u.final[pointer]) {
+			return true
+		}
+	}
+	return false
 }
 
 // planClaudeRunUpdate reads the shared source, home's private configuration and its

@@ -2080,11 +2080,11 @@ after its check offers neither. A stop that reaches the CLI after its final chec
 cannot stop the switch; the applied result then says that the wait had already
 ended.
 The CLI can refuse before writing if its turn observation fails, finds a new
-turn or times out. The result states the typed CLI reason, why the check runs,
-the next step and that credentials are unchanged. It offers **Try again** (the
-same target and its consent to quit ChatGPT, which the result states) and **Switch without restarting** (`Restart=false`, `--no-restart`)
-beside the same line on a switch without the restart. Both apply without a new
-preview, because the refusal came before any write.
+turn or times out. The result states the typed CLI reason, why the check runs
+and the next step. It offers **Review switch again** (below) and **Switch without
+restarting** (`Restart=false`, `--no-restart`) beside the same line on a switch
+without the restart. The latter applies without a new preview, because the refusal
+came before any write.
 See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
 
@@ -2105,7 +2105,24 @@ a copy action, only when it is exactly one the CLI names for that account
 ([CLI.md](../docs/CLI.md) § Output Rules). The app never composes it: the wrong
 login can replace the active account's live one. With `switch_first` the hint asks
 for a switch to another account first. Without a usable command, as from a CLI
-before `recapture`, it asks only for a check in a terminal.
+before `recapture`, it asks to update kae and review the switch again.
+
+A failed shared switch says in one sentence what it left of the current login, from
+the `live_state` of the CLI's error report ([CLI.md](../docs/CLI.md) § Output Rules):
+`unchanged` as not changed, `restored` as put back from the backup. A refusal adds
+the sentence to its reason; any other failure leads with it, after "Switch failed".
+Without the field, or with a value the app does not know, the app says that it could
+not confirm the state and never that nothing changed. A failed preview and an
+isolated switch, whose report never has the field, add no such sentence.
+
+**Review switch again** stands in the result, in Overview and in Management, only when
+the end of other work can clear the failure: a busy lock (`lock_busy`), Claude
+conversations that may stop (`claude_account_choice`) and the Codex turn refusals. The
+first two need a known `live_state`, since a busy lock can also follow a write. The
+Codex turn refusals keep the offer without it, for an older CLI. The action opens the
+review in Overview with the same target, its restart choice and its consent to quit
+ChatGPT, and reads a new preview; it applies nothing. While that review is open the
+action is unavailable, so a second press starts nothing. No other failure offers it.
 
 The status in Overview adds the CLI's reason to an unconfirmed result, as the details
 do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the
@@ -2273,9 +2290,9 @@ user can quit again after completion.
 Execution does not inherit the read-only 20-second timeout. OS session ending
 cannot be prevented and may interrupt result delivery. Reports are capped at
 1 MiB and stderr is reduced to notice presence; raw diagnostics are not shown or
-stored. A nonzero exit, external timeout/interruption or an unreadable/lost
-execution report leaves the outcome unconfirmed, not established as unchanged;
-there is no automatic retry.
+stored. A nonzero exit whose report has no known `live_state` or typed refusal, an
+external timeout/interruption or an unreadable/lost execution report leaves the
+outcome unconfirmed, not established as unchanged. There is no automatic retry.
 
 The UI shows the CLI's credential result separately from each resident result.
 Restart failure, pending status or lack of verification does not undo a reported

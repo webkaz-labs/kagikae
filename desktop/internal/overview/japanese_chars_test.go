@@ -216,9 +216,9 @@ func TestJapaneseSentencesAreFollowedWithoutASeparator(t *testing.T) {
 	// A switch that stopped for a reason: the reason ends with 。, so the scope
 	// follows it directly, and the scope joins its words with ・.
 	target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
-	a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_wait_timeout"}
+	a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_wait_timeout", LiveState: "unchanged"}
 	view := ui.NewTester(a.View, 360, 500)
-	const summary = "前回の切替、codex / side、待機の上限まで待っても Codex のターンが終わらなかったため、切替を中止しました。グローバル・共有モード"
+	const summary = "前回の切替、codex / side、待機の上限まで待っても Codex のターンが終わらなかったため、切替を中止しました。現在のログインは変更していません。グローバル・共有モード"
 	if _, ok := view.AccessByRole(ui.RoleStatus, summary); !ok {
 		t.Errorf("the switch summary %q is missing", summary)
 	}

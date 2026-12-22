@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-const switchTurnCanceledJSON = `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"codex_turn_wait_canceled"}`
+const switchTurnCanceledJSON = `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"codex_turn_wait_canceled","live_state":"unchanged"}`
 
 func receiveSwitchRequest(t *testing.T, requests <-chan runner.ReadRequest) runner.ReadRequest {
 	t.Helper()
@@ -55,9 +54,9 @@ func TestCodexTurnSwitchScreens(t *testing.T) {
 			a.Publish = func(func()) {}
 			a.Japanese = japanese
 			target := switchTarget{Tool: "codex", Account: "side", Restart: true}
-			want := []string{"switchRetry", "switchWithoutRestart", "switchTurnCheckWhy", "switchTurnRetryUnverified"}
+			want := []string{"switchReviewAgain", "switchWithoutRestart", "switchTurnCheckWhy", "switchTurnRetryUnverified"}
 			if screen == "stopped" {
-				a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_status_unavailable"}
+				a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_status_unavailable", LiveState: "unchanged"}
 			} else {
 				a.switchApplying, a.switchRunningTarget, a.switchStage = true, target, runner.CodexTurnWaiting
 				a.switchStop = &switchStopControl{interrupt: func() {}, now: func() {}}
@@ -77,9 +76,9 @@ func TestCodexTurnSwitchScreens(t *testing.T) {
 }
 
 // A switch stopped at the Codex turn check says why it stopped and what is
-// unchanged, and offers it again with the restart or without it. A retry keeps
-// the original consent to quit ChatGPT and states it.
-func TestCodexTurnRefusalOffersRetryWithAndWithoutRestart(t *testing.T) {
+// unchanged, and offers its review again or the switch without the restart. The
+// review keeps the original target, its consent to quit ChatGPT included.
+func TestCodexTurnRefusalOffersItsReviewAndTheSwitchWithoutRestart(t *testing.T) {
 	type action struct {
 		name                 string
 		restart, keepDesktop bool
@@ -92,18 +91,18 @@ func TestCodexTurnRefusalOffersRetryWithAndWithoutRestart(t *testing.T) {
 				updates := make(chan func(), 4)
 				a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 					requests <- request
-					return runner.ReadResult{Stdout: []byte(switchJSON(false, act.restart))}, nil
+					return runner.ReadResult{Stdout: []byte(switchJSON(act.restart, act.restart))}, nil
 				})
 				a.Reader = nil
 				a.Publish = func(fn func()) { updates <- fn }
 				target := switchTarget{Tool: "codex", Account: "side", Restart: true, KeepDesktop: act.keepDesktop}
-				a.switchResult = &switchOutcome{Target: target, ErrorCode: reason}
+				a.switchResult = &switchOutcome{Target: target, ErrorCode: reason, LiveState: "unchanged"}
 				view := ui.NewTester(func(c *ui.Context) { a.switchOperation(c, false, nil) }, 450, 900)
 				if i == 0 {
-					if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok {
+					if _, ok := view.AccessByRole(ui.RoleStatus, a.sentences(a.text("switchReason:"+reason), a.text("switchLive:unchanged"))); !ok {
 						t.Fatalf("missing the stopped status: %v", view.Texts())
 					}
-					for _, key := range []string{"switchTurnCheckWhy", "switchTurnUnchanged", "switchNoRestartEffect"} {
+					for _, key := range []string{"switchTurnCheckWhy", "switchNoRestartEffect"} {
 						if !view.HasText(a.text(key)) {
 							t.Fatalf("missing %s: %v", key, view.Texts())
 						}
@@ -113,33 +112,33 @@ func TestCodexTurnRefusalOffersRetryWithAndWithoutRestart(t *testing.T) {
 							t.Fatalf("hint %s shown wrongly for %s: %v", key, reason, view.Texts())
 						}
 					}
-					for _, key := range []string{"switchRetry", "switchWithoutRestart"} {
+					for _, key := range []string{"switchReviewAgain", "switchWithoutRestart"} {
 						if node, ok := view.Access(a.text(key)); !ok || node.Disabled {
 							t.Fatalf("%s is not offered: %+v %v", key, node, ok)
 						}
 					}
 				}
-				quits := a.text("switchRetryQuitsChatGPT")
-				retry, _ := view.Access(a.text("switchRetry"))
-				if view.HasText(quits) == act.keepDesktop || strings.Contains(retry.Description, quits) == act.keepDesktop {
-					t.Fatalf("keepDesktop=%v: the ChatGPT quit of a retry is stated wrongly: %q %v", act.keepDesktop, retry.Description, view.Texts())
-				}
 				label := a.text("switchWithoutRestart")
 				if act.restart {
-					label = a.text("switchRetry")
+					label = a.text("switchReviewAgain")
 				}
 				if err := view.Click(label); err != nil {
 					t.Fatal(err)
 				}
 				request := receiveSwitchRequest(t, requests)
-				assertSwitchApplyArgs(t, request.Args, act.restart, act.keepDesktop)
-				if (request.Interrupt != nil) != act.restart || (request.OnOperationStage != nil) != act.restart {
-					t.Fatalf("restart=%v: wait controls %v %v", act.restart, request.Interrupt != nil, request.OnOperationStage != nil)
+				if request.Interrupt != nil || request.OnOperationStage != nil {
+					t.Fatal("neither a preview nor a switch without the restart has a wait to steer")
 				}
+				previewed := slices.Contains(request.Args, "--dry-run")
+				assertSwitchApplyArgs(t, slices.DeleteFunc(request.Args, func(arg string) bool { return arg == "--dry-run" }), act.restart, act.keepDesktop)
 				receiveUpdate(t, updates)()
 				view.Frame()
-				if a.switchApplying || !appliedResult(view, a) || view.HasText(a.text("switchRetry")) {
-					t.Fatalf("the retried switch did not apply: %v", view.Texts())
+				if act.restart {
+					if !previewed || a.switchApplying || !a.quickSwitchOpen || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target {
+						t.Fatalf("the same switch is not in review: %+v", a.switchPlan)
+					}
+				} else if previewed || a.switchApplying || !appliedResult(view, a) || view.HasText(a.text("switchReviewAgain")) {
+					t.Fatalf("the switch without the restart did not apply: %v", view.Texts())
 				}
 			})
 		}
@@ -219,7 +218,7 @@ func TestCodexTurnWaitOffersSwitchNowAndStop(t *testing.T) {
 				t.Fatalf("stop ran the CLI again: %q", request.Args)
 			default:
 			}
-			if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:codex_turn_wait_canceled")); !ok || !view.HasText(a.text("switchRetry")) ||
+			if _, ok := view.AccessByRole(ui.RoleStatus, a.sentences(a.text("switchReason:codex_turn_wait_canceled"), a.text("switchLive:unchanged"))); !ok || !view.HasText(a.text("switchReviewAgain")) ||
 				view.HasText(a.text("switchWaitAlreadyEnded")) {
 				t.Fatalf("the stopped switch is not offered again: %v", view.Texts())
 			}

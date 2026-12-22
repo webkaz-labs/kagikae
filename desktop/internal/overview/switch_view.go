@@ -294,12 +294,43 @@ func (a *App) switchRecaptureHint(recapture switchRecapture) string {
 	return a.text("switchRecaptureHint")
 }
 
+// switchFailureLabel is the status of a failed switch: its refusal, or that it
+// failed when the CLI says what it left, or unknown.
+func switchFailureLabel(result *switchOutcome, unknown string) string {
+	if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
+		return reason
+	}
+	if result.LiveState != "" {
+		return "switchFailed"
+	}
+	return unknown
+}
+
+// switchLiveText says what a failed shared switch left of the current login. An
+// isolated switch does not report it.
+func (a *App) switchLiveText(result *switchOutcome) string {
+	switch {
+	case result.Target.Mode != switchShared:
+		return ""
+	case result.LiveState == "":
+		return a.text("switchLiveUnknown")
+	}
+	return a.text("switchLive:" + result.LiveState)
+}
+
 // switchStatusText is label's line. carded reports a view that draws
 // switchNextStepView below it.
 func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string {
-	// A refusal label comes from the result's own code (switchRefusalLabel).
-	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
-		return a.switchReasonText(result, carded)
+	// A failure label comes from the result itself (switchFailureLabel).
+	if result := a.switchResult; result != nil && !a.switchApplying && !result.Confirmed && label == switchFailureLabel(result, "") {
+		text := a.text(label)
+		if label != "switchFailed" {
+			text = a.switchReasonText(result, carded)
+		}
+		if live := a.switchLiveText(result); live != "" {
+			text = a.sentences(text, live)
+		}
+		return text
 	}
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
@@ -362,6 +393,8 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			status(reason)
 			if isCodexTurnRefusal(result.ErrorCode) {
 				a.switchTurnRefusalView(c, result, statusFocus)
+			} else if result.offersReview() {
+				ui.Row(c).FillWidth().Children(func() { a.switchReviewAgainAction(c, result, statusFocus) })
 			}
 			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
 			return
@@ -383,13 +416,16 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		case result.Confirmed && result.Applied:
 			status("switchIsolatedApplied")
 		default:
-			status("switchUnknown")
+			status(switchFailureLabel(result, "switchUnknown"))
 		}
 		if a.switchStopLate {
 			ui.Text(c, a.text("switchWaitAlreadyEnded")).FillWidth().FontSize(t.Rem(.85))
 		}
 		if !result.Confirmed {
 			a.switchReasonView(c, result)
+			if result.offersReview() {
+				ui.Row(c).FillWidth().Children(func() { a.switchReviewAgainAction(c, result, statusFocus) })
+			}
 			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
 		}
 		if result.Confirmed {
@@ -664,28 +700,26 @@ func (a *App) switchReloginShown(key string) bool {
 }
 
 // switchTurnRefusalView explains a Codex switch stopped at its turn check and
-// offers it again, with the restart or without it.
-// The retry keeps the original consent to quit ChatGPT, which it states.
+// offers its review again, or the switch without the restart at once.
 func (a *App) switchTurnRefusalView(c *ui.Context, result *switchOutcome, statusFocus *string) {
 	t := c.Theme()
 	ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
 	if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
 		ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
 	}
-	ui.Text(c, a.text("switchTurnUnchanged")).FillWidth().FontSize(t.Rem(.85))
-	retryEffect := ""
-	if result.Target.Restart && !result.Target.KeepDesktop {
-		retryEffect = a.text("switchRetryQuitsChatGPT")
-		ui.Text(c, retryEffect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
 	effect := a.text("switchNoRestartEffect")
 	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	_, canRetry := a.switchRetryTarget(true)
-	_, canSwitchDirect := a.switchRetryTarget(false)
+	_, canSwitchDirect := a.switchAgainTarget(false)
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		a.switchRunAction(c, "switch-retry", "refresh", a.text("switchRetry"), retryEffect, !canRetry, statusFocus, func() { a.retrySwitch(true) })
-		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, func() { a.retrySwitch(false) })
+		a.switchReviewAgainAction(c, result, statusFocus)
+		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, a.switchWithoutRestart)
 	})
+}
+
+// switchReviewAgainAction opens the review of a failed switch that can pass now.
+func (a *App) switchReviewAgainAction(c *ui.Context, result *switchOutcome, statusFocus *string) {
+	_, ready := a.switchAgainTarget(result.Target.Restart)
+	a.switchRunAction(c, "switch-review-again", "refresh", a.text("switchReviewAgain"), "", !ready, statusFocus, func() { a.reviewSwitchAgain(statusFocus != nil) })
 }
 
 // switchWaitActions offers, while the CLI waits for Codex turns, to switch now

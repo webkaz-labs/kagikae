@@ -85,6 +85,7 @@ type switchOutcome struct {
 	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
 	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
+	LiveState                            string // what a failed shared switch left: unchanged, restored, or "" when the CLI cannot tell
 	ReloginCommand                       string // the CLI's command for isSwitchReloginRefusal, "" when it names none
 	Recapture                            switchRecapture
 	Fragment, Home                       string
@@ -231,6 +232,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 type switchRefusal struct {
 	ErrorCode string   `json:"error_code"`
 	Reason    string   `json:"reason"`
+	LiveState string   `json:"live_state"`
 	Relogin   []string `json:"relogin_command"`
 	Recapture struct {
 		Command     []string `json:"command"`
@@ -259,6 +261,9 @@ func (report switchRefusal) recapture(account string) switchRecapture {
 // reasons always.
 func (result *switchOutcome) refuse(exit int, report switchRefusal) {
 	result.ErrorCode = switchErrorCode(report.ErrorCode)
+	if !result.Preview && result.Target.Mode == switchShared && slices.Contains([]string{"unchanged", "restored"}, report.LiveState) {
+		result.LiveState = report.LiveState
+	}
 	if exit != 10 || result.ErrorCode != "unsafe_refused" {
 		return
 	}
@@ -724,11 +729,25 @@ func (a *App) stopSwitchWait(switchNow bool) {
 	a.switchStop.interrupt()
 }
 
-// switchRetryTarget is the switch a turn refusal offers again: the same account
-// and mode, with or without the managed restart.
-func (a *App) switchRetryTarget(restart bool) (switchTarget, bool) {
+// offersReview reports a failed switch that can pass once another kae operation or
+// a conversation has ended. A busy lock can also follow a write, so it needs the
+// CLI's word on what the switch left. A turn refusal, which older CLIs give without
+// that word, always comes before any write.
+func (result *switchOutcome) offersReview() bool {
+	switch {
+	case result == nil || result.Confirmed || result.Target.Mode != switchShared:
+		return false
+	case isCodexTurnRefusal(result.ErrorCode):
+		return true
+	}
+	return result.LiveState != "" && (result.ErrorCode == "lock_busy" || result.ErrorCode == switchClaudeAccountChoice)
+}
+
+// switchAgainTarget is the failed switch's target while a switch can start: the
+// same account and mode, with or without the managed restart.
+func (a *App) switchAgainTarget(restart bool) (switchTarget, bool) {
 	result := a.switchResult
-	if a.switchApplying || result == nil || !isCodexTurnRefusal(result.ErrorCode) || !a.canStartSwitch() {
+	if !result.offersReview() || a.quickSwitchTarget != nil || !a.canStartSwitch() {
 		return switchTarget{}, false
 	}
 	target, ok := a.switchAccountTarget(result.Target.Tool+"/"+result.Target.Account, restart)
@@ -737,11 +756,26 @@ func (a *App) switchRetryTarget(restart bool) (switchTarget, bool) {
 	return target, ok && target.eligible()
 }
 
-// retrySwitch applies a refused Codex switch again. The refusal came before any
-// write, so the reviewed plan still describes it; without the restart it skips
-// the turn check.
-func (a *App) retrySwitch(restart bool) {
-	if target, ok := a.switchRetryTarget(restart); ok {
+// reviewSwitchAgain opens the failed switch's review in Overview, which management
+// brings forward, with a new preview. The open review ends the offer, so a second
+// press starts nothing.
+func (a *App) reviewSwitchAgain(management bool) {
+	result := a.switchResult
+	if result == nil {
+		return
+	}
+	if target, ok := a.switchAgainTarget(result.Target.Restart); ok && a.startSwitchReview(target) && management {
+		a.showQuickSwitchReviewInOverview()
+	}
+}
+
+// switchWithoutRestart applies a switch refused at its Codex turn check without the
+// restart, which has no turn to check.
+func (a *App) switchWithoutRestart() {
+	if a.switchResult == nil || !isCodexTurnRefusal(a.switchResult.ErrorCode) {
+		return
+	}
+	if target, ok := a.switchAgainTarget(false); ok {
 		a.runSwitch(target, switchApplyStep, false)
 	}
 }

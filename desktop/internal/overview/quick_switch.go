@@ -103,13 +103,18 @@ func (a *App) overviewSwitchOffer(row Account) (switchTarget, bool) {
 
 func (a *App) startQuickSwitch(key string) bool {
 	target, ok := a.switchAccountTarget(key, false)
-	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
+	return ok && a.startSwitchReview(target)
+}
+
+// startSwitchReview opens target's review and reads its preview.
+func (a *App) startSwitchReview(target switchTarget) bool {
+	if a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return false
 	}
 	a.invalidateSwitchPreview()
 	a.cancelAccountDetailChecks()
 	a.quickSwitchTarget = &target
-	a.quickSwitchSource = key
+	a.quickSwitchSource = target.Tool + "/" + target.Account
 	a.quickSwitchReturnFocus = ""
 	a.openQuickSwitchReview()
 	a.previewSwitch()

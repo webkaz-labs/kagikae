@@ -309,10 +309,8 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		target, status, action = a.switchRunningTarget, a.switchStageLabel("quickSwitchRunning"), "quickSwitchViewProgress"
 	} else if result := a.switchResult; result != nil {
 		completed = result
-		target, status = result.Target, "quickSwitchUnconfirmed"
-		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
-			status = reason
-		} else if !result.Confirmed {
+		target, status = result.Target, switchFailureLabel(result, "quickSwitchUnconfirmed")
+		if !result.Confirmed && switchRefusalLabel(result.ErrorCode) == "" {
 			reported = a.switchReasonText(result, false)
 		}
 		if result.Confirmed && result.Applied {

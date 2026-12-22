@@ -40,7 +40,7 @@ func TestManagementShowsARefusedPlanAboveARefusedResult(t *testing.T) {
 }
 
 // 保存済みアカウントに識別情報が無くて止まった切替は、再ログインを出さず、一覧の行のコマンドでも
-// 補わない。保存し直すコマンドは CLI が示すものだけを出し、示さなければ端末での確認だけを案内する。
+// 補わない。保存し直すコマンドは CLI が示すものだけを出し、示さなければ kae の更新を案内する。
 func TestSwitchWithoutASavedIdentityOffersNoRelogin(t *testing.T) {
 	const restore = `,"recapture":{"command":["kae","add","--restore","claude","side"]}`
 	for _, tc := range []struct {

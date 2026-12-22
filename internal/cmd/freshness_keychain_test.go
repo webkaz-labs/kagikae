@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,8 +172,8 @@ func (c cursorAgentLoggedIn) Run(ctx context.Context, req runner.Request) runner
 	return c.next.Run(ctx, req)
 }
 
-// Acceptance: a single switch performs at most one keychain payload read for
-// the recapture decision (Detect, backup, and recapture share the coalesced
+// Acceptance: a single switch performs at most one keychain payload read before its
+// locks and one under them (Detect, backup, and recapture share the coalesced
 // read via keychain.WithReadCache).
 func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	sim := &keychainSim{}
@@ -208,8 +207,14 @@ func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	if code, out := captureStdout(t, func() int { return runSwitch(ctx, app, opts, "claude", "side") }); code != constants.ExitOK {
 		t.Fatalf("switch to side: %s", out)
 	}
-	if got := slices.Index(sim.readOf, "Claude Code-credentials"); got < 0 || slices.Contains(sim.readOf[got+1:], "Claude Code-credentials") {
-		t.Fatalf("expected 1 coalesced payload read of the global item in a switch, got %v", sim.readOf)
+	reads := 0
+	for _, service := range sim.readOf {
+		if service == "Claude Code-credentials" {
+			reads++
+		}
+	}
+	if reads != 2 {
+		t.Fatalf("expected 2 payload reads of the global item in a switch, one before the locks and one under them, got %v", sim.readOf)
 	}
 	// Sanity: the switch read the global item and wrote none (docs/CLI.md § kae use
 	// Semantics).

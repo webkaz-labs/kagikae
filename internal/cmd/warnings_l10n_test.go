@@ -75,6 +75,17 @@ func warningCases() []warningCase {
 				"kae: kae は、取り込まないと判断した現在の claude のログインを保全できませんでした。以前の状態を復元すると、そのログインは失われます。\n",
 		},
 		{
+			name: "an older login that a backup keeps",
+			run: func(t *testing.T) {
+				warnRecaptureDeclined("codex", "main", msgf("snapshot %s/%s holds a later %s login of the same account than the live store", "codex", "main", "codex"),
+					"20260101T000000Z", declinedByRun, declinedOlder)
+			},
+			en: "kae: warning: snapshot codex/main holds a later codex login of the same account than the live store; snapshot codex/main left unchanged\n" +
+				"kae: the older live codex login is kept in backup 20260101T000000Z; to go back to it, run: kae rollback --to 20260101T000000Z\n",
+			ja: "kae: warning: スナップショット codex/main には、現在のストアより新しい、同じアカウントの codex のログインがあります。スナップショット codex/main は変更していません。\n" +
+				"kae: codex の現在のログイン（スナップショットより古いもの）は、バックアップ 20260101T000000Z に残しました。そのログインに戻すには、kae rollback --to 20260101T000000Z を実行してください。\n",
+		},
+		{
 			name: "a message value that is not a failure",
 			run: func(t *testing.T) {
 				warnMessage(staleProfileBindingMessage("~/code/side-project", "side", "kae pin -i <profile>"))

@@ -2846,7 +2846,10 @@ Alongside the slices:
 
 - **Rotation is measured for claude only** (recorded 2026-08-04). codex, cursor,
   copilot, opencode and agy have not been measured, so none of the copy-safety work
-  above may be ported to them: "the newest copy" is unknowable without it, and
+  above may be ported to them, except the codex judgement of
+  [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential,
+  which compares the owner the credential itself names and claims nothing about the
+  older copy: "the newest copy" is unknowable without it, and
   declaring a rule kae cannot measure is the defect the refusals elsewhere exist to
   prevent. **A measurement is necessary and not sufficient**: the harvest attributes a
   copy through an identity-only artifact, so a tool that declares none (codex today)

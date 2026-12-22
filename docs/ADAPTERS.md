@@ -835,7 +835,9 @@ So both recaptures ([CLI.md](CLI.md) § kae use Semantics) ask the adapter's own
 comparison (`OwnerComparer.CompareOwner`) whether the live login belongs to the account
 whose snapshot it would overwrite, comparing it with that snapshot's stored payload
 rather than with the recorded identity. A Different verdict declines the recapture with
-the reason and remedy of claude's login outside kae; Same and Unknown decline nothing.
+the reason and remedy of claude's login outside kae; Unknown declines nothing, and Same
+declines a login older than the snapshot
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential).
 The verdict carries no value of either payload.
 
 - **Mode.** It decides only when both payloads are ChatGPT logins (`auth_mode`

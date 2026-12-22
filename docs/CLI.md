@@ -221,6 +221,26 @@ with `--json` the report is still emitted so a script can read `changed`.
 Errors are still reported. Manual shared use clears the target tools' global
 isolation even when their recorded active accounts match.
 
+**A busy lock.** While another kae process holds a tool that the command changes,
+shared `kae use` (`--quiet` included, `--auto` not), `kae rollback` and
+`kae run -s` try again for up to five seconds, and for up to two when it is
+recording state. They then read the accounts and the live login again and go on.
+When the time runs out they exit `4` (`lock_busy`) before they change a login. For a
+tool, the message says that a login may be in progress or a `kae run -s` open; for the
+state, that another kae process is recording state. A Ctrl-C ends the wait. State is
+recorded once more after the logins are written: when that wait runs out, `kae use` puts
+the logins back, and `kae rollback` keeps them and names the command that undoes it. A bare `kae rollback` also exits `4` when the newest backup changed while
+it waited: run it again to undo the newer change. Every other command, `--auto`
+included, fails at once.
+
+**Interrupting a switch.** From the first write to a current login until the switch is
+recorded, or the logins are back after a failure, SIGINT, SIGTERM and SIGHUP do not end
+a shared `kae use` or a `kae rollback`, and one sent then is dropped. Before that,
+while it waits for a lock, for Codex turns or for an answer, and afterwards, while it
+waits for a daemon restart, they end it as usual. A Keychain dialog that nobody answers
+holds the switch: answer or cancel it. SIGKILL and a power loss still end it midway;
+`kae rollback --to <id>` with its backup (`kae backup list`) puts the logins back.
+
 **`kae use --auto [-P <profile>]`** uses the same profile resolution, but preserves
 the mode and account of each target recorded in `state.synced`. It accepts
 `--quiet`, `--json` and `--dry-run`; positional arguments and explicit `-s`/`-i`
@@ -321,6 +341,15 @@ matches.
   § Harvesting before a write or a delete), and the snapshot stays the copy that
   recovery restores.
 
+  **Codex says when only its runs hold the newer login.** `kae run codex <account>`
+  renews a login of its own (§ Codex shared-config relogin), and nothing copies it back.
+  When a codex switch applies a snapshot whose access token has expired, or has reached the
+  time at which login maintenance would renew it, and the account's shared-config login is
+  the later one of the same owner ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering
+  two copies of one credential), the switch adds a warning that names `kae relogin codex`,
+  the re-login of the now active account. It copies neither login and still exits `0`. With
+  time left on the snapshot, and when kae cannot compare the two, it says nothing.
+
   **Codex refuses a login that holds more than one.** A codex login whose `auth.json`
   (or keychain item) carries `other_sessions`, the second saved login of codex's
   `chatgpt_account_switching` feature, is not one account's login, and a whole-file
@@ -391,7 +420,7 @@ matches.
   credential that needs a re-login while the snapshot still holds a usable one, a
   live credential the
   snapshot **provably supersedes** (for a tool whose refresh token rotates single-use the
-  older copy cannot refresh at all), one kae cannot **order** against the snapshot
+  older copy cannot refresh at all; for codex, an older login of the same owner), one kae cannot **order** against the snapshot
   because it carries no deadline kae can use, or a codex login that carries one
   account's tokens under another account's id (the conflict verdict of
   [ADAPTERS.md](ADAPTERS.md) § Resident processes).
@@ -430,7 +459,8 @@ matches.
   the target's stale-snapshot warning describes the refreshed snapshot, and the
   switch-away recapture skips that tool. Every form above that switches does this,
   `--auto` included; [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the
-  switch target's own live login owns the conditions. `--dry-run` does not simulate
+  switch target's own live login owns the conditions. A codex switch does the same for a
+  live login that names the target's owner itself. `--dry-run` does not simulate
   it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
   **The target's account store.** On macOS, before its backup, a claude switch reads the
@@ -596,7 +626,9 @@ the terminal session once the turn ends, then run
    transaction, under the warning rules of § Output Rules, in the lines
    **How the lines read** below sets out. `--dry-run` stops here:
    it writes nothing and reconciles nothing, its notice goes to stderr as a real
-   run's does, and its plan carries the `planned` outcome.
+   run's does, and its plan carries the `planned` outcome. A run that waited for a
+   busy lock probes again once it holds the lock, acts on that answer and says only
+   what it has not said yet.
 3. **The transaction** applies the switch ([ARCHITECTURE.md](ARCHITECTURE.md)
    § Switch Transaction), including the teardown of global isolation.
 4. **Restart, after the locks are released.** When the daemon `differs` and nothing
@@ -1294,8 +1326,13 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the warning. For an unattributable copy the warning adds the `kae rollback --to <id>`
   then `kae add --no-login` pair that turns it into an account; for a mixed codex login
   it gives no `kae add` (§ kae use Semantics).
-  A tombstone or a **provably** older copy gets no such backup: there is nothing there to
-  keep. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
+  A tombstone, or a copy that is **provably** older and can no longer refresh, gets no such
+  backup: there is nothing there to keep. An older codex login of the same owner gets it:
+  whether it still refreshes is unmeasured ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
+  § Ordering two copies of one credential). For it the warning names the `kae rollback
+  --to <id>` that goes back to it and no `kae add`, which would refuse it. When kae records
+  another account of the tool as active, the warning adds that the rollback leaves that
+  record, which then does not match the live login. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
   lets an undated copy lose to anything, which is right for deciding an overwrite and
   wrong for telling the user the copy is finished, so that refusal says only that kae
   cannot tell which of the two can still refresh.
@@ -1313,8 +1350,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   (`kae rollback --to <id>`, then `kae add --no-login`) rather than leaving them to age
   out.
   The restore then puts every copied tool back as the backup recorded it, so `run -s`
-  never leaves an account applied permanently, except that off macOS a claude login the
-  child refreshed for the already active account stays live, with a warning
+  never leaves an account applied permanently, except that a codex login, and off macOS a
+  claude one, that the child refreshed for the already active account stays live, with a warning
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is not unconditional).
 - `-i`: runs the child with the per-account global isolated home
   (`isolation/global/<tool>/<account>/`) injected via the tool's home-isolation
@@ -2108,7 +2145,8 @@ live credential at all, the capture fails `auth_missing` (exit `3`) as for a new
 consequences (exit `10`, no snapshot written, the login form restoring its backup), kae
 refuses a live copy that needs a re-login while the snapshot's copy is usable, and,
 for a tool whose refresh token rotates single-use, one the snapshot's copy supersedes
-or that kae cannot order against it — the switch-away recapture's downgrade guard
+or that kae cannot order against it, and for codex an older login of the snapshot's own
+owner — the switch-away recapture's downgrade guard
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential).
 Nothing backs up a snapshot, so that overwrite could not be undone. The message carries
 the guard's reason and names `kae relogin <tool>` for the active account and
@@ -2290,14 +2328,16 @@ and `ownership_mismatch`, naming `kae relogin claude <account>`, before a backup
 and before the child starts, so the notices below stay until that re-login. A
 credential kae cannot read, or one without those ids, is not called another
 account's: one warning on stderr, and the command goes on with its exit code. A
+switch also puts that warning in the `warnings` of its claude result. A
 switch to the current account that got that warning while the user settings already
 name its login and `~/.claude.json` records another account leaves that record as
-it is, since it is the only trace of the `/login`. `kae use --auto`, which no
+it is, since it is the only trace of the `/login`, and its `actions` do not list
+that file. `kae use --auto`, which no
 person starts, does not read the credential: it neither stops nor warns for the
-owner, and leaves that same record. The switch `kae relogin claude <account>` makes
+owner, and leaves that same record as it is, and out of its `actions`. The switch `kae relogin claude <account>` makes
 for an ordinary terminal does not read it either, since the re-login just verified
 the account. `--dry-run` does not read the
-credential and does not predict the refusal. `kae rollback` and the restore of a
+credential and predicts neither the refusal nor a record left as it is. `kae rollback` and the restore of a
 failed switch do not check it. `kae run -i --managed-login` checks more strictly
 ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
 
@@ -6625,7 +6665,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `1` | `error` | general/runtime error |
 | `2` | `invalid_config` | config file unreadable or invalid |
 | `3` | `auth_missing` | live auth state not found for the requested tool |
-| `4` | `lock_busy` | another kae process holds the per-tool, config, state, or per-directory pin lock |
+| `4` | `lock_busy` | another kae process holds the per-tool, config, state, or per-directory pin lock; `kae use`, `kae rollback` and `kae run -s` first wait a few seconds for it (§ kae use Semantics) |
 | `5` | `unsupported` | platform or tool operation not supported |
 | `6` | `cli_missing` | upstream CLI binary not found when required |
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |
@@ -6709,7 +6749,17 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
-  adds `relogin_command` (§ Recovery guidance).
+  adds `relogin_command` (§ Recovery guidance). An error of a shared switch
+  (`kae use` with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows what it
+  left: `unchanged` when it failed before the first write to a current login, and
+  `restored` when it had written one and put every one of them back from the backup.
+  The field covers the current login of each tool and the selection `state.json`
+  records; a backup, a refreshed snapshot and, after `restored`, the record of an
+  intended Claude user settings write in `state.json` can remain. It is absent when kae cannot
+  tell: the restore failed or could not resolve where a tool keeps its login, the
+  Claude user settings could not be read for the backup, or the switch itself
+  succeeded and removing the global isolated selection failed. A reader treats an
+  absent or unknown value as "check with `kae status`".
 
 ## Account operation progress
 
@@ -8359,6 +8409,18 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   not also the global selection, which is the normal case. (kae does write the
   identity there; that frame is a separate check, below.)
 
+  **Codex has no such artifact**: its credential names its owner. For it the check
+  compares the live login of the active account with the snapshot through
+  `CompareOwner` ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution) and reports only
+  another owner, under the same skips. An owner kae cannot read on either side is silent,
+  and so is a difference seen while a kae process holds codex's lock: an open
+  `kae run -s` keeps another account's login live until its restore. A difference seen while
+  the lock is free is reported only when a second read of `state.json` and the live login
+  still shows it, since such a command can end between the reads.
+  The message names `kae use codex <account>`, whose backup keeps the other login, and
+  `kae add --no-login codex <account>` to register it. `kae status` adds the same message
+  to the `warnings` of the codex row.
+
   **The bound-directory frame** of the same code, reported unfiltered with the rest
   of the bound-directory checks: a bound directory whose *own store* holds an
   identity naming an account other than the one its fragment binds. Read by store
@@ -8738,9 +8800,11 @@ that it "cannot compare" the two and that it cannot tell which can still refresh
 remedy is the same in every case, because where the other copy is, is what a user acts on.
 A backup that recorded **no** credential is silent: removing the credential is what that
 backup says, and nothing is being handed back. Warning only —
-stderr, no change to the exit code or the JSON report — and claude only, because it is
+stderr, no change to the exit code or the JSON report. This wording is claude's, because it is
 the only tool whose rotation has been measured ([ROADMAP.md](ROADMAP.md) § Every
-credential copy). The counterpart on the other side of the same fact: a `kae use` that
+credential copy). For codex kae reports only an older login of the same owner, names the
+newer copy and its remedy the same way, and says that the restored login may be unable to
+refresh. The snapshot's copy is named unless the live one is later than it. The counterpart on the other side of the same fact: a `kae use` that
 switches away does not recapture a live credential its own snapshot supersedes, so
 the copy a rollback leaves live cannot be laundered over the newer one.
 

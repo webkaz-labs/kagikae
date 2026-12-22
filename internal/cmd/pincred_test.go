@@ -402,7 +402,7 @@ func TestIdentityFixtureCarriesEveryIdentityKey(t *testing.T) {
 // Several directories can bind one account, and the payload the identity check compares
 // against is that **account's** recorded identity — one ref, however many directories.
 // Reading it per directory is one `security` subprocess each on darwin. Same assertion,
-// for the same reason, as TestSwitchReadsTargetSnapshotOnce on the switch path.
+// for the same reason, as TestSwitchReadsTargetSnapshotOncePerPhase on the switch path.
 //
 // The positive half is not decoration: without it a version that found nothing at all
 // would satisfy the count.

@@ -452,14 +452,8 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 			declined(outsideLoginReason(plan.Tool, active), declinedOneAccount)
 			continue
 		}
-		if why, preserve := app.recaptureWouldDowngrade(ctx, be, plan.Tool, active, acc, values); !why.Empty() {
-			if preserve {
-				// kae cannot order the two, so it must not imply the live copy is finished
-				// *or* let it vanish: this switch is about to overwrite the live store.
-				declined(why, declinedOneAccount)
-				continue
-			}
-			warnSnapshotUnchanged(plan.Tool, active, why)
+		if why, kind := app.recaptureWouldDowngrade(ctx, be, plan.Tool, active, acc, values); !why.Empty() {
+			declined(why, kind)
 			continue
 		}
 		if !valuesDiverge(ctx, be, plan.Specs, acc, values) {
@@ -510,9 +504,15 @@ const (
 type declinedKind int
 
 const (
+	// declinedWorthless: a tombstone, or a copy that is provably older and can no
+	// longer refresh; nothing keeps it.
+	declinedWorthless declinedKind = iota
 	// declinedOneAccount: the login is one account's, kae just cannot tell which
 	// or order it, so keeping it as its own account is a sound remedy.
-	declinedOneAccount declinedKind = iota
+	declinedOneAccount
+	// declinedOlder: an older login of the snapshot's owner that may still refresh
+	// (laterLogin). kae add refuses it, so the remedy only goes back to it.
+	declinedOlder
 	// declinedMixed: the login carries one account's tokens under another's
 	// account record, so adopting it under any name files a mixed login
 	// (docs/CREDENTIAL-RULES.md); the remedy keeps it and never adds it.
@@ -567,11 +567,9 @@ func warnRecaptureFailed(tool, accountName string, err error) {
 	warnf("recapture of %s/%s failed: %v", tool, accountName, err)
 }
 
-// warnRecaptureDeclined reports a recapture kae declined while the copy it declined is
-// still worth keeping — it could not establish whose login is live
-// (keepSnapshotIdentity), or it could not order the two copies at all
-// (recaptureWouldDowngrade's `preserve`). Both paths that recapture route through it, so
-// the half that matters cannot drift apart: where the declined copy went.
+// warnRecaptureDeclined reports a recapture kae declined and, unless the copy is
+// declinedWorthless, where that copy went. Both paths that recapture route through it, so
+// that half cannot drift apart.
 //
 // **Refusing here destroys the copy unless something else holds it**, which is the
 // asymmetry that makes this guard different from the two siblings it shares a
@@ -589,9 +587,16 @@ func warnRecaptureFailed(tool, accountName string, err error) {
 // is never offered for `kae add`, whatever the scope, so it has one sentence.
 func warnRecaptureDeclined(tool, accountName string, why message, backupID string, scope declinedScope, kind declinedKind) {
 	warnSnapshotUnchanged(tool, accountName, why)
+	if kind == declinedWorthless {
+		return
+	}
 	if backupID == "" {
 		infof("kae could not preserve the live %s login it declined to adopt; it is lost once the "+
 			"previous state is restored", tool)
+		return
+	}
+	if kind == declinedOlder {
+		infof("the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s", tool, backupID, backupID)
 		return
 	}
 	if kind == declinedMixed {
@@ -878,6 +883,42 @@ func supersedes(a, b freshness.Info) bool {
 	return a.ExpiresAt.After(cutoff)
 }
 
+// loginDater reads whose login a credential is and when it was last refreshed.
+type loginDater interface {
+	adapter.OwnerComparer
+	NamesWorkspace(payload []byte) bool
+	RefreshedAt(payload []byte) time.Time
+}
+
+func loginDaterFor(tool string) (loginDater, bool) {
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return nil, false
+	}
+	reader, ok := ad.(loginDater)
+	return reader, ok
+}
+
+// laterLogin reports whether later is provably a later login than earlier, of the same
+// owner, for a tool whose credential names its owner and its last refresh (codex). It is
+// what such a tool has in place of rotatesSingleUse: it says which copy to keep, never
+// that the other one can no longer refresh (docs/CREDENTIAL-RULES.md § Ordering two
+// copies of one credential). Any other tool, an unknown owner and a login that names no
+// workspace answer false.
+func laterLogin(tool string, later, earlier []byte) bool {
+	reader, ok := loginDaterFor(tool)
+	if !ok {
+		return false
+	}
+	a, b := freshnessOf(tool, later), freshnessOf(tool, earlier)
+	if !a.HasRefresh || !orderable(b) || !supersedes(a, b) || reader.CompareOwner(earlier, later) != adapter.OwnerSame ||
+		!reader.NamesWorkspace(later) || !reader.NamesWorkspace(earlier) {
+		return false
+	}
+	refreshed, before := reader.RefreshedAt(later), reader.RefreshedAt(earlier)
+	return refreshed.IsZero() || before.IsZero() || !refreshed.Before(before)
+}
+
 // orderable reports whether a freshness reading can take part in an ordering at all:
 // known to the tool's parser, not a tombstone, and carrying an actual deadline. It is
 // docs/ADAPTERS.md's `Known && !Revoked && !ExpiresAt.IsZero()`, named because
@@ -906,15 +947,21 @@ func orderable(info freshness.Info) bool {
 // values: the first artifact whose payload parses as tool's credential format,
 // which is the rule accountFreshness applies to the snapshot side.
 func liveValuesFreshness(tool string, values []artifact.Value) freshness.Info {
+	_, info := liveValuesCredential(tool, values)
+	return info
+}
+
+// liveValuesCredential is liveValuesFreshness with the payload it read.
+func liveValuesCredential(tool string, values []artifact.Value) ([]byte, freshness.Info) {
 	for _, v := range values {
 		if !v.Present {
 			continue
 		}
 		if info := freshnessOf(tool, v.Data); info.Known {
-			return info
+			return v.Data, info
 		}
 	}
-	return freshness.Info{}
+	return nil, freshness.Info{}
 }
 
 // recaptureWouldDowngrade reports why writing the live values into acc's snapshot
@@ -941,49 +988,56 @@ func liveValuesFreshness(tool string, values []artifact.Value) freshness.Info {
 // without this guard the next `kae use` of that account launders the rolled-back
 // copy into the snapshot and destroys the last one that works.
 //
+// A tool whose rotation is not measured has laterLogin in place of supersedes here.
+//
 // One-directional like (1): it never prefers the live copy, it only refuses to
 // overwrite a later one. Preferring the live store still holds for every
 // credential that is actually the newest; what is dropped is
 // the unstated assumption that whatever is live is the newest.
 //
-// **(2) splits, and the split is the whole point of `preserve`.** `supersedes` lets an
+// **(2) splits, and the split is the whole point of the kind.** `supersedes` lets an
 // un-orderable b-side lose to anything, deliberately, because its usual caller asks "may
 // I overwrite this copy" — where a copy with no comparable deadline is nothing to lose.
 // The refusal here also *tells the user* the live copy is finished, which is the opposite
 // question, and a live payload that is `Known`, un-`Revoked` and **undated** (what an
 // upstream `expiresAt` type change produces) is one kae cannot judge at all. So the two
 // are separated: only an `orderable` live copy is declared superseded, and an
-// un-orderable one is reported as unorderable and marked `preserve`, because the caller
+// un-orderable one is reported as unorderable and marked declinedOneAccount, because the caller
 // may be about to overwrite it. `pinSupersededChecks` in dircred_checks.go is the worked example
 // of the same asymmetry; taking `supersedes`' subset here destroyed a refreshed token on
 // `run -s` (measured 2026-08-07), which is the same defect one guard over from the one
 // that commit was fixing.
 //
-// preserve says whether the copy being declined is worth keeping: false for a tombstone
-// or a provably older copy, true where kae simply cannot order them. A caller that
-// overwrites the live store owes the true case somewhere to survive.
+// kind means nothing without a reason. A caller that overwrites the live store owes any
+// kind but declinedWorthless somewhere to survive.
 // accountName names the account in the reason rather than acc.Name: account.toml's
 // recorded name and the name the caller resolved the snapshot under are not
 // guaranteed to agree, and it is the caller's name the user typed.
 func (app *App) recaptureWouldDowngrade(ctx context.Context, be secret.Backend,
 	tool, accountName string, acc account.Account, values []artifact.Value,
-) (reason message, preserve bool) {
+) (reason message, kind declinedKind) {
 	now := app.Now()
-	live := liveValuesFreshness(tool, values)
+	payload, live := liveValuesCredential(tool, values)
 	liveNeedsRelogin := needsRelogin(live, now)
+	if _, ok := loginDaterFor(tool); ok && !liveNeedsRelogin {
+		if saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(tool)); ok && laterLogin(tool, saved, payload) {
+			return msgf("snapshot %s/%s holds a later %s login of the same account than the live store",
+				tool, accountName, tool), declinedOlder
+		}
+	}
 	ordered := rotatesSingleUse(tool)
 	if !liveNeedsRelogin && !ordered {
-		return message{}, false
+		return message{}, declinedWorthless
 	}
 	stored, err := app.accountFreshness(ctx, be, acc)
 	if err != nil || !stored.Known {
-		return message{}, false
+		return message{}, declinedWorthless
 	}
 	if liveNeedsRelogin && !needsRelogin(stored, now) {
 		return msgf(
 			"the live %s credential needs a re-login while snapshot %s/%s still holds a usable one",
 			tool, tool, accountName,
-		), false
+		), declinedWorthless
 	}
 	if ordered && supersedes(stored, live) {
 		if !orderable(live) {
@@ -991,15 +1045,15 @@ func (app *App) recaptureWouldDowngrade(ctx context.Context, be secret.Backend,
 				"kae cannot order the live %s credential against snapshot %s/%s, so it cannot tell which "+
 					"of the two can still refresh",
 				tool, tool, accountName,
-			), true
+			), declinedOneAccount
 		}
 		return msgf(
 			"snapshot %s/%s holds a later %s credential than the live store, and %s's refresh token "+
 				"rotates single-use, so the live copy can no longer refresh",
 			tool, accountName, tool, tool,
-		), false
+		), declinedWorthless
 	}
-	return message{}, false
+	return message{}, declinedWorthless
 }
 
 // valuesDiverge reports whether freshly-read live values differ from acc's

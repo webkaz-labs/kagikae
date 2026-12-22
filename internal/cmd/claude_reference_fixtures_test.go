@@ -146,7 +146,7 @@ func withoutUnconfirmedOwner(out string, accounts ...string) string {
 	for _, account := range accounts {
 		warning := msgf("kae could not confirm that the managed login of claude/%s belongs to that account, and goes on; if Claude shows another account, run: %s",
 			account, claudeReloginCommand(account))
-		out = strings.ReplaceAll(out, "kae: warning: "+l10n.Render(warning)+"\n", "")
+		out = strings.ReplaceAll(out, "kae: warning: claude: "+l10n.Render(warning)+"\n", "")
 	}
 	return out
 }

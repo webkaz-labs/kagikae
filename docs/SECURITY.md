@@ -343,7 +343,8 @@ records contain no prompts, credentials, environment values or socket paths.
   transmitted. Neither value reaches the output: an identity is PII (an email
   address), so a finding names only the tool, the account, and the artifact or the
   bound directory it is about. The check has two frames and both obey that rule:
-  the active account's live state, and a bound directory's own store.
+  the active account's live state, and a bound directory's own store. For codex it
+  compares the owner the two credentials name, and `kae status` shows that finding too.
 - The `resident_drift` doctor check is a **local probe** of codex's managed daemon
   under the rules of § Resident processes: under `--yes` only, it connects to the
   daemon's Unix socket, and by default it
@@ -949,7 +950,7 @@ from refreshing tokens concurrently. Therefore:
   itself is skipped for a tool where putting the
   pre-child copy back would overwrite a credential the child superseded — for claude
   that is a logout rather than a regression, because its refresh token rotates
-  single-use ([CLI.md](CLI.md) § kae run Semantics).
+  single-use, and for codex it could be one ([CLI.md](CLI.md) § kae run Semantics).
 - `kae use -s` / bare `use` recapture the currently-active account before
   switching away when its live credential diverges from the snapshot, so a
   token rotated in-tool is not silently lost on the next switch back. This is

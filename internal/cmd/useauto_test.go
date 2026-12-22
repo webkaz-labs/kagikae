@@ -12,7 +12,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
-	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -204,23 +203,6 @@ func TestAutoUseSharedPreviewDoesNotClaimItSwitched(t *testing.T) {
 	}
 }
 
-type stateLockingBackend struct {
-	secret.Backend
-	app  *App
-	held *lock.Lock
-}
-
-func (b *stateLockingBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	if b.held == nil {
-		var err error
-		b.held, err = lock.Acquire(b.app.Paths.LocksDir(), lockNameState)
-		if err != nil {
-			return nil, false, err
-		}
-	}
-	return b.Backend.Get(ctx, key)
-}
-
 func TestAutoUseMixedRecordingFailureRestoresSharedStore(t *testing.T) {
 	app := applyTestApp(t, nil)
 	ctx := context.Background()
@@ -237,13 +219,13 @@ func TestAutoUseMixedRecordingFailureRestoresSharedStore(t *testing.T) {
 	before := readFile(t, app.Env.Home+"/.codex/auth.json")
 	fragment := readFile(t, app.Paths.MiseGlobalFragmentFile())
 	beforeState := readFile(t, app.Paths.StateFile())
-	be := &stateLockingBackend{Backend: testBackend(t, app), app: app}
-	app.backendForTest = be
-	defer func() {
-		if be.held != nil {
-			be.held.Release()
+	ctx = withSwitchPrecondition(ctx, func() error { // the last read before the backup
+		held, err := lock.Acquire(app.Paths.LocksDir(), lockNameState)
+		if err == nil {
+			t.Cleanup(held.Release)
 		}
-	}()
+		return err
+	})
 	code, out = captureStdout(t, func() int { return runUseAuto(ctx, app, opts, "main", false) })
 	if code == 0 || !strings.Contains(out, "recording state failed") || !strings.Contains(out, "previous state restored") {
 		t.Fatalf("failure must reach transaction rollback: %s", out)

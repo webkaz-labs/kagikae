@@ -33,20 +33,21 @@ func CmdApply(_ context.Context, _ []string) int {
 // already matches — so it is safe as a mise enter hook. Isolated regenerates
 // the global mise fragment for the resolved profile.
 func runUseBare(ctx context.Context, app *App, opts commonOpts, isolated bool, profileName string, quiet bool) int {
-	if err := app.requireConfig(); err != nil {
-		return finish(opts, err)
-	}
 	profileName, err := app.resolveBareUseProfile(profileName)
-	if err != nil {
-		return finish(opts, err)
-	}
 	if isolated {
+		if err != nil {
+			return finish(opts, err)
+		}
 		return runUseIsolated(ctx, app, opts, "all", profileName)
 	}
+	if err != nil {
+		return finishSwitch(opts, err)
+	}
 	opts.CheckConversations = true
+	defer app.waitForLocks()()
 	report, err := buildUseBare(ctx, app, opts, profileName)
 	if err != nil {
-		return finish(opts, err)
+		return finishSwitch(opts, err)
 	}
 	// After teardownSynced (in buildUseBare) and the switch's lock release.
 	app.reconcileResidents(ctx, report.Results)
@@ -103,7 +104,7 @@ func buildUseBare(ctx context.Context, app *App, opts commonOpts, profileName st
 	// runSwitch. A no-op when no switched tool is globally isolated.
 	if !opts.DryRun {
 		if err := app.teardownSynced(toolNames(sw.Results)); err != nil {
-			return nil, err
+			return nil, leftAs(err, "") // the switch itself is done
 		}
 	}
 	report.Changed = true
@@ -114,8 +115,12 @@ func buildUseBare(ctx context.Context, app *App, opts commonOpts, profileName st
 }
 
 // resolveBareUseProfile resolves the profile for bare `kae use`: explicit
-// --profile/-P, then $KAE_PROFILE, then config default_profile.
+// --profile/-P, then $KAE_PROFILE, then config default_profile. It needs a readable
+// config.
 func (app *App) resolveBareUseProfile(explicit string) (string, error) {
+	if err := app.requireConfig(); err != nil {
+		return "", err
+	}
 	if explicit != "" {
 		return explicit, nil
 	}

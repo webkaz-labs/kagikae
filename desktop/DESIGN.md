@@ -2087,12 +2087,19 @@ for the limits of this observation.
 
 A Claude switch that stops before any write because the account has no managed
 login (`managed_login_required`), or because that login signs in as another
-account (`ownership_mismatch`) or as none the CLI could confirm
-(`ownership_unverified`), names that reason, in
+account (`ownership_mismatch`) or as none the CLI could read
+(`ownership_unverified` with a `relogin_command`), names that reason, in
 shared and in isolated mode. It offers **Open re-login
 steps** and the CLI's `relogin_command` with a copy action, in the failed preview
 and in the result. The first opens the account's re-login panel in Overview, or
 its guide in Management.
+
+`ownership_unverified` without the account's `relogin_command` means that the
+saved account records no identity, and a re-login would stop at the same check. The
+app then offers no re-login and does not take the command of the account's row. It
+says that the identity is missing and offers `kae add claude <account>` with a copy
+action. The CLI can refuse that command for the active account, so for that one the
+hint asks for a switch to another account first.
 
 The status in Overview adds the CLI's reason to an unconfirmed result, as the details
 do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the

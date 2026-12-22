@@ -25,7 +25,7 @@ type switchMode string
 
 // The CLI's refusals of a Claude switch before any write that the account's re-login
 // clears: it has no managed login, or the one it has signs in as another account or
-// as none kae could confirm. Each is shown as a stopped switch in every run.
+// as none kae could read. Each is shown as a stopped switch in every run.
 const (
 	switchManagedLoginRequired = "managed_login_required"
 	switchOwnershipMismatch    = "ownership_mismatch"
@@ -35,6 +35,11 @@ const (
 func isSwitchReloginRefusal(code string) bool {
 	return code == switchManagedLoginRequired || code == switchOwnershipMismatch || code == switchOwnershipUnverified
 }
+
+// switchIdentityUnrecorded is the app's code for an ownership_unverified report
+// without the account's relogin_command: the saved account records no identity, and a
+// re-login would stop at the same check (docs/CLI.md § kae use Semantics).
+const switchIdentityUnrecorded = "identity_unrecorded"
 
 const (
 	switchShared   switchMode = ""
@@ -234,6 +239,9 @@ func (result *switchOutcome) refuse(exit int, report switchRefusal) {
 	}
 	if relogin {
 		result.ReloginCommand = claudeReloginCommandLine(result.Target.Account, report.Relogin)
+		if report.Reason == switchOwnershipUnverified && result.ReloginCommand == "" {
+			result.ErrorCode = switchIdentityUnrecorded
+		}
 	}
 }
 
@@ -269,7 +277,7 @@ func isCodexTurnRefusal(code string) bool {
 }
 
 func switchRefusalLabel(code string) string {
-	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchClaudeAccountChoice {
+	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchIdentityUnrecorded || code == switchClaudeAccountChoice {
 		return "switchReason:" + code
 	}
 	return ""

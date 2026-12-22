@@ -732,11 +732,14 @@ managed servers and direct `codex --no-daemon` sessions are outside its scope.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 A Claude account without a managed login (`managed_login_required`), or whose
-managed login is another account's (`ownership_mismatch`) or cannot be confirmed
-as its own (`ownership_unverified`), stops the switch before it writes. The
+managed login is another account's (`ownership_mismatch`) or names no account
+kae can read (`ownership_unverified`), stops the switch before it writes. The
 switch screen says which, and names
 `kae relogin claude <account>` with the target account's name. **Copy command**
 copies it, and **Open re-login steps** opens that account's re-login in the app.
+If instead kae has no saved identity for the account, a re-login does not help. The
+screen says so and gives `kae add claude <account>`, which saves the account again.
+For the account in use, switch to another one first.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview

@@ -39,6 +39,66 @@ func TestManagementShowsARefusedPlanAboveARefusedResult(t *testing.T) {
 	}
 }
 
+// 保存済みアカウントに識別情報が無くて止まった切替は、CLI が再ログインのコマンドを付けない。
+// 一覧の行のコマンドで補わず、保存し直すコマンドだけを出す。
+func TestSwitchWithoutASavedIdentityOffersNoRelogin(t *testing.T) {
+	const command = "kae add claude side"
+	for _, tc := range []struct {
+		name, relogin string
+		mode          switchMode
+		active        bool
+	}{
+		{"no command", "", switchShared, false},
+		{"another account's command", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, false},
+		{"isolated", "", switchIsolated, false},
+		{"active account", "", switchShared, true},
+	} {
+		for _, stage := range []string{"preview", "result"} {
+			t.Run(tc.name+"/"+stage, func(t *testing.T) {
+				a := managedLoginRefusalApp(t, "ownership_unverified", tc.relogin)
+				a.Accounts[1].ReloginCommand = []string{"kae", "relogin", "claude", "side"}
+				a.Accounts[0].Active, a.Accounts[1].Active = !tc.active, tc.active
+				target := switchTarget{Tool: "claude", Account: "side", Mode: tc.mode}
+				a.managementSwitchMode = tc.mode
+				outcome := a.Switcher.execute(t.Context(), target, stage == "preview")
+				hint, other := a.text("switchRecaptureHint"), a.text("switchRecaptureActiveHint")
+				if tc.active {
+					hint, other = other, hint
+				}
+				check := func(screen func(*ui.Context)) *ui.Tester {
+					t.Helper()
+					view := ui.NewTester(screen, 600, 900)
+					texts := strings.Join(view.Texts(), "\n")
+					if !strings.Contains(texts, a.text("switchReason:"+switchIdentityUnrecorded)) || !strings.Contains(texts, hint) || strings.Contains(texts, other) ||
+						strings.Contains(texts, "kae relogin") || view.HasText(a.text("accountReloginOpen")) || view.HasText(a.text("switchUnknown")) {
+						t.Fatal("the stopped switch does not name the capture alone", texts)
+					}
+					return view
+				}
+				copies := func(view *ui.Tester) {
+					t.Helper()
+					if err := view.Click(a.text("reloginCommandCopy")); err != nil || view.Clipboard() != command {
+						t.Fatal("the capture was not copied", err, view.Clipboard())
+					}
+				}
+				if stage == "preview" {
+					a.switchPlan = &outcome
+				} else {
+					a.switchResult = &outcome
+					check(a.quickSwitchStatus)
+				}
+				a.setManagementSection(managementAccount)
+				copies(check(a.managementSwitchControls))
+				if stage == "preview" {
+					a.quickSwitchTarget = &target
+				}
+				a.quickSwitchOpen = true
+				copies(check(a.View))
+			})
+		}
+	}
+}
+
 // 管理ログインが無いか別のアカウントのもので止まった切替は、計画でも結果でも、CLI が示すコマンドの
 // コピーと、そのアカウントの再ログインを開くボタンを出す。
 func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {

@@ -270,14 +270,26 @@ func (a *App) switchStageLabel(fallback string) string {
 }
 
 // switchReasonText is a stopped switch's reason, "" for a code without one. A
-// refusal the re-login clears adds the account's command, unless
-// switchReloginView shows that command below it (carded).
+// refusal with a command of its own adds the next step, unless switchNextStepView
+// shows it below (carded).
 func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
 	reason := a.text("switchReason:" + outcome.ErrorCode)
 	if isSwitchReloginRefusal(outcome.ErrorCode) && (!carded || a.switchReloginCommand(outcome) == "") {
 		reason += fmt.Sprintf(a.text("switchManagedLoginCommand"), outcome.Target.Account)
 	}
+	if outcome.ErrorCode == switchIdentityUnrecorded && !carded {
+		return a.sentences(reason, a.switchRecaptureHint(outcome))
+	}
 	return reason
+}
+
+// switchRecaptureHint is the step that saves an account without an identity again.
+// kae add can refuse the active account, so that one takes a switch away first.
+func (a *App) switchRecaptureHint(outcome *switchOutcome) string {
+	if accountRegistration(a.Accounts, outcome.Target.Tool, outcome.Target.Account).Active {
+		return a.text("switchRecaptureActiveHint")
+	}
+	return a.text("switchRecaptureHint")
 }
 
 // switchStatusText is label's line. carded reports a view that draws
@@ -581,6 +593,12 @@ func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutco
 	switch {
 	case isSwitchReloginRefusal(outcome.ErrorCode):
 		ui.Column(c.Key(key)).FillWidth().Children(func() { a.switchReloginView(c, key, outcome, management) })
+	case outcome.ErrorCode == switchIdentityUnrecorded:
+		ui.Column(c.Key(key)).FillWidth().Children(func() {
+			a.commandCardView(c.Key("switch-recapture-card"), commandCard{
+				hint: a.switchRecaptureHint(outcome), command: "kae add claude " + outcome.Target.Account,
+			})
+		})
 	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:
 		// The report has no reason the app has words for; the CLI's message, which
 		// the app does not show, names it. An isolated preview makes no such check.

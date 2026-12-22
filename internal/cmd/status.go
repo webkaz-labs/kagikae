@@ -425,6 +425,10 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 	usageItems := []accountItem{}
 	tools := report.Tools
 	var hidden []string
+	registered := false
+	for _, ts := range tools {
+		registered = registered || len(ts.Accounts) > 0
+	}
 	if !opts.Full {
 		tools = nil
 		for _, ts := range report.Tools {
@@ -493,7 +497,16 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 		reportf("Not shown (no account and no login kae can use): %s; to show them, run: kae status --full", l10n.List(hidden))
 	}
 	fmt.Println()
-	printProfileList(report.Profiles)
+	if registered || len(report.Profiles) > 0 {
+		printProfileList(report.Profiles)
+	}
+	if !registered {
+		if app.requireConfigFile() != nil {
+			reportf("No account is registered yet; to start, run: kae init, then: kae add <tool>")
+		} else {
+			reportf("No account is registered yet; to register one, run: kae add <tool>")
+		}
+	}
 }
 
 type accountItem struct {

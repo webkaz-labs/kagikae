@@ -320,6 +320,27 @@ func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
 	}
 }
 
+// With no account registered, kae names the command that starts using it.
+func TestStatusNamesTheFirstStep(t *testing.T) {
+	app := testApp(t, nil)
+	show := func() string {
+		t.Helper()
+		_, out := captureStdout(t, func() int { return runStatus(t.Context(), app, commonOpts{Format: formatText}) })
+		return out
+	}
+	if out := show(); !strings.HasSuffix(out, "No account is registered yet; to start, run: kae init, then: kae add <tool>\n") || strings.Contains(out, "kae edit") {
+		t.Errorf("without a config:\n%s", out)
+	}
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	if out := show(); !strings.HasSuffix(out, "No account is registered yet; to register one, run: kae add <tool>\n") {
+		t.Errorf("with a config:\n%s", out)
+	}
+	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+	if out := show(); strings.Contains(out, "No account is registered") {
+		t.Errorf("with an account:\n%s", out)
+	}
+}
+
 // A tool whose switching is stopped has no command that logs it in or captures
 // it, so no remedy names one: the stale-credential, mixed-login and capture
 // remedies say switching is stopped, in both languages, and doctor's

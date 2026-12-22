@@ -426,6 +426,8 @@ var jaReports = map[string]string{
 	"Config already exists: %s": "設定ファイルはすでにあります: %s",
 	"Not shown (no account and no login kae can use): %s; to show them, run: kae status --full": "表示していないツール（アカウントも kae が使えるログインもなし）: %s。表示するには kae status --full を実行してください",
 	"Not shown (no account and no login kae can use): %s; to check one, run: kae doctor <tool>": "表示していないツール（アカウントも kae が使えるログインもなし）: %s。検査するには kae doctor <tool> を実行してください",
+	"No account is registered yet; to start, run: kae init, then: kae add <tool>":               "アカウントはまだ登録されていません。kae init を実行し、続けて kae add <tool> を実行してください",
+	"No account is registered yet; to register one, run: kae add <tool>":                        "アカウントはまだ登録されていません。登録するには kae add <tool> を実行してください",
 	"Next steps:": "次の手順:",
 	"  kae doctor                             # check the environment":                                    "  kae doctor                             # 環境の確認",
 	"  kae add --no-login <tool> <account>    # snapshot the current login":                               "  kae add --no-login <tool> <account>    # 現在のログインのスナップショット",

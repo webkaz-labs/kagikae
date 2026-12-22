@@ -8823,6 +8823,9 @@ still depends on the host, terminal, installed Codex, configuration and account.
   about its binary, login, driver and verified version. An `error` finding, a login
   that could not be read, and doctor's findings about kae's own data always show.
   JSON always carries every enabled tool.
+- While no account is registered, `kae` / `kae status` end with the first step:
+  `kae init` and then `kae add <tool>`, or `kae add <tool>` alone once the config
+  exists.
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

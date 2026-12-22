@@ -4,6 +4,7 @@ package l10n
 // Keys are grouped by source file.
 var jaReports = map[string]string{
 	"Waiting for active Codex turns to finish before switching.": "アカウントを切り替える前に、実行中の Codex ターンが終わるのを待っています。",
+	"Could not verify Codex turn status yet; checking again.":    "Codex のターンの状態をまだ確認できないため、確認し直しています。",
 
 	"Automatic renewal configured": "認証の自動更新を設定済み",
 	"Disable automatic login maintenance with kae relogin --automatic disable before uninstalling. If a renewal is still running, retry after it finishes.": "アンインストール前に kae relogin --automatic disable で認証の自動更新をオフにしてください。更新中なら、終わってからもう一度実行してください。",

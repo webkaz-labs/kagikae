@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,65 +143,168 @@ func TestSessionsEmptyUnavailableUnsupportedAndPartial(t *testing.T) {
 	}
 }
 
-func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
+func TestObserveRunningTurnsVerdict(t *testing.T) {
 	statuses := map[string]string{
 		"idle":        `{"type":"idle"}`,
 		"systemError": `{"type":"systemError"}`,
 		"notLoaded":   `{"type":"notLoaded"}`,
 		"active":      `{"type":"active","activeFlags":[]}`,
+		"new flag":    `{"type":"active","activeFlags":["future"]}`,
+		"bad flags":   `{"type":"active","activeFlags":7}`,
 		"unknown":     `{"type":"future"}`,
+		// Invalid or large metadata beside a readable status.
+		"bad fields": `{"type":"idle"},"cwd":"relative/../path","sessionId":"bad/id"`,
+		"large":      `{"type":"idle"},"preview":"` + strings.Repeat("x", 900<<10) + `"`,
 	}
 	// A system error also marks a turn that is still running, so it counts as
 	// stopped only when the newest turn is reported as finished.
+	// Upstream rewrites a running turn of such a thread to interrupted, without a
+	// completion time.
 	const (
-		done    = `{"data":[{"status":"completed"},{"status":"inProgress"}]}`
-		running = `{"data":[{"status":"inProgress"},{"status":"completed"}]}`
-		empty   = `{"data":[]}`
+		done      = `{"data":[{"status":"completed","completedAt":100},{"status":"inProgress"}]}`
+		stopped   = `{"data":[{"status":"interrupted","completedAt":100}]}`
+		rewritten = `{"data":[{"status":"interrupted","completedAt":null},{"status":"completed","completedAt":100}]}`
+		running   = `{"data":[{"status":"inProgress"},{"status":"completed","completedAt":100}]}`
+		empty     = `{"data":[]}`
 	)
 	for _, tc := range []struct {
 		name                   string
-		threads                []string
-		turns                  string // reply to thread/turns/list for systemError threads; "!" is an error
+		threads                []string // "!" is a refused list
+		turns                  string   // reply to thread/turns/list for systemError threads; "!" is an error
 		wantActive, wantVerify bool
+		// count is the value of core.turns.active in the reply to
+		// server/diagnostics; "" leaves it out and "!" is an error. After "|" is
+		// that of the second reply, which follows any turns read without a count.
+		count string
 	}{
-		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true},
-		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true},
-		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false},
-		{"system error with no turns", []string{"systemError"}, empty, false, false},
-		{"system error with unreadable turns", []string{"systemError"}, "!", false, false},
-		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true},
-		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false},
+		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true, ""},
+		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true, ""},
+		{"system error with interrupted newest turn", []string{"systemError"}, stopped, false, true, ""},
+		{"system error with interrupted newest turn and no completion", []string{"systemError"}, rewritten, false, false, ""},
+		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false, ""},
+		{"system error with no turns", []string{"systemError"}, empty, false, false, ""},
+		{"system error with unreadable turns", []string{"systemError"}, "!", false, false, ""},
+		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true, ""},
+		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false, ""},
+		{"active after an unreadable thread", []string{"unknown", "active"}, "", true, true, ""},
+		{"active with a new flag", []string{"new flag"}, "", true, true, ""},
+		{"active with malformed flags", []string{"bad flags"}, "", true, true, ""},
+		{"idle with invalid metadata", []string{"bad fields"}, "", false, true, ""},
+		{"more than two MiB", []string{"large", "large", "large"}, "", false, true, ""},
+		{"more threads than kae sessions lists", slices.Repeat([]string{"idle"}, 33), "", false, true, ""},
+		{"thread limit", slices.Repeat([]string{"idle"}, 512), "", false, true, ""},
+		{"over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, false, ""},
+		{"active before the thread limit", append([]string{"active"}, slices.Repeat([]string{"idle"}, 512)...), "", true, true, ""},
+		// The server's first turn can begin while the turns are read.
+		{"first turn beginning after its thread was read", []string{"idle", "systemError"}, done, true, true, "|1"},
+		{"count 0 after a finished turn", []string{"systemError"}, done, false, true, "|0"},
+		{"count 0 after an unfinished turn", []string{"systemError"}, rewritten, false, false, "|0"},
+		{"refused count after a finished turn", []string{"systemError"}, done, false, false, "|!"},
+		{"negative count after a finished turn", []string{"systemError"}, done, false, false, "|-1"},
+		// The server's count of running turns decides over what could not be read.
+		{"count 0 over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, true, "0"},
+		{"count 0 with an unreadable thread", []string{"unknown", "idle"}, "", false, true, "0"},
+		{"count 0 with a system error whose turns would be refused", []string{"systemError"}, "!", false, true, "0"},
+		{"count 0 with an active thread", []string{"new flag"}, "", true, true, "0"},
+		{"count 0 without a thread list", []string{"!"}, "", false, false, "0"},
+		{"count 1 with idle threads", []string{"idle"}, "", true, true, "1"},
+		{"count 1 with a system error", []string{"systemError"}, stopped, true, true, "1"},
+		{"count 1 without a thread list", []string{"!"}, "", true, true, "1"},
+		{"refused count with idle threads", []string{"idle"}, "", false, true, "!"},
+		{"refused count with a system error", []string{"systemError"}, rewritten, false, false, "!"},
+		{"negative count with a system error", []string{"systemError"}, rewritten, false, false, "-1"},
+		{"fractional count with a system error", []string{"systemError"}, rewritten, false, false, "0.0"},
+		{"text count with a system error", []string{"systemError"}, rewritten, false, false, `"0"`},
+		{"count given twice with a system error", []string{"systemError"}, rewritten, false, false, `1},{"name":"core.turns.active","value":0`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The peer lists 32 threads a page. The check reads 16 pages at most
+			// and nothing after an active thread.
+			const pageSize, pageLimit = 32, 16
 			want := append([]string{}, sessionInitialRequests...)
+			want[0] = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_session_observer","version":"test"},"capabilities":{"experimentalApi":true}}}`
 			ids := make([]string, len(tc.threads))
-			replies := []string{`{"id":1,"result":{}}`, "", ""}
-			id := 3
-			for i, kind := range tc.threads {
+			for i := range ids {
 				ids[i] = fmt.Sprintf("thread-%d", i)
+			}
+			listReply := func(id, start int) string {
+				end := min(start+pageSize, len(ids))
+				list, _ := json.Marshal(ids[start:end])
+				next := "null"
+				if end < len(ids) {
+					next = fmt.Sprintf(`"page-%d"`, end)
+				}
+				return fmt.Sprintf(`{"id":%d,"result":{"data":%s,"nextCursor":%s}}`, id, list, next)
+			}
+			replies := []string{`{"id":1,"result":{}}`, "", listReply(2, 0)}
+			id, stopped := 3, false
+			var systemErrors []string
+			for i, kind := range tc.threads {
+				if kind == "!" {
+					replies[2] = `{"id":2,"error":{"code":-32000,"message":"x"}}`
+					break
+				}
+				if i == pageSize*pageLimit {
+					break
+				}
+				if i > 0 && i%pageSize == 0 {
+					want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"thread/loaded/list","params":{"limit":32,"cursor":"page-%d"}}`, id, i))
+					replies = append(replies, listReply(id, i))
+					id++
+				}
 				want = append(want, readRequest(id, ids[i]))
 				replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{"id":%q,"status":%s}}}`, id, ids[i], statuses[kind]))
 				id++
-				if kind != "systemError" {
-					continue
+				if strings.HasPrefix(statuses[kind], `{"type":"active"`) {
+					stopped = true
+					break
 				}
-				want = append(want, turnsRequest(id, ids[i]))
-				if tc.turns == "!" {
-					replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
-				} else {
-					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
+				if kind == "systemError" {
+					systemErrors = append(systemErrors, ids[i])
 				}
+			}
+			counted := tc.count == "0" || tc.count == "1"
+			addCount := func(count string) {
+				gauges := `{"name":"core.threads.live","value":1}`
+				if count != "" {
+					gauges += `,{"name":"core.turns.active","value":` + count + `}`
+				}
+				reply := fmt.Sprintf(`{"id":%d,"result":{"process":{"id":1,"residentMemoryBytes":null},"gauges":[%s]}}`, id, gauges)
+				if count == "!" {
+					reply = fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id)
+				}
+				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"server/diagnostics","params":{}}`, id))
+				replies = append(replies, reply)
 				id++
 			}
-			list, _ := json.Marshal(ids)
-			replies[2] = `{"id":2,"result":{"data":` + string(list) + `}}`
-			var active, verified bool
+			if !stopped {
+				first, second, _ := strings.Cut(tc.count, "|")
+				addCount(first)
+				// Turns are asked for only without a usable count.
+				if counted {
+					systemErrors = nil
+				}
+				for _, thread := range systemErrors {
+					want = append(want, turnsRequest(id, thread))
+					if tc.turns == "!" {
+						replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
+						break
+					}
+					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
+					id++
+				}
+				// Only a server that merely left the count out is asked again.
+				if first == "" && len(systemErrors) > 0 && tc.turns != "!" {
+					addCount(second)
+				}
+			}
+			var observed TurnObservation
 			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
-				active, verified, _ = ObserveRunningTurns(context.Background(), dial, socket, "test")
+				observed = ObserveRunningTurns(context.Background(), dial, socket, "test")
 				return SessionObservation{}
 			})
-			if active != tc.wantActive || verified != tc.wantVerify {
-				t.Fatalf("active=%v verified=%v, want %v %v", active, verified, tc.wantActive, tc.wantVerify)
+			if observed.Active != tc.wantActive || observed.Verified != tc.wantVerify || observed.Unsupported != (tc.turns == "!" && !counted) {
+				t.Fatalf("observed %+v, want active=%v verified=%v", observed, tc.wantActive, tc.wantVerify)
 			}
 		})
 	}

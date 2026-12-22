@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -16,80 +18,100 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
-type codexTurnPeer struct {
-	spec             adapter.DaemonSpec
-	socket           string
-	info             os.FileInfo // nil when the declared socket was absent
-	generation       string
+// The limits of the Codex turn check (docs/SECURITY.md § Active Codex turns
+// before a shared switch).
+const (
+	codexTurnWaitLimit = 5 * time.Minute
+	// codexTurnUnreadableLimit bounds how long the wait repeats an attempt that
+	// verified nothing; each verified one starts it again.
+	codexTurnUnreadableLimit = 30 * time.Second
+	codexTurnWaitInterval    = time.Second
+	// codexTurnUnreadableNote is how long nothing is verified before text mode
+	// says so.
+	codexTurnUnreadableNote = 5 * time.Second
+	// codexTurnFinalLimit bounds the whole final check, under the switch lock.
+	codexTurnFinalLimit    = 10 * time.Second
+	codexTurnFinalInterval = 500 * time.Millisecond
+	// codexTurnVersionLimit bounds the management query of either check.
+	codexTurnVersionLimit = 5 * time.Second
+)
+
+// codexTurnCheck is the turn check of one switch: the wait, then the final check
+// before the backup. Both read whichever daemon is behind the declared socket.
+type codexTurnCheck struct {
+	spec  adapter.DaemonSpec
+	human bool
+	// peer is the daemon the last attempt verified; nil when there was no socket
+	// or the attempt verified nothing. The next attempt then identifies it anew.
+	peer *codexTurnPeer
+	// seen is whether this run found a socket. One that disappears afterwards
+	// does not show that its daemon's turns ended.
+	seen bool
+	// unmanaged is whether the last status answer named a server that is not
+	// PID-managed.
+	unmanaged        bool
 	warnedOriginator bool
+	saidUnreadable   bool
 	// waited is whether an active turn held the switch.
 	waited bool
 }
 
-// waitForCodexTurns records the real-home daemon before switch credential reads
-// are cached. The transaction checks the same endpoint again before writing.
-func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTurnPeer, error) {
+// codexTurnPeer is one identified daemon.
+type codexTurnPeer struct {
+	socket     string
+	info       os.FileInfo
+	generation string
+}
+
+// codexTurnAttempt is how an attempt to read the turns ended.
+type codexTurnAttempt int
+
+const (
+	// codexTurnUnreadable: nothing verified; another attempt may.
+	codexTurnUnreadable codexTurnAttempt = iota
+	codexTurnRead
+	// codexTurnRefused: another attempt cannot help.
+	codexTurnRefused
+)
+
+// waitForCodexTurns waits until the real-home daemon reports no running turn,
+// before switch credential reads are cached. The transaction checks again before
+// writing.
+func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTurnCheck, error) {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	limit := app.codexTurnWaitTimeout
-	if limit <= 0 {
-		limit = 5 * time.Minute
-	}
-	ctx, cancel := context.WithTimeout(parent, limit)
+	ctx, cancel := context.WithTimeout(parent, cmp.Or(app.codexTurnWaitTimeout, codexTurnWaitLimit))
 	defer cancel()
 	if err := codexTurnWaitError(ctx); err != nil {
 		return nil, err
 	}
 
-	spec := (codex.Codex{}).ResidentDaemon(app.realHomeEnv())
-	socket, info, status := socketInfoOf(spec, app.euid())
-	peer := &codexTurnPeer{spec: spec, socket: socket, info: info}
-	if status == constants.ResidentObservedAbsent {
-		return peer, codexTurnWaitError(ctx)
-	}
-	if status != "" {
-		return nil, codexTurnUnavailable()
-	}
-
-	statusCtx, cancelStatus := context.WithTimeout(ctx, 5*time.Second)
-	peer.generation = app.codexTurnDaemonGeneration(statusCtx, peer)
-	cancelStatus()
-	if err := codexTurnWaitError(ctx); err != nil {
-		return nil, err
-	}
-	if peer.generation == "" {
-		return nil, codexTurnUnavailable()
-	}
-
-	interval := app.codexTurnPollInterval
-	if interval <= 0 {
-		interval = time.Second
-	}
+	check := &codexTurnCheck{spec: (codex.Codex{}).ResidentDaemon(app.realHomeEnv()), human: human}
+	interval := cmp.Or(app.codexTurnPollInterval, codexTurnWaitInterval)
+	unreadable := cmp.Or(app.codexTurnUnreadableTimeout, codexTurnUnreadableLimit)
 	const noteInterval = 30 * time.Second
-	waiting := false
 	var waitStarted time.Time
 	nextNote := noteInterval
 	for {
-		if !peer.sameSocket(app.euid()) {
-			return nil, codexTurnUnavailable()
-		}
-		active, verified := app.observeCodexTurns(ctx, peer)
+		readCtx, cancelRead := context.WithTimeout(ctx, unreadable)
+		active, verified := app.readCodexTurns(readCtx, check, interval)
+		cancelRead()
 		if err := codexTurnWaitError(ctx); err != nil {
 			return nil, err
 		}
-		if !verified || !peer.sameSocket(app.euid()) {
+		if !verified {
 			return nil, codexTurnUnavailable()
 		}
 		if !active {
-			return peer, codexTurnWaitError(ctx)
+			return check, nil
 		}
-		if !waiting {
+		if !check.waited {
 			reportOperationStage(ctx, codexTurnWaiting)
 			if human {
 				waitStarted = app.Now()
 				notef("Waiting for active Codex turns to finish before switching.")
 			}
-			waiting, peer.waited = true, true
+			check.waited = true
 		} else if human {
 			elapsed := app.Now().Sub(waitStarted)
 			if elapsed >= nextNote {
@@ -97,22 +119,86 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 				nextNote = elapsed + noteInterval
 			}
 		}
-		timer := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !pause(ctx, interval) {
 			return nil, codexTurnWaitError(ctx)
-		case <-timer.C:
 		}
 	}
 }
 
-func (peer *codexTurnPeer) sameSocket(uid int) bool {
-	socket, info, status := socketInfoOf(peer.spec, uid)
-	if peer.info == nil {
-		return status == constants.ResidentObservedAbsent
+// readCodexTurns repeats an attempt until one is verified, one cannot be, or ctx
+// ends. After an unverified attempt the next one identifies the daemon again; no
+// result carries over.
+func (app *App) readCodexTurns(ctx context.Context, check *codexTurnCheck, interval time.Duration) (active, verified bool) {
+	started := app.Now()
+	for {
+		active, attempt := app.attemptCodexTurns(ctx, check)
+		if attempt == codexTurnRead {
+			return active, true
+		}
+		check.peer = nil
+		if attempt == codexTurnRefused || ctx.Err() != nil {
+			return false, false
+		}
+		if check.human && !check.saidUnreadable && app.Now().Sub(started) >= codexTurnUnreadableNote {
+			notef("Could not verify Codex turn status yet; checking again.")
+			check.saidUnreadable = true
+		}
+		if !pause(ctx, interval) {
+			return false, false
+		}
 	}
+}
+
+// attemptCodexTurns identifies the daemon, unless the last attempt verified one,
+// and reads its turns. A daemon replaced meanwhile is unreadable, never an answer.
+func (app *App) attemptCodexTurns(ctx context.Context, check *codexTurnCheck) (active bool, attempt codexTurnAttempt) {
+	if check.peer == nil {
+		socket, info, status := socketInfoOf(check.spec, app.euid())
+		if status == constants.ResidentObservedAbsent && !check.seen {
+			return false, codexTurnRead
+		}
+		check.seen = true
+		if status != "" {
+			return false, codexTurnUnreadable
+		}
+		peer, refused := app.identifyCodexDaemon(ctx, check, socket, info)
+		switch {
+		case refused:
+			return false, codexTurnRefused
+		case peer == nil:
+			return false, codexTurnUnreadable
+		}
+		check.peer = peer
+	}
+	peer := check.peer
+	if !peer.sameSocket(check.spec, app.euid()) {
+		return false, codexTurnUnreadable
+	}
+	observed := app.observeCodexTurns(ctx, check)
+	if !peer.sameSocket(check.spec, app.euid()) {
+		return false, codexTurnUnreadable
+	}
+	switch {
+	case observed.Verified:
+		return observed.Active, codexTurnRead
+	case observed.Unsupported:
+		return false, codexTurnRefused
+	}
+	return false, codexTurnUnreadable
+}
+
+func (peer *codexTurnPeer) sameSocket(spec adapter.DaemonSpec, uid int) bool {
+	socket, info, status := socketInfoOf(spec, uid)
 	return status == "" && socket == peer.socket && os.SameFile(peer.info, info)
+}
+
+// sameDaemon reports whether two checked daemons are one process at one socket;
+// nil is no daemon.
+func (peer *codexTurnPeer) sameDaemon(other *codexTurnPeer) bool {
+	if peer == nil || other == nil {
+		return peer == other
+	}
+	return peer.generation == other.generation && os.SameFile(peer.info, other.info)
 }
 
 // codexPIDGeneration is the process generation of the live process a stock
@@ -125,85 +211,94 @@ func codexPIDGeneration(socket, path string) string {
 	return runner.CodexAppServerGeneration(socket, pid)
 }
 
-func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPeer) string {
-	generation := func(path string) string { return codexPIDGeneration(peer.socket, path) }
+// identifyCodexDaemon returns the PID-managed daemon that upstream reports at
+// socket, or nil. refused is whether another attempt cannot identify one.
+func (app *App) identifyCodexDaemon(ctx context.Context, check *codexTurnCheck, socket string, info os.FileInfo) (peer *codexTurnPeer, refused bool) {
+	spec := check.spec
+	unmanagedBefore := check.unmanaged
+	check.unmanaged = false
+	ctx, cancel := context.WithTimeout(ctx, codexTurnVersionLimit)
+	defer cancel()
+	generation := func(path string) string { return codexPIDGeneration(socket, path) }
 	// The report selects the PID namespace. Snapshot both first so that the
 	// selected process generation must span the upstream management check.
-	legacy, current := codex.ManagedDaemonPIDFiles(peer.spec)
+	legacy, current := codex.ManagedDaemonPIDFiles(spec)
 	previous := map[string]string{legacy: generation(legacy), current: generation(current)}
-	out, code, err := app.queryDaemonVersion(ctx, peer.spec)
-	socket, path := codex.ManagedPIDDaemonStatus([]byte(out), peer.spec)
-	if ctx.Err() != nil || err != nil || code != 0 || socket == "" || !sameSocket(socket, peer.spec.Socket) {
-		return ""
+	out, code, err := app.queryDaemonVersion(ctx, spec)
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, true
+	}
+	if ctx.Err() != nil || err != nil || code != 0 {
+		return nil, false
+	}
+	reported, path, unmanaged := codex.ManagedPIDDaemonStatus([]byte(out), spec)
+	if unmanaged {
+		// Upstream reads the PID record after it has reached the socket, so a daemon
+		// that stops in between looks unmanaged once.
+		check.unmanaged = true
+		return nil, unmanagedBefore
+	}
+	if reported == "" || !sameSocket(reported, spec.Socket) {
+		return nil, false
 	}
 	before := previous[path]
 	if before == "" || generation(path) != before {
-		return ""
+		return nil, false
 	}
-	return before
+	return &codexTurnPeer{socket: socket, info: info, generation: before}, false
 }
 
-func (app *App) observeCodexTurns(ctx context.Context, peer *codexTurnPeer) (active, verified bool) {
+// observeCodexTurns makes one observation of check's peer. A connection that
+// reached another process is closed before anything is sent to it.
+func (app *App) observeCodexTurns(ctx context.Context, check *codexTurnCheck) codex.TurnObservation {
 	dial := app.unixDialer()
 	verifiedDial := func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
 		if err != nil {
 			return nil, err
 		}
-		if runner.CodexAppServerPeerGeneration(address, conn) != peer.generation {
+		if runner.CodexAppServerPeerGeneration(address, conn) != check.peer.generation {
 			_ = conn.Close()
 			return nil, codexTurnUnavailable()
 		}
 		return conn, nil
 	}
-	active, verified, originated := codex.ObserveRunningTurns(ctx, verifiedDial, peer.socket, toolVersion)
-	if originated && !peer.warnedOriginator {
+	observed := codex.ObserveRunningTurns(ctx, verifiedDial, check.peer.socket, toolVersion)
+	if observed.Originated && !check.warnedOriginator {
 		warnf("Codex: the turn check set the managed daemon's client name until its next restart.")
-		peer.warnedOriginator = true
+		check.warnedOriginator = true
 	}
-	return active, verified
+	return observed
 }
 
-func (app *App) recheckCodexTurns(parent context.Context, peer *codexTurnPeer) error {
+// recheckCodexTurns is the final check, from the daemon's identity on. When the
+// daemon is not the one the wait ended on, replan reads the new one's account and
+// the turns are checked once more, so that nothing but the backup follows them.
+func (app *App) recheckCodexTurns(parent context.Context, check *codexTurnCheck, replan func(context.Context)) error {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	ctx, cancel := context.WithTimeout(parent, cmp.Or(app.codexTurnFinalTimeout, codexTurnFinalLimit))
 	defer cancel()
-	if err := codexTurnWaitError(parent); err != nil {
-		return err
-	}
-	spec := (codex.Codex{}).ResidentDaemon(app.realHomeEnv())
-	if spec.Socket != peer.spec.Socket || !peer.sameSocket(app.euid()) {
-		return codexTurnUnavailable()
-	}
-	if peer.info == nil {
+	interval := cmp.Or(app.codexTurnPollInterval, codexTurnFinalInterval)
+	for {
+		planned := check.peer
+		check.peer = nil
+		active, verified := app.readCodexTurns(ctx, check, interval)
 		if err := codexTurnWaitError(parent); err != nil {
 			return err
 		}
-		if ctx.Err() != nil {
+		switch {
+		case !verified:
 			return codexTurnUnavailable()
+		case active:
+			return codexTurnStartedError()
+		case ctx.Err() != nil:
+			return codexTurnUnavailable()
+		case planned.sameDaemon(check.peer):
+			return nil
 		}
-		return nil
+		replan(ctx)
 	}
-	generation := app.codexTurnDaemonGeneration(ctx, peer)
-	if err := codexTurnWaitError(parent); err != nil {
-		return err
-	}
-	if generation != peer.generation || !peer.sameSocket(app.euid()) {
-		return codexTurnUnavailable()
-	}
-	active, verified := app.observeCodexTurns(ctx, peer)
-	unchanged := peer.sameSocket(app.euid())
-	if err := codexTurnWaitError(parent); err != nil {
-		return err
-	}
-	if ctx.Err() != nil || !verified || !unchanged {
-		return codexTurnUnavailable()
-	}
-	if active {
-		return codexTurnStartedError()
-	}
-	return nil
 }
 
 func codexTurnStartedError() *cmdError {

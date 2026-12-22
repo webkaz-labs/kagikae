@@ -110,6 +110,11 @@ func startFakeDaemonWithTurns(t *testing.T, answer string, turnScan func(*wsrpct
 			if d.turnScan != nil && d.turnScan(p, string(f.Payload)) {
 				continue
 			}
+			if strings.Contains(string(f.Payload), `"method":"server/diagnostics"`) {
+				// Without a count of running turns, as before a server's first turn.
+				_ = p.Send(turnCountReply(string(f.Payload), ""))
+				continue
+			}
 			if ua := d.userAgent.Load(); i == 0 && ua != nil {
 				_ = p.Send(wsrpctest.Text(`{"jsonrpc":"2.0","id":1,"result":{"userAgent":"` + *ua +
 					`","codexHome":"/home/you/.codex","platformFamily":"unix","platformOs":"macos"}}`))

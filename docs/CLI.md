@@ -508,30 +508,35 @@ them as follows; tools without resident processes are unaffected.
 A manual shared switch that applies a Codex account checks the real-home
 managed daemon when its socket exists and the command may restart it. This
 includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
-profile selects Codex and is being applied. Kae waits up to five minutes for
-the threads returned by the daemon to report no running turn: idle or not
-loaded. A system-error thread counts only when its newest turn, read with a
-metadata-only turn listing, has finished, because an error event can arrive
-during a running turn. An active thread keeps the wait going; a status or active
-flag kae cannot read, or a system-error thread whose newest turn is running,
-missing or unreadable, makes the check unavailable. Text mode announces verified
-active work on stderr and repeats with elapsed time at least 30 seconds apart
-while checks still find active turns. Native displays elapsed time during the
-verified wait and can end it with an interrupt (`codex_turn_wait_canceled`).
-An interrupt stops a switch that Native runs with its progress pipe only until
-the final check before the backup ends. The switch ignores a later interrupt,
-which therefore cannot stop it between the backup and the last write. Under the switch lock kae
-checks the same daemon and its turn status again before creating a backup. If
-the socket was absent, it must still be absent. Hooks, previews, isolated
-switches and `--no-restart` skip both checks.
+profile selects Codex and is being applied. Kae waits up to five minutes until
+the daemon runs no turn. Text mode announces verified active work on stderr and
+repeats with elapsed time at least 30 seconds apart while checks still find
+active turns. Native displays elapsed time during the verified wait and can end
+it with an interrupt (`codex_turn_wait_canceled`).
+
+A daemon that cannot be identified or read, or that was replaced or started
+meanwhile, is checked again from the start every second, and the switch stops with
+`codex_turn_status_unavailable` after 30 seconds without a readable result. Kae
+does not announce this as waiting for a turn; after five seconds text mode says
+once on stderr that it is checking again. [SECURITY.md](SECURITY.md) § Active Codex
+turns before a shared switch owns what counts as a running turn, what makes a
+check unreadable and which answers end it at once.
+
+Under the switch lock kae checks the daemon and its turns again before creating a
+backup, for up to ten seconds in all. A daemon that replaced the first one or
+started since passes on its own answers, and kae plans its restart from the
+account it holds. An interrupt stops a switch that Native runs with its progress
+pipe only until this final check ends. The switch ignores a later interrupt,
+which therefore cannot stop it between the backup and the last write. Hooks,
+previews, isolated switches and `--no-restart` skip both checks.
 
 These refusals stop the entire switch, including the other tools in a profile,
 before backup, credential or state writes.
 The command exits with code `10` and reports `unsafe_refused` in JSON with a reason:
 
 - `codex_turn_started` if the final check finds active work.
-- `codex_turn_status_unavailable` if the socket appears or changes, or Kae
-  cannot verify the daemon or its turn status.
+- `codex_turn_status_unavailable` if Kae cannot verify the daemon or its turn
+  status within the limits above, or the socket disappears and stays away.
 - `codex_turn_wait_timeout` or `codex_turn_wait_canceled` if the wait times out
   or the check is canceled.
 

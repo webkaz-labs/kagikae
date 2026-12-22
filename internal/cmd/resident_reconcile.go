@@ -149,27 +149,34 @@ func (app *App) residentsAfterLogin(ctx context.Context, tool string, before cre
 	return &slot
 }
 
-// planResidents is residentsBeforeSwitch with the two credentials it compares
-// open: target is what the command leaves live and previous what was live
-// before it; nil reads the live credential.
-func (app *App) planResidents(ctx context.Context, tool string, target, previous credentialReader,
-	slot *residentSlot, mode residentMode,
-) {
-	slot.Residents = []residentEntry{}
+// daemonPlan is what a run found of the tool's daemon and does about it.
+type daemonPlan struct {
+	holder  adapter.ResidentHolder
+	spec    adapter.DaemonSpec
+	op      residentOp
+	probe   daemonProbe
+	changes bool // whether the command changes the tool's account
+	entry   residentEntry
+	owed    bool // whether a restart is owed
+}
+
+// planDaemon reads the daemon of the real home and plans for it; ok is false for a
+// tool without resident processes. A nil target or previous reads the live
+// credential.
+func (app *App) planDaemon(ctx context.Context, tool string, target, previous credentialReader, mode residentMode) (plan daemonPlan, ok bool) {
 	ad, err := adapter.ForTool(tool)
 	if err != nil {
-		return
+		return daemonPlan{}, false
 	}
 	holder, ok := ad.(adapter.ResidentHolder)
 	if !ok {
-		return
+		return daemonPlan{}, false
 	}
 	// One spec for the probe and the restart, so the two cannot resolve the home
 	// differently. app.Env is already global-scoped (pinnedGlobalScope): a bound
 	// directory's CODEX_HOME does not reach it.
-	spec := holder.ResidentDaemon(app.Env)
-	// The probe and accountChanges share one read of each credential. A nil
-	// target or previous reads the live credential.
+	plan = daemonPlan{holder: holder, spec: holder.ResidentDaemon(app.Env), op: mode.op}
+	// The probe and accountChanges share one read of each credential.
 	liveReader := liveCredential(ad, app.Env)
 	if target == nil {
 		target = liveReader
@@ -178,18 +185,70 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 		previous = liveReader
 	}
 	target = readOnce(target)
-	live := readOnce(previous)
 	// Only a run that may restart the daemon connects to it (docs/CLI.md § kae use
 	// Semantics, step 1); the others read the socket alone.
-	var probe daemonProbe
 	if mode.stance() == stanceAct {
-		probe = app.compareResidentDaemon(ctx, holder, spec, target, mode.compareCodexUser)
+		plan.probe = app.compareResidentDaemon(ctx, holder, plan.spec, target, mode.compareCodexUser)
 	} else {
-		probe.observed = app.residentSocket(spec)
+		plan.probe.observed = app.residentSocket(plan.spec)
 	}
-	changes := accountChanges(ctx, holder, live, target, mode.compareCodexUser)
-	outcome, owed := daemonOutcomeBefore(probe.observed, changes, mode)
-	residents := []residentEntry{{Kind: constants.ResidentKindDaemon, Observed: probe.observed, Outcome: outcome}}
+	plan.changes = accountChanges(ctx, holder, readOnce(previous), target, mode.compareCodexUser)
+	outcome, owed := daemonOutcomeBefore(plan.probe.observed, plan.changes, mode)
+	plan.entry, plan.owed = residentEntry{Kind: constants.ResidentKindDaemon, Observed: plan.probe.observed, Outcome: outcome}, owed
+	return plan, true
+}
+
+// record puts the daemon's entry first in slot's residents, which must be complete
+// because the restart owed points into them.
+func (p daemonPlan) record(slot *residentSlot) {
+	slot.Residents[0] = p.entry
+	slot.restart = nil
+	if p.owed {
+		slot.restart = &pendingRestart{entry: &slot.Residents[0], op: p.op, holder: p.holder, spec: p.spec}
+	}
+}
+
+// replanResidentDaemon reads the daemon again after another one took its place
+// since residentsBeforeSwitch, and replaces the daemon entry and the restart owed.
+// The apps and sessions do not depend on the daemon and keep their entries. A
+// restart the first plan already announced is not announced twice.
+func (app *App) replanResidentDaemon(ctx context.Context, tool string, target credentialReader, slot *residentSlot, mode residentMode) {
+	plan, ok := app.planDaemon(ctx, tool, target, nil, mode)
+	if !ok {
+		return
+	}
+	announced := slot.restart != nil
+	plan.record(slot)
+	manual := func() string { return app.residentRestartCommand(plan.holder, plan.spec) }
+	if !announced || !plan.owed {
+		noticeResidents(mode, plan.probe.observed, daemonOffTarget(plan.probe.observed, plan.changes), nil, manual)
+	}
+	warnProbeOriginator(plan.probe, manual)
+}
+
+// warnProbeOriginator says that the probe named the daemon's client. A daemon that
+// differs is restarted into one no client has initialized, and a restart that
+// fails or is left pending names the manual restart itself.
+func warnProbeOriginator(probe daemonProbe, manual func() string) {
+	if probe.originated && (probe.observed == constants.ResidentObservedMatches ||
+		probe.observed == constants.ResidentObservedUnknown) {
+		warnMessage(probeOriginatorMessage(manual()))
+	}
+}
+
+// planResidents is residentsBeforeSwitch with the two credentials it compares
+// open: target is what the command leaves live and previous what was live
+// before it; nil reads the live credential.
+func (app *App) planResidents(ctx context.Context, tool string, target, previous credentialReader,
+	slot *residentSlot, mode residentMode,
+) {
+	slot.Residents = []residentEntry{}
+	plan, ok := app.planDaemon(ctx, tool, target, previous, mode)
+	if !ok {
+		return
+	}
+	holder, spec, observed := plan.holder, plan.spec, plan.probe.observed
+	residents := []residentEntry{plan.entry}
 	// The desktop apps matter only to a command that changes the account: one
 	// that does not leaves them on the account they hold, so they are not asked
 	// about and get no entry.
@@ -197,7 +256,7 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	appBase := 0
 	var terminals codexTerminals
 	counted := false
-	if changes {
+	if plan.changes {
 		apps = app.planDesktopApps(ctx, holder, mode)
 		appBase = len(residents)
 		for _, a := range apps {
@@ -216,17 +275,12 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 		residents = append(residents, session)
 	}
 	manual := func() string { return app.residentRestartCommand(holder, spec) }
-	noticeResidents(mode, probe.observed, daemonOffTarget(probe.observed, changes), apps, manual)
-	// A daemon that differs is restarted into one no client has initialized, and a
-	// restart that fails or is left pending names the manual restart itself.
-	if probe.originated && (probe.observed == constants.ResidentObservedMatches ||
-		probe.observed == constants.ResidentObservedUnknown) {
-		warnMessage(probeOriginatorMessage(manual()))
-	}
+	noticeResidents(mode, observed, daemonOffTarget(observed, plan.changes), apps, manual)
+	warnProbeOriginator(plan.probe, manual)
 	// The session warning follows the notice, so the entries are built above it.
 	if counted {
 		terminals.notice()
-	} else if changes {
+	} else if plan.changes {
 		warnMessage(mode.op.session(mode.dryRun))
 		if routes, ok := mode.op.sessionRoutes(); ok {
 			warnMessage(routes)
@@ -234,11 +288,7 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	}
 	// The array is complete before an entry points into it.
 	slot.Residents = residents
-	if owed {
-		slot.restart = &pendingRestart{
-			entry: &slot.Residents[0], op: mode.op, holder: holder, spec: spec,
-		}
-	}
+	plan.record(slot)
 	for i, a := range apps {
 		if a.plan.owed() {
 			slot.quits = append(slot.quits, pendingQuit{
@@ -499,10 +549,17 @@ func (app *App) sleep(ctx context.Context, d time.Duration) {
 		app.sleepForTest(d)
 		return
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
+	pause(ctx, d)
+}
+
+// pause waits d; false means ctx ended first.
+func pause(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-	case <-t.C:
+		return false
+	case <-timer.C:
+		return true
 	}
 }

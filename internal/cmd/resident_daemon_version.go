@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"os/exec"
 	"path/filepath"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -85,8 +86,8 @@ func (p daemonVersionProbe) run(ctx context.Context, app *App) (adapter.Check, b
 }
 
 // queryDaemonVersion runs the daemon's status command. err is a status command
-// that was refused, could not start or whose output could not be read; the
-// callers treat it as they treat a failing exit, as no answer.
+// that is missing (exec.ErrNotFound), was refused, could not start or
+// whose output could not be read; it is no answer, like a failing exit.
 func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec) (string, int, error) {
 	if app.daemonStatusQuery != nil {
 		out, code := app.daemonStatusQuery(ctx, spec.Env, spec.Status[0], spec.Status[1:]...)
@@ -94,7 +95,7 @@ func (app *App) queryDaemonVersion(ctx context.Context, spec adapter.DaemonSpec)
 	}
 	binary, err := app.Env.LookPath(spec.Status[0])
 	if err != nil || !filepath.IsAbs(binary) {
-		return "", constants.ExitUnsupported, nil
+		return "", constants.ExitUnsupported, exec.ErrNotFound
 	}
 	return runner.QueryWithEnv(ctx, runner.Request{Name: binary, Args: spec.Status[1:], Dir: callerDir(), Env: runner.Environ(spec.Env...)})
 }

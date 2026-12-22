@@ -677,6 +677,18 @@ describes metadata reads without resuming; excluded turns do not exclude preview
 The observer's client name is `kagikae_session_observer`, distinct from `kae_probe`;
 the initialization effects described under client name apply to both connections.
 
+The turn check before a shared switch uses the same client name and thread
+requests, and adds the experimental `server/diagnostics` for its
+`core.turns.active` gauge. In Codex 0.179.0 that gauge counts the running tasks of
+the whole server process: it rises when a turn's task starts, falls when the task
+is dropped, and is listed only after the first one (upstream source,
+`core/src/tasks/mod.rs` and `diagnostics/src/lib.rs`, read 2026-12-22). The task is
+dropped before the turn's end hooks and its end event are finished, so the count can
+read 0 while that cleanup runs; the model's work is over by then. A server
+without the method or the gauge is judged by its threads alone. The verdicts and
+limits are in
+[SECURITY.md](SECURITY.md#active-codex-turns-before-a-shared-switch).
+
 The explicit Herdr source observes the inherited caller's Codex reference rather
 than this managed server. Its separate typed projection and scope are defined in
 [CLI.md](CLI.md) § Herdr current-pane source and [SECURITY.md](SECURITY.md)
@@ -780,6 +792,8 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   `socketPath` is a running daemon, another `status` is not, and anything else is
   unreadable. Doctor runs it by default. A manual shared switch also reads
   `backend` and `managedCodexPath`. In stock 0.173.0 this command omits `pid`.
+  Upstream leaves `backend` out for a running server it does not manage by PID
+  (`app-server-daemon/src/lib.rs` at 0.179.0, read 2026-12-22).
   The managed package path selects the PID record under `app-server-daemon`.
   Codex uses `app-server.pid` for a path under `packages/standalone` in the
   Codex home and `daemon.pid` otherwise. See the
@@ -2555,6 +2569,13 @@ trial. Because Claude Code advances by patch, `kae doctor` also warns
 release, patch releases included. The warning neither refuses the release nor
 changes the exit code. Raising the floor needs a confined trial of the new
 release for each of those paths.
+
+**Codex running-turn count.** The turn check before a shared switch lets
+`core.turns.active` decide over threads it cannot read
+([SECURITY.md](SECURITY.md#active-codex-turns-before-a-shared-switch)), so a
+release that changed its meaning could let a switch pass over a running turn.
+Before raising the codex version in the table, run the check of that release in
+[VALIDATION.md](VALIDATION.md) § Other tools, the row that names `core.turns.active`.
 
 **Claude session registry.** The registry read of
 [SECURITY.md](SECURITY.md) § Claude session registry observation depends on an

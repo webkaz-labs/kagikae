@@ -167,12 +167,12 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 
 func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name string) (*switchReport, error) {
 	if err := app.requireConfig(); err != nil {
-		return nil, err
+		return nil, leftUnchanged(err)
 	}
 	app.pinnedGlobalScope()
 	targets, profileName, err := app.resolveTargets(oneToolForm{verb: hintUse, dropRefused: true}, target, name)
 	if err != nil {
-		return nil, err
+		return nil, leftUnchanged(err)
 	}
 	return buildSwitchResolved(ctx, app, opts, targets, profileName)
 }
@@ -181,40 +181,48 @@ func buildSwitch(ctx context.Context, app *App, opts commonOpts, target, name st
 // caller that needs them first (bare use) resolves, and warns about a dropped
 // tool, once.
 func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string) (*switchReport, error) {
+	turns, choice, err := app.checkBeforeSwitch(ctx, opts, targets, profileName == "")
+	if err != nil {
+		return nil, leftUnchanged(err)
+	}
+	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
+}
+
+// checkBeforeSwitch refuses a switch that open conversations or this directory do
+// not allow and waits for running Codex turns. It writes nothing.
+func (app *App) checkBeforeSwitch(ctx context.Context, opts commonOpts, targets []runTarget, single bool) (turns *codexTurnCheck, choice *claudeAccountChoice, err error) {
 	if err := app.refuseInsideLoginCopy(runTargetTools(targets)...); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Before the wait for Codex turns, which can take minutes.
-	choice, err := app.checkClaudeAccountChoice(ctx, opts, targets, profileName == "")
-	if err != nil {
-		return nil, err
+	if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, single); err != nil {
+		return nil, nil, err
 	}
-	var turns *codexTurnCheck
 	if protectedCodexSwitch(opts, targets) {
 		holdNativeInterrupt(ctx)
 		// A profile with an uncaptured target should fail before waiting on Codex.
 		for _, target := range targets {
 			_, found, err := account.Load(app.Paths.AccountDir(target.Tool, target.Account))
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !found {
-				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
+				return nil, nil, errUncapturedWithRemedy(target.Tool, target.Account)
 			}
 		}
 		turns, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		reportOperationStage(ctx, codexTurnChecked)
 		if turns.waited {
 			// Conversations may have opened meanwhile. The wait asks nothing again.
 			if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	}
-	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
+	return turns, choice, nil
 }
 
 func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
@@ -223,7 +231,13 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
 	})
 }
 
-func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (*switchReport, error) {
+func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (_ *switchReport, err error) {
+	writing := false // a current login may have been written
+	defer func() {
+		if err != nil && !writing {
+			err = leftUnchanged(err)
+		}
+	}()
 	// Coalesce the `security` reads a single switch makes of each tool's
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
@@ -413,6 +427,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// The adoption lower bound: before the first credential store write.
 	writesBegin := app.Now()
 
+	writing = true
 	appliedTools := map[string]bool{}
 	for _, plan := range applied {
 		if err := app.applyPlan(ctx, be, plan); err != nil {
@@ -420,7 +435,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			if restoreErr := app.applyBackup(ctx, be, meta, appliedTools, false); restoreErr != nil {
 				return nil, doubleFailure(msgf("switch %s", plan.Tool), err, restoreErr, meta.ID)
 			}
-			return nil, errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err)
+			return nil, app.leftRestored(ctx, errf(exitOf(err), "switch %s"+restoredFromBackup, plan.Tool, meta.ID, err), meta, appliedTools)
 		}
 		appliedTools[plan.Tool] = true
 	}
@@ -435,7 +450,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		if restoreErr := app.applyBackup(ctx, be, meta, nil, false); restoreErr != nil {
 			return nil, doubleFailure(msgf("recording state"), err, restoreErr, meta.ID)
 		}
-		return nil, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err)
+		return nil, app.leftRestored(ctx, errf(exitOf(err), "recording state"+restoredFromBackup, meta.ID, err), meta, nil)
 	}
 	for _, plan := range plans {
 		if plan.Reference != "" {

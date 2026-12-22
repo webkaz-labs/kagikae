@@ -774,6 +774,9 @@ type errorReport struct {
 	// ResumeAccountChoice is the resume preview's account_choice of a refused
 	// Claude resume.
 	ResumeAccountChoice *claudeResumeChoice `json:"resume_account_choice,omitempty"`
+	// LiveState is what a failed shared switch left (liveStateError), absent when
+	// kae cannot tell.
+	LiveState constants.LiveState `json:"live_state,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -818,6 +821,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			ReloginCommand:      relogin,
 			AccountChoice:       choice,
 			ResumeAccountChoice: resumeChoice,
+			LiveState:           liveStateOf(err),
 		})
 		return exit
 	}

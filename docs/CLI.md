@@ -2326,14 +2326,16 @@ and `ownership_mismatch`, naming `kae relogin claude <account>`, before a backup
 and before the child starts, so the notices below stay until that re-login. A
 credential kae cannot read, or one without those ids, is not called another
 account's: one warning on stderr, and the command goes on with its exit code. A
+switch also puts that warning in the `warnings` of its claude result. A
 switch to the current account that got that warning while the user settings already
 name its login and `~/.claude.json` records another account leaves that record as
-it is, since it is the only trace of the `/login`. `kae use --auto`, which no
+it is, since it is the only trace of the `/login`, and its `actions` do not list
+that file. `kae use --auto`, which no
 person starts, does not read the credential: it neither stops nor warns for the
-owner, and leaves that same record. The switch `kae relogin claude <account>` makes
+owner, and leaves that same record out of its `actions` too. The switch `kae relogin claude <account>` makes
 for an ordinary terminal does not read it either, since the re-login just verified
 the account. `--dry-run` does not read the
-credential and does not predict the refusal. `kae rollback` and the restore of a
+credential and predicts neither the refusal nor a record left as it is. `kae rollback` and the restore of a
 failed switch do not check it. `kae run -i --managed-login` checks more strictly
 ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
 

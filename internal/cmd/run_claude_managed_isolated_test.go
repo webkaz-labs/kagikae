@@ -453,8 +453,26 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 
 // An account whose capture records no identity cannot be compared with its managed
 // login, and the re-login would stop at the same comparison, so both routes of a
-// launch on that login name the capture.
+// launch on that login name the capture. An identity that was saved but cannot be read
+// now is no such capture: the refusal names another try and the re-login.
 func TestManagedLaunchWithoutASavedIdentityNamesTheCapture(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// recorded keeps the capture's record of an identity, as before its digest
+		// was kept, whose snapshot the secret backend then fails to read; damaged
+		// makes the capture's metadata unreadable.
+		recorded, damaged bool
+	}{
+		{name: "no identity"},
+		{name: "recorded identity the backend cannot read", recorded: true},
+		{name: "unreadable metadata", damaged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkManagedLaunchWithoutASavedIdentity(t, tc.recorded, tc.damaged) })
+	}
+}
+
+func checkManagedLaunchWithoutASavedIdentity(t *testing.T, recorded, damaged bool) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	app := applyTestApp(t, nil)
 	app.Env.LookPath = managedClaudeFixtureLookPath
@@ -466,10 +484,16 @@ func TestManagedLaunchWithoutASavedIdentityNamesTheCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	record.ClaudeIdentityDigest = ""
-	delete(record.Artifacts, claude.OAuthIdentityArtifact)
+	if !recorded {
+		delete(record.Artifacts, claude.OAuthIdentityArtifact)
+	}
 	if err := account.Save(dir, record); err != nil {
 		t.Fatal(err)
 	}
+	if damaged {
+		writeFile(t, filepath.Join(dir, "account.toml"), "x\n")
+	}
+	app.backendForTest = failingGetBackend{testBackend(t, app)}
 	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 		t.Fatal("claude was started")
 		return 0, nil
@@ -477,9 +501,15 @@ func TestManagedLaunchWithoutASavedIdentityNamesTheCapture(t *testing.T) {
 	check := func(route string, code int, out string) {
 		t.Helper()
 		report := decodeReport[errorReport](t, out, "error_report")
-		if code != constants.ExitAuthMissing || report.Reason != constants.RunAuthUnverified || len(report.ReloginCommand) != 0 || report.Recapture == nil ||
-			!strings.Contains(report.Message, "capture the account again: ") ||
-			!strings.Contains(report.Message, strings.Join(report.Recapture.Command, " ")) {
+		want, command := "capture the account again: ", report.ReloginCommand
+		if recorded || damaged {
+			want = "run it again"
+		} else if report.Recapture != nil {
+			command = report.Recapture.Command
+		}
+		if code != constants.ExitAuthMissing || report.Reason != constants.RunAuthUnverified || len(command) == 0 ||
+			(len(report.ReloginCommand) != 0) == (report.Recapture != nil) || (report.Recapture == nil) != (recorded || damaged) ||
+			!strings.Contains(report.Message, want) || !strings.Contains(report.Message, strings.Join(command, " ")) {
 			t.Errorf("%s: exit %d, %s", route, code, out)
 		}
 	}

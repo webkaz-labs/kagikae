@@ -1301,7 +1301,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   not change the exit code.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
-  `kae relogin claude <account>`, as a switch does. kae checks
+  `kae relogin claude <account>`, as a switch does. When the account's capture
+  records no identity, that error, or `ownership_unverified` when there is a
+  managed login to compare, carries `recapture` instead of `relogin_command`
+  (§ Output Rules). kae checks
   that the managed login signs in as the account and holds that account's credential
   (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
@@ -1484,7 +1487,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   deadline if known. Upstream rejection of a locally valid login can still occur.
   Exit `3` (`auth_missing`) reports `reason` as `login_missing`,
   `login_expired` or `login_unverified`; the message names the account and its
-  re-login, also as `relogin_command`. When Claude does not report its sign-in
+  re-login, also as `relogin_command`. When the launch uses the account's
+  managed login and its capture records no identity, `login_unverified` comes with
+  `recapture` instead (§ Output Rules), and the message names the login that
+  captures the account again. When Claude does not report its sign-in
   status in time, the reason is `login_unverified` too, without a re-login: run the
   same command again. An incomplete setup or untrusted
   workspace exits `10` (`unsafe_refused`) with `setup_required` or

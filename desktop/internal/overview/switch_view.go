@@ -83,7 +83,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
 				a.switchReasonView(c, plan)
 			})
-			a.switchReloginView(c, plan, true)
+			a.switchNextStepView(c, "switch-plan-next-step", plan, true)
 		} else {
 			a.switchImpactView(c, target)
 			if notices := a.switchConversationNotices(plan); len(notices) > 0 {
@@ -349,7 +349,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			if isCodexTurnRefusal(result.ErrorCode) {
 				a.switchTurnRefusalView(c, result, statusFocus)
 			}
-			a.switchReloginView(c, result, statusFocus != nil)
+			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
 			return
 		}
 		switch {
@@ -569,15 +569,23 @@ func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
 }
 
+// switchReloginKey is the re-login button of the one refusal Overview shows, and of
+// Management's result.
 const switchReloginKey = "switch-relogin"
+
+// switchNextStepView draws what clears outcome's refusal. Management can show a
+// refused plan above a refused result, so each has its own key, which its re-login
+// button also takes for the focus.
+func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutcome, management bool) {
+	if isSwitchReloginRefusal(outcome.ErrorCode) {
+		ui.Column(c.Key(key)).FillWidth().Children(func() { a.switchReloginView(c, key, outcome, management) })
+	}
+}
 
 // switchReloginView offers the re-login that clears a stopped switch
 // (isSwitchReloginRefusal): the command to copy and the account's re-login in the
 // app, which Management opens as its guide and Overview as the row's panel.
-func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, management bool) {
-	if !isSwitchReloginRefusal(outcome.ErrorCode) {
-		return
-	}
+func (a *App) switchReloginView(c *ui.Context, focusKey string, outcome *switchOutcome, management bool) {
 	key := outcome.Target.Tool + "/" + outcome.Target.Account
 	available := slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key && a.reloginGuideAvailable(row) })
 	focus := &a.focusTarget
@@ -587,8 +595,8 @@ func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, managemen
 	a.commandCardView(c.Key("switch-relogin-card"), commandCard{
 		hint: a.text("switchReloginHint"), command: a.switchReloginCommand(outcome),
 		actions: func() {
-			actionButton(c.Key(switchReloginKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
-				FocusBind(focus, switchReloginKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+			actionButton(c.Key(focusKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
+				FocusBind(focus, focusKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 				if management {
 					a.enterReloginGuide(key, reloginFromManagement)
 					return

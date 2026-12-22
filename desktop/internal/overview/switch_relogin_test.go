@@ -26,6 +26,19 @@ func managedLoginRefusalApp(t *testing.T, reason, relogin string) *App {
 	return a
 }
 
+// 中止した切替の結果を残したまま計画し直して、また中止されても、管理画面は両方を出す。
+func TestManagementShowsARefusedPlanAboveARefusedResult(t *testing.T) {
+	a := managedLoginRefusalApp(t, "managed_login_required", `,"relogin_command":["kae","relogin","claude","side"]`)
+	target := switchTarget{Tool: "claude", Account: "side"}
+	a.setManagementSection(managementAccount)
+	plan, result := a.Switcher.execute(t.Context(), target, true), a.Switcher.execute(t.Context(), target, false)
+	a.switchPlan, a.switchResult = &plan, &result
+	view := ui.NewTester(func(c *ui.Context) { a.managementSwitchControls(c) }, 600, 900)
+	if shown := strings.Count(strings.Join(view.Texts(), "\n"), "kae relogin claude side"); shown != 2 {
+		t.Fatal("the plan and the result do not each offer the re-login", shown, view.Texts())
+	}
+}
+
 // 管理ログインが無いか別のアカウントのもので止まった切替は、計画でも結果でも、CLI が示すコマンドの
 // コピーと、そのアカウントの再ログインを開くボタンを出す。
 func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {

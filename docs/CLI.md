@@ -1000,11 +1000,16 @@ is every `-s` run except one of claude alone on macOS without the user's own
 and the end of the restore. Kae waits for the child, then recaptures and restores as
 after any other run, also when the terminal has closed and nothing can be printed.
 
-- A Ctrl-C and a closing terminal reach the child from the terminal, and kae does not
-  repeat them. A signal sent to kae alone is passed on to the child. Kae cannot tell
+- A Ctrl-C and a closing terminal reach a child in kae's process group from the
+  terminal, and kae does not repeat them. A child that has left the group, as
+  `timeout` does, gets them from kae. A signal sent to kae alone is passed on to the
+  child. Kae cannot tell
   who sent one, so an interrupt that another process sends to a kae in the
   terminal's foreground is taken for a Ctrl-C and not passed on, and one sent to the
-  whole process group can reach the child twice.
+  whole process group can reach the child twice. A hangup that kae's parent sends to
+  kae alone as the terminal closes is taken for the terminal's and not passed on.
+- A Keychain dialog that nobody answers holds the run, and these signals do not end
+  the wait; answer or cancel the dialog.
 - A signal before the child starts keeps it from starting: kae restores and exits
   `128` plus the signal's number (`130` for a Ctrl-C). One during the recapture or the
   restore is dropped.

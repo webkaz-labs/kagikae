@@ -60,7 +60,8 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		// moment is when the launcher signals itself: "early" just before the child
 		// starts, "late" as it has ended. The test signals it otherwise.
 		moment string
-		// child is what the child does: "stay" until SIGTERM, "end" on any signal,
+		// child is what the child does: "stay" until SIGTERM, "apart" the same in a
+		// process group of its own, "end" on any signal,
 		// "logout" as end without its login, "plain" the default action, "exit" at once.
 		child string
 		nohup bool
@@ -81,6 +82,8 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		{name: "before the child", moment: "early", child: "exit", exit: 128 + int(syscall.SIGINT)},
 		{name: "after the child", moment: "late", child: "exit", exit: childExit},
 		{name: "Ctrl-C", terminal: leader, child: "stay", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},
+		{name: "Ctrl-C with the child in its own group", terminal: leader, child: "apart", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},
+		{name: "terminal closed with the child in its own group", terminal: job, child: "apart", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "hung up with its terminal open", terminal: job, child: "stay", send: []string{"hangup", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed under its shell", terminal: job, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed and passed on by its shell", terminal: passes, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
@@ -103,11 +106,11 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Dir = home
 			cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TMPDIR=" + t.TempDir()}
-			reports, report := claudeOrphanFixturePipe(t)
+			reports, report := testPipe(t)
 			cmd.ExtraFiles = []*os.File{report}
 			var terminal *os.File
 			if tc.terminal == none {
-				output, write := claudeOrphanFixturePipe(t)
+				output, write := testPipe(t)
 				cmd.Stdout, cmd.Stderr = write, write
 				if tc.closeOutput {
 					_ = output.Close()
@@ -186,7 +189,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 			if live := readFile(t, codexAuthFile(app)); !strings.Contains(live, "rt-side") {
 				t.Errorf("the previous login was not restored: %s", live)
 			}
-			refreshes := tc.child == "stay" || tc.child == "end"
+			refreshes := tc.child == "stay" || tc.child == "apart" || tc.child == "end"
 			if saved := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); strings.Contains(saved, runSignalsRefreshed) != refreshes {
 				t.Errorf("refreshed login in the snapshot: want %v: %s", refreshes, saved)
 			}
@@ -246,6 +249,13 @@ func runSignalsChild(does, login string) int {
 		return 7
 	}
 	time.AfterFunc(runSignalsHang, func() { os.Exit(1) })
+	if does == "apart" {
+		if err := syscall.Setpgid(0, 0); err != nil {
+			fmt.Fprintln(reports, err)
+			return 1
+		}
+		does = "stay"
+	}
 	received := make(chan os.Signal, 8)
 	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		if does != "plain" && !signal.Ignored(sig) {

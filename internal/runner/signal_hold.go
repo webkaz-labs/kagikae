@@ -57,7 +57,8 @@ type signalHoldKey struct{}
 
 // WithSignalHold makes h apply to RunInteractive. The programs kae runs for
 // itself get process groups of their own (WithProcessGroup), so that a Ctrl-C at
-// the terminal does not end the ones that put the login back.
+// the terminal does not end the ones that put the login back. Under it RunInteractive
+// does not apply WithRunLocks or WithCodexConnection; no caller combines them.
 func WithSignalHold(ctx context.Context, h *SignalHold) context.Context {
 	return context.WithValue(WithProcessGroup(ctx), signalHoldKey{}, h)
 }
@@ -81,7 +82,7 @@ func (h *SignalHold) run(cmd *exec.Cmd) error {
 		for {
 			select {
 			case sig := <-h.received:
-				if unsure > 0 || !h.reachedChild(sig) {
+				if unsure > 0 || !h.reachedChild(sig, cmd.Process.Pid) {
 					_ = cmd.Process.Signal(sig)
 				}
 				unsure--
@@ -97,9 +98,13 @@ func (h *SignalHold) run(cmd *exec.Cmd) error {
 }
 
 // reachedChild reports whether the terminal sent sig, and so sent it to the child
-// as well, which is in kae's process group. The kernel does not tell kae who sent
-// a signal, so one that another process sent to the whole group is passed on too.
-func (h *SignalHold) reachedChild(sig os.Signal) bool {
+// as well, unless the child has left kae's process group (as timeout does). The
+// kernel does not tell kae who sent a signal, so one that another process sent to
+// the whole group is passed on too.
+func (h *SignalHold) reachedChild(sig os.Signal, child int) bool {
+	if group, err := unix.Getpgid(child); err == nil && group != unix.Getpgrp() {
+		return false
+	}
 	switch sig {
 	case syscall.SIGINT:
 		// Ctrl-C reaches the terminal's foreground group.

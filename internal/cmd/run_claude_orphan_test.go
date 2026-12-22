@@ -42,8 +42,8 @@ func TestRunClaudeKeepsLeasesAfterLauncherExit(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 			defer cancel()
 			home := t.TempDir()
-			input, release := claudeOrphanFixturePipe(t)
-			ready, output := claudeOrphanFixturePipe(t)
+			input, release := testPipe(t)
+			ready, output := testPipe(t)
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRunClaudeKeepsLeasesAfterLauncherExit$")
 			cmd.Dir = home
 			cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", homeEnv + "=" + home, modeEnv + "=" + mode}
@@ -103,7 +103,7 @@ func TestRunClaudeKeepsLeasesAfterLauncherExit(t *testing.T) {
 	}
 }
 
-func claudeOrphanFixturePipe(t *testing.T) (*os.File, *os.File) {
+func testPipe(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 	read, write, err := os.Pipe()
 	if err != nil {

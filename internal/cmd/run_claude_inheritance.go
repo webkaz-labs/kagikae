@@ -63,6 +63,13 @@ type claudeRunUpdate struct {
 	added, withheld         message
 }
 
+// writes reports whether the update changes the private configuration or its inheritance
+// records. The records alone are left to write when an earlier launch could not close
+// them, and until then a value removed from the configuration counts as never delivered.
+func (u claudeRunUpdate) writes() bool {
+	return !bytes.Equal(u.updated, u.local) || !sameClaudeRunRecords(u.journal, u.final)
+}
+
 // planClaudeRunUpdate reads the shared source, home's private configuration and its
 // inheritance records, and refuses with lock_busy an update that takes a value back:
 // a running Claude may still act on it. It runs under Claude's save lock, so it only
@@ -137,7 +144,7 @@ func (app *App) carryClaudeRunSettings(ctx context.Context, account, home string
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(update.updated, update.local) {
+	if update.writes() {
 		if update, err = app.writeClaudeRunUpdate(ctx, account, home, workspaces, update); err != nil {
 			return err
 		}
@@ -164,12 +171,12 @@ func (app *App) writeClaudeRunUpdate(ctx context.Context, account, home string, 
 	defer release()
 	claudeConfigLockHeld(target)
 	update, err := app.planClaudeRunUpdate(ctx, home, workspaces)
-	if err != nil || bytes.Equal(update.updated, update.local) {
+	if err != nil || !update.writes() {
 		return update, err
 	}
 	if err := saveClaudeRunSettings(home, update.local, update.updated, update.journal, update.pending, update.final); err != nil {
-		// With the settings in place only the closing record failed, and the pending
-		// one covers them until the next launch.
+		// With the settings in place only the closing record failed; the next launch
+		// closes it.
 		if got, readErr := readClaudeRunConfig(target); readErr != nil || !bytes.Equal(got, update.updated) {
 			update.warnUnwritten(account, fileFailureReason(err))
 		}
@@ -186,8 +193,11 @@ func fileFailureReason(err error) message {
 	return msgf("the write failed")
 }
 
-// warnUnwritten warns that Claude starts without what the update adds.
+// warnUnwritten warns that Claude starts without what the update adds, if anything.
 func (u claudeRunUpdate) warnUnwritten(account string, reason message) {
+	if u.added.Empty() {
+		return
+	}
 	warnf("kae could not add what changed in the real home's Claude configuration (%s) to claude/%s: %s; Claude starts without it, and the next kae run claude %s tries again", u.added, account, reason, account)
 }
 
@@ -565,8 +575,13 @@ func isClaudeRunInheritancePointer(pointer string) bool {
 				strings.HasPrefix(parts[2], "~1") && parts[3] == "hasTrustDialogAccepted"))
 }
 
-func writeClaudeRunInheritance(path string, previous, next claudeRunInheritance) error {
-	if maps.EqualFunc(previous, next, slices.Equal[[]string]) {
+func sameClaudeRunRecords(a, b claudeRunInheritance) bool {
+	return maps.EqualFunc(a, b, slices.Equal[[]string])
+}
+
+// writeClaudeRunInheritance is a variable so tests can fail one of its writes.
+var writeClaudeRunInheritance = func(path string, previous, next claudeRunInheritance) error {
+	if sameClaudeRunRecords(previous, next) {
 		return nil
 	}
 	doc, err := patch.EncodeJSON(next)

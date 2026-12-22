@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -422,6 +423,28 @@ func TestClaudeRunInheritancePointerAcceptsOnlyAccountMoveKeys(t *testing.T) {
 	}
 }
 
+// Every setting kae inherits or carries has a name in claudeRunKindNames: a message
+// leaves out a kind without one.
+func TestClaudeRunSettingKindsNameEverySetting(t *testing.T) {
+	const doc = `{"theme":"dark","hasCompletedOnboarding":true,"lastOnboardingVersion":"2.1.0","mcpServers":{"mcp-one":{"command":"one"}},
+		"projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["mcp-two"]}},
+		"approvedAccountMoves":{"login:11111111-1111-4111-8111-111111111111:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa>login:22222222-2222-4222-8222-222222222222:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":true}}`
+	pointers := claudeRunSettings([]byte(doc), []string{"/work"}, nil)
+	carried, err := claudeRunCarrySettings([]byte(doc), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maps.Copy(pointers, carried.own)
+	for pointer := range pointers {
+		if claudeRunSettingKinds([]string{pointer}, 0).Empty() {
+			t.Errorf("%s has no name", pointer)
+		}
+	}
+	if len(pointers) != len(claudeRunKindNames) {
+		t.Errorf("the document holds %d settings for %d names; give it one of each", len(pointers), len(claudeRunKindNames))
+	}
+}
+
 // A launch beside another running Claude of the account applies what the real home
 // gained or changed since, and is refused only for a setting it withdrew
 // (docs/ADAPTERS.md § Claude shared-config launch).
@@ -650,6 +673,48 @@ func TestClaudeSharedConfigLaunchNamesWhyItCouldNotWrite(t *testing.T) {
 	if !strings.Contains(stderr, want) || strings.Count(stderr, "warning") != 1 || strings.Contains(stderr, home) {
 		t.Errorf("stderr = %q, want one warning with %q", stderr, want)
 	}
+}
+
+// When only the closing record of a launch fails, the settings are in place, so it does
+// not warn; the next launch beside a running Claude closes the record, and a trust
+// removed after that stays removed.
+func TestClaudeSharedConfigLaunchClosesARecordAnEarlierOneLeftOpen(t *testing.T) {
+	app := testApp(t, nil)
+	chdirTo(t, t.TempDir())
+	workspace := claudeRunWorkspaces(t.Context())[0]
+	trust := claudeRunTrustPointer(workspace)
+	writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"projects":{`+mustClaudeRunJSON(t, workspace)+`:{"hasTrustDialogAccepted":true}}}`)
+	home := t.TempDir()
+	private := filepath.Join(home, claudeRunConfigName)
+	launch := func() {
+		t.Helper()
+		_, stderr := captureStderr(t, func() int {
+			if err := app.carryClaudeRunSettings(t.Context(), "side", home); err != nil {
+				t.Error(err)
+			}
+			return constants.ExitOK
+		})
+		if stderr != "" {
+			t.Errorf("stderr = %q, want none", stderr)
+		}
+	}
+	record, writes := writeClaudeRunInheritance, 0
+	t.Cleanup(func() { writeClaudeRunInheritance = record })
+	writeClaudeRunInheritance = func(path string, previous, next claudeRunInheritance) error {
+		if writes++; writes == 2 {
+			return os.ErrPermission
+		}
+		return record(path, previous, next)
+	}
+	launch()
+	assertClaudeRunFields(t, readFile(t, private), map[string]string{trust: "true"})
+	launch()
+	if writes != 3 {
+		t.Errorf("record writes = %d, want the closing one tried again", writes)
+	}
+	writeFile(t, private, "{}")
+	launch()
+	assertClaudeRunFields(t, readFile(t, private), map[string]string{trust: ""})
 }
 
 // addClaudeSharedLink leaves an entry that another launch made first, and a canceled

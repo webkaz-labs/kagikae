@@ -37,7 +37,7 @@ func TestOverviewOneClickHandsOffOpenCodex(t *testing.T) {
 				preview := slices.Contains(request.Args, "--dry-run")
 				raw := switchJSON(preview, true)
 				if desktopOpen && !slices.Contains(request.Args, "--yes") {
-					raw = strings.Replace(raw, `"residents":[`, `"residents":[{"kind":"desktop_app","observed":"running","outcome":"planned"},`, 1)
+					raw = withRunningChatGPT(raw)
 				}
 				return runner.ReadResult{Stdout: []byte(raw)}, nil
 			})

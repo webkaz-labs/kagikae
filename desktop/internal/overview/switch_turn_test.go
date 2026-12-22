@@ -82,8 +82,14 @@ func TestCodexTurnRefusalOffersItsReviewAndTheSwitchWithoutRestart(t *testing.T)
 	type action struct {
 		name                 string
 		restart, keepDesktop bool
+		opened               bool // ChatGPT was opened after the refused switch
 	}
-	actions := []action{{"again", true, false}, {"again keeping ChatGPT", true, true}, {"without restart", false, false}}
+	actions := []action{
+		{"again", true, false, false},
+		{"again keeping ChatGPT", true, true, false},
+		{"again with ChatGPT opened since", true, true, true},
+		{"without restart", false, false, false},
+	}
 	for reason, hint := range codexTurnRefusalHints {
 		for i, act := range actions {
 			t.Run(reason+"/"+act.name, func(t *testing.T) {
@@ -91,7 +97,11 @@ func TestCodexTurnRefusalOffersItsReviewAndTheSwitchWithoutRestart(t *testing.T)
 				updates := make(chan func(), 4)
 				a := switchApp(t, func(_ context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
 					requests <- request
-					return runner.ReadResult{Stdout: []byte(switchJSON(act.restart, act.restart))}, nil
+					raw := switchJSON(act.restart, act.restart)
+					if act.opened {
+						raw = withRunningChatGPT(raw)
+					}
+					return runner.ReadResult{Stdout: []byte(raw)}, nil
 				})
 				a.Reader = nil
 				a.Publish = func(fn func()) { updates <- fn }
@@ -132,6 +142,10 @@ func TestCodexTurnRefusalOffersItsReviewAndTheSwitchWithoutRestart(t *testing.T)
 				previewed := slices.Contains(request.Args, "--dry-run")
 				assertSwitchApplyArgs(t, slices.DeleteFunc(request.Args, func(arg string) bool { return arg == "--dry-run" }), act.restart, act.keepDesktop)
 				receiveUpdate(t, updates)()
+				if act.opened {
+					target.KeepDesktop = false
+					assertChatGPTQuitReviewed(t, a, requests, updates)
+				}
 				view.Frame()
 				if act.restart {
 					if !previewed || a.switchApplying || !a.quickSwitchOpen || a.switchPlan == nil || !a.switchPlan.Confirmed || a.switchPlan.Target != target {

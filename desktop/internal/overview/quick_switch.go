@@ -154,7 +154,7 @@ func (a *App) startOverviewSwitch(key string) {
 func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome) {
 	a.quickSwitchAuto = false
 	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
-	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
+	desktopRunning := chatGPTQuitUnreviewed(target, result)
 	// The CLI's plan does not report whether the current selection is shared or
 	// isolated, so only a list known to be current confirms the mode.
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
@@ -171,7 +171,19 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 		a.showQuickSwitchReviewInOverview()
 	}
 	a.quickSwitchFromManagement = false
-	if desktopRunning {
+	a.reviewChatGPTQuit(target, result)
+}
+
+// chatGPTQuitUnreviewed reports a preview that found ChatGPT running although its
+// target leaves the app alone. The plan names a restart that such a switch skips.
+func chatGPTQuitUnreviewed(target switchTarget, result switchOutcome) bool {
+	return target.KeepDesktop && switchPreviewHasChatGPT(result)
+}
+
+// reviewChatGPTQuit previews an open review again with the quit of a running
+// ChatGPT, which the review then states before Apply.
+func (a *App) reviewChatGPTQuit(target switchTarget, result switchOutcome) {
+	if a.quickSwitchTarget != nil && chatGPTQuitUnreviewed(target, result) {
 		a.quickSwitchTarget.KeepDesktop = false
 		a.previewSwitch()
 	}

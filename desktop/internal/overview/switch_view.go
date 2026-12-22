@@ -294,16 +294,21 @@ func (a *App) switchRecaptureHint(recapture switchRecapture) string {
 	return a.text("switchRecaptureHint")
 }
 
-// switchFailureLabel is the status of a failed switch: its refusal, or that it
-// failed when the CLI says what it left, or unknown.
-func switchFailureLabel(result *switchOutcome, unknown string) string {
-	if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
-		return reason
+// switchFailureText is the status of a failed switch: its refusal, or that it
+// failed when the CLI says what it left, or unknown. carded reports a view that
+// draws switchNextStepView below it.
+func (a *App) switchFailureText(result *switchOutcome, unknown string, carded bool) string {
+	text := a.text("switchFailed")
+	switch {
+	case switchRefusalLabel(result.ErrorCode) != "":
+		text = a.switchReasonText(result, carded)
+	case result.LiveState == "":
+		return a.text(unknown)
 	}
-	if result.LiveState != "" {
-		return "switchFailed"
+	if live := a.switchLiveText(result); live != "" {
+		return a.sentences(text, live)
 	}
-	return unknown
+	return text
 }
 
 // switchLiveText says what a failed shared switch left of the current login. An
@@ -318,20 +323,8 @@ func (a *App) switchLiveText(result *switchOutcome) string {
 	return a.text("switchLive:" + result.LiveState)
 }
 
-// switchStatusText is label's line. carded reports a view that draws
-// switchNextStepView below it.
-func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string {
-	// A failure label comes from the result itself (switchFailureLabel).
-	if result := a.switchResult; result != nil && !a.switchApplying && !result.Confirmed && label == switchFailureLabel(result, "") {
-		text := a.text(label)
-		if label != "switchFailed" {
-			text = a.switchReasonText(result, carded)
-		}
-		if live := a.switchLiveText(result); live != "" {
-			text = a.sentences(text, live)
-		}
-		return text
-	}
+// switchStatusText is label's line, with the elapsed time of a turn wait.
+func (a *App) switchStatusText(c *ui.Context, label string) string {
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
 	}
@@ -348,13 +341,14 @@ func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string 
 
 func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
-	status := func(label string) ui.Element {
-		n := ui.Text(c.Key(switchOperationStatusKey), a.switchStatusText(c, label, true)).Role(ui.RoleStatus)
+	statusLine := func(text string) ui.Element {
+		n := ui.Text(c.Key(switchOperationStatusKey), text).Role(ui.RoleStatus)
 		if statusFocus != nil {
 			n.Focusable().FocusBind(statusFocus, switchOperationStatusKey)
 		}
 		return n
 	}
+	status := func(label string) ui.Element { return statusLine(a.switchStatusText(c, label)) }
 	if a.switchApplying {
 		status(a.switchStageLabel("switchApplying")).Bold()
 	}
@@ -388,17 +382,16 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	if a.canStopSwitchWait() {
 		a.switchWaitActions(c, statusFocus)
 	}
-	if result != nil {
-		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
-			status(reason)
-			if isCodexTurnRefusal(result.ErrorCode) {
-				a.switchTurnRefusalView(c, result, statusFocus)
-			} else if result.offersReview() {
-				ui.Row(c).FillWidth().Children(func() { a.switchReviewAgainAction(c, result, statusFocus) })
-			}
-			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
-			return
+	if result != nil && !result.Confirmed {
+		statusLine(a.switchFailureText(result, "switchUnknown", true))
+		if switchRefusalLabel(result.ErrorCode) == "" {
+			a.switchReasonView(c, result)
 		}
+		a.switchAgainView(c, result, statusFocus)
+		a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
+		return
+	}
+	if result != nil {
 		switch {
 		case applied:
 			// Lead with the applied credential. One help on the status carries the
@@ -416,21 +409,12 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		case result.Confirmed && result.Applied:
 			status("switchIsolatedApplied")
 		default:
-			status(switchFailureLabel(result, "switchUnknown"))
+			status("switchUnknown")
 		}
 		if a.switchStopLate {
 			ui.Text(c, a.text("switchWaitAlreadyEnded")).FillWidth().FontSize(t.Rem(.85))
 		}
-		if !result.Confirmed {
-			a.switchReasonView(c, result)
-			if result.offersReview() {
-				ui.Row(c).FillWidth().Children(func() { a.switchReviewAgainAction(c, result, statusFocus) })
-			}
-			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
-		}
-		if result.Confirmed {
-			a.switchResidentView(c, result, applied && hasReadAction)
-		}
+		a.switchResidentView(c, result, applied && hasReadAction)
 	}
 }
 
@@ -699,27 +683,31 @@ func (a *App) switchReloginShown(key string) bool {
 		shown.Target.Tool+"/"+shown.Target.Account == key
 }
 
-// switchTurnRefusalView explains a Codex switch stopped at its turn check and
-// offers its review again, or the switch without the restart at once.
-func (a *App) switchTurnRefusalView(c *ui.Context, result *switchOutcome, statusFocus *string) {
-	t := c.Theme()
-	ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
-	if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
-		ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
+// switchAgainView offers the review of a failed switch that can pass now. A Codex
+// switch stopped at its turn check also says why, and offers the switch without the
+// restart at once.
+func (a *App) switchAgainView(c *ui.Context, result *switchOutcome, statusFocus *string) {
+	if !result.offersReview() {
+		return
 	}
+	t := c.Theme()
+	turn := isCodexTurnRefusal(result.ErrorCode)
 	effect := a.text("switchNoRestartEffect")
-	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	_, canSwitchDirect := a.switchAgainTarget(false)
+	if turn {
+		ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
+		if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
+			ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
+		}
+		ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		a.switchReviewAgainAction(c, result, statusFocus)
-		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, a.switchWithoutRestart)
+		_, ready := a.switchAgainTarget(result.Target.Restart)
+		a.switchRunAction(c, "switch-review-again", "refresh", a.text("switchReviewAgain"), "", !ready, statusFocus, func() { a.reviewSwitchAgain(statusFocus != nil) })
+		if turn {
+			_, ready := a.switchAgainTarget(false)
+			a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !ready, statusFocus, a.switchWithoutRestart)
+		}
 	})
-}
-
-// switchReviewAgainAction opens the review of a failed switch that can pass now.
-func (a *App) switchReviewAgainAction(c *ui.Context, result *switchOutcome, statusFocus *string) {
-	_, ready := a.switchAgainTarget(result.Target.Restart)
-	a.switchRunAction(c, "switch-review-again", "refresh", a.text("switchReviewAgain"), "", !ready, statusFocus, func() { a.reviewSwitchAgain(statusFocus != nil) })
 }
 
 // switchWaitActions offers, while the CLI waits for Codex turns, to switch now

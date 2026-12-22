@@ -486,6 +486,8 @@ func (a *App) startSwitchPreviewAfter(auto bool, shown *switchOutcome) {
 			}
 			if auto {
 				a.finishQuickSwitchPreview(target, result)
+			} else {
+				a.reviewChatGPTQuit(target, result)
 			}
 		})
 	}()

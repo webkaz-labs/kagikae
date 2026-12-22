@@ -303,16 +303,12 @@ func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 func (a *App) quickSwitchStatus(c *ui.Context) {
 	var target switchTarget
 	status, action := "", "quickSwitchViewResult"
-	reported := "" // the CLI's reason for an unconfirmed result
 	var completed *switchOutcome
 	if a.switchApplying {
 		target, status, action = a.switchRunningTarget, a.switchStageLabel("quickSwitchRunning"), "quickSwitchViewProgress"
 	} else if result := a.switchResult; result != nil {
 		completed = result
-		target, status = result.Target, switchFailureLabel(result, "quickSwitchUnconfirmed")
-		if !result.Confirmed && switchRefusalLabel(result.ErrorCode) == "" {
-			reported = a.switchReasonText(result, false)
-		}
+		target, status = result.Target, "quickSwitchUnconfirmed"
 		if result.Confirmed && result.Applied {
 			status = "quickSwitchApplied"
 			if target.Mode == switchIsolated {
@@ -327,9 +323,12 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	if completed != nil {
 		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
 	}
-	outcome := a.switchStatusText(c, status, false)
-	if reported != "" {
-		outcome = a.joinParts(outcome, a.text("switchReasonReport")+reported)
+	outcome := a.switchStatusText(c, status)
+	if completed != nil && !completed.Confirmed {
+		outcome = a.switchFailureText(completed, status, false)
+		if reason := a.switchReasonText(completed, false); reason != "" && switchRefusalLabel(completed.ErrorCode) == "" {
+			outcome = a.sentences(outcome, a.text("switchReasonReport")+reason)
+		}
 	}
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {

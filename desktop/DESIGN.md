@@ -2121,8 +2121,11 @@ conversations that may stop (`claude_account_choice`) and the Codex turn refusal
 first two need a known `live_state`, since a busy lock can also follow a write. The
 Codex turn refusals keep the offer without it, for an older CLI. The action opens the
 review in Overview with the same target, its restart choice and its consent to quit
-ChatGPT, and reads a new preview; it applies nothing. While that review is open the
-action is unavailable, so a second press starts nothing. No other failure offers it.
+ChatGPT, and reads a new preview; it applies nothing. If a preview of an open review
+finds ChatGPT running while its target leaves the app alone, the review previews again
+with the quit and states it, because the plan names a restart that the first target
+would skip. While that review is open the action is unavailable, so a second press
+starts nothing. No other failure offers it.
 
 The status in Overview adds the CLI's reason to an unconfirmed result, as the details
 do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the

@@ -630,7 +630,7 @@ known global environment. If the global selection is unknown, that icon opens
 a review. Shared Codex switches wait for running turns. Managed-daemon terminals
 can reconnect to the same conversation. During the wait, **Switch now without
 restarting** and **Stop switch** end it. A switch stopped at the turn check
-explains why and offers **Try again** and **Switch without restarting**. Without
+explains why and offers **Review switch again** and **Switch without restarting**. Without
 the restart, the managed daemon and ChatGPT keep running, and their open sessions
 keep the previous account until they restart. An open ChatGPT app prompts for confirmation before
 it quits and reopens. Open Switch options from the account details to choose
@@ -764,7 +764,7 @@ completion. OS session ending cannot be prevented. Apply has no read-only 20-sec
 When a shared switch fails, the result says what it left: the current login was not
 changed, or it was put back from the backup. When the CLI does not say, as with an older
 CLI, a timeout or an unreadable report, the app says that it could not confirm this;
-check the CLI state before deciding the next action. There is no automatic retry. If
+check with `kae status` before deciding the next action. There is no automatic retry. If
 another kae operation held a lock, or an open conversation stopped the switch, the result
 offers **Review switch again**. It reads a new plan and opens the review in Overview;
 nothing is applied until you confirm there. For a lock this needs a CLI that says what

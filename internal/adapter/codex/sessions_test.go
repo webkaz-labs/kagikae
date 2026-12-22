@@ -197,7 +197,7 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 		// The server's count of running turns decides over what could not be read.
 		{"count 0 over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, true, "0"},
 		{"count 0 with an unreadable thread", []string{"unknown", "idle"}, "", false, true, "0"},
-		{"count 0 with a system error whose turns are refused", []string{"systemError"}, "!", false, true, "0"},
+		{"count 0 with a system error whose turns would be refused", []string{"systemError"}, "!", false, true, "0"},
 		{"count 0 with an active thread", []string{"new flag"}, "", true, true, "0"},
 		{"count 0 without a thread list", []string{"!"}, "", false, false, "0"},
 		{"count 1 with idle threads", []string{"idle"}, "", true, true, "1"},
@@ -231,6 +231,7 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 			}
 			replies := []string{`{"id":1,"result":{}}`, "", listReply(2, 0)}
 			id, stopped := 3, false
+			var systemErrors []string
 			for i, kind := range tc.threads {
 				if kind == "!" {
 					replies[2] = `{"id":2,"error":{"code":-32000,"message":"x"}}`
@@ -251,17 +252,11 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 					stopped = true
 					break
 				}
-				if kind != "systemError" {
-					continue
+				if kind == "systemError" {
+					systemErrors = append(systemErrors, ids[i])
 				}
-				want = append(want, turnsRequest(id, ids[i]))
-				if tc.turns == "!" {
-					replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
-				} else {
-					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
-				}
-				id++
 			}
+			counted := tc.count == "0" || tc.count == "1"
 			if !stopped {
 				gauges := `{"name":"core.threads.live","value":1}`
 				if tc.count != "" {
@@ -273,13 +268,27 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 				}
 				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"server/diagnostics","params":{}}`, id))
 				replies = append(replies, reply)
+				id++
+				// Turns are asked for only without a usable count.
+				if counted {
+					systemErrors = nil
+				}
+				for _, thread := range systemErrors {
+					want = append(want, turnsRequest(id, thread))
+					if tc.turns == "!" {
+						replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
+						break
+					}
+					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
+					id++
+				}
 			}
 			var observed TurnObservation
 			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
 				observed = ObserveRunningTurns(context.Background(), dial, socket, "test")
 				return SessionObservation{}
 			})
-			if observed.Active != tc.wantActive || observed.Verified != tc.wantVerify || observed.Unsupported != (tc.turns == "!") {
+			if observed.Active != tc.wantActive || observed.Verified != tc.wantVerify || observed.Unsupported != (tc.turns == "!" && !counted) {
 				t.Fatalf("observed %+v, want active=%v verified=%v", observed, tc.wantActive, tc.wantVerify)
 			}
 		})

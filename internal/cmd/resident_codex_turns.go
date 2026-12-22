@@ -44,7 +44,10 @@ type codexTurnCheck struct {
 	peer *codexTurnPeer
 	// seen is whether this run found a socket. One that disappears afterwards
 	// does not show that its daemon's turns ended.
-	seen             bool
+	seen bool
+	// unmanaged is whether the last status answer named a server that is not
+	// PID-managed.
+	unmanaged        bool
 	warnedOriginator bool
 	saidUnreadable   bool
 	// waited is whether an active turn held the switch.
@@ -163,7 +166,7 @@ func (app *App) attemptCodexTurns(ctx context.Context, check *codexTurnCheck) (a
 		if status != "" {
 			return false, codexTurnUnreadable
 		}
-		generation, identified := app.identifyCodexDaemon(ctx, check.spec, socket)
+		generation, identified := app.identifyCodexDaemon(ctx, check, socket)
 		if identified != codexTurnRead {
 			return false, identified
 		}
@@ -212,7 +215,10 @@ func codexPIDGeneration(socket, path string) string {
 
 // identifyCodexDaemon returns the process generation of the PID-managed daemon
 // that upstream reports at socket, read with codexTurnRead only.
-func (app *App) identifyCodexDaemon(ctx context.Context, spec adapter.DaemonSpec, socket string) (string, codexTurnAttempt) {
+func (app *App) identifyCodexDaemon(ctx context.Context, check *codexTurnCheck, socket string) (string, codexTurnAttempt) {
+	spec := check.spec
+	unmanagedBefore := check.unmanaged
+	check.unmanaged = false
 	ctx, cancel := context.WithTimeout(ctx, codexTurnVersionLimit)
 	defer cancel()
 	generation := func(path string) string { return codexPIDGeneration(socket, path) }
@@ -229,7 +235,13 @@ func (app *App) identifyCodexDaemon(ctx context.Context, spec adapter.DaemonSpec
 	}
 	reported, path, unmanaged := codex.ManagedPIDDaemonStatus([]byte(out), spec)
 	if unmanaged {
-		return "", codexTurnRefused
+		// Upstream reads the PID record after it has reached the socket, so a daemon
+		// that stops in between looks unmanaged once.
+		check.unmanaged = true
+		if unmanagedBefore {
+			return "", codexTurnRefused
+		}
+		return "", codexTurnUnreadable
 	}
 	if reported == "" || !sameSocket(reported, spec.Socket) {
 		return "", codexTurnUnreadable

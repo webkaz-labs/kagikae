@@ -90,12 +90,14 @@ type sessionRead struct {
 	totalLimit, threads, pages int
 	includeParents             bool
 	project                    func(raw []byte, want string) (Session, bool)
-	// turnsFor selects the threads whose recent turns are read; nil reads none.
+	// turnsFor selects the threads whose recent turns are read, each after its
+	// status or, with countTurns, after the count; nil reads none.
 	turnsFor func(Session) bool
 	// stop ends the observation early once a row settles it; nil reads all.
 	stop func(Session) bool
 	// countTurns declares experimentalApi and, after the threads, reads the
-	// server's count of running turns, unless stop ended the observation.
+	// server's count of running turns, unless stop ended the observation. The
+	// turns are then read only without a usable count.
 	countTurns bool
 }
 
@@ -227,6 +229,18 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		if json.Unmarshal(init.result, &initialized) != nil {
 			return errSessionShape
 		}
+		readTurns := func(row *Session) error {
+			raw, err := call("thread/turns/list", struct {
+				ThreadID      string `json:"threadId"`
+				ItemsView     string `json:"itemsView"`
+				SortDirection string `json:"sortDirection"`
+				Limit         int    `json:"limit"`
+			}{row.ThreadID, "notLoaded", "desc", sessionTurnLimit}, nil)
+			if err == nil {
+				row.Turns, row.TurnsRead = projectTurns(raw.result)
+			}
+			return err
+		}
 		before := [][]byte{[]byte(`{"jsonrpc":"2.0","method":"initialized"}`)}
 		readThreads := func() error {
 			cursor := ""
@@ -283,21 +297,10 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 					} else {
 						report.State = constants.SessionPartial
 					}
-					if readErr == nil && read.turnsFor != nil && read.turnsFor(row) {
+					if readErr == nil && !read.countTurns && read.turnsFor != nil && read.turnsFor(row) {
 						// A turn read the server does not support or answers badly
 						// leaves this row's turns unread, not the observation.
-						raw, turnsErr := call("thread/turns/list", struct {
-							ThreadID      string `json:"threadId"`
-							ItemsView     string `json:"itemsView"`
-							SortDirection string `json:"sortDirection"`
-							Limit         int    `json:"limit"`
-						}{thread, "notLoaded", "desc", sessionTurnLimit}, nil)
-						if errors.Is(turnsErr, errSessionUnsupported) {
-							report.unsupported = true
-						}
-						if turnsErr == nil {
-							row.Turns, row.TurnsRead = projectTurns(raw.result)
-						} else if ctx.Err() != nil || !errors.Is(turnsErr, errSessionShape) {
+						if turnsErr := readTurns(&row); turnsErr != nil && (ctx.Err() != nil || !errors.Is(turnsErr, errSessionShape)) {
 							report.Sessions = append(report.Sessions, row)
 							return turnsErr
 						}
@@ -335,9 +338,21 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		} else if !errors.Is(countErr, errSessionShape) {
 			return countErr
 		}
-		return err
+		if err != nil || report.activeTurns != nil {
+			return err
+		}
+		for i := range report.Sessions {
+			if row := &report.Sessions[i]; read.turnsFor(*row) {
+				if err := readTurns(row); err != nil {
+					// Without this thread's turns the threads show nothing.
+					unsupported = errors.Is(err, errSessionUnsupported)
+					return err
+				}
+			}
+		}
+		return nil
 	})
-	report.unsupported = report.unsupported || unsupported
+	report.unsupported = unsupported
 	if err != nil {
 		switch {
 		case unsupported && !report.listed:

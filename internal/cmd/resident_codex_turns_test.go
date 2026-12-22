@@ -101,7 +101,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 			if !strings.Contains(msg, `"threadId":"broken-thread"`) || !strings.Contains(msg, `"itemsView":"notLoaded"`) {
 				t.Errorf("unexpected thread/turns/list parameters: %s", msg)
 			}
-			_ = p.Send(wsrpctest.Text(`{"id":5,"result":{"data":[{"status":"failed","completedAt":100}]}}`))
+			_ = p.Send(wsrpctest.Text(`{"id":6,"result":{"data":[{"status":"failed","completedAt":100}]}}`))
 		case strings.Contains(msg, `"method":"thread/read"`):
 			if !strings.Contains(msg, `"threadId":"fixture-thread","includeTurns":false`) {
 				t.Errorf("unexpected thread/read parameters: %s", msg)
@@ -208,7 +208,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		wantScans         int32
 		wantStatusQueries int
 	}{
-		{name: "unmanaged", reason: constants.CodexTurnStatusUnavailable, unknownOwner: true},
+		{name: "unmanaged", reason: constants.CodexTurnStatusUnavailable, unknownOwner: true, wantStatusQueries: 2},
 		{name: "no codex command", reason: constants.CodexTurnStatusUnavailable, noCommand: true},
 		{name: "unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`},
 		// A list that never ends stays unreadable, so the check repeats it until its limit.
@@ -220,7 +220,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "late active among unreadable", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["bad/id","fixture-thread"]}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late running count", reason: constants.CodexTurnStarted, count: "1", wantScans: 2, wantStatusQueries: 2},
-		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 2},
+		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 3},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
 		{name: "late deadline", reason: constants.CodexTurnStatusUnavailable, lateDeadline: true, wantScans: 1, wantStatusQueries: 2},
 		// Neither a connection that keeps reaching another process nor a daemon that
@@ -244,7 +244,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				f.app.codexTurnUnreadableTimeout = test.unreadableFor
 				f.app.codexTurnPollInterval = time.Nanosecond
 			}
-			if test.repeats {
+			if test.repeats || test.unknownOwner || test.lateStatusFailure {
 				f.app.codexTurnPollInterval = time.Nanosecond
 			}
 			if test.lateDeadline || test.repeats {
@@ -300,7 +300,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 					// With lateDeadline the final check's own limit is the shorter one.
 					finalDeadline = deadline
 				}
-				if test.unknownOwner || (test.lateStatusFailure && statusCalls == 2) {
+				if test.unknownOwner || (test.lateStatusFailure && statusCalls >= 2) {
 					return `{"status":"running","backend":null,"socketPath":"/fixture"}`, 0
 				}
 				if test.unidentified && statusCalls >= 2 {
@@ -396,7 +396,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				if statusCalls < 3 {
 					t.Fatalf("identified the daemon %d times, want the final check repeated", statusCalls)
 				}
-			} else if late && statusCalls != test.wantStatusQueries {
+			} else if (late || test.unknownOwner) && statusCalls != test.wantStatusQueries {
 				t.Fatalf("ran %d management status queries, want %d", statusCalls, test.wantStatusQueries)
 			}
 			if test.lateDeadline && !expiredFinalDial {
@@ -416,6 +416,8 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 		dropped = "dropped"
 		idle    = "idle"
 		active  = "active"
+		// What upstream reports of a server that is not PID-managed.
+		unmanaged = `{"status":"running","backend":null,"socketPath":"/fixture"}`
 	)
 	for _, tc := range []struct {
 		name string
@@ -424,11 +426,14 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 		stages []operationStage
 		// perScan is how far the clock moves with each scan.
 		perScan time.Duration
+		// answers replace the first answers of the daemon's status command.
+		answers []string
 	}{
-		{"first read", []string{dropped, idle, idle}, []operationStage{codexTurnChecked}, 0},
-		{"final read", []string{idle, dropped, idle}, []operationStage{codexTurnChecked}, 0},
-		{"verified read restarts the limit", []string{dropped, active, dropped, idle, idle}, []operationStage{codexTurnWaiting, codexTurnChecked}, 0},
-		{"unread for five seconds", []string{dropped, dropped, dropped, idle, idle}, []operationStage{codexTurnChecked}, 3 * time.Second},
+		{"first read", []string{dropped, idle, idle}, []operationStage{codexTurnChecked}, 0, nil},
+		{"final read", []string{idle, dropped, idle}, []operationStage{codexTurnChecked}, 0, nil},
+		{"verified read restarts the limit", []string{dropped, active, dropped, idle, idle}, []operationStage{codexTurnWaiting, codexTurnChecked}, 0, nil},
+		{"unread for five seconds", []string{dropped, dropped, dropped, idle, idle}, []operationStage{codexTurnChecked}, 3 * time.Second, nil},
+		{"unidentified at first", []string{idle, idle}, []operationStage{codexTurnChecked}, 0, []string{unmanaged, "", unmanaged}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
@@ -462,6 +467,18 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 				}
 				return true
 			})
+			query, answers := f.app.daemonStatusQuery, tc.answers
+			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
+				if len(answers) == 0 {
+					return query(ctx, env, name, args...)
+				}
+				out := answers[0]
+				answers = answers[1:]
+				if out == "" {
+					return "", 1
+				}
+				return out, 0
+			}
 			f.stubRestart(t, f.restartTo(t))
 			// deadlines are those of the wait's own dials, one per scan.
 			var deadlines []time.Time

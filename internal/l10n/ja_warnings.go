@@ -200,6 +200,7 @@ var jaWarnings = map[string]string{
 
 	"the live %s login kae declined to adopt is kept in backup %s, but it mixes two accounts, so do not add it as an account; an account whose login was overwritten may need a fresh %s login": "kae が取り込みを見送った現在の %[1]s のログインはバックアップ %[2]s に残しましたが、2 つのアカウントが混ざっているため、アカウントとして登録しないでください。ログインを上書きされたアカウントは、%[3]s に改めてログインする必要があるかもしれません。",
 
+	"the saved login has expired or expires soon, and kae run codex %s has a newer login of its own, so codex may ask you to sign in; %s":               "保存済みのログインは期限切れか期限間近で、kae run codex %[1]s にはそれより新しい専用のログインがあります。そのため、Codex がサインインを求めることがあります。%[2]s",
 	"snapshot %s/%s holds a later %s login of the same account than the live store":                                                                     "スナップショット %[1]s/%[2]s には、現在のストアより新しい、同じアカウントの %[3]s のログインがあります",
 	"snapshot %s/%s holds a later %s credential than the live store, and %s's refresh token rotates single-use, so the live copy can no longer refresh": "スナップショット %[1]s/%[2]s には現在のストアより新しい %[3]s の認証情報があり、%[4]s のリフレッシュトークンは 1 回限りで更新されるため、現在のコピーはもうリフレッシュできません",
 

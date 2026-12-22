@@ -131,6 +131,12 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 		if err != nil {
 			continue // unsupported platform or refused layout; other checks report it
 		}
+		if app.liveLoginOfAnotherOwner(ctx, be, acc, specs) {
+			checks = append(checks, adapter.Check{
+				Tool: tool, Code: constants.CheckIdentityDrift, Status: constants.StatusWarn,
+				Message: otherOwnerMessage(tool, active),
+			})
+		}
 		for _, sp := range specs {
 			if !sp.IdentityOnly {
 				continue
@@ -166,6 +172,40 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 		}
 	}
 	return checks
+}
+
+// liveLoginOfAnotherOwner reports whether the live credential names another owner than
+// acc's snapshot, for a tool whose credential names its owner itself (loginDater); it has
+// no identity-only artifact. An owner kae cannot read on either side is not a finding.
+func (app *App) liveLoginOfAnotherOwner(ctx context.Context, be secret.Backend, acc account.Account, specs []artifact.Spec) bool {
+	if _, ok := loginDaterFor(acc.Tool); !ok {
+		return false
+	}
+	values, _, err := readLiveValues(ctx, app.Env.Keychain(), specs)
+	return err == nil && liveOwnerDiffers(ctx, be, acc.Tool, specs, acc, values)
+}
+
+// selectedLoginOfAnotherOwner is liveLoginOfAnotherOwner for kae status, which resolves
+// neither the backend nor the artifacts itself.
+func (app *App) selectedLoginOfAnotherOwner(ctx context.Context, acc account.Account) bool {
+	if _, ok := loginDaterFor(acc.Tool); !ok {
+		return false
+	}
+	be, err := app.secretBackend()
+	if err != nil {
+		return false
+	}
+	ad, err := adapter.ForTool(acc.Tool)
+	if err != nil {
+		return false
+	}
+	specs, err := ad.Artifacts(ctx, app.Env)
+	return err == nil && app.liveLoginOfAnotherOwner(ctx, be, acc, specs)
+}
+
+func otherOwnerMessage(tool, accountName string) message {
+	return msgf("account %s: the live %s login is another account's, so something outside kae signed in; to go back to %s, run: kae use %s %s (its backup keeps the other login); to register that login instead, run: kae add --no-login %s <account>",
+		accountName, tool, accountName, tool, accountName, tool)
 }
 
 // identityArtifactDiffers compares a live identity with a usable recorded object

@@ -217,6 +217,9 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			if ts.Account != nil && app.statusRowIsRealHome(tool, pinnedAccounts, st) {
 				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now, selected.ClaudeIdentityDigest)
 				ts.LiveCredential, ts.LiveReloginBy = live.State, stampOrEmpty(live.ReloginBy)
+				if app.selectedLoginOfAnotherOwner(liveCtx, selected) {
+					ts.Warnings = append(ts.Warnings, otherOwnerMessage(tool, selected.Name))
+				}
 			}
 		}
 		report.Tools = append(report.Tools, ts)

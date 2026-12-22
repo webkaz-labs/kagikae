@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
@@ -541,7 +542,25 @@ func (app *App) switchFreshnessOf(ctx context.Context, be secret.Backend, acc ac
 	if err != nil {
 		return switchFreshness{}
 	}
+	if w.Empty() && acc.Tool == constants.ToolCodex {
+		w = app.codexRunLoginNewer(ctx, be, acc, active)
+	}
 	return switchFreshness{warning: w, stale: !w.Empty() && state == constants.CredentialStale}
+}
+
+// codexRunLoginNewer warns that the account's shared-config runs hold a later login than
+// the snapshot, once the snapshot's access token has expired or is due for renewal.
+func (app *App) codexRunLoginNewer(ctx context.Context, be secret.Backend, acc account.Account, active bool) message {
+	saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(acc.Tool))
+	if !ok {
+		return message{}
+	}
+	due := codex.Codex{}.ManagedLoginRefreshStart(saved)
+	if due.IsZero() || app.Now().Before(due) || !laterLogin(acc.Tool, app.readCodexSharedRunLogin(ctx, acc.Name), saved) {
+		return message{}
+	}
+	return msgf("the saved login has expired or expires soon, and kae run codex %s has a newer login of its own, so codex may ask you to sign in; %s",
+		acc.Name, accountLoginRemedy(acc.Tool, acc.Name, app.loginRoute(acc.Tool, active)))
 }
 
 // withFreshness appends each result's freshness warning to its warnings and returns

@@ -50,6 +50,14 @@ func (Codex) CompareOwner(recorded, live []byte) adapter.OwnerVerdict {
 	return adapter.OwnerUnknown
 }
 
+// NamesWorkspace reports whether payload is one owner's ChatGPT login that names its
+// workspace. CompareOwner answers Same for equal users whatever the workspaces are when
+// either side names none.
+func (Codex) NamesWorkspace(payload []byte) bool {
+	owner, ok := ownerOf(payload)
+	return ok && owner.workspace != ""
+}
+
 // MatchRefreshTokens compares nonempty refresh tokens from verified login files.
 func (Codex) MatchRefreshTokens(left, right []byte) (same, comparable bool) {
 	a, _ := readRefreshToken(left)

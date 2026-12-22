@@ -17,8 +17,8 @@ import (
 // only copy that could still refresh — reported as success, with every offline check
 // green, until the tool fails up to an access token's ~8h later. docs/ROADMAP.md
 // § Every credential copy owns the design; this file is the two restore paths' share
-// of it, and both of them order copies with the same `supersedes`. For codex an older
-// copy only may be unable to refresh, so both ask laterLogin instead.
+// of it, and both of them order copies with the same `supersedes`. Whether codex's older
+// copy still refreshes is unmeasured, so for codex both ask laterLogin instead.
 //
 // The two paths answer differently on purpose. `kae run -s` **skips** the restore
 // where it copied a codex or claude login (on macOS a claude child runs on the
@@ -210,9 +210,12 @@ func (app *App) restoreWouldKillNewerLogin(ctx context.Context, be secret.Backen
 	if !recaptured || meta.ActiveBefore[plan.Tool] != plan.Account {
 		return false
 	}
-	if !rotatesSingleUse(plan.Tool) {
+	if _, ok := loginDaterFor(plan.Tool); ok {
 		before, _ := backupCredential(be, meta, plan.Tool)(ctx)
 		return laterLogin(plan.Tool, app.liveCredential(ctx, plan.Tool, plan.Specs), before)
+	}
+	if !rotatesSingleUse(plan.Tool) {
+		return false
 	}
 	recorded := readRecordedCredential(ctx, be, meta, plan.Tool)
 	if !recorded.Orderable() {
@@ -259,8 +262,11 @@ func (app *App) warnRestoringSupersededCredential(ctx context.Context, be secret
 		if accountName == "" {
 			continue
 		}
-		if !rotatesSingleUse(tool) {
+		if _, ok := loginDaterFor(tool); ok {
 			app.warnRestoringEarlierLogin(ctx, be, meta, preID, tool, accountName, current[tool])
+			continue
+		}
+		if !rotatesSingleUse(tool) {
 			continue
 		}
 		recorded := readRecordedCredential(ctx, be, meta, tool)

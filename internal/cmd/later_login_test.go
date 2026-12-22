@@ -4,22 +4,29 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
 // datedLogin is a codex login of the workspace account, whose access token ends after d
 // and whose last_refresh, when refreshed is not zero, is that long after the app's time.
 func datedLogin(app *App, account, refresh string, d, refreshed time.Duration) string {
+	return datedLoginOfUser(app, account, conflictUser(account), refresh, d, refreshed)
+}
+
+// datedLoginOfUser is datedLogin for user, naming no workspace when account is "".
+func datedLoginOfUser(app *App, account, user, refresh string, d, refreshed time.Duration) string {
 	claims, _ := json.Marshal(map[string]any{
 		"exp":                         expiryIn(app, d).Unix(),
-		"https://api.openai.com/auth": map[string]any{"chatgpt_account_id": account, "chatgpt_user_id": conflictUser(account)},
+		"https://api.openai.com/auth": map[string]any{"chatgpt_account_id": account, "chatgpt_user_id": user},
 	})
 	access := "eyJhbGciOiJub25lIn0." + base64.RawURLEncoding.EncodeToString(claims) + "."
-	login := codexChatGPTLogin("chatgpt", workspaceToken(account), access, refresh, account)
+	login := codexChatGPTLogin("chatgpt", ownerToken(account, user, conflictEmail), access, refresh, account)
 	if refreshed != 0 {
 		login = strings.TrimSuffix(login, "}") + `,"last_refresh":"` + expiryIn(app, refreshed).UTC().Format(time.RFC3339) + `"}`
 	}
@@ -32,6 +39,9 @@ func TestLaterLogin(t *testing.T) {
 		return datedLogin(app, account, refresh, d, refreshed)
 	}
 	old := login(conflictAcctMain, "rt-old", time.Hour, time.Minute)
+	unnamed := func(refresh string, d, refreshed time.Duration) string {
+		return datedLoginOfUser(app, "", conflictUser(conflictAcctMain), refresh, d, refreshed)
+	}
 	for _, tc := range []struct {
 		name, tool, later, earlier string
 		want                       bool
@@ -41,6 +51,9 @@ func TestLaterLogin(t *testing.T) {
 		{"earlier expiry", "codex", login(conflictAcctMain, "rt-new", time.Minute, 2*time.Minute), old, false},
 		{"another account", "codex", login(conflictAcctSide, "rt-new", 2*time.Hour, 2*time.Minute), old, false},
 		{"unknown owner", "codex", codexAuthAt(app, 2*time.Hour), old, false},
+		{"later one names no workspace", "codex", unnamed("rt-new", 2*time.Hour, 2*time.Minute), old, false},
+		{"earlier one names no workspace", "codex", login(conflictAcctMain, "rt-new", 2*time.Hour, 2*time.Minute), unnamed("rt-old", time.Hour, time.Minute), false},
+		{"neither names a workspace", "codex", unnamed("rt-new", 2*time.Hour, 2*time.Minute), unnamed("rt-old", time.Hour, time.Minute), false},
 		{"no refresh token", "codex", login(conflictAcctMain, "", 2*time.Hour, 2*time.Minute), old, false},
 		{"refreshed before", "codex", login(conflictAcctMain, "rt-new", 2*time.Hour, time.Second), old, false},
 		{"refresh time on one side", "codex", login(conflictAcctMain, "rt-new", 2*time.Hour, 0), old, true},
@@ -147,6 +160,50 @@ func TestOlderLiveCodexLoginLeavesTheSnapshot(t *testing.T) {
 			wantLogins(t, app, tc.live, "rt-main-new", "rt-side-old")
 			if !strings.Contains(stderr, "snapshot codex/main holds a later codex login of the same account than the live store") {
 				t.Errorf("said %q", stderr)
+			}
+		})
+	}
+}
+
+// An older codex login may still refresh, so what is about to overwrite it keeps it.
+func TestDeclinedOlderCodexLoginIsKept(t *testing.T) {
+	older := func(app *App) string { return loginOf(app, "main", "older", time.Minute) }
+	for _, tc := range []struct {
+		name, reason string
+		run          func(*testing.T, *App) int
+	}{
+		{"kae run -s", constants.BackupReasonRunUnattributable, func(t *testing.T, app *App) int {
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				writeFile(t, codexAuthFile(app), older(app))
+				return 0, nil
+			})
+			return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", []string{"codex"})
+		}},
+		{"kae use", constants.BackupReasonSwitch, func(t *testing.T, app *App) int {
+			writeFile(t, codexAuthFile(app), older(app))
+			return runSwitch(context.Background(), app, commonOpts{Format: formatText, NoRestart: true}, constants.ToolCodex, "side")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := laterLoginApp(t, "main")
+			code, out, stderr := captureBoth(t, func() int { return tc.run(t, app) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			metas, err := backup.List(app.Paths.BackupsDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(metas, func(meta backup.Meta) bool { return meta.Reason == tc.reason })
+			if i < 0 {
+				t.Fatalf("no backup of reason %s in %+v: %s", tc.reason, metas, stderr)
+			}
+			if kept, _ := backupCredential(testBackend(t, app), metas[i], constants.ToolCodex)(context.Background()); !strings.Contains(string(kept), "rt-main-older") {
+				t.Errorf("backup %s holds %s", metas[i].ID, kept)
+			}
+			if want := "the older live codex login is kept in backup " + metas[i].ID + "; to go back to it, run: kae rollback --to " + metas[i].ID; !strings.Contains(stderr, want) || strings.Contains(stderr, "kae add") {
+				t.Errorf("want %q and no kae add: %s", want, stderr)
+			}
+			if saved := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); !strings.Contains(saved, "rt-main-old\"") {
+				t.Errorf("the snapshot holds %s", saved)
 			}
 		})
 	}

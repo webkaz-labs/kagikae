@@ -741,7 +741,7 @@ func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
 	for _, plan := range copied {
 		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan, recaptured[plan.Tool]) {
 			// Warned before the write it replaces, as every warning on this path is.
-			if !rotatesSingleUse(plan.Tool) {
+			if _, ok := loginDaterFor(plan.Tool); ok {
 				warnf("%s refreshed its login during the run and %s/%s was already the active account, so the live %s login stays as the child left it; backup %s holds the older one, which %s may be unable to refresh",
 					plan.Tool, plan.Tool, plan.Account, plan.Tool, meta.ID, plan.Tool)
 				continue
@@ -1260,17 +1260,16 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			declined = append(declined, declinedRecapture{plan, outsideLoginReason(plan.Tool, plan.Account), declinedOneAccount})
 			continue
 		}
-		if why, preserve := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
-			if preserve {
-				// kae cannot order the two copies, so it may neither say the live one is
-				// finished nor let the restore below take it. Same treatment as an
-				// unattributable copy: back it up and name it.
-				declined = append(declined, declinedRecapture{plan, why, declinedOneAccount})
+		if why, kind := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, plan.Meta, values); !why.Empty() {
+			if kind == declinedWorthless {
+				// No backup for this one: there is nothing to keep.
+				warnSnapshotUnchanged(plan.Tool, plan.Account, why)
 				continue
 			}
-			// No backup for this one: what it declines is a tombstone or a provably older
-			// credential, so there is nothing to keep.
-			warnSnapshotUnchanged(plan.Tool, plan.Account, why)
+			// kae cannot order the two copies, or the older one may still refresh, so it may
+			// neither say the live one is finished nor let the restore below take it. Same
+			// treatment as an unattributable copy: back it up and name it.
+			declined = append(declined, declinedRecapture{plan, why, kind})
 			continue
 		}
 		if credentialConflicted(plan.Tool, plan.Specs, values) {

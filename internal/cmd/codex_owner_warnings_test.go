@@ -9,6 +9,8 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // A switch says when the account's own runs hold the newer login, only once the saved one
@@ -131,6 +133,48 @@ func TestAnOpenRunIsNoLoginOutsideKae(t *testing.T) {
 	// The lock is free again: the same difference is now a login outside kae.
 	writeFile(t, codexAuthFile(app), loginOf(app, "side", "new", time.Hour))
 	wantAnotherOwner(t, app, true)
+}
+
+// afterGet runs after once, after the first read of the backend.
+type afterGet struct {
+	secret.Backend
+	after func()
+}
+
+func (b *afterGet) Get(ctx context.Context, ref string) ([]byte, bool, error) {
+	data, found, err := b.Backend.Get(ctx, ref)
+	if after := b.after; after != nil {
+		b.after = nil
+		after()
+	}
+	return data, found, err
+}
+
+// A kae command that ends between the reads of doctor leaves a difference that is gone
+// once its lock is free.
+func TestADifferenceThatAnotherCommandEndedIsNotReported(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		ends  func(*testing.T, *App)
+		found int
+	}{
+		{"the run restored the login", func(t *testing.T, app *App) { writeFile(t, codexAuthFile(app), loginOf(app, "main", "old", time.Hour)) }, 0},
+		{"the switch recorded the account", func(t *testing.T, app *App) {
+			if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolCodex] = "side" }); err != nil {
+				t.Fatal(err)
+			}
+		}, 0},
+		{"nothing changed", func(*testing.T, *App) {}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := laterLoginApp(t, "main")
+			writeFile(t, codexAuthFile(app), loginOf(app, "side", "new", time.Hour))
+			be := &afterGet{Backend: testBackend(t, app), after: func() { tc.ends(t, app) }}
+			if checks := app.identityDriftChecks(context.Background(), be, ""); len(checks) != tc.found {
+				t.Errorf("doctor: %+v, want %d", checks, tc.found)
+			}
+		})
+	}
 }
 
 func TestStatusReadsEachSnapshotOnce(t *testing.T) {

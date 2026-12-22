@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -132,7 +133,7 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 		if err != nil {
 			continue // unsupported platform or refused layout; other checks report it
 		}
-		if app.liveLoginOfAnotherOwner(ctx, be, acc, specs) {
+		if app.liveLoginOfAnotherOwner(ctx, be, active, acc, specs) {
 			checks = append(checks, adapter.Check{
 				Tool: tool, Code: constants.CheckIdentityDrift, Status: constants.StatusWarn,
 				Message: otherOwnerMessage(tool, active),
@@ -176,22 +177,30 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 }
 
 // liveLoginOfAnotherOwner reports whether the live credential names another owner than
-// acc's snapshot, for a tool whose credential names its owner itself (loginDater); it has
+// acc, the snapshot of the active account, for a tool whose credential names its owner itself (loginDater); it has
 // no identity-only artifact. An owner kae cannot read on either side is not a finding, and
 // nor is a difference while a kae process holds the tool: a kae run -s keeps its own
-// account live until its restore. The lock is looked at only then, and never waited for.
-func (app *App) liveLoginOfAnotherOwner(ctx context.Context, be secret.Backend, acc account.Account, specs []artifact.Spec) bool {
+// account live until its restore. The lock is looked at only then, and never waited for;
+// once it is free, state.json and the live login are read again, because the process that
+// held it can have ended since the first read.
+func (app *App) liveLoginOfAnotherOwner(ctx context.Context, be secret.Backend, active string, acc account.Account, specs []artifact.Spec) bool {
 	if _, ok := loginDaterFor(acc.Tool); !ok {
 		return false
 	}
-	values, _, err := readLiveValues(ctx, app.Env.Keychain(), specs)
-	return err == nil && liveOwnerDiffers(ctx, be, acc.Tool, specs, acc, values) &&
-		!lock.ExistingWriter(app.Paths.LocksDir(), acc.Tool)
+	differs := func(ctx context.Context) bool {
+		values, _, err := readLiveValues(ctx, app.Env.Keychain(), specs)
+		return err == nil && liveOwnerDiffers(ctx, be, acc.Tool, specs, acc, values)
+	}
+	if !differs(ctx) || lock.ExistingWriter(app.Paths.LocksDir(), acc.Tool) {
+		return false
+	}
+	st, err := app.loadState()
+	return err == nil && st.Active[acc.Tool] == active && differs(keychain.WithReadCache(ctx))
 }
 
 // selectedLoginOfAnotherOwner is liveLoginOfAnotherOwner for kae status, which resolves
 // neither the backend nor the artifacts itself.
-func (app *App) selectedLoginOfAnotherOwner(ctx context.Context, acc account.Account) bool {
+func (app *App) selectedLoginOfAnotherOwner(ctx context.Context, active string, acc account.Account) bool {
 	if _, ok := loginDaterFor(acc.Tool); !ok {
 		return false
 	}
@@ -205,7 +214,7 @@ func (app *App) selectedLoginOfAnotherOwner(ctx context.Context, acc account.Acc
 		return false
 	}
 	specs, err := ad.Artifacts(ctx, app.Env)
-	return err == nil && app.liveLoginOfAnotherOwner(ctx, be, acc, specs)
+	return err == nil && app.liveLoginOfAnotherOwner(ctx, be, active, acc, specs)
 }
 
 func otherOwnerMessage(tool, accountName string) message {

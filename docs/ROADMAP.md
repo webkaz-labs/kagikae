@@ -2436,6 +2436,17 @@ Alongside the slices:
 
 ## Hardening backlog — daily-use robustness
 
+- **A launch from a workspace that turns an MCP server off can stop beside one that
+  uses it** (recorded 2026-12-22). A shared-config configuration serves every
+  workspace, so a server added from one workspace makes a launch from another that
+  turns it off return `lock_busy` ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config
+  launch). Copying each workspace's list of disabled servers would end that, but needs
+  its own design: older kae versions refuse an unknown kind of inheritance record, and
+  without records a server turned on again would stay off. The lists must also merge
+  by name with the private ones, and which workspace's list Claude reads in a worktree
+  is unverified. Done when both launches start and the server stays off where it is
+  turned off.
+
 - **A disputed target window that resets after the switch drops out of the Claude
   adoption match** (recorded 2026-12-21). `claudeTargetWindows` takes a disputed
   window only while it is open at the reading, though an undisputed one counts

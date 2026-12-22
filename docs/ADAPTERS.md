@@ -2183,13 +2183,18 @@ out, acknowledgements included, and the launch goes on; `--no-prompt` still
 checks the workspace trust the private configuration then holds. The private
 configuration serves every workspace, so an MCP server that any workspace turns
 off in the shared source is not added beside a running Claude: a warning names
-the kind, and a launch with no other Claude of the account running adds it. A
-value the shared source withdrew or turned off is not taken back from a running
-Claude: the launch returns `lock_busy`, names the kinds and changes no setting.
-Names, values and paths are in none of these messages. Before it judges the
-settings, the same launch creates the links of shared items the directory lacks,
-and they stay when it then stops. A link to another target or of an item no
-longer shared still returns `lock_busy` with the item's name.
+the kind, and a launch with no other Claude of the account running adds it. Once
+such a launch from one workspace has added a server that another workspace turns
+off, a launch from that other workspace returns `lock_busy` until the first
+ends; starting from the workspace that turns it off first avoids that. A launch
+also closes inheritance records an earlier one left open, under the same lock,
+so a value removed afterwards stays removed. A value the shared source withdrew
+or turned off is not taken back from a running Claude: the launch returns
+`lock_busy`, names the kinds and changes no setting. Names, values and paths are
+in none of these messages. Before it judges the settings, the same launch
+creates the links of shared items the directory lacks, and they stay when it
+then stops. A link to another target or of an item no longer shared still
+returns `lock_busy` with the item's name.
 
 Each launch also gives the private configuration the real home's
 acknowledgements of Claude's screen notices, such as Code Mode's

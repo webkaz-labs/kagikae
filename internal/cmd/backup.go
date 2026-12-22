@@ -214,13 +214,17 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// Steps 1 and 2 of the resident reconcile (docs/CLI.md § kae use Semantics): probe
 	// and notice before the locks and the first write, against the credential this
 	// backup puts back. The restart a real run owes rides in the report and runs in
-	// runRollback, once the deferred releaseLocks below has run.
+	// runRollback, once the deferred releaseLocks below has run. Done again after a wait
+	// for the locks, as in a switch.
 	mode := residentModeOf(opts)
 	mode.op = residentOpRollback
-	for i := range report.Restored {
-		app.residentsBeforeSwitch(ctx, report.Restored[i].Tool, backupCredential(be, meta, report.Restored[i].Tool),
-			&report.Restored[i].residentSlot, mode)
+	planResidents := func(ctx context.Context) {
+		for i := range report.Restored {
+			app.residentsBeforeSwitch(ctx, report.Restored[i].Tool, backupCredential(be, meta, report.Restored[i].Tool),
+				&report.Restored[i].residentSlot, mode)
+		}
 	}
+	planResidents(ctx)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -249,6 +253,9 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// store something else moved, and the restore's own writes invalidate the entries
 	// they touch — the same idiom as the switch (docs/ARCHITECTURE.md § Caching).
 	ctx = keychain.WithReadCache(ctx)
+	if waited {
+		planResidents(ctx)
+	}
 
 	st, err := app.loadStateBeforeWrites()
 	if err != nil {

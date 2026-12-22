@@ -314,12 +314,17 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// --no-restart and the hook shape, only checks that the daemon's socket exists
 	// and owes no restart; the restarts a real run owes
 	// ride in the results and run in the caller, once the transaction has
-	// succeeded and the deferred releaseLocks below has run.
+	// succeeded and the deferred releaseLocks below has run. Done again after a wait
+	// for the locks: the process that held them can have changed the live account or
+	// restarted the daemon.
 	mode := residentModeOf(opts)
 	mode.compareCodexUser = turns != nil
-	for i, plan := range plans {
-		app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+	planResidents := func(ctx context.Context) {
+		for i, plan := range plans {
+			app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+		}
 	}
+	planResidents(ctx)
 	if opts.DryRun {
 		return report, nil
 	}
@@ -348,6 +353,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		residents := report.Results[i].residentSlot
 		report.Results[i] = app.plannedSwitchResult(plan, applied[i], opts, choice)
 		report.Results[i].residentSlot = residents
+	}
+	if waited {
+		planResidents(ctx)
 	}
 	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
 	if err != nil {

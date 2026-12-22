@@ -259,8 +259,8 @@ func (app *App) managedClaudeReloginEnvironment() error {
 	return errf(exitOf(err), "ordinary Claude terminals read the managed login, which only this re-login renews, and it cannot run here: %v", err)
 }
 
-// checkManagedClaudeRelogin checks what can stop the relogin before it begins. warnings
-// are what a foreground one will not carry over; the caller shows them.
+// checkManagedClaudeRelogin checks what can stop the relogin before it begins. uncarried
+// is what a foreground one will not carry over; the caller shows it.
 func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, uncarried claudeReloginUncarried, err error) {
 	if err := app.managedClaudeReloginEnvironment(); err != nil {
 		return "", uncarried, err

@@ -214,6 +214,10 @@ const (
 	ReloginConflictUnreadableConfig ReloginConflictKind = "unreadable_config"
 )
 
+func (ReloginConflictKind) Tokens() []string {
+	return Strings(ReloginConflictSharedLink, ReloginConflictSharedSource, ReloginConflictPrivateSetting, ReloginConflictInherited, ReloginConflictRemovedInherited, ReloginConflictUnreadableConfig)
+}
+
 // ReloginSettingKind is the kind of a Claude setting that a relogin does not carry
 // from the outgoing store into the new one.
 type ReloginSettingKind string
@@ -246,8 +250,4 @@ const (
 
 func (ReloginSettingOutcome) Tokens() []string {
 	return Strings(ReloginSettingLeftBehind, ReloginSettingNotInherited, ReloginSettingFollowsShared)
-}
-
-func (ReloginConflictKind) Tokens() []string {
-	return Strings(ReloginConflictSharedLink, ReloginConflictSharedSource, ReloginConflictPrivateSetting, ReloginConflictInherited, ReloginConflictRemovedInherited, ReloginConflictUnreadableConfig)
 }

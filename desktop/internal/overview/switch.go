@@ -86,7 +86,16 @@ type switchOutcome struct {
 	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
 	ReloginCommand                       string // the CLI's command for isSwitchReloginRefusal, "" when it names none
+	Recapture                            switchRecapture
 	Fragment, Home                       string
+}
+
+// switchRecapture is the CLI's recapture for switchIdentityUnrecorded: the login that
+// saves the account again, after a switch to another account with SwitchFirst.
+// Command is "" when the CLI names none the app knows, as one before recapture.
+type switchRecapture struct {
+	Command     string
+	SwitchFirst bool
 }
 
 func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
@@ -223,6 +232,26 @@ type switchRefusal struct {
 	ErrorCode string   `json:"error_code"`
 	Reason    string   `json:"reason"`
 	Relogin   []string `json:"relogin_command"`
+	Recapture struct {
+		Command     []string `json:"command"`
+		SwitchFirst bool     `json:"switch_first"`
+	} `json:"recapture"`
+}
+
+// recapture is the report's recapture for account when its command is exactly one
+// the CLI names there (docs/CLI.md § Output Rules).
+func (report switchRefusal) recapture(account string) switchRecapture {
+	command := report.Recapture.Command
+	for _, known := range [][]string{
+		{"kae", "add", "claude", account},
+		{"kae", "add", "--restore", "claude", account},
+		{"kae", "relogin", "claude"},
+	} {
+		if slices.Equal(command, known) {
+			return switchRecapture{Command: strings.Join(command, " "), SwitchFirst: report.Recapture.SwitchFirst}
+		}
+	}
+	return switchRecapture{}
 }
 
 // refuse records a failed report's reason. A typed refusal is shown as a stopped
@@ -241,6 +270,7 @@ func (result *switchOutcome) refuse(exit int, report switchRefusal) {
 		result.ReloginCommand = claudeReloginCommandLine(result.Target.Account, report.Relogin)
 		if report.Reason == switchOwnershipUnverified && result.ReloginCommand == "" {
 			result.ErrorCode = switchIdentityUnrecorded
+			result.Recapture = report.recapture(result.Target.Account)
 		}
 	}
 }

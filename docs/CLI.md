@@ -500,12 +500,17 @@ matches.
   `kae relogin claude <account> --scope shared-config`) or when the capture
   records no identity (`ownership_unverified`, naming the login that captures
   the account again and never the managed relogin, which stops at the same
-  check, so the report has no `relogin_command`: `kae add claude <account>`
-  while the user settings name a managed login, after a switch to another
-  account when it is the active one; otherwise `kae add --restore claude
-  <account>`, or `kae relogin claude` for the active account), and with exit `4` (`lock_busy`) while a selection change holds the
-  lease. Re-running `kae pin` over an opted-in directory refuses the same way.
-  Its `--dry-run` reads no secret backend and leaves a capture without a
+  check, so the report has `recapture` (§ Output Rules) and no
+  `relogin_command`), and with exit `4` (`lock_busy`) while a selection
+  change holds the lease. While the user settings name a managed login, that
+  login is `kae add claude <account>`. It refuses the active account, so that
+  one needs another account with a managed login to switch to first; if there
+  is none, add one with `kae add claude <other>`, then
+  `kae relogin claude <other>`. Otherwise the login is
+  `kae add --restore claude <account>`, which keeps the active account's
+  login live, or `kae relogin claude` for the active account.
+
+  Re-running `kae pin` over an opted-in directory refuses the same way. Its `--dry-run` reads no secret backend and leaves a capture without a
   recorded identity digest to the apply; `kae pin --expect-plan` checks it
   under the pin lock before the pin record is written, so that refusal leaves
   the binding unchanged.
@@ -6728,7 +6733,12 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
-  adds `relogin_command` (§ Recovery guidance).
+  adds `relogin_command` (§ Recovery guidance). A Claude account whose capture
+  records no identity adds `recapture` instead: `command`, the argument vector
+  of the login that captures the account again, and `switch_first: true` when
+  the account is active and `command` needs a switch to another account first.
+  A reader runs that command and does not compose its own: another login can
+  replace the active account's live one.
 
 ## Account operation progress
 

@@ -277,23 +277,25 @@ func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
 	if isSwitchReloginRefusal(outcome.ErrorCode) && (!carded || a.switchReloginCommand(outcome) == "") {
 		reason += fmt.Sprintf(a.text("switchManagedLoginCommand"), outcome.Target.Account)
 	}
-	if outcome.ErrorCode == switchIdentityUnrecorded && !carded {
-		return a.sentences(reason, a.switchRecaptureHint(outcome))
+	if outcome.ErrorCode == switchIdentityUnrecorded && (!carded || outcome.Recapture.Command == "") {
+		return a.sentences(reason, a.switchRecaptureHint(outcome.Recapture))
 	}
 	return reason
 }
 
 // switchRecaptureHint is the step that saves an account without an identity again.
-// kae add can refuse the active account, so that one takes a switch away first.
-func (a *App) switchRecaptureHint(outcome *switchOutcome) string {
-	if accountRegistration(a.Accounts, outcome.Target.Tool, outcome.Target.Account).Active {
-		return a.text("switchRecaptureActiveHint")
+func (a *App) switchRecaptureHint(recapture switchRecapture) string {
+	switch {
+	case recapture.Command == "":
+		return a.text("switchRecaptureUnnamedHint")
+	case recapture.SwitchFirst:
+		return a.text("switchRecaptureSwitchFirstHint")
 	}
 	return a.text("switchRecaptureHint")
 }
 
 // switchStatusText is label's line. carded reports a view that draws
-// switchReloginView below it.
+// switchNextStepView below it.
 func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string {
 	// A refusal label comes from the result's own code (switchRefusalLabel).
 	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
@@ -571,7 +573,7 @@ func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []r
 	})
 }
 
-// switchReasonView names a stopped switch's reason, above its switchReloginView.
+// switchReasonView names a stopped switch's reason, above its switchNextStepView.
 func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 	reason := a.switchReasonText(outcome, true)
 	if reason == "" {
@@ -593,10 +595,10 @@ func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutco
 	switch {
 	case isSwitchReloginRefusal(outcome.ErrorCode):
 		ui.Column(c.Key(key)).FillWidth().Children(func() { a.switchReloginView(c, key, outcome, management) })
-	case outcome.ErrorCode == switchIdentityUnrecorded:
+	case outcome.ErrorCode == switchIdentityUnrecorded && outcome.Recapture.Command != "":
 		ui.Column(c.Key(key)).FillWidth().Children(func() {
 			a.commandCardView(c.Key("switch-recapture-card"), commandCard{
-				hint: a.switchRecaptureHint(outcome), command: "kae add claude " + outcome.Target.Account,
+				hint: a.switchRecaptureHint(outcome.Recapture), command: outcome.Recapture.Command,
 			})
 		})
 	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:

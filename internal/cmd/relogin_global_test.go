@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -493,30 +492,16 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 // re-login compares with the missing identity, so it is not named.
 func TestUseClaudeWithoutASavedIdentityNamesTheCaptureThatRepairsIt(t *testing.T) {
 	ctx, text := context.Background(), commonOpts{Format: formatText}
-	add := func(restore bool) func(*App, string) int {
-		return func(app *App, target string) int {
-			return runLogin(ctx, app, text, constants.ToolClaude, target, restore)
-		}
-	}
 	for _, tc := range []struct {
 		name, target string
 		reference    bool
 		remedy       string
-		repair       func(app *App, target string) int
+		switchFirst  bool
 	}{
-		{"inactive under the reference", "side", true, "run: kae add claude side (", add(false)},
-		{"inactive", "side", false, "run: kae add --restore claude side (", add(true)},
-		// The menu-bar app names kae add for every inactive account.
-		{"inactive, kept live", "side", false, "run: kae add --restore claude side (", add(false)},
-		{"active under the reference", "main", true, "kae use claude <account>, then run: kae add claude main", func(app *App, target string) int {
-			if code := runSwitch(ctx, app, text, constants.ToolClaude, "side"); code != constants.ExitOK {
-				return code
-			}
-			return add(false)(app, target)
-		}},
-		{"active", "main", false, "run: kae relogin claude (", func(app *App, _ string) int {
-			return runRelogin(ctx, app, text, constants.ToolClaude)
-		}},
+		{"inactive under the reference", "side", true, "run: kae add claude side (", false},
+		{"inactive", "side", false, "run: kae add --restore claude side (", false},
+		{"active under the reference", "main", true, "kae use claude <account>, then run: kae add claude main,", true},
+		{"active", "main", false, "run: kae relogin claude (", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -541,25 +526,44 @@ func TestUseClaudeWithoutASavedIdentityNamesTheCaptureThatRepairsIt(t *testing.T
 				t.Fatal(err)
 			}
 
+			// The active main renewed its login since kae saved it.
+			live := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			const renewed = "sk-ant-oat01-RENEWED-MAIN-ffff"
+			writeFile(t, live, claudeOAuthPayload(renewed, app.Now().Add(9*time.Hour)))
+
 			code, out, _ := captureBoth(t, func() int {
 				return runSwitch(ctx, app, commonOpts{Format: formatJSON}, constants.ToolClaude, tc.target)
 			})
 			mustExit(t, constants.ExitUnsafeRefused, code, out)
-			var report struct {
-				Reason, Message string
-				Relogin         []string `json:"relogin_command"`
-			}
-			if err := json.Unmarshal([]byte(out), &report); err != nil {
-				t.Fatal(err)
-			}
-			if report.Reason != string(constants.ReloginReasonOwnershipUnverified) || report.Relogin != nil ||
+			report := decodeReport[errorReport](t, out, "error_report")
+			if report.Reason != string(constants.ReloginReasonOwnershipUnverified) || report.ReloginCommand != nil ||
+				report.Recapture == nil || report.Recapture.SwitchFirst != tc.switchFirst ||
+				!strings.Contains(report.Message, "run: "+strings.Join(report.Recapture.Command, " ")) ||
 				!strings.Contains(report.Message, tc.remedy) || strings.Contains(report.Message, claudeReloginCommand(tc.target)) {
 				t.Fatalf("the refusal must name %q and no managed re-login: %s", tc.remedy, out)
 			}
 
 			withInteractive(t, claudeLoginAs(t, app, reloggedToken, tc.target+"-uuid", &[]string{}))
-			code, out, stderr := captureBoth(t, func() int { return tc.repair(app, tc.target) })
+			if tc.switchFirst {
+				mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, "side"), "the switch before the repair")
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				switch command := strings.Join(report.Recapture.Command, " "); command {
+				case "kae add claude " + tc.target:
+					return runLogin(ctx, app, text, constants.ToolClaude, tc.target, false)
+				case "kae add --restore claude " + tc.target:
+					return runLogin(ctx, app, text, constants.ToolClaude, tc.target, true)
+				case "kae relogin claude":
+					return runRelogin(ctx, app, text, constants.ToolClaude)
+				default:
+					t.Fatalf("the report names %q", command)
+					return constants.ExitError
+				}
+			})
 			mustExit(t, constants.ExitOK, code, out+stderr)
+			if tc.target != "main" && (activeClaude(t, app) != "main" || !strings.Contains(readFile(t, live), renewed)) {
+				t.Fatalf("the repair replaced the renewed login of the active main: active %s, %s", activeClaude(t, app), out)
+			}
 			mustExit(t, constants.ExitOK, runSwitchQuiet(t, app, tc.target), "the switch after the repair")
 			if activeClaude(t, app) != tc.target {
 				t.Fatalf("%s must be active", tc.target)

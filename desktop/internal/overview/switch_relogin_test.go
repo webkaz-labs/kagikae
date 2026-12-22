@@ -39,45 +39,50 @@ func TestManagementShowsARefusedPlanAboveARefusedResult(t *testing.T) {
 	}
 }
 
-// 保存済みアカウントに識別情報が無くて止まった切替は、CLI が再ログインのコマンドを付けない。
-// 一覧の行のコマンドで補わず、保存し直すコマンドだけを出す。
+// 保存済みアカウントに識別情報が無くて止まった切替は、再ログインを出さず、一覧の行のコマンドでも
+// 補わない。保存し直すコマンドは CLI が示すものだけを出し、示さなければ端末での確認だけを案内する。
 func TestSwitchWithoutASavedIdentityOffersNoRelogin(t *testing.T) {
-	const command = "kae add claude side"
+	const restore = `,"recapture":{"command":["kae","add","--restore","claude","side"]}`
 	for _, tc := range []struct {
-		name, relogin string
+		name, report  string
 		mode          switchMode
-		active        bool
+		command, hint string
 	}{
-		{"no command", "", switchShared, false},
-		{"another account's command", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, false},
-		{"isolated", "", switchIsolated, false},
-		{"active account", "", switchShared, true},
+		{"inactive", restore, switchShared, "kae add --restore claude side", "switchRecaptureHint"},
+		{"isolated", restore, switchIsolated, "kae add --restore claude side", "switchRecaptureHint"},
+		{"inactive under the reference", `,"recapture":{"command":["kae","add","claude","side"]}`, switchShared, "kae add claude side", "switchRecaptureHint"},
+		{"active under the reference", `,"recapture":{"command":["kae","add","claude","side"],"switch_first":true}`, switchShared, "kae add claude side", "switchRecaptureSwitchFirstHint"},
+		{"active", `,"recapture":{"command":["kae","relogin","claude"]}`, switchShared, "kae relogin claude", "switchRecaptureHint"},
+		{"earlier CLI", "", switchShared, "", "switchRecaptureUnnamedHint"},
+		{"another account's re-login", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, "", "switchRecaptureUnnamedHint"},
+		{"another account's capture", `,"recapture":{"command":["kae","add","claude","main"],"switch_first":true}`, switchShared, "", "switchRecaptureUnnamedHint"},
 	} {
 		for _, stage := range []string{"preview", "result"} {
 			t.Run(tc.name+"/"+stage, func(t *testing.T) {
-				a := managedLoginRefusalApp(t, "ownership_unverified", tc.relogin)
+				a := managedLoginRefusalApp(t, "ownership_unverified", tc.report)
 				a.Accounts[1].ReloginCommand = []string{"kae", "relogin", "claude", "side"}
-				a.Accounts[0].Active, a.Accounts[1].Active = !tc.active, tc.active
 				target := switchTarget{Tool: "claude", Account: "side", Mode: tc.mode}
 				a.managementSwitchMode = tc.mode
 				outcome := a.Switcher.execute(t.Context(), target, stage == "preview")
-				hint, other := a.text("switchRecaptureHint"), a.text("switchRecaptureActiveHint")
-				if tc.active {
-					hint, other = other, hint
-				}
 				check := func(screen func(*ui.Context)) *ui.Tester {
 					t.Helper()
 					view := ui.NewTester(screen, 600, 900)
 					texts := strings.Join(view.Texts(), "\n")
-					if !strings.Contains(texts, a.text("switchReason:"+switchIdentityUnrecorded)) || !strings.Contains(texts, hint) || strings.Contains(texts, other) ||
-						strings.Contains(texts, "kae relogin") || view.HasText(a.text("accountReloginOpen")) || view.HasText(a.text("switchUnknown")) {
+					if !strings.Contains(texts, a.text("switchReason:"+switchIdentityUnrecorded)) || strings.Count(texts, a.text(tc.hint)) != 1 ||
+						strings.Contains(texts, "kae relogin claude side") || view.HasText(a.text("accountReloginOpen")) || view.HasText(a.text("switchUnknown")) {
 						t.Fatal("the stopped switch does not name the capture alone", texts)
 					}
 					return view
 				}
 				copies := func(view *ui.Tester) {
 					t.Helper()
-					if err := view.Click(a.text("reloginCommandCopy")); err != nil || view.Clipboard() != command {
+					if _, offered := view.Access(a.text("reloginCommandCopy")); offered != (tc.command != "") {
+						t.Fatal("the copy action does not follow the CLI's command", view.Texts())
+					}
+					if tc.command == "" {
+						return
+					}
+					if err := view.Click(a.text("reloginCommandCopy")); err != nil || !view.HasText(tc.command) || view.Clipboard() != tc.command {
 						t.Fatal("the capture was not copied", err, view.Clipboard())
 					}
 				}

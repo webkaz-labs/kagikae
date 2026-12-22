@@ -738,8 +738,9 @@ switch screen says which, and names
 `kae relogin claude <account>` with the target account's name. **Copy command**
 copies it, and **Open re-login steps** opens that account's re-login in the app.
 If instead kae has no saved identity for the account, a re-login does not help. The
-screen says so and gives `kae add claude <account>`, which saves the account again.
-For the account in use, switch to another one first.
+screen says so and gives the command from the CLI that logs in as that account and
+saves it again. For the account in use, it can ask you to switch to another one
+first. An older CLI gives no command; check the account in a terminal then.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview

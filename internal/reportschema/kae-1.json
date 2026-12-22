@@ -1533,12 +1533,37 @@
         "relogin_command": {
           "$ref": "#/$defs/relogin_command"
         },
+        "recapture": {
+          "$ref": "#/$defs/claude_recapture"
+        },
         "account_choice": {
           "$ref": "#/$defs/claude_account_choice"
         },
         "resume_account_choice": {
           "description": "A refused Claude resume: the account_choice its preview reports.",
           "$ref": "#/$defs/claude_resume_choice"
+        }
+      }
+    },
+    "claude_recapture": {
+      "description": "The login that saves a Claude account again when its capture records no identity, which no relogin_command clears.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "description": "The kae command, as an argument vector. The user logs in as the account the report is about.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "switch_first": {
+          "description": "The account is active, and command refuses it until a switch to another account.",
+          "type": "boolean"
         }
       }
     },

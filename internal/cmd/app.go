@@ -688,6 +688,7 @@ type cmdError struct {
 	conflicts    []reloginSettingsConflict
 	account      string // names the commands that clear conflicts
 	relogin      []string
+	recapture    *claudeRecapture
 	// accountChoice is what a kae use refused for (accountChoiceError).
 	accountChoice *claudeAccountChoice
 	// resumeChoice is what a Claude resume refused for
@@ -729,6 +730,13 @@ func (e *cmdError) withClaudeRelogin(account string) *cmdError {
 	return e
 }
 
+// withClaudeRecapture names the login that clears an error no re-login clears,
+// carried as the JSON report's recapture (claudeRecaptureRemedy).
+func (e *cmdError) withClaudeRecapture(recapture claudeRecapture) *cmdError {
+	e.recapture = &recapture
+	return e
+}
+
 // exitOf maps an error to its deterministic exit code.
 func exitOf(err error) int {
 	var ce *cmdError
@@ -765,6 +773,7 @@ type errorReport struct {
 	CodexStartup   *codexStartupFailure      `json:"codex_startup,omitempty"`
 	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
 	ReloginCommand []string                  `json:"relogin_command,omitempty"`
+	Recapture      *claudeRecapture          `json:"recapture,omitempty"`
 	AccountChoice  *claudeAccountChoice      `json:"account_choice,omitempty"`
 	// ResumeAccountChoice is the resume preview's account_choice of a refused
 	// Claude resume.
@@ -788,6 +797,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var startup *codexStartupFailure
 		var conflicts []reloginSettingsConflict
 		var relogin []string
+		var recapture *claudeRecapture
 		var choice *claudeAccountChoice
 		var resumeChoice *claudeResumeChoice
 		if isClassified {
@@ -795,6 +805,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			startup = classified.codexStartup
 			conflicts = classified.conflicts
 			relogin = classified.relogin
+			recapture = classified.recapture
 			choice = classified.accountChoice
 			resumeChoice = classified.resumeChoice
 		}
@@ -811,6 +822,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			CodexStartup:        startup,
 			Conflicts:           conflicts,
 			ReloginCommand:      relogin,
+			Recapture:           recapture,
 			AccountChoice:       choice,
 			ResumeAccountChoice: resumeChoice,
 		})

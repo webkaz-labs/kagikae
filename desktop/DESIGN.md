@@ -2100,9 +2100,12 @@ its guide in Management.
 `ownership_unverified` without the account's `relogin_command` means that the
 saved account records no identity, and a re-login would stop at the same check. The
 app then offers no re-login and does not take the command of the account's row. It
-says that the identity is missing and offers `kae add claude <account>` with a copy
-action. The CLI can refuse that command for the active account, so for that one the
-hint asks for a switch to another account first.
+says that the identity is missing and offers the report's `recapture` command with
+a copy action, only when it is exactly one the CLI names for that account
+([CLI.md](../docs/CLI.md) § Output Rules). The app never composes it: the wrong
+login can replace the active account's live one. With `switch_first` the hint asks
+for a switch to another account first. Without a usable command, as from a CLI
+before `recapture`, it asks only for a check in a terminal.
 
 The status in Overview adds the CLI's reason to an unconfirmed result, as the details
 do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the

@@ -79,7 +79,7 @@ var errSessionUnsupported = fmt.Errorf("%w: method not found", errSessionShape)
 // ObserveSessions only observes an already-verified socket. It never resolves a
 // credential, runs a subprocess, loads/resumes a thread, or retries a request.
 func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
-	return observeSessions(ctx, dial, socket, version, now, includeParents, false)
+	return observeSessions(ctx, dial, socket, version, now, includeParents, nil)
 }
 
 // ObserveSessionsWithTurns is ObserveSessions that also reads each listed
@@ -88,10 +88,10 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 // A thread whose turns cannot be read keeps TurnsRead false; that does not
 // change the observation's state.
 func ObserveSessionsWithTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
-	return observeSessions(ctx, dial, socket, version, now, includeParents, true)
+	return observeSessions(ctx, dial, socket, version, now, includeParents, func(Session) bool { return true })
 }
 
-func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents, includeTurns bool) SessionObservation {
+func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool, turnsFor func(Session) bool) SessionObservation {
 	report := EmptySessions(now)
 	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
 	defer cancel()
@@ -225,7 +225,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				} else {
 					report.State = constants.SessionPartial
 				}
-				if readErr == nil && includeTurns {
+				if readErr == nil && turnsFor != nil && turnsFor(row) {
 					// A turn read the server does not support or answers badly
 					// leaves this row's turns unread, not the observation.
 					raw, turnsErr := call("thread/turns/list", struct {
@@ -284,7 +284,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 // ObserveRunningTurns reports whether a complete, bounded managed-session read
 // found active work. Statuses alone leave this function.
 func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string) (active, verified, originated bool) {
-	observed := ObserveSessions(ctx, dial, socket, version, time.Time{}, false)
+	observed := observeSessions(ctx, dial, socket, version, time.Time{}, false, func(s Session) bool { return s.Status == constants.SessionSystemError })
 	if observed.State != constants.SessionAvailable || observed.Truncated {
 		return false, false, observed.originated
 	}
@@ -292,12 +292,35 @@ func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version
 		switch session.Status {
 		case constants.SessionActive:
 			active = true
-		case constants.SessionIdle:
+		case constants.SessionIdle, constants.SessionNotLoaded:
+			// Upstream reports these only when no turn runs or waits.
+		case constants.SessionSystemError:
+			// An error event during a turn also sets this status, and upstream
+			// does not lift it back to active. Only a newest turn that
+			// thread/turns/list (which merges the live turn) reports as finished
+			// shows that nothing runs.
+			if !latestTurnFinished(session.Turns, session.TurnsRead) {
+				return false, false, observed.originated
+			}
 		default:
 			return false, false, observed.originated
 		}
 	}
 	return active, true, observed.originated
+}
+
+// latestTurnFinished reports whether a read turn list proves its newest turn
+// (the list is newest first) is no longer running. An empty or unread list
+// proves nothing.
+func latestTurnFinished(turns []SessionTurn, read bool) bool {
+	if !read || len(turns) == 0 {
+		return false
+	}
+	switch turns[0].Status {
+	case "completed", "interrupted", "failed":
+		return true
+	}
+	return false
 }
 
 func safeSessionID(id string) bool {

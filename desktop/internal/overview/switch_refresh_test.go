@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,8 @@ func newRefreshSwitch(t *testing.T) *refreshSwitch {
 			if raw == "" {
 				return runner.ReadResult{}, errRead
 			}
-			return runner.ReadResult{Stdout: []byte(raw)}, nil
+			report, warned := strings.CutPrefix(raw, readWarned)
+			return runner.ReadResult{Stdout: []byte(report), Warning: warned}, nil
 		case <-ctx.Done():
 			return runner.ReadResult{}, ctx.Err()
 		}
@@ -88,6 +90,9 @@ func (s *refreshSwitch) clickSide() {
 	}
 }
 
+// readWarned marks a reply whose CLI run also wrote a warning.
+const readWarned = "warned:"
+
 func refreshInventory(mode, selected string) string {
 	isolated := ""
 	if mode == "isolated" {
@@ -126,6 +131,32 @@ func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 			}, review: "quickSwitchPreviousList",
 		},
 		{
+			name: "account list read ended with warnings", before: func(s *refreshSwitch) {
+				s.reply(s.reads, refreshInventory("shared", "main"))
+				s.readAccountInventory(true)
+				s.reply(s.reads, readWarned+refreshInventory("isolated", "main"))
+			}, review: "quickSwitchWarnedList",
+		},
+		{
+			name: "menu bar read failed", before: func(s *refreshSwitch) {
+				s.reply(s.reads, refreshInventory("shared", "main"))
+				s.readOverview(true, overviewReadTray)
+				s.reply(s.reads, "")
+				if s.failed {
+					s.t.Fatal("a failed menu bar read marked the whole overview as failed")
+				}
+			}, review: "quickSwitchPreviousList",
+		},
+		{
+			name: "refresh succeeded after a failed menu bar read", before: func(s *refreshSwitch) {
+				s.reply(s.reads, refreshInventory("shared", "main"))
+				s.readOverview(true, overviewReadTray)
+				s.reply(s.reads, "")
+				s.readForeground(true)
+				s.reply(s.reads, refreshInventory("shared", "main"))
+			},
+		},
+		{
 			name: "refresh succeeded after a failed account list read", before: func(s *refreshSwitch) {
 				s.reply(s.reads, "")
 				now := s.Now()
@@ -154,6 +185,9 @@ func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 			if tc.review != "" {
 				if s.switchApplying || len(s.applied) != 0 || !s.quickSwitchOpen || !s.view.HasText(s.text(tc.review)) {
 					t.Fatal("a plan from an older list applied without a review that says so", s.view.Texts())
+				}
+				if _, ok := s.view.Access(s.text("quickSwitchReadState")); !ok {
+					t.Fatal("the review of an older list does not offer to read it again", s.view.Texts())
 				}
 				if err := s.view.Click(s.text("quickSwitchApply")); err != nil {
 					t.Fatal(err)

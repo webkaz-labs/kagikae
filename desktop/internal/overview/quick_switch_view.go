@@ -47,7 +47,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	reviewed := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchApplying && !a.switchPreviewing
 	restartFolded := false
 	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
-		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && (!ok || a.failed))
+		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && (!ok || a.switchOlderList() != ""))
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
 		back := managementIconAction(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack")).
 			Description(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).

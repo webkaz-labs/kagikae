@@ -207,6 +207,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 				a.withdrawClaudeLoginObservations(a.Accounts)
 			}
 			if tray && err != nil {
+				a.trayReadFailed = true
 				return
 			}
 			a.overviewPending = false

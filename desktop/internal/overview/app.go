@@ -46,10 +46,13 @@ type App struct {
 	// last asked the watch for a stdin refresh. Another listing with the same
 	// inventory does not ask again; a scheduled snapshot and a new watch
 	// generation forget it.
-	watchHoldRefresh          holdRefresh
-	watchAccountReadback      bool
-	watchMarksRefresh         bool
-	trayQuotaPending          bool
+	watchHoldRefresh     holdRefresh
+	watchAccountReadback bool
+	watchMarksRefresh    bool
+	trayQuotaPending     bool
+	// trayReadFailed records a failed menu bar read, which shows no failure of
+	// its own, until a read replaces the rows.
+	trayReadFailed            bool
 	detailQuotaPending        bool
 	switchUsageAfter          time.Time
 	quotaSwitchVersion        uint64

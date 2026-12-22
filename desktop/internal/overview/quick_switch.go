@@ -236,16 +236,21 @@ func (a *App) quickSwitchDisabledReason() string {
 }
 
 // switchOlderList says why the shown list may be older than the CLI's state: a
-// read of it is in flight or the last one failed. It is "" for a current list.
+// read of it is in flight, or the last one failed or ended with CLI warnings. It
+// is "" for a current list.
 func (a *App) switchOlderList() string {
 	read := &a.accountInventory
 	switch {
 	case a.loading || read.cancel != nil:
 		return "quickSwitchRefreshingList"
-	case a.failed || read.status != "" && !read.attemptedAt.Before(a.accountObservedAt):
+	case a.failed || a.trayReadFailed:
 		return "quickSwitchPreviousList"
+	case read.status == "" || read.attemptedAt.Before(a.accountObservedAt):
+		return ""
+	case read.status == "partial":
+		return "quickSwitchWarnedList"
 	}
-	return ""
+	return "quickSwitchPreviousList"
 }
 
 // switchConflictReason names the state of the read that settles a disagreement

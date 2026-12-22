@@ -22,6 +22,12 @@ import (
 // ErrNativeConfigLoginExpired means Claude reported a passed login deadline.
 var ErrNativeConfigLoginExpired = l10n.Errorf("managed Claude login expired")
 
+// ErrNativeConfigLoginTimeout means Claude did not report its sign-in status within
+// nativeConfigLoginLimit, which says nothing about the login.
+var ErrNativeConfigLoginTimeout = l10n.Errorf("Claude did not report its sign-in status in time")
+
+const nativeConfigLoginLimit = 8 * time.Second
+
 // CheckNativeConfigLogin reads the provider's sign-in status for the selected
 // managed directory without importing or refreshing its credential.
 func CheckNativeConfigLogin(ctx context.Context, binary string, env adapter.Env, home string) (LoginDeadline, error) {
@@ -232,7 +238,11 @@ func checkNativeConfigLogin(ctx context.Context, binary, work, home string, chil
 // nativeConfigLoginDeadline returns once the status JSON arrives. running
 // reports that the client may still write work and home, whatever the error.
 func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, child []string) (deadline LoginDeadline, running bool, err error) {
-	ctx, stop := context.WithTimeout(ctx, 8*time.Second)
+	return nativeConfigLoginDeadlineWithin(ctx, nativeConfigLoginLimit, binary, work, home, child)
+}
+
+func nativeConfigLoginDeadlineWithin(parent context.Context, limit time.Duration, binary, work, home string, child []string) (deadline LoginDeadline, running bool, err error) {
+	ctx, stop := context.WithTimeout(parent, limit)
 	defer stop()
 	if err := adapter.CheckBrowserLoginAuthorization(ctx); err != nil {
 		return LoginDeadline{}, false, err
@@ -244,6 +254,9 @@ func nativeConfigLoginDeadline(ctx context.Context, binary, work, home string, c
 		// A client may print a signed-out status and then exit non-zero.
 		if _, parsed := parseOfficialQuotaLogin(status, home, true); errors.As(parsed, new(signedOutError)) {
 			return LoginDeadline{}, running, parsed
+		}
+		if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return LoginDeadline{}, running, ErrNativeConfigLoginTimeout
 		}
 		return LoginDeadline{}, running, err
 	}

@@ -512,7 +512,9 @@ Code Mode の注意書きなど、通常の Claude で答えた画面の案内�
 引き継ぐ名前の形は [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch が持ちます。
 `--no-prompt` を付けると、保存済みログインや作業先の信頼を確認できない場合は
 起動前に終了します。`--json` の `reason` で、再ログインと初期設定のどちらが
-必要かを区別できます。`--exec` では同じ PID で Claude に置き換わります。
+必要かを区別できます。ログインで止まったときの文と `relogin_command` は、アカウント名と再ログインの
+コマンドを示します。Claude がログイン状態を時間内に返さなかったときは再ログインを示さないので、
+もう一度実行してください。`--exec` では同じ PID で Claude に置き換わります。
 起動した Claude だけに権限設定を渡すには、`-- claude --settings <JSON またはファイル>`
 を使います。JSON の最上位に `permissions` を置き、その中に
 `allow`、`ask`、`deny`、`denyInsteadOfPrompting` を指定できます。

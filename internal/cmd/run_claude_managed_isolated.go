@@ -101,7 +101,7 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 		managed.expected, err = app.savedClaudeIdentityDigest(ctx, account)
 	}
 	if err == nil {
-		err = managed.readProfile(ctx, account)
+		err = managed.readProfile(ctx, app, account)
 	}
 	if err == nil {
 		err = managed.bind(ctx, app, account)
@@ -123,8 +123,8 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 
 // readProfile reads the selected generation's profile and requires it to name
 // the saved account's user and organization.
-func (managed *claudeManagedCredential) readProfile(ctx context.Context, account string) error {
-	unverified := claudeRunLoginError(constants.RunAuthUnverified)
+func (managed *claudeManagedCredential) readProfile(ctx context.Context, app *App, account string) error {
+	unverified := app.claudeRunLoginError(constants.RunAuthUnverified, account)
 	data, _, err := readClaudeGenerationConfig(ctx, &managed.generation)
 	if err != nil {
 		return unverified
@@ -156,7 +156,7 @@ func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, acco
 	case adapter.OwnerDifferent:
 		return credentialUnconfirmed(constants.ToolClaude, account)
 	default:
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, account)
 	}
 }
 
@@ -281,7 +281,7 @@ func (managed *claudeManagedCredential) confirm(ctx context.Context, app *App, a
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
-	if err := claudeHomeNames(account, home, managed.expected); err != nil {
+	if err := app.claudeHomeNames(account, home, managed.expected); err != nil {
 		return err
 	}
 	return managed.bind(ctx, app, account)

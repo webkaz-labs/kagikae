@@ -1431,7 +1431,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   before starting the child. It uses local login data, including the refresh
   deadline if known. Upstream rejection of a locally valid login can still occur.
   Exit `3` (`auth_missing`) reports `reason` as `login_missing`,
-  `login_expired` or `login_unverified`. An incomplete setup or untrusted
+  `login_expired` or `login_unverified`; the message names the account and its
+  re-login, also as `relogin_command`. When Claude does not report its sign-in
+  status in time, the reason is `login_unverified` too, without a re-login: run the
+  same command again. An incomplete setup or untrusted
   workspace exits `10` (`unsafe_refused`) with `setup_required` or
   `workspace_untrusted`.
 - `kae run codex <account> [-- <cmd...>]` selects the captured account.

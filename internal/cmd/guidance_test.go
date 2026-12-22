@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -338,6 +340,33 @@ func TestStatusNamesTheFirstStep(t *testing.T) {
 	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
 	if out := show(); strings.Contains(out, "No account is registered") {
 		t.Errorf("with an account:\n%s", out)
+	}
+}
+
+// A launch refused over the managed login names the account and its re-login; a
+// status read that ran out of time names only another try.
+func TestClaudeLaunchRefusalNamesTheNextStep(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	const relogin = "kae relogin claude main"
+	for _, tc := range []struct {
+		err     error
+		reason  string
+		message string
+		relogin bool
+	}{
+		{claude.ErrNativeConfigLoginExpired, constants.RunAuthExpired, "the saved login of claude/main has expired", true},
+		{errors.New("unreadable"), constants.RunAuthUnverified, "kae cannot verify the saved login of claude/main", true},
+		{claude.ErrNativeConfigLoginTimeout, constants.RunAuthUnverified, "Claude did not report the sign-in status of claude/main in time", false},
+	} {
+		got := app.claudeRunStatusError(tc.err, "main")
+		if exitOf(got) != constants.ExitAuthMissing || got.reason != tc.reason || !strings.HasPrefix(got.Error(), tc.message) ||
+			strings.Contains(got.Error(), relogin) != tc.relogin || (strings.Join(got.relogin, " ") == relogin) != tc.relogin {
+			t.Errorf("%v: %q (%s, %q)", tc.err, got.Error(), got.reason, got.relogin)
+		}
+		if tc.reason == constants.RunAuthUnverified && !strings.Contains(got.Error(), "run it again") {
+			t.Errorf("%v must name another try: %q", tc.err, got.Error())
+		}
 	}
 }
 

@@ -585,6 +585,10 @@ func TestRunClaudeSavedLoginPreflight(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &got); err != nil || got.Reason != tc.reason || launched || strings.Contains(out, "fixture") {
 				t.Fatalf("pre-launch response = %q, launched = %t", out, launched)
 			}
+			relogin := []string{"kae", "relogin", "claude"} // the capture made it the active account
+			if !slices.Equal(got.ReloginCommand, relogin) || !strings.Contains(got.Message, "claude/main has expired") || !strings.Contains(got.Message, strings.Join(relogin, " ")) {
+				t.Fatalf("the refusal must name the account and its re-login: %q", out)
+			}
 		})
 	}
 }

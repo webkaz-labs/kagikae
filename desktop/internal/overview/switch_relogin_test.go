@@ -1,0 +1,116 @@
+package overview
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
+)
+
+const managedLoginRefusal = `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"managed_login_required"`
+
+func managedLoginRefusalApp(t *testing.T, relogin string) *App {
+	t.Helper()
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{ExitCode: 10, Stdout: []byte(managedLoginRefusal + relogin + "}")}, nil
+	})
+	a.Accounts = []Account{
+		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "claude", Name: "side", GlobalMode: "shared"},
+		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared"},
+	}
+	a.ManagementAccount = "claude/side"
+	a.Publish = func(fn func()) { fn() }
+	a.Manage = func() {}
+	return a
+}
+
+// 管理ログインが無くて止まった切替は、計画でも結果でも、CLI が示すコマンドの
+// コピーと、そのアカウントの再ログインを開くボタンを出す。
+func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
+	const command = "kae relogin claude side"
+	target := switchTarget{Tool: "claude", Account: "side"}
+	for _, tc := range []struct {
+		name, relogin string
+		copies        bool
+	}{
+		{"command", `,"relogin_command":["kae","relogin","claude","side"]`, true},
+		{"no command", "", false},
+		{"another account's command", `,"relogin_command":["kae","relogin","claude","main"]`, false},
+	} {
+		for _, stage := range []string{"preview", "result"} {
+			t.Run(tc.name+"/"+stage, func(t *testing.T) {
+				set := func(a *App) {
+					outcome := a.Switcher.execute(t.Context(), target, stage == "preview")
+					if stage == "preview" {
+						a.quickSwitchTarget, a.switchPlan = &target, &outcome
+					} else {
+						a.switchResult = &outcome
+					}
+				}
+				check := func(a *App, view *ui.Tester) {
+					t.Helper()
+					named := 0
+					for _, text := range view.Texts() {
+						named += strings.Count(text, command)
+					}
+					if named != 1 {
+						t.Fatal("the command is not named exactly once", named, view.Texts())
+					}
+					if _, ok := view.Access(a.text("reloginCommandCopy")); ok != tc.copies {
+						t.Fatal("the copy action does not follow the CLI's command", view.Texts())
+					}
+					if tc.copies {
+						if err := view.Click(a.text("reloginCommandCopy")); err != nil || view.Clipboard() != command || !view.HasText(a.text("commandCopied")) {
+							t.Fatal("the command was not copied", err, view.Clipboard())
+						}
+					}
+				}
+
+				a := managedLoginRefusalApp(t, tc.relogin)
+				set(a)
+				a.quickSwitchOpen = true
+				a.chooseFilter("codex") // the refused account is hidden behind the review
+				view := ui.NewTester(a.View, 450, 640)
+				check(a, view)
+				if err := view.Click(a.text("accountReloginOpen")); err != nil {
+					t.Fatal(err, view.Texts())
+				}
+				view.Frame()
+				side := a.Accounts[1]
+				if a.canBrowserRelogin(side) {
+					if a.inlineReloginKey != side.key() || !view.HasText(a.text("reloginBrowserReview")) {
+						t.Fatal("the account's re-login did not open", view.Texts())
+					}
+					view.Key(0, ui.KeyEscape)
+					view.Frame()
+					if a.inlineReloginKey != "" || !a.quickSwitchOpen || !view.Focused(a.text("accountReloginOpen")) {
+						t.Fatal("closing the re-login did not return to the stopped switch", view.Texts())
+					}
+				} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+side.key() {
+					t.Fatal("the account's re-login guide did not open")
+				}
+
+				a = managedLoginRefusalApp(t, tc.relogin)
+				set(a)
+				a.quickSwitchTarget = nil
+				a.setManagementSection(managementAccount)
+				if stage == "preview" {
+					outcome := a.Switcher.execute(t.Context(), target, true)
+					a.switchPlan = &outcome
+				}
+				controls := ui.NewTester(func(c *ui.Context) { a.managementSwitchControls(c) }, 600, 700)
+				check(a, controls)
+				if err := controls.Click(a.text("accountReloginOpen")); err != nil {
+					t.Fatal(err, controls.Texts())
+				}
+				if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+side.key() {
+					t.Fatal("Management did not open the account's re-login")
+				}
+			})
+		}
+	}
+}

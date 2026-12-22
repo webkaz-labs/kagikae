@@ -167,16 +167,17 @@ func TestQuickSwitchListFirst(t *testing.T) {
 		t.Fatalf("expected a 24-point switch centered on its account row, got %v with row %v", button, row)
 	}
 	for _, state := range []struct {
-		loading, failed, collecting, applyingPin bool
-		reason                                   string
+		loading, toDemo, failed, collecting, applyingPin bool
+		reason                                           string
 	}{
-		{loading: true, reason: "Account information is refreshing."},
-		{failed: true, reason: "Refresh failed. Read CLI again before switching."},
+		{loading: true},
+		{failed: true},
+		{loading: true, toDemo: true, reason: "The overview is changing to the demo."},
 		{collecting: true, reason: "Collection settings are changing."},
 		{applyingPin: true, reason: "Another operation is in progress."},
 		{},
 	} {
-		a.loading, a.failed, a.collectionBusy = state.loading, state.failed, state.collecting
+		a.loading, a.cliIntent, a.failed, a.collectionBusy = state.loading, state.loading && !state.toDemo, state.failed, state.collecting
 		a.pinOperation = nil
 		if state.applyingPin {
 			a.pinOperation = &projectPinOperation{running: true}
@@ -192,7 +193,7 @@ func TestQuickSwitchListFirst(t *testing.T) {
 		x, y := action.Bounds.X+action.Bounds.W/2, action.Bounds.Y+action.Bounds.H/2
 		tt.Move(x, y)
 		tt.Advance(time.Second)
-		if action.Focusable || action.Description != state.reason || !tt.HasText(state.reason) {
+		if action.Focusable || action.Description != state.reason || !tt.HasText("Switching is paused. "+state.reason) {
 			t.Errorf("disabled switch did not explain %q: %+v, texts %q", state.reason, action, tt.Texts())
 		}
 		tt.ClickAt(x, y)
@@ -698,7 +699,7 @@ func TestQuickSwitchPolicyRequiresAnotherExplicitPreview(t *testing.T) {
 }
 
 func TestQuickSwitchLatePreviewAndInventoryLoss(t *testing.T) {
-	for _, change := range []string{"back", "restart", "inventory", "demo", "failed inventory"} {
+	for _, change := range []string{"back", "restart", "inventory", "demo", "demo loading"} {
 		t.Run(change, func(t *testing.T) {
 			updates := make(chan func(), 2)
 			a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
@@ -716,8 +717,8 @@ func TestQuickSwitchLatePreviewAndInventoryLoss(t *testing.T) {
 				a.Accounts = nil
 			case "demo":
 				a.live = false
-			case "failed inventory":
-				a.failed = true
+			case "demo loading":
+				a.loading = true
 			}
 			late()
 			a.applySwitch()
@@ -1395,6 +1396,8 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						a.Japanese = japanese
 						a.loading = state == "loading"
 						a.failed = state == "failed"
+						// Here loading is a move to the demo; a failed refresh keeps the review.
+						ready := state != "loading"
 						a.quickSwitchOpen = true
 						account := "side"
 						if large {
@@ -1418,11 +1421,11 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						}
 						tt := ui.NewTesterWith(a.View, width, 500, ui.TesterOptions{Dark: japanese, Preferences: prefs})
 						applyLabel := a.text("quickSwitchApply")
-						if state == "ready" && tool == "codex" && large {
+						if ready && tool == "codex" && large {
 							applyLabel = a.text("quickSwitchApplyDesktop")
 						}
 						apply, ok := tt.Access(applyLabel)
-						if !ok || apply.Focusable != (state == "ready") || apply.Disabled != (state != "ready") || apply.Bounds.X < 0 || apply.Bounds.X+apply.Bounds.W > float32(width)+1 || apply.Bounds.Y+apply.Bounds.H > 500 || !tt.Focused(a.text("quickSwitchBack")) {
+						if !ok || apply.Focusable != ready || apply.Disabled != !ready || apply.Bounds.X < 0 || apply.Bounds.X+apply.Bounds.W > float32(width)+1 || apply.Bounds.Y+apply.Bounds.H > 500 || !tt.Focused(a.text("quickSwitchBack")) {
 							t.Fatalf("Apply/focus not reachable at width=%d Japanese=%t large=%t: %+v", width, japanese, large, apply)
 						}
 						policy, fullPolicy := "Restart not allowed", "switchLeave"
@@ -1441,20 +1444,21 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 								policy = "再起動の対象外"
 							}
 						}
-						if choice, exists := tt.Access(a.text("quickSwitchRestart")); exists != (tool == "codex") || (exists && choice.Disabled != (state != "ready")) {
+						if choice, exists := tt.Access(a.text("quickSwitchRestart")); exists != (tool == "codex") || (exists && choice.Disabled != !ready) {
 							t.Fatal("restart choice does not match the tool or availability", tool, state)
 						}
 						// A reviewed plan states an allowed restart in the band and the table, and
 						// leaves the long explanation to the plan details.
-						describePolicy := tool == "claude" || large && state != "ready"
-						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || tt.HasText(a.switchPolicyText(fullPolicy)) != describePolicy {
+						credential, session := a.switchImpactTexts(effective)
+						describePolicy := tool == "claude" || large && !ready
+						if !tt.HasText(credential) || !tt.HasText(session) || tt.HasText(a.switchPolicyText(fullPolicy)) != describePolicy {
 							t.Fatal("compact review omitted effects or repeated the default policy")
 						}
 						resident := a.text("residentOutcome:opted_out") // the table's plan cell for the daemon row
-						if tt.HasText(resident) != (state == "ready") || !tt.HasText(policy) || !strings.Contains(apply.Description, tool+" / "+account) || !strings.Contains(apply.Description, policy) {
+						if tt.HasText(resident) != ready || !tt.HasText(policy) || !strings.Contains(apply.Description, tool+" / "+account) || !strings.Contains(apply.Description, policy) {
 							t.Fatal("decision context or resident effect requires opening details", tt.Texts())
 						}
-						if state != "ready" {
+						if !ready {
 							if !tt.HasText(a.text("switchUnavailable")) || a.quickSwitchTarget.Restart != large || a.switchPlan.Target != effective {
 								t.Fatal("unavailable inventory changed the pending intent or preview")
 							}
@@ -1805,7 +1809,7 @@ func TestUnconfirmedSelectionConflictBlocksSwitchApply(t *testing.T) {
 		t.Fatal("conflict did not move the in-flight switch to review")
 	}
 	view := ui.NewTester(a.View, 450, 600)
-	if preview, ok := view.Access(a.text("switchPreview")); !ok || !preview.Disabled || !view.HasText(a.text("quickSwitchBlockedRefresh")) {
+	if preview, ok := view.Access(a.text("switchPreview")); !ok || !preview.Disabled || !view.HasText(a.text("quickSwitchBlockedSelection")) {
 		t.Fatal("the review must identify the pending confirmation and disable Preview")
 	}
 	if err := view.Click(a.text("quickSwitchReadState")); err != nil {

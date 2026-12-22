@@ -983,7 +983,8 @@ store ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
 inherited stdio and returns the **child's exit code verbatim** on
 success; the exit-code table below applies only to failures before the child
 starts and to a failed restore afterwards (which returns the kae error code of
-the failure cause, with `kae rollback` guidance). `-P <profile>` is sugar for
+the failure cause, with `kae rollback` guidance); an interrupted run is described
+under **Interrupting a run that restores** below. `-P <profile>` is sugar for
 `all <profile>` and takes no positional. A lone positional is a profile too, as in
 `kae use <profile>`: `kae run <profile> -- <cmd...>` is
 `kae run all <profile> -- <cmd...>`. So a lone tool name (`kae run claude`) is an
@@ -999,6 +1000,33 @@ which credential the upstream process actually uses.
 For a Codex shared-config launch, `CODEX_HOME` names the canonical private
 home. See [Codex shared-config relogin](#codex-shared-config-relogin) for how
 kae verifies both variables before using them to select a login target.
+
+**Interrupting a run that restores.** While `-s` has something to put back, which
+is every `-s` run except one of claude alone on macOS without the user's own
+`CLAUDE_CONFIG_DIR`, SIGINT, SIGTERM and SIGHUP do not end kae between its backup
+and the end of the restore. Kae waits for the child, then recaptures and restores as
+after any other run, also when the terminal has closed and nothing can be printed.
+
+- A Ctrl-C and a closing terminal reach a child in kae's process group from the
+  terminal, and kae does not repeat them. A child that has left the group, as
+  `timeout` does, gets them from kae. A signal sent to kae alone is passed on to the
+  child. Kae cannot tell
+  who sent one, so an interrupt that another process sends to a kae in the
+  terminal's foreground is taken for a Ctrl-C and not passed on, and one sent to the
+  whole process group can reach the child twice. A hangup that kae's parent sends to
+  kae alone as the terminal closes is taken for the terminal's and not passed on.
+- A Keychain dialog that nobody answers holds the run, and these signals do not end
+  the wait; answer or cancel the dialog.
+- A signal before the child starts keeps it from starting: kae restores and exits
+  `128` plus the signal's number (`130` for a Ctrl-C). One during the recapture or the
+  restore is dropped.
+- A child that exits by itself after the signal keeps its exit code. A child that a
+  signal ended gives `128` plus that signal's number, whoever sent it. In the other
+  runs that kae waits for, such a child gives `255` and a Ctrl-C ends kae as well.
+- A signal ignored when kae started, as SIGHUP is under `nohup`, stays ignored.
+
+SIGKILL, SIGQUIT and a power loss still end kae without the restore; `kae rollback
+--to <id>` with the run's backup (`kae backup list`) puts the login back.
 
 **Keychain access before a Claude launch.** On macOS, when Claude's credential
 lives in the Keychain (the default driver), every kae launch of Claude — `-s`,
@@ -6606,7 +6634,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, a codex switch, bind or capture met a live or saved login, or a bound store, with `other_sessions` (§ kae use Semantics), another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` or a `kae run --resume` (no `--force`), an account remove/rename would hit the active account (no `--force`) or overwrite an existing one, or `kae app` met a login made inside the app, an open app it would delete, or a codex command typed inside such an app (§ kae app Semantics) |
 | `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
 | `64` | `usage` | usage / flag error |
-| `130` | `cancelled` | the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
+| `130` | `cancelled` | a Ctrl-C kept the child of `kae run -s` from starting (§ kae run Semantics), the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
 
 These codes diverge intentionally from the minimal shared standard (`0/1/2/64`)
 because agents need to branch on switch failures; the token column appears as

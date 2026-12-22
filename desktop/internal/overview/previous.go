@@ -38,6 +38,7 @@ func (a *App) replaceOverview(rows []Account) {
 }
 
 func (a *App) replaceOverviewRows(rows []Account) {
+	a.trayReadFailed = false
 	a.noteGlobalSelection(rows)
 	a.reconcileOrdinaryClaudeStore(rows)
 	a.sharedClaudeUsage = nil

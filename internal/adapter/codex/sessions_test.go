@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -173,8 +174,9 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 		turns                  string   // reply to thread/turns/list for systemError threads; "!" is an error
 		wantActive, wantVerify bool
 		// count is the value of core.turns.active in the reply to
-		// server/diagnostics; "" leaves it out and "!" is an error. After "|" is
-		// that of the second reply, which follows any turns read without a count.
+		// server/diagnostics; "" leaves it out and "!" is an error, of the code
+		// after it or -32601. After "|" is that of the second reply, which follows
+		// any turns read without a count.
 		count string
 	}{
 		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true, ""},
@@ -212,6 +214,15 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 		{"count 1 without a thread list", []string{"!"}, "", true, true, "1"},
 		{"refused count with idle threads", []string{"idle"}, "", false, true, "!"},
 		{"refused count with a system error", []string{"systemError"}, rewritten, false, false, "!"},
+		// Codex answers a method it does not know with -32600.
+		{"unknown count method with idle threads", []string{"idle"}, "", false, true, "!-32600"},
+		{"unknown count method with a finished turn", []string{"systemError"}, done, false, true, "!-32600"},
+		// Any other refusal can pass, so the threads do not decide without the count.
+		{"overloaded count with idle threads", []string{"idle"}, "", false, false, "!-32001"},
+		{"failed count with a finished turn", []string{"systemError"}, done, false, false, "!-32603"},
+		{"overloaded count with a finished turn", []string{"systemError"}, done, false, false, "!-32001"},
+		{"overloaded count without a thread list", []string{"!"}, "", false, false, "!-32001"},
+		{"overloaded count with an active thread", []string{"active"}, "", true, true, "!-32001"},
 		{"negative count with a system error", []string{"systemError"}, rewritten, false, false, "-1"},
 		{"fractional count with a system error", []string{"systemError"}, rewritten, false, false, "0.0"},
 		{"text count with a system error", []string{"systemError"}, rewritten, false, false, `"0"`},
@@ -270,8 +281,8 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 					gauges += `,{"name":"core.turns.active","value":` + count + `}`
 				}
 				reply := fmt.Sprintf(`{"id":%d,"result":{"process":{"id":1,"residentMemoryBytes":null},"gauges":[%s]}}`, id, gauges)
-				if count == "!" {
-					reply = fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id)
+				if code, refused := strings.CutPrefix(count, "!"); refused {
+					reply = fmt.Sprintf(`{"id":%d,"error":{"code":%s,"message":"x"}}`, id, cmp.Or(code, "-32601"))
 				}
 				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"server/diagnostics","params":{}}`, id))
 				replies = append(replies, reply)
@@ -280,8 +291,11 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 			if !stopped {
 				first, second, _ := strings.Cut(tc.count, "|")
 				addCount(first)
-				// Turns are asked for only without a usable count.
-				if counted {
+				// Turns are asked for only without a usable count, and not after a
+				// refusal that can pass, which is any but an unknown method's.
+				code, refused := strings.CutPrefix(first, "!")
+				passing := refused && !slices.Contains([]string{"", "-32600", "-32601"}, code)
+				if counted || passing {
 					systemErrors = nil
 				}
 				for _, thread := range systemErrors {

@@ -71,6 +71,7 @@ type switchOutcome struct {
 	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
 	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
+	ReloginCommand                       string // the CLI's re-login for a managed-login refusal, "" when it names none
 	Fragment, Home                       string
 }
 
@@ -155,6 +156,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 		Profile   json.RawMessage `json:"profile"`
 		ErrorCode string          `json:"error_code"`
 		Reason    string          `json:"reason"`
+		Relogin   []string        `json:"relogin_command"`
 		Results   []struct {
 			Tool            string               `json:"tool"`
 			Account         string               `json:"account"`
@@ -179,6 +181,9 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 				(report.Reason == switchManagedLoginRequired || report.Reason == switchClaudeAccountChoice || target.Restart && !preview)
 			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
 				result.ErrorCode = report.Reason
+				if report.Reason == switchManagedLoginRequired {
+					result.ReloginCommand = claudeReloginCommandLine(target.Account, report.Relogin)
+				}
 			}
 		}
 		return result
@@ -282,8 +287,16 @@ func (a *App) switchTarget() (switchTarget, bool) {
 	return switchTarget{}, false
 }
 
+// switchListUsable reports whether the shown accounts can be switched to: a
+// CLI list, also while it is read again or after that read failed, because the
+// CLI resolves and checks the target itself. A move to the demo source is
+// about to replace the list.
+func (a *App) switchListUsable() bool {
+	return a.live && (a.cliIntent || !a.loading)
+}
+
 func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool) {
-	if !a.live || a.Switcher == nil || (a.loading && !a.trayQuotaPending) || a.failed {
+	if !a.switchListUsable() {
 		return switchTarget{}, false
 	}
 	for _, row := range a.Accounts {

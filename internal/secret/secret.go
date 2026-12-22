@@ -42,8 +42,9 @@ type Backend interface {
 
 // Enumerator is implemented by backends that can list every stored kagikae key
 // (account refs like "claude/main/claude_ai_oauth" and backup refs like
-// "backup/<id>/claude/..."). doctor uses it for orphan detection. The darwin
-// keychain cannot enumerate by service through the security CLI, so
+// "backup/<id>/claude/..."). doctor uses it for orphan detection, and
+// kae account rm to find the items of an account without a record, in a DirStore only.
+// The darwin keychain cannot enumerate by service through the security CLI, so
 // keychainBackend does not implement it and orphan detection is skipped there
 // (a documented gap; docs/SECURITY.md).
 type Enumerator interface {

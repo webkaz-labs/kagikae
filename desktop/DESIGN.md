@@ -2111,7 +2111,8 @@ before `recapture`, it asks to update kae and review the switch again.
 
 `login_unverified` means that the CLI could not read the account's saved identity now.
 The app says so, asks to review the switch again, and names no login. In shared mode it
-keeps the `--dry-run` command below, whose message has the CLI's step after that.
+keeps the `--dry-run` command below. A dry run does not read the secret store, so its
+message has the CLI's step after that only when the account's record cannot be read.
 
 A failed shared switch says in one sentence what it left of the current login, from
 the `live_state` of the CLI's error report ([CLI.md](../docs/CLI.md) § Output Rules):

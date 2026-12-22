@@ -8412,8 +8412,9 @@ Credential-health checks (warn-level):
   enumeration); the darwin keychain cannot list by service, so the check is silently
   skipped there.
 - `account_unreadable`: the account a stored secret item belongs to has an
-  `account.toml` that kae cannot read, or a snapshot directory that is there
-  without one or cannot be checked, so the item is not called an orphan. Warn;
+  `account.toml` that kae cannot read, or, for a store inside the data directory only,
+  a snapshot directory that is there without one or cannot be checked, so the item is
+  not called an orphan. Warn;
   names the path and the cause, to correct by hand; `kae account rm` only as the
   step after deleting a directory that has no `account.toml`.
   Reported where `secret_orphan` is.

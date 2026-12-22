@@ -66,7 +66,8 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 // selection change holds exclusively, and resolves and checks the generation
 // again under it, so the re-render of a selection change cannot run between this
 // check and the write. It then checks whose credential the generation holds
-// (confirmClaudeLoginOwner), unless ctx says not to (withClaudeOwnerUnchecked). The returned release ends the leases.
+// (confirmClaudeLoginOwner), unless ctx says not to (withClaudeOwnerUnchecked). The
+// returned release ends the leases.
 func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (func(), error) {
 	var releases []func()
 	release := func() {

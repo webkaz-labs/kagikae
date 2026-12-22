@@ -151,7 +151,7 @@ func samePrivateClaudeNativeDir(held, current *os.File) bool {
 }
 
 func claudeReloginSettingsConflict(conflicts ...reloginSettingsConflict) *cmdError {
-	err := errf(constants.ExitUnsafeRefused, "Claude private settings differ from the new store; the previous login remains selected").
+	err := errf(constants.ExitUnsafeRefused, "a Claude shared link has a problem or kae cannot read a Claude settings file; the previous login remains selected").
 		withReason(constants.ReloginReasonClaudeSettingsConflict)
 	err.conflicts = conflicts
 	return err
@@ -260,9 +260,12 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	}
 	account := claudeSharedRunAccount(app.Paths, shared)
 	if home == "" {
-		if len(carried.lost) > 0 {
+		switch kinds := claudeRunSettingKinds(carried.lost, 0); {
+		case len(carried.deleted) == 0 && !kinds.Empty():
+			warnings = append(warnings, msgf("the Claude configuration in the previous store of claude/%s is missing; the settings it had inherited (%s) follow the real home", account, kinds))
+		case !kinds.Empty():
 			warnings = append(warnings, msgf("the Claude configuration in the previous store of claude/%s is missing; of the settings it had inherited (%s), workspace trust and account-move approvals are not inherited again and the others follow the real home, so accept again in Claude what you need",
-				account, claudeRunSettingKinds(carried.lost, 0)))
+				account, kinds))
 		}
 		return append(warnings, uncarriedClaudeSettings(account, carried.uncopied)...), nil
 	}

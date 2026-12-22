@@ -162,7 +162,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
 				`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
 		}},
-		{name: "outgoing config missing beside its records", selected: true, supported: true, warns: "claude/main is missing; of the settings it had inherited (theme)", change: func(t *testing.T, app *App) {
+		{name: "outgoing config missing beside its records", selected: true, supported: true, warns: "claude/main is missing; the settings it had inherited (theme) follow the real home\n", change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunInheritanceName), `{"/theme":["-"]}`)
 		}},
 		{

@@ -292,7 +292,8 @@ func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version
 		switch session.Status {
 		case constants.SessionActive:
 			active = true
-		case constants.SessionIdle:
+		case constants.SessionIdle, constants.SessionNotLoaded, constants.SessionSystemError:
+			// Upstream reports these only when no turn is running or waiting.
 		default:
 			return false, false, observed.originated
 		}

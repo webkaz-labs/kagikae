@@ -142,6 +142,47 @@ func TestSessionsEmptyUnavailableUnsupportedAndPartial(t *testing.T) {
 	}
 }
 
+func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
+	statuses := map[string]string{
+		"idle":   `{"type":"idle"}`,
+		"error":  `{"type":"systemError"}`,
+		"unload": `{"type":"notLoaded"}`,
+		"active": `{"type":"active","activeFlags":[]}`,
+		"future": `{"type":"future"}`,
+	}
+	for _, tc := range []struct {
+		name                   string
+		threads                []string
+		wantActive, wantVerify bool
+	}{
+		{"mixed stopped", []string{"idle", "error", "unload"}, false, true},
+		{"system error only", []string{"error"}, false, true},
+		{"active among stopped", []string{"idle", "error", "active"}, true, true},
+		{"unknown among stopped", []string{"idle", "error", "future"}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := append([]string{}, sessionInitialRequests...)
+			ids := make([]string, len(tc.threads))
+			replies := []string{`{"id":1,"result":{}}`, "", ""}
+			for i, kind := range tc.threads {
+				ids[i] = fmt.Sprintf("thread-%d", i)
+				want = append(want, readRequest(i+3, ids[i]))
+				replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{"id":%q,"status":%s}}}`, i+3, ids[i], statuses[kind]))
+			}
+			list, _ := json.Marshal(ids)
+			replies[2] = `{"id":2,"result":{"data":` + string(list) + `}}`
+			var active, verified bool
+			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
+				active, verified, _ = ObserveRunningTurns(context.Background(), dial, socket, "test")
+				return SessionObservation{}
+			})
+			if active != tc.wantActive || verified != tc.wantVerify {
+				t.Fatalf("active=%v verified=%v, want %v %v", active, verified, tc.wantActive, tc.wantVerify)
+			}
+		})
+	}
+}
+
 func TestSessionsMetadataValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name, metadata, status string

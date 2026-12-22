@@ -285,9 +285,11 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			binary := filepath.Join(t.TempDir(), "claude")
 			previous := runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() { runner.RunLeasedStdioToCompletion = previous })
+			statusReads := 0
 			runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(_ context.Context, name, dir string, env, args []string,
 				exchange func(io.WriteCloser, io.Reader) error,
 			) error {
+				statusReads++
 				if name != binary || dir != nativeHome || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
 					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+nativeHome) ||
 					slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, claude.EnvSecureStorageDir+"=") }) {
@@ -393,6 +395,10 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			mustExit(t, tc.wantCode, code, out)
 			if started != (tc.wantCode == constants.ExitOK) {
 				t.Fatalf("launched = %t, response = %q", started, out)
+			}
+			// The sign-in check records another account's deadline as this one's.
+			if tc.credentialOf == "side" && statusReads != 0 {
+				t.Fatalf("read the sign-in status of another account's login %d times", statusReads)
 			}
 			if readFile(t, generationCredential) != nativePayload || readFile(t, legacy) != "legacy credential was kept" ||
 				snapshotPayload(t, app, be, "claude", "main") != snapshot {

@@ -786,10 +786,10 @@ func TestReloginPointsAbsentUserSettingsAtTheManagedLogin(t *testing.T) {
 				// Another writer sets the entry after the check before the
 				// switch's lock: the check under the lock stops the switch
 				// before its backup.
-				ctx := withSwitchPrecondition(t.Context(), func() error {
+				ctx := withClaudeOwnerUnchecked(withSwitchPrecondition(t.Context(), func() error {
 					writeFile(t, settings, empty)
 					return app.absentClaudeUserSettings("main")
-				})
+				}))
 				if _, err := buildSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main"); !errors.Is(err, errSwitchPreconditionChanged) {
 					t.Fatalf("switch under a changed precondition: %v", err)
 				}
@@ -808,7 +808,6 @@ func TestReloginPointsAbsentUserSettingsAtTheManagedLogin(t *testing.T) {
 			if backupID != "" || backupCount(t, app) != backups {
 				t.Fatalf("a re-login that must leave the settings alone switched: %q", backupID)
 			}
-			stderr = withoutUnconfirmedOwner(stderr, "main")
 			if tc.warning == "" && stderr != "" {
 				t.Fatalf("unexpected warning %q", stderr)
 			}

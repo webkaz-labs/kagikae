@@ -57,9 +57,13 @@ func (app *App) adoptRunClaudeLogin(ctx context.Context, account string) (string
 	if err != nil {
 		return "", nil, err
 	}
-	if _, err := app.confirmClaudeLoginOwner(ctx, account, entry.dir); err != nil {
+	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, account, entry.dir)
+	if err != nil {
 		release()
 		return "", nil, err
+	}
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
 	}
 	return entry.dir, release, nil
 }
@@ -86,12 +90,16 @@ func (app *App) prepareRunClaudeHome(ctx context.Context, opts commonOpts, accou
 	if err == nil {
 		err = native.prepareClaudeNativeHome(ctx, opts, account, sharedHome, home, launch.leases, launch.prepare, launch.parallel)
 	}
+	var unconfirmed message
 	if err == nil {
-		_, err = native.confirmClaudeLoginOwner(ctx, account, home)
+		unconfirmed, err = native.confirmClaudeLoginOwner(ctx, account, home)
 	}
 	if err != nil {
 		launch.release()
 		return "", nil, err
+	}
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
 	}
 	return home, launch.release, nil
 }

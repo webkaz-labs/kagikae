@@ -98,7 +98,7 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 // It skips what runSwitch adds to buildSwitch: the check of open conversations
 // (checkClaudeAccountChoice), the teardown of a global isolation (there is none here), the resident
 // reconcile (Claude holds none) and the login-mismatch notice (the account
-// does not change).
+// does not change). It also skips the owner check of the login just approved.
 func (app *App) pointAbsentClaudeUserSettings(ctx context.Context, opts commonOpts, name string) string {
 	if app.absentClaudeUserSettings(name) != nil {
 		return ""
@@ -111,7 +111,7 @@ func (app *App) pointAbsentClaudeUserSettings(ctx context.Context, opts commonOp
 		return ""
 	}
 	opts.DryRun = false
-	ctx = withSwitchPrecondition(ctx, func() error { return app.absentClaudeUserSettings(name) })
+	ctx = withClaudeOwnerUnchecked(withSwitchPrecondition(ctx, func() error { return app.absentClaudeUserSettings(name) }))
 	report, err := buildSwitch(ctx, app, opts, constants.ToolClaude, name)
 	switch {
 	case errors.Is(err, errSwitchPreconditionChanged):

@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // selectedClaudeLoginOwner reports whose credential home, the selected generation
@@ -15,6 +17,8 @@ import (
 // docs/SECURITY.md § Unattended Keychain reads allows, and the whole check ends after
 // its limit. Anything it cannot read is unknown.
 func (app *App) selectedClaudeLoginOwner(ctx context.Context, account, home string) adapter.OwnerVerdict {
+	// Every App outside tests has the reader. A test App without one stops here,
+	// before the store check that asks the Keychain for the item.
 	if app.Env.GOOS == "darwin" && app.claudeRenewal == nil {
 		return adapter.OwnerUnknown
 	}
@@ -35,23 +39,51 @@ func (app *App) selectedClaudeLoginOwner(ctx context.Context, account, home stri
 
 // confirmClaudeLoginOwner refuses a switch or a launch onto home, the selected
 // generation of account's managed login, when it holds another account's credential.
-// An owner kae cannot read is one warning and confirmed=false. The caller holds the
-// account's native lease.
-func (app *App) confirmClaudeLoginOwner(ctx context.Context, account, home string) (confirmed bool, err error) {
+// An owner kae cannot read is the unconfirmed warning, which the caller gives once;
+// empty means confirmed. The caller holds the account's native lease.
+func (app *App) confirmClaudeLoginOwner(ctx context.Context, account, home string) (unconfirmed message, err error) {
 	owner := app.selectedClaudeLoginOwner(ctx, account, home)
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return message{}, err
 	}
 	switch owner {
 	case adapter.OwnerSame:
-		return true, nil
+		return message{}, nil
 	case adapter.OwnerDifferent:
-		return false, claudeLoginOfAnotherAccount(account)
+		return message{}, claudeLoginOfAnotherAccount(account)
 	default:
-		warnf("kae could not confirm that the managed login of claude/%s belongs to that account, and goes on; if Claude shows another account, run: %s",
-			account, claudeReloginCommand(account))
-		return false, nil
+		return msgf("kae could not confirm that the managed login of claude/%s belongs to that account, and goes on; if Claude shows another account, run: %s",
+			account, claudeReloginCommand(account)), nil
 	}
+}
+
+type claudeOwnerUncheckedKey struct{}
+
+// withClaudeOwnerUnchecked makes a switch take the owner of a claude login as
+// unconfirmed without reading the credential or warning: a switch no person started,
+// which must not raise a Keychain dialog, and one that follows the re-login that wrote
+// the credential.
+func withClaudeOwnerUnchecked(ctx context.Context) context.Context {
+	return context.WithValue(ctx, claudeOwnerUncheckedKey{}, true)
+}
+
+func claudeOwnerUnchecked(ctx context.Context) bool {
+	return ctx.Value(claudeOwnerUncheckedKey{}) != nil
+}
+
+// currentManagedClaudeLogin is the managed login generation the user settings name,
+// while it is that of kae's current Claude account; ok is false otherwise.
+func (app *App) currentManagedClaudeLogin() (st *state.State, home string, ok bool) {
+	st, err := app.loadState()
+	if err != nil {
+		return nil, "", false
+	}
+	current := st.Active[constants.ToolClaude]
+	ref, err := app.readClaudeUserSettingsRef()
+	if err != nil || current == "" || app.claudeManagedLineAccount(ref.Value) != current {
+		return nil, "", false
+	}
+	return st, ref.Value, true
 }
 
 // onlyTraceOfAnotherClaudeLogin reports whether ~/.claude.json names another account
@@ -59,12 +91,8 @@ func (app *App) confirmClaudeLoginOwner(ctx context.Context, account, home strin
 // managed login: writing account's identity there would then hide a /login that kae
 // could not confirm or rule out.
 func (app *App) onlyTraceOfAnotherClaudeLogin(account string) bool {
-	st, err := app.loadState()
-	if err != nil || st.Active[constants.ToolClaude] != account {
-		return false
-	}
-	ref, err := app.readClaudeUserSettingsRef()
-	if err != nil || app.claudeManagedLineAccount(ref.Value) != account {
+	st, _, ok := app.currentManagedClaudeLogin()
+	if !ok || st.Active[constants.ToolClaude] != account {
 		return false
 	}
 	// A global isolated selection that this switch is about to end hides the
@@ -76,17 +104,19 @@ func (app *App) onlyTraceOfAnotherClaudeLogin(account string) bool {
 }
 
 // currentClaudeLoginCheck is doctor's current_login_other_account finding from the
-// credential itself, for kae's current account while the user settings name its
-// managed login; ok is false when the owner is the account or cannot be read.
+// credential itself, for kae's current account while Claude is enabled and the user
+// settings name its managed login; ok is false when the owner is the account or cannot
+// be read.
 func (app *App) currentClaudeLoginCheck(ctx context.Context) (check adapter.Check, ok bool) {
-	st, err := app.loadState()
-	if err != nil || st.Synced[constants.ToolClaude] != "" || !app.claudeManagedLoginPlatform() {
+	if !slices.Contains(app.enabledTools(), constants.ToolClaude) || !app.claudeManagedLoginPlatform() {
+		return adapter.Check{}, false
+	}
+	st, home, ok := app.currentManagedClaudeLogin()
+	if !ok || st.Synced[constants.ToolClaude] != "" {
 		return adapter.Check{}, false
 	}
 	current := st.Active[constants.ToolClaude]
-	ref, err := app.readClaudeUserSettingsRef()
-	if err != nil || current == "" || app.claudeManagedLineAccount(ref.Value) != current ||
-		app.selectedClaudeLoginOwner(ctx, current, ref.Value) != adapter.OwnerDifferent {
+	if app.selectedClaudeLoginOwner(ctx, current, home) != adapter.OwnerDifferent {
 		return adapter.Check{}, false
 	}
 	m := claudeLoginMismatch{Tool: constants.ToolClaude, Account: current, ReloginCommand: claudeReloginArgv(current)}

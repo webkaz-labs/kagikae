@@ -882,7 +882,6 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				// The switch's own recapture notes that this fixture's global
 				// login is empty, as kae use claude does.
 				stderr = strings.ReplaceAll(stderr, "kae: warning: claude is logged out; snapshot claude/main left unchanged\n", "")
-				stderr = withoutUnconfirmedOwner(stderr, "main")
 				if moved {
 					ref, err := app.readClaudeUserSettingsRef()
 					if err != nil || !ref.Present || canonicalPath(t, ref.Value) != canonicalPath(t, home) {

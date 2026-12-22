@@ -11,8 +11,10 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/backup"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // Once the user settings name a managed login, ordinary claude no longer reads the
@@ -157,7 +159,8 @@ func TestUseClaudeRefusesWithoutAManagedLogin(t *testing.T) {
 // under its lease (docs/CLI.md § kae use Semantics). Another account's stops it before
 // the backup, and what cannot be read is one warning. After a /login as side wrote
 // main's login, the record in ~/.claude.json is the only trace kae ls can report, so a
-// switch back to main that could not confirm the owner leaves it.
+// switch back to main that could not confirm the owner leaves it. No person started an
+// --auto switch, so it neither reads nor warns, and leaves that record too.
 func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 	const unconfirmed = "could not confirm that the managed login of claude/main"
 	for _, tc := range []struct {
@@ -165,6 +168,7 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 		user    string // of the credential in main's login; "" for no item
 		readErr error
 		dryRun  bool
+		auto    bool // kae use --auto, whose profile also moves codex
 		reads   int
 		refused bool
 		warned  bool
@@ -176,6 +180,7 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 		{name: "a read past its limit", user: "side-uuid", readErr: context.DeadlineExceeded, reads: 1, warned: true, traced: true},
 		{name: "no item", reads: 1, warned: true, traced: true},
 		{name: "--dry-run reads nothing", user: "side-uuid", dryRun: true, traced: true},
+		{name: "--auto reads nothing", user: "side-uuid", auto: true, traced: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
@@ -189,9 +194,21 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 					item = []byte(attributedClaudeCredential(refreshedToken, tc.user, app.Now().Add(time.Hour)))
 				}
 				reads := withKeychainDriver(app, item, tc.readErr)
+				if tc.auto {
+					captureCodexAuth(t, app, "main", `{"tokens":{"access_token":"codex-main"}}`)
+					if _, err := app.mutateState(func(st *state.State) { delete(st.Active, constants.ToolCodex) }); err != nil {
+						t.Fatal(err)
+					}
+					app.Config.Profiles = map[string]config.Profile{
+						"main": {Accounts: map[string]string{constants.ToolClaude: "main", constants.ToolCodex: "main"}},
+					}
+				}
 				before, backups := claudeSettingsRef(t, app), backupCount(t, app)
 
 				code, out, stderr := captureBoth(t, func() int {
+					if tc.auto {
+						return runUseAuto(ctx, app, commonOpts{Format: formatJSON}, "main", true)
+					}
 					return runSwitch(ctx, app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
 				})
 				if tc.refused {
@@ -204,6 +221,9 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 					}
 				} else {
 					mustExit(t, constants.ExitOK, code, out+stderr)
+				}
+				if tc.auto && !strings.Contains(out, `"tool": "claude"`) {
+					t.Fatalf("--auto did not switch claude: %s", out)
 				}
 				wantClaudeSettingsRef(t, app, before, "a switch to the current account")
 				if len(*reads) != tc.reads {

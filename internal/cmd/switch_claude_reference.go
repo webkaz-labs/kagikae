@@ -66,7 +66,7 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 // selection change holds exclusively, and resolves and checks the generation
 // again under it, so the re-render of a selection change cannot run between this
 // check and the write. It then checks whose credential the generation holds
-// (confirmClaudeLoginOwner). The returned release ends the leases.
+// (confirmClaudeLoginOwner), unless ctx says not to (withClaudeOwnerUnchecked). The returned release ends the leases.
 func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (func(), error) {
 	var releases []func()
 	release := func() {
@@ -87,10 +87,16 @@ func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (fu
 		plans[i].Reference = entry.dir
 		// Here and not in claudeManagedAdoption, which restores use too: a restore
 		// goes back to the recorded login whoever it belongs to.
-		confirmed, err := app.confirmClaudeLoginOwner(ctx, plan.Account, entry.dir)
-		if err != nil {
-			release()
-			return nil, err
+		confirmed := false
+		if !claudeOwnerUnchecked(ctx) {
+			unconfirmed, err := app.confirmClaudeLoginOwner(ctx, plan.Account, entry.dir)
+			if err != nil {
+				release()
+				return nil, err
+			}
+			if confirmed = unconfirmed.Empty(); !confirmed {
+				warnMessage(unconfirmed)
+			}
 		}
 		plans[i].KeepIdentity = !confirmed && app.onlyTraceOfAnotherClaudeLogin(plan.Account)
 	}

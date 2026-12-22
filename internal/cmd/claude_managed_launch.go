@@ -421,11 +421,16 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
+	// The owner first: the sign-in check records the deadline it reads as the account's.
+	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, target.Account, home)
+	if err != nil {
+		return finish(opts, err)
+	}
 	if err := app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary); err != nil {
 		return finish(opts, err)
 	}
-	if _, err := app.confirmClaudeLoginOwner(ctx, target.Account, home); err != nil {
-		return finish(opts, err)
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
 	}
 
 	env := []string{

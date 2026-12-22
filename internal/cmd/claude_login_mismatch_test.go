@@ -148,17 +148,25 @@ func TestClaudeLoginMismatchInReports(t *testing.T) {
 func TestDoctorReportsACurrentLoginHeldByAnotherAccount(t *testing.T) {
 	for _, tc := range []struct {
 		name, user string
+		disabled   bool // Claude is disabled in the configuration
 		found      bool
 	}{
 		{name: "its own", user: "main-uuid"},
 		{name: "another account's", user: "side-uuid", found: true},
 		{name: "without account ids"},
+		{name: "another account's with Claude disabled", user: "side-uuid", disabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, ctx := claudeReferenceApp(t, true), context.Background()
 			code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main") })
 			mustExit(t, constants.ExitOK, code, out)
 			writeFile(t, filepath.Join(claudeSettingsRef(t, app).Value, ".credentials.json"), attributedClaudeCredential(refreshedToken, tc.user, app.Now().Add(time.Hour)))
+			if tc.disabled {
+				disabled := false
+				tool := app.Config.Tools[constants.ToolClaude]
+				tool.Enabled = &disabled
+				app.Config.Tools[constants.ToolClaude] = tool
+			}
 			var checks []string
 			for _, check := range buildDoctor(ctx, app, constants.ToolClaude, doctorOptIns{}).Checks {
 				if check.Code == constants.CheckCurrentLoginOtherAccount {

@@ -739,8 +739,10 @@ Acceptance checks:
   so the user can check again after closing the sessions using the store.
   Show that advice alongside the mapping guidance when the mapped Chrome
   folder is unavailable.
-  A `claude_settings_conflict` in the preview or Apply result asks the user
-  to review the private settings and leaves the review action available.
+  A `claude_settings_conflict` in the preview or Apply result says that a Claude
+  shared link has a problem or that kae cannot read a Claude settings file. It
+  offers the text `--dry-run` preview of the same scope with a copy action, which
+  names each file and its fix, and leaves the review action available.
   Apply calls the CLI with the same tool, account and scope. Confirm selection
   for subsequent managed launches only on a matching successful report with
   `status: "applied"`. Leaving the guide discards the review.

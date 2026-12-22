@@ -956,7 +956,8 @@ var messages = map[string][2]string{
 	"reloginBrowserClaudePreviewOnly":      {"This CLI preview can only review the destination. To verify a temporary login, open Other sign-in options.", "この CLI プレビューでは保存先を確認できます。一時ログインの確認は「その他のログイン操作」から行えます。"},
 	"reloginBrowserClaudeCloseSessions":    {"Close Claude sessions using this store, then review the shared login again.", "この保存先を使う Claude セッションを終了し、共有認証の保存先をもう一度確認してください。"},
 	"reloginBrowserClaudeApplied":          {"Claude login selected for subsequent kae shared-config launches.", "Claude の認証を選択しました。以後 kae で共有設定を使って起動するときに適用されます。"},
-	"reloginBrowserClaudeSettingsConflict": {"Review the private Claude settings before updating the shared-config login.", "共有実行用認証を更新する前に、Claude の個別設定を確認してください。"},
+	"reloginBrowserClaudeSettingsConflict": {"The login was not updated: a Claude shared link has a problem, or kae cannot read a Claude settings file.", "Claude の共有リンクに異常があるか、Claude の設定ファイルを読み取れないため、ログインを更新していません。"},
+	"reloginClaudeSettingsConflictHint":    {"Run this in a terminal to see the file and how to fix it. It changes nothing.", "端末で実行すると、対象のファイルと直し方を表示します。何も変更しません。"},
 
 	"reloginClaudeTerminal":     {"Re-login from a terminal", "端末で再ログイン"},
 	"reloginOrdinaryClaudeDue":  {"The ordinary Claude login needs attention", "通常起動の Claude のログイン期限を確認してください"},
@@ -994,7 +995,6 @@ var messages = map[string][2]string{
 	"reloginGlobalDeadline:unverified":       {"The login store could not be verified, so the deadline is unconfirmed.", "保存先を確認できなかったため、期限は未確認です。"},
 	"reloginGlobalDeadline:unknown":          {"The deadline could not be compared.", "期限を比べられませんでした。"},
 	"reloginGlobalClaudeApplied":             {"Claude login saved for this account.", "このアカウントの Claude のログインを保存しました。"},
-	"reloginGlobalClaudeSettingsConflict":    {"Review the Claude settings before updating the global login.", "グローバルログインを更新する前に、Claude の設定を確認してください。"},
 	"reloginGlobalClaudeUpdating":            {"Updating the Claude login…", "Claude のログインを更新中"},
 	"reloginGlobalClaudeSigningIn":           {"Claude sign-in in progress…", "Claude のログイン手続き中"},
 	"reloginGlobalClaudeCheckingLogin":       {"Checking the sign-in result…", "ログイン結果を確認中"},

@@ -138,6 +138,9 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 				slices.ContainsFunc(stops, func(key string) bool { return overview.HasText(a.text(key)) != (key == tc.stop) }) {
 				t.Fatal("unexpected final state", overview.Texts())
 			}
+			if check := "kae relogin claude side --scope shared-config --dry-run"; overview.HasText(check) != (tc.want == "reloginBrowserClaudeSettingsConflict") {
+				t.Fatal("only a settings conflict names the preview that explains it", overview.Texts())
+			}
 			again := "reloginBrowserReviewAgain"
 			if tc.stop == "reloginOneStepStoppedContinue" {
 				again = "reloginBrowserContinueChrome"

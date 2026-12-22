@@ -286,17 +286,16 @@ var ordinaryCodexText = map[string]string{
 }
 
 var globalReloginText = map[string]string{
-	"reloginInlineScope":                   "authSnapshot",
-	"reloginBrowserClaudeReady":            "reloginClaudeTerminal",
-	"reloginBrowserClaudeInUse":            "reloginGlobalClaudeInUse",
-	"reloginBrowserClaudeBeforeApply":      "reloginGlobalClaudeBeforeApply",
-	"reloginBrowserClaudePreviewOnly":      "reloginGlobalClaudeTerminalOnly",
-	"reloginBrowserClaudeCloseSessions":    "reloginGlobalClaudeCloseSessions",
-	"reloginBrowserClaudeApplied":          "reloginGlobalClaudeApplied",
-	"reloginBrowserClaudeSettingsConflict": "reloginGlobalClaudeSettingsConflict",
-	"reloginBrowserUpdating":               "reloginGlobalClaudeUpdating",
-	"reloginBrowserStoreMissing":           "reloginGlobalStoreMissing",
-	"reloginBrowserPreviewFailed":          "reloginGlobalPreviewFailed",
+	"reloginInlineScope":                "authSnapshot",
+	"reloginBrowserClaudeReady":         "reloginClaudeTerminal",
+	"reloginBrowserClaudeInUse":         "reloginGlobalClaudeInUse",
+	"reloginBrowserClaudeBeforeApply":   "reloginGlobalClaudeBeforeApply",
+	"reloginBrowserClaudePreviewOnly":   "reloginGlobalClaudeTerminalOnly",
+	"reloginBrowserClaudeCloseSessions": "reloginGlobalClaudeCloseSessions",
+	"reloginBrowserClaudeApplied":       "reloginGlobalClaudeApplied",
+	"reloginBrowserUpdating":            "reloginGlobalClaudeUpdating",
+	"reloginBrowserStoreMissing":        "reloginGlobalStoreMissing",
+	"reloginBrowserPreviewFailed":       "reloginGlobalPreviewFailed",
 }
 
 // globalClaudeDeadline records the CLI's deadline readback. Only a matching
@@ -1036,6 +1035,12 @@ const ordinaryCodexReloginCommand = "kae relogin codex"
 
 const ordinaryCodexCopyFocus = "copy-ordinary-codex-relogin"
 
+// claudeReloginCheckCommand is the read-only preview of row's re-login in scope,
+// whose text output names each settings conflict and its fix.
+func claudeReloginCheckCommand(row Account, scope string) string {
+	return "kae relogin claude " + row.Name + " --scope " + scope + " --dry-run"
+}
+
 func ordinaryCodexDiscardCommand(row Account) string {
 	return "kae relogin codex " + row.Name + " --scope global --browser-login discard"
 }
@@ -1161,6 +1166,10 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		case "reloginOrdinaryCodexPrepareUnconfirmed":
 			// Only the user can tell whether a saved approval without an ID is theirs.
 			ui.Text(c, ordinaryCodexDiscardCommand(row)).FillWidth().FontSize(t.Rem(.8)).Selectable()
+		case "reloginBrowserClaudeSettingsConflict":
+			a.commandCardView(c.Key("relogin-settings-conflict"), commandCard{
+				hint: a.text("reloginClaudeSettingsConflictHint"), command: claudeReloginCheckCommand(row, scope),
+			})
 		case "reloginBrowserClaudeReady":
 			if applyMode == browserApplyClaude {
 				ui.Text(c, a.reloginScopeText(row.Tool, scope, "reloginBrowserClaudeBeforeApply")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

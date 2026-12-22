@@ -802,7 +802,8 @@ Acceptance checks:
   The Overview panel of the selected global shared Codex account reviews the
   ordinary login the same way, with the same precedence of a managed approval
   and the same binding to the registration and the Codex selection. It omits
-  the managed login status line. It leads with what works now: `kae relogin codex`
+  the managed login status line. After a failed refresh the previous list still
+  selects this panel, because the CLI checks the selection again. It leads with what works now: `kae relogin codex`
   with **Copy command** as the primary action and first focus, for a terminal outside bound
   directories after stopping the sessions that use the login. That form logs
   the active global account in again and keeps the new login live

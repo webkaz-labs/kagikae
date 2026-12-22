@@ -401,6 +401,7 @@ func TestOrdinaryCodexReviewScope(t *testing.T) {
 		t.Fatal("the scope check invoked the CLI")
 		return runner.ReadResult{}, errRead
 	})
+	a.Publish = func(fn func()) { fn() }
 	a.Accounts = []Account{
 		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow}},
 		{Tool: "codex", Name: "side", GlobalMode: "shared"},
@@ -413,6 +414,11 @@ func TestOrdinaryCodexReviewScope(t *testing.T) {
 		a.browserReloginScope(a.Accounts[1], true) != browserSharedScope {
 		t.Fatal("only the Overview panel of the selected global Codex account reviews the ordinary login")
 	}
+	a.failed = true
+	if a.browserReloginScope(main, true) != browserGlobalScope {
+		t.Fatal("a failed refresh hid the ordinary login of the selected account")
+	}
+	a.failed = false
 	a.automaticRenewal.report.pendingBrowserAccounts = []string{"main"}
 	if a.browserReloginScope(main, true) != browserSharedScope {
 		t.Fatal("the ordinary review took over a pending managed approval")

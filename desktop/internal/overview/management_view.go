@@ -771,9 +771,11 @@ func (a *App) commandCardView(c *ui.Context, card commandCard) {
 }
 
 // selectedGlobalAccount reports the recorded active account of the shared
-// global selection, whose ordinary login the Overview panel reviews.
+// global selection, whose ordinary login the Overview panel reviews. After a
+// failed refresh the previous list still decides it for Codex, whose re-login
+// the CLI checks against the account it finds selected.
 func (a *App) selectedGlobalAccount(row Account) bool {
-	if a.closed || !a.live || a.failed || a.Reader == nil || row.Tool != "claude" && row.Tool != "codex" ||
+	if a.closed || !a.live || a.failed && row.Tool != "codex" || a.Reader == nil || row.Tool != "claude" && row.Tool != "codex" ||
 		!(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() {
 		return false
 	}

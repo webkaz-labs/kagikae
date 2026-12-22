@@ -2190,7 +2190,10 @@ owner — the switch-away recapture's downgrade guard
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential).
 Nothing backs up a snapshot, so that overwrite could not be undone. The message carries
 the guard's reason and names `kae relogin <tool>` for the active account and
-`kae add --restore <tool> <account>` otherwise. A newer copy is captured as before.
+`kae add --restore <tool> <account>` otherwise; for a Claude account whose managed
+relogin runs here it names `kae relogin claude <account>`, or, while the snapshot
+records no identity, the login that captures the account again (`recapture`,
+§ Output Rules). A newer copy is captured as before.
 `--dry-run` runs neither check.
 
 **A global login refuses kae's isolation in the shell.** The `kae add` login flow and
@@ -6820,8 +6823,9 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   adds `relogin_command` (§ Recovery guidance). The managed re-login refuses a
   Claude account whose capture records no identity, so these errors add
   `recapture` instead for such an account: one that has no identity to compare
-  its managed login with, the managed re-login's own refusal, and one that finds
-  no managed login where kae enrolls them (macOS). `recapture` holds `command`, the argument vector
+  its managed login with, the managed re-login's own refusal, one that finds no
+  managed login where kae enrolls them (macOS), and a refused capture of a worse
+  copy (§ kae add Semantics) that would name the managed re-login. `recapture` holds `command`, the argument vector
   of the login that captures the account again, and `switch_first: true` when
   the account is active and `command` needs a switch to another account first.
   Without a managed login, the message also names the

@@ -783,7 +783,10 @@ func recordedIdentityDiffers(ctx context.Context, be secret.Backend, specs []art
 type captureRefusal struct {
 	tool, account string
 	downgrade     message
-	route         loginRoute // picks the remedy
+	// remedy is the login a downgrade names: accountLogin's, or with recapture, for a
+	// Claude capture that records no identity, claudeRecaptureRemedy's.
+	remedy    message
+	recapture *claudeRecapture
 }
 
 // err is the refusal as a command error. outcome says what kae did with the live
@@ -792,9 +795,11 @@ type captureRefusal struct {
 // and the commands are enough to act on.
 func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 	if !r.downgrade.Empty() {
-		return errf(constants.ExitUnsafeRefused,
+		err := errf(constants.ExitUnsafeRefused,
 			"kae did not capture the %s login as %s/%s: %s; %s; check that the login you meant is in the intended global store; %s",
-			r.tool, r.tool, r.account, r.downgrade, outcome, accountLoginRemedy(r.tool, r.account, r.route))
+			r.tool, r.tool, r.account, r.downgrade, outcome, r.remedy)
+		err.recapture = r.recapture
+		return err
 	}
 	if afterLogin {
 		outcome = msgf("another account may have been selected in the login flow; %s", outcome)
@@ -845,13 +850,20 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
-	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active)}
+	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
 		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {
 		refusal.downgrade = why
+		if route := app.loginRoute(plan.Tool, active); route.managedClaude && !claudeRecordHasIdentity(acc) {
+			// The managed re-login would stop for want of that identity.
+			recapture, remedy := app.claudeRecaptureRemedy(plan.Account)
+			refusal.recapture, refusal.remedy = &recapture, remedy
+		} else {
+			refusal.remedy = accountLoginRemedy(plan.Tool, plan.Account, route)
+		}
 		return refusal
 	}
 	return nil

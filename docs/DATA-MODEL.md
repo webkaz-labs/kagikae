@@ -378,7 +378,9 @@ but **not** a secret (plaintext metadata, exactly like the account name; never a
 token). Every tool exposes an identity (agy reads the active Google account
 from `~/.gemini/google_accounts.json`); it is best-effort:
 blank for a detection failure and for any snapshot captured before its tool
-gained identity. Auto-detection is not always possible — on current Antigravity
+gained identity. For a snapshot without an identity record `kae add` also compares it with
+the live login, when both are email addresses ([CLI.md](CLI.md) § kae add Semantics).
+Auto-detection is not always possible — on current Antigravity
 agy's account is resolved server-side from an opaque token and never written to
 disk (docs/ADAPTERS.md) — so it is settable explicitly: `kae add
 --identity <value>` at capture, or `kae account set-identity <tool> <account>

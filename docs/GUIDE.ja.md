@@ -1129,6 +1129,9 @@ Codex の `shared-config` で保全した認証を戻すときは、同じアカ
 悪いログインを登録せず、ログインの前の状態に戻します。そのログインを別の名前で登録するには
 `kae add <tool> <account>` を、意図してその名前を使うには先に `kae account rename` か
 `kae account rm` を実行してください。詳細は [CLI.md](CLI.md#kae-add-semantics) にあります。
+スナップショットに識別情報の記録が無いアカウントは、登録時のほかの記録、Claude の管理ログイン、記録したメールアドレスの順に照合し、
+違うアカウントだと分かれば同じように止めます。照合できる記録が無ければ、そのまま登録します。
+メールアドレスを変えただけの同じアカウントなら、`kae account set-identity <tool> <account> <そのアドレス>` を実行してからやり直してください。
 Claude のスナップショットに保存済みの認証が別アカウントの ID を持っている場合は、そのアカウント自身のログインも
 同じように取り込まれません。`kae relogin claude <account> --scope global` で置き換えてください。
 `kae doctor` はこの状態を `credential_owner_mismatch` として警告します。有効でないアカウントは、

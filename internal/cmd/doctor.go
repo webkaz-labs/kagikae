@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,11 @@ type doctorReport struct {
 	Platform      string                           `json:"platform"`
 	SecretBackend string                           `json:"secret_backend"`
 	Checks        reportschema.List[adapter.Check] `json:"checks"`
+	// probed is how many of Checks[probedFrom:] are about a tool itself (its
+	// binary, login, driver and verified version). The unfiltered text report
+	// leaves those of unused out: tools with no account and no login found.
+	probedFrom, probed int
+	unused             []string
 }
 
 func cmdDoctor(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -200,6 +206,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// names the bound store, so for claude, which has no conflict read, the real home's
 	// item is one more `security` call (docs/CLI.md § Credential freshness in listings).
 	liveCtx := keychain.WithReadCache(ctx)
+	report.probedFrom = len(report.Checks)
 	for _, tool := range app.enabledTools() {
 		if toolFilter != "" && tool != toolFilter {
 			continue
@@ -226,6 +233,10 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// ...and the assumptions nobody has re-checked in six months, which the
 	// version comparison cannot see because it needs the tool to have moved.
 	report.Checks = append(report.Checks, app.assumptionAgeChecks(toolFilter)...)
+	report.probed = len(report.Checks) - report.probedFrom
+	if toolFilter == "" {
+		report.unused = app.unusedTools(report.Checks[report.probedFrom:])
+	}
 	// A managed daemon holding another account than the live credential, or none: a
 	// local probe of its socket (no subprocess of the tool, no network), opt-in
 	// because connecting has side effects on the daemon; like the version checks
@@ -658,17 +669,54 @@ func (app *App) secretMissingChecks(ctx context.Context, be secret.Backend, tool
 	return checks
 }
 
+// unusedTools names the enabled tools with no registered or selected account whose
+// checks found no login kae can use. A tool with an error, or an account kae cannot rule out,
+// is not among them.
+func (app *App) unusedTools(checks []adapter.Check) []string {
+	accounts, err := account.List(app.Paths.AccountsDir())
+	if err != nil {
+		return nil
+	}
+	st, err := app.loadState()
+	if err != nil {
+		return nil
+	}
+	used := map[string]bool{}
+	for _, acc := range accounts {
+		used[acc.Tool] = true
+	}
+	for _, check := range checks {
+		if check.Status == constants.StatusError || check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
+			used[check.Tool] = true
+		}
+	}
+	var unused []string
+	for _, tool := range app.enabledTools() {
+		if !used[tool] && st.Active[tool] == "" && st.Synced[tool] == "" {
+			unused = append(unused, tool)
+		}
+	}
+	return unused
+}
+
 func printDoctorReport(report *doctorReport, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	reportf("platform: %s, secret backend: %s", report.Platform, report.SecretBackend)
 	fmt.Println()
-	for _, check := range report.Checks {
+	for i, check := range report.Checks {
+		if i >= report.probedFrom && i < report.probedFrom+report.probed && slices.Contains(report.unused, check.Tool) {
+			continue
+		}
 		label := paint(string(check.Status), fmt.Sprintf("[%s]", check.Status), color)
 		if check.Tool != "" {
 			fmt.Printf("%s %s: %s\n", label, check.Tool, l10n.Render(check.Message))
 		} else {
 			fmt.Printf("%s %s\n", label, l10n.Render(check.Message))
 		}
+	}
+	if len(report.unused) > 0 {
+		fmt.Println()
+		reportf("Not shown (no account and no login kae can use): %s; to check one, run: kae doctor <tool>", l10n.List(report.unused))
 	}
 	fmt.Println()
 	if report.OK {

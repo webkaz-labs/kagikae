@@ -229,7 +229,7 @@ macOS のみで、ソースから導入します（[インストール](#イン�
 
 | コマンド | 内容 |
 |---|---|
-| `kae` / `kae status`（`kae s`） | ツールごとの有効なアカウントと、記録があれば利用枠の窓を表示（`16% (2h13m)` は使用率とリセットまでの時間）。`-f`/`--full` で識別子、ドライバー、リセットの日時、記録の経過を追加（[一覧の規則](docs/CLI.md#subscription-windows-in-listings)）。 |
+| `kae` / `kae status`（`kae s`） | ツールごとの有効なアカウントと、記録があれば利用枠の窓を表示（`16% (2h13m)` は使用率とリセットまでの時間）。`-f`/`--full` で識別子、ドライバー、リセットの日時、記録の経過を追加し、`status` では使っていないツールも表示（[一覧の規則](docs/CLI.md#subscription-windows-in-listings)）。 |
 | `kae use <profile\|tool account>`（`kae u`） | グローバルに切り替える（`-i` で独立環境。自動フックは `--auto --quiet`）。 |
 | `kae pin [<profile>]`（`kae p`） | 現在のディレクトリを固定する（`-i` 独立環境、`-t` ツリーモード）。 |
 | `kae unpin [--purge]` | 固定を解除する。`--purge` はディレクトリ別のキーチェーンの認証情報も削除（[CLI 仕様](docs/CLI.md#kae-unpin---json)）。 |

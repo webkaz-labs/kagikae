@@ -241,7 +241,7 @@ prerequisites and updates.
 
 | Command | Purpose |
 |---------|---------|
-| `kae` / `kae status` (`kae s`) | Show what is active per tool, with subscription windows when a reading exists (`16% (2h13m)`: used, time to reset). `-f`/`--full` adds identity, driver, exact reset times and reading ages ([listing rules](docs/CLI.md#subscription-windows-in-listings)). |
+| `kae` / `kae status` (`kae s`) | Show what is active per tool, with subscription windows when a reading exists (`16% (2h13m)`: used, time to reset). `-f`/`--full` adds identity, driver, exact reset times, reading ages and, on `status`, the tools not in use ([listing rules](docs/CLI.md#subscription-windows-in-listings)). |
 | `kae use <profile\|tool account>` (`kae u`) | Switch globally (`-i` isolated; automatic hooks use `--auto --quiet`). |
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
 | `kae unpin [--purge]` | Remove the directory binding; `--purge` also deletes its per-directory keychain credentials ([§ `kae unpin --json`](docs/CLI.md#kae-unpin---json)). |

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -47,6 +48,16 @@ type toolStatus struct {
 	// accountItem.Usage; absent when kae has no reading.
 	Usage                *usageJSON `json:"usage,omitempty"`
 	quotaPreviousPeriods []quotaPreviousPeriod
+	// detectFailed is that the live login could not be read, so its absence is
+	// not known.
+	detectFailed bool
+}
+
+// inUse reports whether the text report shows the tool without --full: an account
+// of it is registered or selected, or a login of it was found or could not be ruled
+// out (docs/CLI.md § Human Text).
+func (ts toolStatus) inUse() bool {
+	return len(ts.Accounts) > 0 || ts.Account != nil || ts.AuthPresent || ts.detectFailed
 }
 
 // toolAccount is a (tool, account) map key for the captured-identity lookup.
@@ -210,6 +221,8 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 		}
 		if det := detections[i]; det.err != nil {
 			ts.Warnings = append(ts.Warnings, l10n.Of(det.err))
+			// A tool kae refuses here has no login it could use.
+			ts.detectFailed = !errors.Is(det.err, adapter.ErrUnsupported)
 		} else {
 			ts.Driver = det.info.Driver
 			ts.AuthPresent = det.info.AuthPresent
@@ -410,7 +423,19 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 	now := app.Now()
 	rows := [][]string{}
 	usageItems := []accountItem{}
-	for _, ts := range report.Tools {
+	tools := report.Tools
+	var hidden []string
+	if !opts.Full {
+		tools = nil
+		for _, ts := range report.Tools {
+			if ts.inUse() || slices.ContainsFunc(report.GlobalIsolated, func(gi globalIsolatedStatus) bool { return string(gi.Tool) == ts.Tool }) {
+				tools = append(tools, ts)
+			} else {
+				hidden = append(hidden, ts.Tool)
+			}
+		}
+	}
+	for _, ts := range tools {
 		accountName := "-"
 		if ts.Account != nil {
 			accountName = *ts.Account
@@ -438,10 +463,12 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 			})
 		}
 	}
-	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
+	if len(rows) > 0 {
+		printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
+	}
 	printSubscriptionUsage(usageItems, now, color, opts.Full)
 	warned := false
-	for _, ts := range report.Tools {
+	for _, ts := range tools {
 		for _, warning := range ts.Warnings {
 			fmt.Printf("\n%s: %s", ts.Tool, paint(constants.StatusWarn, l10n.Render(warning), color))
 			warned = true
@@ -450,10 +477,20 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 	if warned {
 		fmt.Println()
 	}
+	var needLogin []string
 	for _, ts := range report.Tools {
 		if ts.Tool == constants.ToolClaude {
-			app.printClaudeManagedLoginNotes(ctx, ts.Accounts)
+			needLogin = app.claudeAccountsWithoutManagedLogin(ctx, ts.Accounts)
 		}
+	}
+	if len(needLogin) > 0 || len(hidden) > 0 && len(rows) > 0 {
+		fmt.Println()
+	}
+	for _, account := range needLogin {
+		reportMessage(claudeManagedLoginNote(account))
+	}
+	if len(hidden) > 0 {
+		reportf("Not shown (no account and no login kae can use): %s; to show them, run: kae status --full", l10n.List(hidden))
 	}
 	fmt.Println()
 	printProfileList(report.Profiles)

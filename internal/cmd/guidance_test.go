@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -267,6 +268,55 @@ func TestAddLoginNamesTheManagedReloginItStillNeeds(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "Captured claude/side (now active)\nclaude/side has no managed login yet") {
 		t.Fatalf("result: %s", out)
+	}
+}
+
+// The everyday reports leave out the tools with no account and no login, say so in
+// one line, and lose nothing: --full, a named tool and JSON still carry them.
+func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := testApp(t, nil)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), `{"tokens":{"access_token":"a","account_id":"acct-main"}}`)
+	run := func(f func() int) string {
+		t.Helper()
+		_, out := captureStdout(t, f)
+		return out
+	}
+	const stopped = "opencode credential switching is stopped for now"
+	const unused = "Not shown (no account and no login kae can use): agy, opencode, copilot; "
+
+	status := run(func() int { return runStatus(ctx, app, text) })
+	// cursor is refused on this platform, which is an error to show in doctor and a
+	// tool without a login in status.
+	if want := strings.Replace(unused, "copilot", "cursor, copilot", 1) + "to show them, run: kae status --full\n"; !strings.Contains(status, want) || strings.Contains(status, stopped) {
+		t.Errorf("status lacks %q or keeps an unused tool:\n%s", want, status)
+	}
+	for _, tool := range []string{"claude ", "codex "} { // an account, and a login alone
+		if !strings.Contains(status, "\n"+tool) {
+			t.Errorf("status lacks the row of %s:\n%s", tool, status)
+		}
+	}
+	full := run(func() int { return runStatus(ctx, app, commonOpts{Format: formatText, Full: true}) })
+	if !strings.Contains(full, stopped) || strings.Contains(full, "Not shown") {
+		t.Errorf("status --full must show every tool:\n%s", full)
+	}
+	doctor := run(func() int { return runDoctor(ctx, app, text, "") })
+	if want := unused + "to check one, run: kae doctor <tool>\n"; !strings.Contains(doctor, want) ||
+		strings.Contains(doctor, stopped) || strings.Contains(doctor, "] copilot: ") || !strings.Contains(doctor, "[error] cursor: ") {
+		t.Errorf("doctor lacks %q, keeps an unused tool or drops an error:\n%s", want, doctor)
+	}
+	if named := run(func() int { return runDoctor(ctx, app, text, constants.ToolOpencode) }); !strings.Contains(named, stopped) {
+		t.Errorf("a named tool keeps its checks:\n%s", named)
+	}
+	for name, out := range map[string]string{
+		"status": run(func() int { return runStatus(ctx, app, commonOpts{Format: formatJSON}) }),
+		"doctor": run(func() int { return runDoctor(ctx, app, commonOpts{Format: formatJSON}, "") }),
+	} {
+		if !strings.Contains(out, stopped) || !strings.Contains(out, `"tool": "copilot"`) {
+			t.Errorf("%s --json must carry every tool:\n%s", name, out)
+		}
 	}
 }
 

@@ -424,7 +424,9 @@ var jaReports = map[string]string{
 	// init.go and install.go.
 	"Created %s":                "%s を作成しました",
 	"Config already exists: %s": "設定ファイルはすでにあります: %s",
-	"Next steps:":               "次の手順:",
+	"Not shown (no account and no login kae can use): %s; to show them, run: kae status --full": "表示していないツール（アカウントも kae が使えるログインもなし）: %s。表示するには kae status --full を実行してください",
+	"Not shown (no account and no login kae can use): %s; to check one, run: kae doctor <tool>": "表示していないツール（アカウントも kae が使えるログインもなし）: %s。検査するには kae doctor <tool> を実行してください",
+	"Next steps:": "次の手順:",
 	"  kae doctor                             # check the environment":                                    "  kae doctor                             # 環境の確認",
 	"  kae add --no-login <tool> <account>    # snapshot the current login":                               "  kae add --no-login <tool> <account>    # 現在のログインのスナップショット",
 	"  kae relogin claude <account>           # after kae add: sign in once more so kae can switch to it": "  kae relogin claude <account>           # kae add の後にもう一度ログインすると切り替え可能",

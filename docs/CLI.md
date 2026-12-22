@@ -174,7 +174,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--force` | `use`, `run --resume`, `account rm`, `profile rm` | on `use`, switch even when open Claude conversations may stop at Claude's account choice (§ kae use Semantics); on `run --resume`, resume a Claude conversation that may stop at Claude's account choice (§ kae run Semantics); on `account rm`, remove even the active account; on `profile rm`, even the default profile |
 | `--no-color` | all | disable color in human text output |
-| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
+| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules), on `status` also the tools not in use (§ Human Text), and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
 | `--config <path>` | all | explicit config file path (overrides XDG lookup) |
 | `--auto` | bare `use` | preserve global isolated selections when applying a resolved profile; also marks the run as the hook shape, so codex's managed daemon and the ChatGPT app get a warning only, even with `--yes` (§ kae use Semantics) |
 | `--quiet` | bare `use` | suppress the success report (for hooks); errors still reported |
@@ -8815,6 +8815,14 @@ still depends on the host, terminal, installed Codex, configuration and account.
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
   | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login ends by` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login ends by` with `Saved credential` and adds `Managed login estimate` when available. |
+- `kae` / `kae status` and an unfiltered `kae doctor` leave out the tools not in use:
+  no account is registered, selected or globally isolated, and kae found no login it
+  can use, which includes a tool whose switching is stopped (§ Exit Codes). One line
+  names them and the command that shows them, `kae status --full` or
+  `kae doctor <tool>`. Left out are the tool's row and warnings, and doctor's findings
+  about its binary, login, driver and verified version. An `error` finding, a login
+  that could not be read, and doctor's findings about kae's own data always show.
+  JSON always carries every enabled tool.
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

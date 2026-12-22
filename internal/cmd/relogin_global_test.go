@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -720,6 +721,128 @@ func TestAddRefusesAnotherAccountsLoginForAnExistingName(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A snapshot without an identity record is compared through what else names its
+// account: the digest in its metadata, the managed login's identity file and the
+// recorded address. Each form refuses and leaves the login before the command live; the
+// same person under another address, letter case or label is not stopped.
+func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
+	const other = "other-uuid" // the login the user picks; claude/main is main-uuid's
+	otherLogin := claudeOAuthAccount(other, other+"@example.com")
+	anotherOrganization := strings.Replace(otherLogin, "org-1", "org-2", 1)
+	withIDs := func(token, user string, hour int) string {
+		return strings.Replace(claudeOAuthPayload(token, time.Date(2026, 6, 11, hour, 0, 0, 0, time.UTC)), `{"accessToken"`,
+			`{"accountUuid":"`+user+`","organizationUuid":"org-1","scopes":["user:inference"],"accessToken"`, 1)
+	}
+	for _, tc := range []struct {
+		name      string
+		managed   string // the managed login's identity; "" is no managed login
+		recorded  string // account.toml's identity
+		digest    string // the account whose digest account.toml holds
+		saved     string // the saved credential; "" is one without ids
+		live      string // the new credential; "" is one without ids
+		given     string // --identity
+		refused   string // the reason; "" is a capture
+		noAddress bool   // the refusal does not name set-identity
+	}{
+		{name: "nothing names the account"},
+		{name: "managed login of another account", managed: fixtureClaudeOAuth("main"), refused: "it is not the account the managed login of claude/main signs in as"},
+		{name: "managed login of another account by the credential's ids", managed: fixtureClaudeOAuth("main"), live: withIDs(reloggedToken, other, 9), refused: "it is not the account the managed login of claude/main signs in as"},
+		{name: "managed login of the same account", managed: otherLogin},
+		{name: "managed login of the same account under an earlier address", managed: claudeOAuthAccount(other, "earlier@example.com"), recorded: "earlier@example.com"},
+		{name: "managed login of the same user in another organization", managed: anotherOrganization, recorded: other + "@example.com", refused: "it is not the account the managed login of claude/main signs in as", noAddress: true},
+		{name: "managed login that names nobody", managed: `{}`},
+		{name: "managed login taken by another account", managed: fixtureClaudeOAuth("main"), recorded: other + "@example.com"},
+		{name: "another address", recorded: "main-uuid@example.com", refused: "the identity recorded for claude/main is another address"},
+		{name: "the same address in another case", recorded: "Other-UUID@example.com"},
+		{name: "a label", recorded: "main login"},
+		{name: "another address with --identity", recorded: "main-uuid@example.com", given: "you@example.com"},
+		{name: "another address of the credential's own account", recorded: "main-uuid@example.com", saved: withIDs(mainToken, other, 3), live: withIDs(reloggedToken, other, 9)},
+		{name: "another account's digest", digest: "main", refused: "it is not the account kae recorded when it captured claude/main", noAddress: true},
+		{name: "the same account's digest", digest: "other", managed: fixtureClaudeOAuth("main")},
+	} {
+		for _, form := range []string{"login", "--restore", "--no-login"} {
+			t.Run(tc.name+"/"+form, func(t *testing.T) {
+				app := testApp(t, nil)
+				creds := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+				writeFile(t, creds, cmp.Or(tc.saved, claudeOAuthPayload(mainToken, app.Now().Add(time.Hour))))
+				mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "main"), "capture main without identity")
+				dir := app.Paths.AccountDir(constants.ToolClaude, "main")
+				acc, _, err := account.Load(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				acc.Identity = tc.recorded
+				if tc.digest != "" {
+					acc.ClaudeIdentityDigest = claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth(tc.digest)))
+				}
+				if err := account.Save(dir, acc); err != nil {
+					t.Fatal(err)
+				}
+				if tc.managed != "" {
+					seedClaudeGenerationAs(t, app, "main", tc.managed, managedSourceFirst, true)
+				}
+				seedClaude(t, app, sideToken, "side-uuid")
+				mustExit(t, constants.ExitOK, runCaptureQuiet(t, app, "side"), "capture side")
+
+				login := func() {
+					writeFile(t, creds, cmp.Or(tc.live, claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour))))
+					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+otherLogin+`}`)
+				}
+				opts := commonOpts{Format: formatText, IdentityOverride: tc.given}
+				be := testBackend(t, app)
+				before, saved := claudeCreds(t, app), snapshotPayload(t, app, be, constants.ToolClaude, "main")
+				var code int
+				var stderr string
+				if form == "--no-login" {
+					login()
+					before = claudeCreds(t, app)
+					code, stderr = captureStderr(t, func() int {
+						return runCapture(context.Background(), app, opts, constants.ToolClaude, "main")
+					})
+				} else {
+					withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+						login()
+						return 0, nil
+					})
+					code, stderr = captureStderr(t, func() int {
+						return runLogin(context.Background(), app, opts, constants.ToolClaude, "main", form == "--restore")
+					})
+				}
+				if tc.refused == "" {
+					mustExit(t, constants.ExitOK, code, stderr)
+					if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); !strings.Contains(got, reloggedToken) {
+						t.Fatalf("the login must be captured: %s", got)
+					}
+					return
+				}
+				mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+				if got := snapshotPayload(t, app, be, constants.ToolClaude, "main"); got != saved {
+					t.Errorf("main's snapshot changed: %s", got)
+				}
+				if got := claudeCreds(t, app); got != before {
+					t.Errorf("the live login is not the one before the command: %s", got)
+				}
+				if got := activeClaude(t, app); got != "side" {
+					t.Errorf("active = %q, want side", got)
+				}
+				for _, want := range []string{tc.refused, "kae add claude <account>", "kae account rename claude main"} {
+					if !strings.Contains(stderr, want) {
+						t.Errorf("the refusal does not say %q: %q", want, stderr)
+					}
+				}
+				if named := strings.Contains(stderr, "kae account set-identity claude main"); named == tc.noAddress {
+					t.Errorf("set-identity named=%v: %q", named, stderr)
+				}
+				for _, pii := range []string{other, "main-uuid", "@example.com", "org-1", reloggedToken} {
+					if strings.Contains(stderr, pii) {
+						t.Errorf("the refusal leaked %q: %q", pii, stderr)
+					}
+				}
+			})
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -162,12 +163,16 @@ func (k *cursorKeychainSim) answer(_ context.Context, name string, args ...strin
 }
 
 // cursorAgentLoggedIn answers cursor-agent, which the cursor adapter still runs
-// through runner.Run, as logged in; every other program goes to next.
-type cursorAgentLoggedIn struct{ next runner.Runner }
+// through runner.Run, as logged in as email (you@example.com when empty); every other
+// program goes to next.
+type cursorAgentLoggedIn struct {
+	next  runner.Runner
+	email string
+}
 
 func (c cursorAgentLoggedIn) Run(ctx context.Context, req runner.Request) runner.Result {
 	if req.Name == "cursor-agent" {
-		return runner.Result{Stdout: "Logged in as you@example.com\n"}
+		return runner.Result{Stdout: "Logged in as " + cmp.Or(c.email, "you@example.com") + "\n"}
 	}
 	return c.next.Run(ctx, req)
 }
@@ -221,6 +226,34 @@ func TestSwitchCoalescesKeychainReads(t *testing.T) {
 	if len(sim.ops) != 0 || sim.payload != main {
 		t.Fatalf("the switch wrote the global item: ops %v, payload %s", sim.ops, sim.payload)
 	}
+}
+
+// cursor's tokens name no owner kae reads, so the address recorded with a snapshot is what
+// tells another account's login from the account's own.
+func TestAddRefusesAnotherCursorAccountByItsRecordedAddress(t *testing.T) {
+	token := jwtWithExp(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	sim := &cursorKeychainSim{items: map[string]string{cursor.KeychainService: token, cursor.KeychainServiceRefresh: "rt-main"}}
+	savedDefault := runner.Default
+	t.Cleanup(func() { runner.Default = savedDefault })
+	app := testApp(t, nil)
+	useProc(app, sim)
+	app.Env.GOOS = "darwin"
+	add := func(email, refresh string) (int, string) {
+		runner.Default = cursorAgentLoggedIn{next: savedDefault, email: email}
+		sim.items[cursor.KeychainServiceRefresh] = refresh
+		return captureStderr(t, func() int {
+			return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCursor, "main")
+		})
+	}
+	code, stderr := add("you@example.com", "rt-main")
+	mustExit(t, constants.ExitOK, code, stderr)
+	code, stderr = add("other@example.com", "rt-other")
+	mustExit(t, constants.ExitUnsafeRefused, code, stderr)
+	if !strings.Contains(stderr, "kae account set-identity cursor main") || strings.Contains(stderr, "@example.com") {
+		t.Errorf("the refusal must name set-identity and no address: %q", stderr)
+	}
+	code, stderr = add("You@Example.com", "rt-again")
+	mustExit(t, constants.ExitOK, code, stderr)
 }
 
 // A corrupt snapshot must be rejected before switch-away recapture. active and

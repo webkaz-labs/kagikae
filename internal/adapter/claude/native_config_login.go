@@ -516,15 +516,18 @@ func NativeConfigWorkspaceDigest(home string) string {
 // of the same account with its organization left out, which a capture that
 // recorded no organization holds. Both are "" when the workspace digest is.
 func NativeConfigIdentityDigests(home string) (workspace, withoutOrganization string) {
+	identity := NativeConfigIdentity(home)
+	return identity.Digest, identity.DigestWithoutOrganization()
+}
+
+// NativeConfigIdentity is the account the selected directory's configuration
+// names. It is empty without both the provider user and organization.
+func NativeConfigIdentity(home string) OAuthAccountIdentity {
 	identity, err := readClaudeBrowserIdentity(home)
 	if err != nil || identity.WorkspaceDigest == "" {
-		return "", ""
+		return OAuthAccountIdentity{}
 	}
-	legacy, err := json.Marshal(map[string]string{"accountUuid": identity.user, "emailAddress": identity.Email})
-	if err != nil {
-		return identity.WorkspaceDigest, ""
-	}
-	return identity.WorkspaceDigest, OAuthIdentityDigest(legacy)
+	return OAuthAccountIdentity{User: identity.user, Email: identity.Email, Organization: identity.organization, Digest: identity.WorkspaceDigest}
 }
 
 // NativeConfigCredentialOwner compares the provider user and organization

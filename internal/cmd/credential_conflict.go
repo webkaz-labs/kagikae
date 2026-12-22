@@ -53,13 +53,21 @@ func credentialConflicted(tool string, specs []artifact.Spec, values []artifact.
 func liveOwnerDiffers(ctx context.Context, be secret.Backend, tool string, specs []artifact.Spec,
 	acc account.Account, values []artifact.Value,
 ) bool {
+	return liveOwnerVerdict(ctx, be, tool, specs, acc, values) == adapter.OwnerDifferent
+}
+
+// liveOwnerVerdict is the adapter's owner comparison behind liveOwnerDiffers.
+func liveOwnerVerdict(ctx context.Context, be secret.Backend, tool string, specs []artifact.Spec,
+	acc account.Account, values []artifact.Value,
+) adapter.OwnerVerdict {
+	verdict := adapter.OwnerUnknown
 	ad, err := adapter.ForTool(tool)
 	if err != nil {
-		return false
+		return verdict
 	}
 	oc, ok := ad.(adapter.OwnerComparer)
 	if !ok {
-		return false
+		return verdict
 	}
 	for i, sp := range specs {
 		if sp.IdentityOnly || !values[i].Present {
@@ -69,11 +77,14 @@ func liveOwnerDiffers(ctx context.Context, be secret.Backend, tool string, specs
 		if !ok {
 			continue
 		}
-		if oc.CompareOwner(recorded, values[i].Data) == adapter.OwnerDifferent {
-			return true
+		switch oc.CompareOwner(recorded, values[i].Data) {
+		case adapter.OwnerDifferent:
+			return adapter.OwnerDifferent
+		case adapter.OwnerSame:
+			verdict = adapter.OwnerSame
 		}
 	}
-	return false
+	return verdict
 }
 
 // mixedLoginFact is the one sentence every message about a Conflict starts from:

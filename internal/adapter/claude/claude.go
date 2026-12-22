@@ -500,6 +500,13 @@ type OAuthAccountIdentity struct {
 	User, Email, Organization, Digest string
 }
 
+// DigestWithoutOrganization is the digest a capture of the same account that
+// recorded no organization holds, or "" for no account.
+func (identity OAuthAccountIdentity) DigestWithoutOrganization() string {
+	profile, _ := json.Marshal(map[string]string{"accountUuid": identity.User, "emailAddress": identity.Email})
+	return OAuthIdentityDigest(profile)
+}
+
 // ParseOAuthAccountIdentity requires a provider user and email. An organization,
 // when present, is part of the identity digest as well.
 func ParseOAuthAccountIdentity(data []byte) OAuthAccountIdentity {

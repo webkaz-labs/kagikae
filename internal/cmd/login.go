@@ -518,7 +518,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if mismatch {
 			return finish(opts, app.restoreUnverifiedClaudeLogin(ctx, be, meta, plan, constants.ReloginReasonOwnershipMismatch)), nil, message{}
 		}
-		plan.Identity = identity
+		plan.Identity, plan.IdentityGiven = identity, sanitizeIdentity(opts.IdentityOverride) != ""
 		if found && anyPresent {
 			refusal = app.captureValuesRefusal(ctx, be, plan, accountName == active, registered, captureValues, ownerCheckedAgainstProfile)
 		}
@@ -532,7 +532,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepDetect, err), nil, message{}
 		}
-		plan.Account, plan.Identity = accountName, identity
+		plan.Account, plan.Identity, plan.IdentityGiven = accountName, identity, sanitizeIdentity(opts.IdentityOverride) != ""
 		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
 		if err != nil {
 			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}

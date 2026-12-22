@@ -782,6 +782,8 @@ func recordedIdentityDiffers(ctx context.Context, be secret.Backend, specs []art
 // otherwise recaptureWouldDowngrade's reason for a worse copy.
 type captureRefusal struct {
 	tool, account string
+	owner         message // why it is another account's
+	byEmail       bool    // recordedElsewhereDiffers
 	downgrade     message
 	route         loginRoute // picks the remedy
 }
@@ -799,9 +801,12 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 	if afterLogin {
 		outcome = msgf("another account may have been selected in the login flow; %s", outcome)
 	}
+	if r.byEmail {
+		outcome = msgf("%s; if it is the same account, first run: kae account set-identity %s %s <its address>", outcome, r.tool, r.account)
+	}
 	return errf(constants.ExitUnsafeRefused,
-		"kae did not capture the %s login as %s/%s: kae cannot confirm it is the account that snapshot records; %s; to add that login as another account, run: kae add %s <account>; to reuse the name %s for it on purpose, first run: kae account rename %s %s <new-name> or kae account rm %s %s",
-		r.tool, r.tool, r.account, outcome, r.tool, r.account, r.tool, r.account, r.tool, r.account)
+		"kae did not capture the %s login as %s/%s: %s; %s; to add that login as another account, run: kae add %s <account>; to reuse the name %s for it on purpose, first run: kae account rename %s %s <new-name> or kae account rm %s %s",
+		r.tool, r.tool, r.account, r.owner, outcome, r.tool, r.account, r.tool, r.account, r.tool, r.account)
 }
 
 // captureIntoExistingRefusal returns the refusal for capturing the live login into
@@ -813,8 +818,9 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 //   - **another login**: recordedIdentityDiffers for an identity record beside the
 //     credential, liveOwnerDiffers for the owner the credential names. An account
 //     never captured, a recorded identity that is absent or not a record and an
-//     absent live identity all allow the capture; the owner comparison alone can
-//     still refuse on the credential's own ids.
+//     absent live identity all allow the capture here; the owner comparison can
+//     still refuse on the credential's own ids, and recordedElsewhereDiffers on
+//     another record of a snapshot without an identity record.
 //   - **a worse copy**: recaptureWouldDowngrade, which orders the two through
 //     supersedes. Nothing backs up an account snapshot (docs/CREDENTIAL-RULES.md),
 //     so overwriting a usable or later copy with a dead or older one is
@@ -845,10 +851,19 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	// The three guards read the same snapshot payloads; read each once.
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
-	refusal := &captureRefusal{tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active)}
+	refusal := &captureRefusal{
+		tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active),
+		owner: msgf("kae cannot confirm it is the account that snapshot records"),
+	}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
 		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {
 		return refusal
+	}
+	if !ownerCheckedAgainstProfile {
+		if why, byEmail := app.recordedElsewhereDiffers(ctx, be, plan, acc, values); !why.Empty() {
+			refusal.owner, refusal.byEmail = why, byEmail
+			return refusal
+		}
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {
 		refusal.downgrade = why

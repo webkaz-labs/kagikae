@@ -80,7 +80,7 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 	if err != nil {
 		return nil, err
 	}
-	plan.Identity = identity
+	plan.Identity, plan.IdentityGiven = identity, sanitizeIdentity(opts.IdentityOverride) != ""
 	report := &captureReport{
 		SchemaVersion: constants.SchemaVersion,
 		OK:            true,

@@ -46,15 +46,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		job    = "job"    // one as the job of a shell that leads the session
 		passes = "passes" // the same, and the shell passes a hangup on and stays
 	)
-	// A test run in the background or under nohup ignores these, and what it starts
-	// would too; a signal it reads is back to its default action there.
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGHUP} {
-		if signal.Ignored(sig) {
-			read := make(chan os.Signal, 1)
-			signal.Notify(read, sig)
-			t.Cleanup(func() { signal.Ignore(sig) })
-		}
-	}
+	stopIgnoringSignals(t)
 	const childExit = 7
 	for _, tc := range []struct {
 		name, terminal string
@@ -201,6 +193,19 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 				t.Errorf("refreshed login in the snapshot: want %v: %s", refreshes, saved)
 			}
 		})
+	}
+}
+
+// stopIgnoringSignals gives what t starts the default action of the signals that a test
+// run in the background or under nohup ignores: a signal t reads is back to it there.
+func stopIgnoringSignals(t *testing.T) {
+	t.Helper()
+	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGHUP} {
+		if signal.Ignored(sig) {
+			read := make(chan os.Signal, 1)
+			signal.Notify(read, sig)
+			t.Cleanup(func() { signal.Ignore(sig) })
+		}
 	}
 }
 

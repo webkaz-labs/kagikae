@@ -13,6 +13,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -437,6 +438,11 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	writesBegin := app.Now()
 
 	writing = true
+	// Until the result is recorded or the backup is back, a signal must not end kae
+	// between a login and its record.
+	hold := runner.HoldSignals()
+	defer hold.Release()
+	ctx = runner.WithSignalHold(ctx, hold)
 	appliedTools := map[string]bool{}
 	for _, plan := range applied {
 		if err := app.applyPlan(ctx, be, plan); err != nil {
@@ -466,6 +472,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			app.noteClaudeReferenceRevision(ctx, plan.Account, plan.Reference, constants.ClaudeRevisionObserverUse)
 		}
 	}
+	hold.Release()
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil

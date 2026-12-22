@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -290,6 +291,12 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// with current=nil: it is a backup created moments ago from today's specs, so
 	// nothing in it may degrade to absent — a lost payload there must fail loudly
 	// rather than look restored.
+	//
+	// As in a switch, no signal ends kae from here until the result is recorded or the
+	// backup is back.
+	hold := runner.HoldSignals()
+	defer hold.Release()
+	ctx = runner.WithSignalHold(ctx, hold)
 	if err := app.rollbackTo(ctx, be, meta, current); err != nil {
 		if restoreErr := app.applyBackup(ctx, be, preMeta, nil, false); restoreErr != nil {
 			return nil, errf(exitOf(err),
@@ -349,6 +356,7 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 			"live state was rolled back but recording it failed (%v); to verify, run: kae status; to undo, run: kae rollback --to %s",
 			err, preMeta.ID)
 	}
+	hold.Release()
 	app.pruneBackups(ctx, be)
 	return report, nil
 }

@@ -219,6 +219,7 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 		{"unknown count method with a finished turn", []string{"systemError"}, done, false, true, "!-32600"},
 		// Any other refusal can pass, so the threads do not decide without the count.
 		{"overloaded count with idle threads", []string{"idle"}, "", false, false, "!-32001"},
+		{"failed count with a finished turn", []string{"systemError"}, done, false, false, "!-32603"},
 		{"overloaded count with a finished turn", []string{"systemError"}, done, false, false, "!-32001"},
 		{"overloaded count without a thread list", []string{"!"}, "", false, false, "!-32001"},
 		{"overloaded count with an active thread", []string{"active"}, "", true, true, "!-32001"},
@@ -291,8 +292,10 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 				first, second, _ := strings.Cut(tc.count, "|")
 				addCount(first)
 				// Turns are asked for only without a usable count, and not after a
-				// refusal that can pass.
-				if counted || first == "!-32001" {
+				// refusal that can pass, which is any but an unknown method's.
+				code, refused := strings.CutPrefix(first, "!")
+				passing := refused && !slices.Contains([]string{"", "-32600", "-32601"}, code)
+				if counted || passing {
 					systemErrors = nil
 				}
 				for _, thread := range systemErrors {

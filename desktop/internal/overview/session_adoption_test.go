@@ -229,7 +229,7 @@ func TestClaudeAdoptionReadHasOnlyDeliberateTriggers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := []string{"showQuickSwitchOperation", "applySwitchPlan", "requestManagementFor", "switchAdoptionView"}
+	allowed := []string{"showQuickSwitchOperation", "runSwitch", "requestManagementFor", "switchAdoptionView"}
 	found := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, name := range files {

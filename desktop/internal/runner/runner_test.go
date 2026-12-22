@@ -138,19 +138,24 @@ func TestRunnerProcess(t *testing.T) {
 		fmt.Fprint(os.Stdout, `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","message":"private diagnostic"}`)
 		fmt.Fprint(os.Stderr, "private diagnostic")
 		os.Exit(10)
-	case "browser-cancel", "browser-complete":
+	case "browser-cancel", "browser-complete", "switch-interrupt":
+		// Each reports, after an interrupt, what its CLI would.
+		report := map[string]struct {
+			stdout string
+			exit   int
+		}{
+			"browser-complete": {`{"schema_version":1,"scope":"shared-config"}`, 0},
+			"browser-cancel":   {`{"schema_version":1,"reason":"browser_verification_failed"}`, 10},
+			"switch-interrupt": {`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"codex_turn_wait_canceled"}`, 10},
+		}[args[len(args)-1]]
 		stop := make(chan os.Signal, 1)
 		signal.Notify(stop, os.Interrupt)
 		if err := os.WriteFile("ready", nil, 0o600); err != nil {
 			os.Exit(2)
 		}
 		<-stop
-		if args[len(args)-1] == "browser-complete" {
-			fmt.Fprint(os.Stdout, `{"schema_version":1,"scope":"shared-config"}`)
-			os.Exit(0)
-		}
-		fmt.Fprint(os.Stdout, `{"schema_version":1,"reason":"browser_verification_failed"}`)
-		os.Exit(10)
+		fmt.Fprint(os.Stdout, report.stdout)
+		os.Exit(report.exit)
 	case "failure":
 		fmt.Fprint(os.Stderr, "secret diagnostic")
 		os.Exit(1)
@@ -307,18 +312,7 @@ func TestBrowserReloginCancellationLetsCLIFinish(t *testing.T) {
 				})
 				done <- err == nil && result.ExitCode == tc.exit && strings.Contains(string(result.Stdout), tc.field)
 			}()
-			tick := time.NewTicker(10 * time.Millisecond)
-			defer tick.Stop()
-			for {
-				if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
-					break
-				}
-				select {
-				case <-ctx.Done():
-					t.Fatal("CLI fixture did not start")
-				case <-tick.C:
-				}
-			}
+			waitForFixtureReady(t, ctx, dir)
 			cancel()
 			select {
 			case ok := <-done:
@@ -329,6 +323,58 @@ func TestBrowserReloginCancellationLetsCLIFinish(t *testing.T) {
 				t.Fatal("CLI fixture did not handle the interrupt")
 			}
 		})
+	}
+}
+
+// waitForFixtureReady waits until an interrupt fixture started in dir listens
+// for its interrupt.
+func waitForFixtureReady(t *testing.T, ctx context.Context, dir string) {
+	t.Helper()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("CLI fixture did not start")
+		case <-tick.C:
+		}
+	}
+}
+
+// An interrupt asks the switch CLI to stop its turn wait. The context stays
+// uncancelled, so the CLI is never killed and its refusal report is kept.
+func TestSwitchInterruptLetsCLIReport(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("interrupt forwarding is Unix only")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	interrupt := make(chan struct{})
+	done := make(chan bool, 1)
+	go func() {
+		result, err := SwitchCommand(context.Background(), ReadRequest{
+			Binary: exe, Dir: dir, Interrupt: interrupt,
+			Args: []string{"-test.run=^TestRunnerProcess$", "--", "quota-runner", "switch-interrupt"},
+		})
+		done <- err == nil && result.ExitCode == 10 && strings.Contains(string(result.Stdout), "codex_turn_wait_canceled")
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	waitForFixtureReady(t, ctx, dir)
+	close(interrupt)
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("the interrupt lost the CLI's refusal report")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("CLI fixture did not receive the interrupt")
 	}
 }
 

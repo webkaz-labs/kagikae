@@ -70,7 +70,11 @@ type (
 		// InterruptOnCancel interrupts the CLI when ctx ends, and kills it only
 		// after a grace, so it can end the programs it started (Unix only).
 		InterruptOnCancel bool
-		OnOperationStage  func(OperationStage)
+		// Interrupt, when it closes, interrupts a switch's CLI (SwitchCommand,
+		// Unix only). Unlike an ended context it never kills the CLI, so the CLI
+		// decides whether the interrupt can still stop its operation.
+		Interrupt        <-chan struct{}
+		OnOperationStage func(OperationStage)
 	}
 )
 
@@ -248,7 +252,9 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 	finishStages := attachOperationStages(cmd, request.OnOperationStage)
 	exchange, err := h.start(cmd, true)
 	if err == nil {
+		stopInterrupt := forwardInterrupt(cmd.Process, request.Interrupt)
 		err = cmd.Wait()
+		stopInterrupt()
 	}
 	finishStages()
 	receipt := exchange.finish()
@@ -270,4 +276,26 @@ func (h *QuotaHandoff) SwitchCommand(ctx context.Context, request ReadRequest) (
 		result.confirmQuotaHandoff = func() { h.replace(receipt) }
 	}
 	return result, nil
+}
+
+// forwardInterrupt sends process os.Interrupt when interrupt closes, until the
+// returned stop runs after Wait. A signal that races the exit finds the process
+// already reaped and is dropped.
+func forwardInterrupt(process *os.Process, interrupt <-chan struct{}) func() {
+	if interrupt == nil || runtime.GOOS == "windows" {
+		return func() {}
+	}
+	done, finished := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		select {
+		case <-interrupt:
+			_ = process.Signal(os.Interrupt)
+		case <-done:
+		}
+	}()
+	return func() {
+		close(done)
+		<-finished
+	}
 }

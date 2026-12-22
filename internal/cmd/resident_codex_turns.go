@@ -12,6 +12,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -200,24 +201,34 @@ func (app *App) recheckCodexTurns(parent context.Context, peer *codexTurnPeer) e
 		return codexTurnUnavailable()
 	}
 	if active {
-		return errf(constants.ExitUnsafeRefused, "A Codex turn started before the switch. Retry after it finishes.").
-			withReason(constants.CodexTurnStarted)
+		return codexTurnStartedError()
 	}
 	return nil
 }
 
+func codexTurnStartedError() *cmdError {
+	return errf(constants.ExitUnsafeRefused, "A Codex turn started before the switch. Retry after it finishes. %v.", codexNoRestartRemedy()).
+		withReason(constants.CodexTurnStarted)
+}
+
+// codexNoRestartRemedy is the next step every turn refusal names: a run that
+// restarts nothing has no turn to protect, so it skips the check.
+func codexNoRestartRemedy() l10n.Msg {
+	return l10n.Msgf("To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart")
+}
+
 func codexTurnUnavailable() *cmdError {
-	return errf(constants.ExitUnsafeRefused, "Could not verify turn status on the managed Codex daemon. Retry after its work finishes.").
+	return errf(constants.ExitUnsafeRefused, "Could not verify turn status on the managed Codex daemon. Retry after its work finishes. %v.", codexNoRestartRemedy()).
 		withReason(constants.CodexTurnStatusUnavailable)
 }
 
 func codexTurnWaitError(ctx context.Context) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
-		return errf(constants.ExitUnsafeRefused, "Canceled the wait for active Codex turns.").
+		return errf(constants.ExitUnsafeRefused, "Canceled the wait for active Codex turns. %v.", codexNoRestartRemedy()).
 			withReason(constants.CodexTurnWaitCanceled)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return errf(constants.ExitUnsafeRefused, "Timed out waiting for active Codex turns. Retry after they finish.").
+		return errf(constants.ExitUnsafeRefused, "Timed out waiting for active Codex turns. Retry after they finish. %v.", codexNoRestartRemedy()).
 			withReason(constants.CodexTurnWaitTimeout)
 	}
 	return nil

@@ -625,7 +625,11 @@ this app.
 The switch icon at the start of the row applies the target in the current
 known global environment. If the global selection is unknown, that icon opens
 a review. Shared Codex switches wait for running turns. Managed-daemon terminals
-can reconnect to the same conversation. An open ChatGPT app prompts for confirmation before
+can reconnect to the same conversation. During the wait, **Switch now without
+restarting** and **Stop switch** end it. A switch stopped at the turn check
+explains why and offers **Try again** and **Switch without restarting**. Without
+the restart, the managed daemon and ChatGPT keep running, and their open sessions
+keep the previous account until they restart. An open ChatGPT app prompts for confirmation before
 it quits and reopens. Open Switch options from the account details to choose
 a different environment or restart policy. A review applies only a matching
 successful plan. Back before Apply restores the list position and source control.
@@ -714,7 +718,7 @@ For shared Codex with restart allowed, Apply waits for active turns on the
 verified global daemon and checks again before writing credentials. If the final
 check finds active work or Kae cannot verify the daemon's turn status, Apply
 reports that the switch stopped. Leave the current terminal open and retry after
-its work finishes. The check covers sessions on the global daemon. Terminal-local
+its work finishes, or switch without the restart from the result. The check covers sessions on the global daemon. Terminal-local
 managed servers and direct `codex --no-daemon` sessions are outside its scope.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.

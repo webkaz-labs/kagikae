@@ -62,10 +62,10 @@ var jaErrors = map[string]string{
 	"relogin preview accepts at most a tool and account":                                                                                                                                   "再ログインのプレビューにはツールとアカウントまで指定できます",
 	"more than one tool qualifies (%s); run: kae relogin <tool> --dry-run":                                                                                                                 "対象のツールが複数あります（%s）。ツールを指定して kae relogin <tool> --dry-run を実行してください",
 	"relogin preview with --scope requires a tool and account":                                                                                                                             "--scope でプレビューするにはツールとアカウントを指定してください",
-	"Could not verify turn status on the managed Codex daemon. Retry after its work finishes.":                                                                                             "Codex の管理デーモンでターンの状態を確認できませんでした。作業が終わってから再試行してください。",
-	"Canceled the wait for active Codex turns.":                                                                                                                                            "実行中の Codex ターンの終了待ちをキャンセルしました。",
-	"Timed out waiting for active Codex turns. Retry after they finish.":                                                                                                                   "実行中の Codex ターンの終了待ちがタイムアウトしました。ターンが終わってから再試行してください。",
-	"A Codex turn started before the switch. Retry after it finishes.":                                                                                                                     "切り替え前に Codex のターンが始まりました。ターンが終わってから再試行してください。",
+	"Could not verify turn status on the managed Codex daemon. Retry after its work finishes. %v.":                                                                                         "Codex の管理デーモンでターンの状態を確認できませんでした。作業が終わってから再試行してください。%v。",
+	"Canceled the wait for active Codex turns. %v.":                                                                                                                                        "実行中の Codex ターンの終了待ちをキャンセルしました。%v。",
+	"Timed out waiting for active Codex turns. Retry after they finish. %v.":                                                                                                               "実行中の Codex ターンの終了待ちがタイムアウトしました。ターンが終わってから再試行してください。%v。",
+	"A Codex turn started before the switch. Retry after it finishes. %v.":                                                                                                                 "切り替え前に Codex のターンが始まりました。ターンが終わってから再試行してください。%v。",
 	"cannot verify kae's claude entry directory %s; remove it, then run the command again":                                                                                                 "kae の claude の入口のディレクトリ %s を確かめられません。削除してから、もう一度実行してください",
 	"could not find the kae executable for its claude entry":                                                                                                                               "claude の入口から呼ぶ kae の実行ファイルが見つかりませんでした",
 	"%s is kae's own entry; it is not run by hand":                                                                                                                                         "%s は kae の内部の入口です。直接は実行しません",
@@ -1109,4 +1109,7 @@ var jaErrors = map[string]string{
 	"cannot set %s in the Claude user settings %s":                                                                                                "Claude のユーザー設定 %[2]s に %[1]s を設定できません",
 	"cannot list the Claude configuration directories kae prepared: %v":                                                                           "kae が用意した Claude の設定ディレクトリを列挙できません: %v",
 	"cannot replace the link to the Claude user settings in %s; run kae pin there, or kae run --relink-shared-config, then run the command again": "%s にある Claude のユーザー設定へのリンクを置き換えられません。そのディレクトリで kae pin を実行するか kae run --relink-shared-config を実行してから、もう一度コマンドを実行してください",
+
+	// The next step every Codex turn refusal ends with (resident_codex_turns.go).
+	"To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart": "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンと ChatGPT アプリはそのまま動き、そのセッションは再起動するまで元のアカウントのままです",
 }

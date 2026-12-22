@@ -190,6 +190,7 @@ func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets
 	}
 	var turnPeer *codexTurnPeer
 	if protectedCodexSwitch(opts, targets) {
+		holdNativeInterrupt(ctx)
 		// A profile with an uncaptured target should fail before waiting on Codex.
 		for _, target := range targets {
 			_, found, err := account.Load(app.Paths.AccountDir(target.Tool, target.Account))

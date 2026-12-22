@@ -2045,9 +2045,21 @@ For a managed Codex restart, Apply shows that it is checking turns before
 switching. When the CLI verifies an active turn, show the wait in the Overview
 status and switch details. Add elapsed time after five seconds and update it in
 five-second increments until the initial check finishes or the switch returns.
-The CLI can refuse before writing if its turn observation fails
-or times out. The result uses the typed CLI reason and offers another attempt
-after the turn finishes. See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
+During the verified wait, the switch details offer **Switch now without
+restarting** and **Stop switch**, with one line on what a switch without the
+restart leaves running. Either interrupts the CLI, which ends only its wait
+(`codex_turn_wait_canceled`); the app never kills it. Switch now then applies
+the same target with `--no-restart` in the same operation. A wait the CLI reports
+after its check offers neither. A stop that reaches the CLI after its final check
+cannot stop the switch; the applied result then says that the wait had already
+ended.
+The CLI can refuse before writing if its turn observation fails, finds a new
+turn or times out. The result states the typed CLI reason, why the check runs,
+the next step and that credentials are unchanged. It offers **Try again** (the
+same target and its consent to quit ChatGPT, which the result states) and **Switch without restarting** (`Restart=false`, `--no-restart`)
+beside the same line on a switch without the restart. Both apply without a new
+preview, because the refusal came before any write.
+See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
 
 A shared Claude switch can stop open conversations at Claude's account choice.
@@ -2180,7 +2192,8 @@ Close waits for owned watch/collection IO, never for the unbounded Apply worker
 or a main-thread result callback.
 
 The app owns one in-flight execution. Closing/hiding views or selecting another
-account does not cancel or retarget it; Demo source changes are disabled while it
+account does not cancel or retarget it; only the Codex turn-wait actions
+interrupt it, and only during that wait; Demo source changes are disabled while it
 runs. Ordinary Quit is blocked during execution and opens management status; the
 user can quit again after completion.
 Execution does not inherit the read-only 20-second timeout. OS session ending

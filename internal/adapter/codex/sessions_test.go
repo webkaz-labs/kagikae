@@ -143,7 +143,7 @@ func TestSessionsEmptyUnavailableUnsupportedAndPartial(t *testing.T) {
 	}
 }
 
-func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
+func TestObserveRunningTurnsVerdict(t *testing.T) {
 	statuses := map[string]string{
 		"idle":        `{"type":"idle"}`,
 		"systemError": `{"type":"systemError"}`,
@@ -208,7 +208,7 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 		{"negative count with a system error", []string{"systemError"}, rewritten, false, false, "-1"},
 		{"fractional count with a system error", []string{"systemError"}, rewritten, false, false, "0.0"},
 		{"text count with a system error", []string{"systemError"}, rewritten, false, false, `"0"`},
-		{"null count with a system error", []string{"systemError"}, rewritten, false, false, "null"},
+		{"count given twice with a system error", []string{"systemError"}, rewritten, false, false, `1},{"name":"core.turns.active","value":0`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The peer lists 32 threads a page. The check reads 16 pages at most

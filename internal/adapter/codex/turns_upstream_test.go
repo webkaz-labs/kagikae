@@ -107,11 +107,12 @@ supports_websockets = false
 	})
 
 	dial := (&net.Dialer{}).DialContext
+	// The turn check's read, which also counts beside an active thread.
+	read := checkTurns()
+	read.stop = nil
 	// until reads the count until done accepts it, or the test's deadline.
 	until := func(what string, done func(SessionObservation) bool) {
 		t.Helper()
-		read := checkTurns()
-		read.stop = nil
 		for {
 			observed := observeSessions(ctx, dial, socket, "test", time.Time{}, read)
 			if done(observed) {
@@ -156,8 +157,6 @@ supports_websockets = false
 			return ctx.Err()
 		}
 		// The provider holds the turn open, so one read must see it.
-		read := checkTurns()
-		read.stop = nil
 		if o := observeSessions(ctx, dial, socket, "test", time.Time{}, read); o.activeTurns == nil || *o.activeTurns != 1 {
 			return fmt.Errorf("running turn: count %v, want 1", o.activeTurns)
 		}

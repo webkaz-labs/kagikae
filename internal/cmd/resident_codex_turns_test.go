@@ -134,10 +134,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 		f.app.processList = func() ([]processEntry, bool) { return nil, true }
 	}
 
-	var stages []operationStage
-	ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
-		stages = append(stages, stage)
-	})
+	ctx, stages := recordStages(t)
 	code, stdout, stderr := captureBoth(t, func() int {
 		opts := commonOpts{Format: formatJSON}
 		if human {
@@ -169,8 +166,8 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 			t.Fatal("the Codex restart report did not distinguish the applied default from session adoption")
 		}
 	}
-	if !reflect.DeepEqual(stages, []operationStage{codexTurnWaiting, codexTurnChecked}) {
-		t.Fatalf("operation stages: %v", stages)
+	if !reflect.DeepEqual(*stages, []operationStage{codexTurnWaiting, codexTurnChecked}) {
+		t.Fatalf("operation stages: %v", *stages)
 	}
 	if earlyWrite.Load() || int(reads.Load()) != len(activeAt)+2 || f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
 		t.Fatalf("switch sequence: early write %v, reads %d, restarts %d", earlyWrite.Load(), reads.Load(), f.restartCount())
@@ -198,6 +195,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		lateDeadline       bool
 		unreadableFor      time.Duration
 		noCommand          bool
+		socketGone         bool
 		otherProcess       bool
 		unidentified       bool
 		// repeats is whether the final check tries again until its limit.
@@ -213,6 +211,8 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`},
 		// A list that never ends stays unreadable, so the check repeats it until its limit.
 		{name: "truncated", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"result":{"data":[],"nextCursor":"repeated"}}`, unreadableFor: 250 * time.Millisecond},
+		// A socket that disappears does not show that its daemon's turn ended.
+		{name: "socket gone", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, unreadableFor: 250 * time.Millisecond, socketGone: true},
 		{name: "deadline", reason: constants.CodexTurnWaitTimeout, list: `{"id":2,"result":{"data":["fixture-thread"]}}`},
 		{name: "canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true},
 		{name: "late active", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, wantScans: 2, wantStatusQueries: 2},
@@ -223,9 +223,10 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 3},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
 		{name: "late deadline", reason: constants.CodexTurnStatusUnavailable, lateDeadline: true, wantScans: 1, wantStatusQueries: 2},
-		// Neither a connection that keeps reaching another process nor a daemon that
-		// keeps failing to be identified is read, however often it is tried.
-		{name: "late other process", reason: constants.CodexTurnStatusUnavailable, otherProcess: true, repeats: true, wantScans: 1},
+		// A connection that reached another process is not read. The daemon is
+		// identified again, here as an unmanaged one so that the check ends.
+		{name: "late other process", reason: constants.CodexTurnStatusUnavailable, otherProcess: true, wantScans: 1, wantStatusQueries: 4},
+		// A daemon that keeps failing to be identified is tried until the limit.
 		{name: "late unidentified", reason: constants.CodexTurnStatusUnavailable, unidentified: true, repeats: true, wantScans: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -244,7 +245,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				f.app.codexTurnUnreadableTimeout = test.unreadableFor
 				f.app.codexTurnPollInterval = time.Nanosecond
 			}
-			if test.repeats || test.unknownOwner || test.lateStatusFailure {
+			if test.repeats || test.unknownOwner || test.lateStatusFailure || test.otherProcess {
 				f.app.codexTurnPollInterval = time.Nanosecond
 			}
 			if test.lateDeadline || test.repeats {
@@ -273,7 +274,10 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 					return true
 				}
 				if strings.Contains(msg, `"method":"thread/read"`) {
-					_ = p.Send(wsrpctest.Text(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{"type":"active","activeFlags":[]}}}}`))
+					if test.socketGone {
+						_ = os.Remove(f.holder.ResidentDaemon(f.app.realHomeEnv()).Socket)
+					}
+					_ = p.Send(activeThreadReply())
 					return true
 				}
 				if test.count != "" && strings.Contains(msg, `"method":"server/diagnostics"`) && (!late || scans.Load() == 2) {
@@ -300,7 +304,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 					// With lateDeadline the final check's own limit is the shorter one.
 					finalDeadline = deadline
 				}
-				if test.unknownOwner || (test.lateStatusFailure && statusCalls >= 2) {
+				if test.unknownOwner || (test.lateStatusFailure && statusCalls >= 2) || (test.otherProcess && statusCalls >= 3) {
 					return `{"status":"running","backend":null,"socketPath":"/fixture"}`, 0
 				}
 				if test.unidentified && statusCalls >= 2 {
@@ -386,7 +390,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				t.Fatalf("looked for the missing codex command %d times, want 1", lookups)
 			}
 			// One observation of the endless list asks for two pages.
-			if test.unreadableFor > 0 && scans.Load() <= 2 {
+			if test.unreadableFor > 0 && !test.socketGone && scans.Load() <= 2 {
 				t.Fatalf("listed threads %d times, want the unreadable observation repeated", scans.Load())
 			}
 			if late && scans.Load() != test.wantScans {
@@ -402,8 +406,8 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			if test.lateDeadline && !expiredFinalDial {
 				t.Fatal("the shared deadline did not expire in the final dial")
 			}
-			if test.otherProcess && otherDials == 0 {
-				t.Fatal("the final check did not reach the other process")
+			if test.otherProcess && otherDials != 1 {
+				t.Fatalf("reached the other process %d times, want 1", otherDials)
 			}
 		})
 	}
@@ -461,7 +465,7 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 						_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
 					}
 				case strings.Contains(msg, `"method":"thread/read"`):
-					_ = p.Send(wsrpctest.Text(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{"type":"active","activeFlags":[]}}}}`))
+					_ = p.Send(activeThreadReply())
 				default:
 					return false
 				}
@@ -482,16 +486,13 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 			f.stubRestart(t, f.restartTo(t))
 			// deadlines are those of the wait's own dials, one per scan.
 			var deadlines []time.Time
-			var stages []operationStage
+			ctx, stages := recordStages(t)
 			f.app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
-				if deadline, ok := ctx.Deadline(); ok && !slices.Contains(stages, codexTurnChecked) {
+				if deadline, ok := ctx.Deadline(); ok && !slices.Contains(*stages, codexTurnChecked) {
 					deadlines = append(deadlines, deadline)
 				}
 				return (&net.Dialer{}).DialContext(ctx, network, address)
 			}
-			ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
-				stages = append(stages, stage)
-			})
 			code, stdout, stderr := captureBoth(t, func() int {
 				return runSwitch(ctx, f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
 			})
@@ -499,9 +500,9 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 			if int(scans.Load()) != len(tc.scans) || f.liveAccountID(t) != residentMain {
 				t.Fatalf("switched to %s after %d scans, want %d", f.liveAccountID(t), scans.Load(), len(tc.scans))
 			}
-			if !reflect.DeepEqual(stages, tc.stages) ||
+			if !reflect.DeepEqual(*stages, tc.stages) ||
 				strings.Contains(stderr, "Waiting for active Codex turns") != slices.Contains(tc.stages, codexTurnWaiting) {
-				t.Fatalf("stages %v, want %v: %s", stages, tc.stages, stderr)
+				t.Fatalf("stages %v, want %v: %s", *stages, tc.stages, stderr)
 			}
 			wantNotes := 0
 			if tc.perScan > 0 {
@@ -524,36 +525,42 @@ func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
 func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		// during is when the new daemon takes the socket; absent is whether there
-		// was none before.
-		duringWait, absent bool
-		count              string
-		stages             []operationStage
-		reason             string
+		// takeOverAt is the thread listing of the wait at which the new daemon takes
+		// the socket, 0 for just before the final check; absent is whether there
+		// was no daemon before.
+		takeOverAt int32
+		absent     bool
+		// counts are the new daemon's counts of running turns in order; the last
+		// one repeats.
+		counts []string
+		stages []operationStage
+		reason string
 	}{
-		{"replaced during the wait", true, false, "0", []operationStage{codexTurnWaiting, codexTurnChecked}, ""},
-		{"replaced before the final check", false, false, "0", []operationStage{codexTurnChecked}, ""},
-		{"appeared before the final check", false, true, "0", []operationStage{codexTurnChecked}, ""},
-		{"appeared with a running turn", false, true, "1", []operationStage{codexTurnChecked}, constants.CodexTurnStarted},
+		{"replaced during the wait", 2, false, []string{"0"}, []operationStage{codexTurnWaiting, codexTurnChecked}, ""},
+		{"replaced while idle threads were read", 1, false, []string{"1", "0"}, []operationStage{codexTurnWaiting, codexTurnChecked}, ""},
+		{"replaced before the final check", 0, false, []string{"0"}, []operationStage{codexTurnChecked}, ""},
+		{"turn started after the restart was planned again", 0, false, []string{"0", "1"}, []operationStage{codexTurnChecked}, constants.CodexTurnStarted},
+		{"appeared before the final check", 0, true, []string{"0"}, []operationStage{codexTurnChecked}, ""},
+		{"appeared with a running turn", 0, true, []string{"1"}, []operationStage{codexTurnChecked}, constants.CodexTurnStarted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
 			f.app.codexTurnPollInterval = time.Nanosecond
-			takeOver := f.daemonTakeover(t, func() string { return tc.count })
+			takeOver := f.daemonTakeover(t, tc.counts...)
 			var scans atomic.Int32
 			f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
 				switch {
 				case strings.Contains(msg, `"method":"thread/loaded/list"`):
-					if tc.duringWait {
-						if scans.Add(1) == 2 {
-							takeOver()
-						}
+					if tc.takeOverAt > 0 && scans.Add(1) == tc.takeOverAt {
+						takeOver()
+					}
+					if tc.takeOverAt == 2 {
 						_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":["fixture-thread"]}}`))
 					} else {
 						_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
 					}
 				case strings.Contains(msg, `"method":"thread/read"`):
-					_ = p.Send(wsrpctest.Text(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{"type":"active","activeFlags":[]}}}}`))
+					_ = p.Send(activeThreadReply())
 				default:
 					return false
 				}
@@ -564,7 +571,7 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if !tc.duringWait {
+			if tc.takeOverAt == 0 {
 				backend, err := f.app.secretBackend()
 				if err != nil {
 					t.Fatal(err)
@@ -572,15 +579,12 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 				f.app.backendForTest = &codexTurnSwitchBackend{Backend: backend, beforeGet: takeOver}
 			}
 			f.stubRestart(t, f.restartTo(t))
-			var stages []operationStage
-			ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
-				stages = append(stages, stage)
-			})
+			ctx, stages := recordStages(t)
 			code, stdout, stderr := captureBoth(t, func() int {
 				return runSwitch(ctx, f.app, commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 			})
-			if !reflect.DeepEqual(stages, tc.stages) {
-				t.Fatalf("stages %v, want %v", stages, tc.stages)
+			if !reflect.DeepEqual(*stages, tc.stages) {
+				t.Fatalf("stages %v, want %v", *stages, tc.stages)
 			}
 			if tc.reason != "" {
 				var result errorReport
@@ -603,10 +607,11 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 }
 
 // daemonTakeover starts another daemon on the outgoing account, without threads and
-// with count's count of running turns, and returns what puts it behind the
-// declared socket.
-func (f *residentFixture) daemonTakeover(t *testing.T, count func() string) func() {
+// with counts as its counts of running turns in order, the last one repeating. It
+// returns what puts that daemon behind the declared socket.
+func (f *residentFixture) daemonTakeover(t *testing.T, counts ...string) func() {
 	t.Helper()
+	var asked atomic.Int32
 	next := startFakeDaemonWithTurns(t, accountReadReply(residentSide), func(p *wsrpctest.Peer, msg string) bool {
 		switch {
 		case strings.Contains(msg, `"name":"kagikae_session_observer"`):
@@ -614,7 +619,7 @@ func (f *residentFixture) daemonTakeover(t *testing.T, count func() string) func
 		case strings.Contains(msg, `"method":"thread/loaded/list"`):
 			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
 		case strings.Contains(msg, `"method":"server/diagnostics"`):
-			_ = p.Send(turnCountReply(msg, count()))
+			_ = p.Send(turnCountReply(msg, counts[min(int(asked.Add(1)), len(counts))-1]))
 		default:
 			return false
 		}
@@ -657,7 +662,7 @@ func TestUseCodexKeepsALoginRefreshedDuringTheFinalCheck(t *testing.T) {
 				mustExit(t, constants.ExitOK, code, out)
 			}
 			f.withDaemon(t, residentSide)
-			takeOver := f.daemonTakeover(t, func() string { return "0" })
+			takeOver := f.daemonTakeover(t, "0")
 			refreshed := codexChatGPTAuth(residentSide, "codex-side-refreshed")
 			query, queries := f.app.daemonStatusQuery, 0
 			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
@@ -685,6 +690,20 @@ func TestUseCodexKeepsALoginRefreshedDuringTheFinalCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+// activeThreadReply answers the first thread/read of a connection with a thread
+// that runs a turn.
+func activeThreadReply() []byte {
+	return wsrpctest.Text(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{"type":"active","activeFlags":[]}}}}`)
+}
+
+// recordStages returns a context whose switch reports its stages to the slice.
+func recordStages(t *testing.T) (context.Context, *[]operationStage) {
+	stages := &[]operationStage{}
+	return context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
+		*stages = append(*stages, stage)
+	}), stages
 }
 
 // turnCountReply answers the server/diagnostics request msg with value as the count

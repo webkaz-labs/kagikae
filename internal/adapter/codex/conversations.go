@@ -134,19 +134,19 @@ func (x ConversationIndexer) Index(ctx context.Context, sqliteHome string, ids [
 	return result, err
 }
 
-// List is the conversations in the database in sqliteHome with their names. Codex reads
-// no conversation file for it.
-func (x ConversationIndexer) List(ctx context.Context, sqliteHome string) (map[string]string, error) {
-	threads := map[string]string{}
-	err := x.run(ctx, sqliteHome, func(wire *conversationWire) error {
-		for _, archived := range []bool{false, true} {
-			if err := wire.list(archived, threads); err != nil {
-				return err
-			}
-		}
-		return nil
+// ListPosition is how far List came. The zero value is the start.
+type ListPosition struct {
+	Archived bool   `json:"archived,omitzero"`
+	Cursor   string `json:"cursor,omitzero"`
+}
+
+// List adds the conversations in the database in sqliteHome from at on to threads, with
+// their names, and moves at along, so that a call that fails has not read for nothing.
+// Codex reads no conversation file for it.
+func (x ConversationIndexer) List(ctx context.Context, sqliteHome string, at *ListPosition, threads map[string]string) error {
+	return x.run(ctx, sqliteHome, func(wire *conversationWire) error {
+		return wire.list(at, threads)
 	})
-	return threads, err
 }
 
 // run starts Codex without its plugins, which it would otherwise fetch from
@@ -287,14 +287,29 @@ func (wire *conversationWire) index(ids []string, names map[string]string, resul
 	return nil
 }
 
-func (wire *conversationWire) list(archived bool, threads map[string]string) error {
-	params := map[string]any{
-		"archived": archived, "limit": 20, "modelProviders": []string{}, "sourceKinds": conversationSources, "useStateDbOnly": true,
-	}
+// conversationPage is the most conversations Codex lists at once (0.179.0).
+const conversationPage = 100
+
+func (wire *conversationWire) list(at *ListPosition, threads map[string]string) error {
+	limit, restarted := conversationPage, false
 	for {
+		params := map[string]any{
+			"archived": at.Archived, "limit": limit, "modelProviders": []string{}, "sourceKinds": conversationSources, "useStateDbOnly": true,
+		}
+		if at.Cursor != "" {
+			params["cursor"] = at.Cursor
+		}
 		reply, err := wire.ask("thread/list", params)
 		if err != nil {
 			return err
+		}
+		if reply.code == invalidRequest && at.Cursor != "" && !restarted {
+			*at, restarted = ListPosition{}, true // a cursor Codex does not know
+			continue
+		}
+		if reply.tooLong && limit > 1 {
+			limit /= 10
+			continue
 		}
 		var page threadListResult
 		if reply.code != 0 || reply.tooLong || json.Unmarshal(reply.result, &page) != nil {
@@ -303,9 +318,14 @@ func (wire *conversationWire) list(archived bool, threads map[string]string) err
 		for _, thread := range page.Data {
 			threads[thread.ID] = thread.Name
 		}
-		if page.NextCursor == "" || page.NextCursor == params["cursor"] {
+		limit = conversationPage
+		switch {
+		case page.NextCursor != "" && page.NextCursor != at.Cursor:
+			at.Cursor = page.NextCursor
+		case at.Archived:
 			return nil
+		default:
+			*at = ListPosition{Archived: true}
 		}
-		params["cursor"] = page.NextCursor
 	}
 }

@@ -156,7 +156,7 @@ func TestCodexSharedLaunchKeepsWriterLocksInUse(t *testing.T) {
 			if !slices.Equal(after, before) {
 				t.Errorf("writer locks = %v, want %v", after, before)
 			}
-			if !strings.Contains(stderr, locks) || !strings.Contains(stderr, "writer locks") {
+			if !strings.Contains(stderr, locks) || !strings.Contains(stderr, "stay apart") {
 				t.Errorf("stderr = %q; want a warning that names %s", stderr, locks)
 			}
 		})
@@ -178,6 +178,22 @@ func TestCodexSharedLaunchKeepsWriterLocksCreatedAgain(t *testing.T) {
 	}
 	if !strings.Contains(stderr, locks) {
 		t.Errorf("stderr = %q; want a warning that names %s", stderr, locks)
+	}
+}
+
+// A home that an earlier kae linked goes on writing the shared conversations.
+func TestCodexWriterLocksWarningNamesALinkFromBefore(t *testing.T) {
+	_, _, stderr := linkCodexSharedFixture(t, func(app *App, home string) {
+		writeFile(t, filepath.Join(home, codexWriterLocks, "notes.txt"), "kept")
+		shared, err := app.codexSharedSourceHome()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mkdirs(t, filepath.Join(shared, "sessions"))
+		mustSymlink(t, filepath.Join(shared, "sessions"), filepath.Join(home, "sessions"))
+	})
+	if !strings.Contains(stderr, "are not kept off") || strings.Contains(stderr, "stay apart") {
+		t.Errorf("stderr = %q", stderr)
 	}
 }
 

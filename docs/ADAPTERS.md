@@ -2361,14 +2361,18 @@ opens no connection; without it, it asks github.com, api.github.com and chatgpt.
 (0.179.0, 2026-12-23).
 
 A conversation that an earlier kae wrote through `.shared-run`'s link is in the shared directory
-already, but only the database of the home it ran on lists it. So the first launch that shares notes
-each home of the account that has one, `.shared-run` and that of the login copies while none runs,
-with the names in its `session_index.jsonl`, and marks it with an empty `.kae-shared-databases`. The
-same server then reads the IDs from that database with `thread/list` (`useStateDbOnly`), every source
-but subagents.
+already, but only the database of the home it ran on lists it. So the first launch notes each home of
+the account that has one, `.shared-run` and that of the login copies while none runs, with the names
+in its `session_index.jsonl`, and marks it with an empty `.kae-shared-databases`. A launch that is to
+keep the conversations apart does so too, before the home moves, unless the home never had the shared
+ones. The same server then reads the IDs from that database with `thread/list` (`useStateDbOnly`),
+every source but subagents. `unindexed.json` keeps the cursor of the last page it read, and the next
+launch goes on there. With one that Codex does not take (`-32600`), kae starts again.
 
-What is still to do is in `unindexed.json`. One launch spends at most 20 seconds on it, half of them
-on the databases, and asks first for what failed least. An answer `-32600` is final, as for a file
+What is still to do is in `unindexed.json`. Every launch goes on with it, also one that keeps its own
+conversations apart, unless kae does not share the directories because they are unsafe. It spends at
+most 20 seconds, only half of them on the databases when conversations wait, and asks first for what
+failed least. An answer `-32600` is final, as for a file
 Codex cannot read. After any other failure the conversation or database stays there for a later
 launch; after three launches in a row that entered nothing, kae waits an hour, and twice as long
 after each further one, up to a day. Not carried over: the names of archived conversations, and
@@ -2379,8 +2383,10 @@ that is to keep its own conversations moves instead, before its next Codex start
 a new ID. `.shared-run` becomes `.shared-run-split` with the login and everything else in it, and the
 home of the login copies `apps/codex-run-split/<account>`; `.shared-run` then has only the links. When
 the conversations are shared again, `.shared-run-split` gets its first name back once its own have
-moved. A login at `.shared-run` by then is from an earlier kae: kae keeps it in a preservation record,
-with a notice, and goes on with the login of `.shared-run-split`. Both moves need the account's lease
+moved. A login at `.shared-run` meanwhile is from an earlier kae. The next launch keeps it in a
+preservation record, with a notice, and goes on with the login of `.shared-run-split`; a second copy of
+that login it only removes. One it cannot read safely stays, with a warning that says what to do, and
+until it is gone the home does not move back. Both moves need the account's lease
 and no Codex on a copy of the login; otherwise the home stays as it is, with a warning. A Codex never
 runs on `.shared-run-split` with shared conversations.
 

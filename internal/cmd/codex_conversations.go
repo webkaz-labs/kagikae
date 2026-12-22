@@ -61,6 +61,8 @@ type codexUnindexed struct {
 	Threads       map[string]string `json:"threads"` // the name of each conversation, or ""
 	// Homes had linked the conversations, but not the database, which is still in them.
 	Homes []string `json:"homes,omitempty"`
+	// Pages is how far kae read the databases of Homes. Without it kae starts again.
+	Pages codexPages `json:"pages,omitempty"`
 	// Tries is the failures by conversation or home. Those with the fewest go first, so
 	// one that Codex hangs on does not keep the others out.
 	Tries map[string]int `json:"tries,omitempty"`
@@ -68,6 +70,17 @@ type codexUnindexed struct {
 	// wait after them.
 	Failures int       `json:"failures,omitzero"`
 	RetryAt  time.Time `json:"retry_at,omitzero"`
+}
+
+type codexPages map[string]codex.ListPosition
+
+// UnmarshalJSON takes pages that make no sense for none.
+func (p *codexPages) UnmarshalJSON(data []byte) error {
+	var pages map[string]codex.ListPosition
+	if json.Unmarshal(data, &pages) == nil {
+		*p = pages
+	}
+	return nil
 }
 
 // waits reports whether kae leaves Codex alone at now. A clock that was set back does
@@ -216,6 +229,13 @@ func (app *App) shareCodexConversations(ctx context.Context, root *os.Root, home
 	}
 	if codexConversationsLinked(home, shared) {
 		notes = append(notes, app.indexCodexConversations(ctx, databases, binaries)...)
+	} else if app.codexConversationsDenied() && app.unsafeCodexConversations() == "" {
+		// What was shared before goes on being entered into the shared list.
+		list, err := app.codexSharedDatabases(ctx, shared)
+		if err != nil {
+			return fail(err)
+		}
+		notes = append(notes, app.withCodexConversations(false).indexCodexConversations(ctx, list, binaries)...)
 	}
 	return links, databases, notes, nil
 }
@@ -230,6 +250,11 @@ func (app *App) codexRunSQLiteHome(ctx context.Context, home, own string) (strin
 	if !codexConversationsLinked(home, shared) {
 		return own, nil
 	}
+	return app.codexSharedDatabases(ctx, shared)
+}
+
+// codexSharedDatabases is where a Codex on the real home, shared, keeps its databases.
+func (app *App) codexSharedDatabases(ctx context.Context, shared string) (string, error) {
 	path := filepath.Join(shared, codexSharedConfigFile)
 	var file quotaSourceFile
 	config, err := file.read(ctx, path, false)
@@ -841,7 +866,8 @@ func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root 
 	if noted {
 		unmarked = append(unmarked, home)
 	}
-	copies := app.codexRunCopyHome(account)
+	// Not codexRunCopyHome: the one beside a split home never had shared conversations.
+	copies := filepath.Join(app.Paths.CodexRunHomeRoot(), account)
 	copiesRoot, err := openCodexRoot(copies)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && lock.ExistingBusy(app.Paths.LocksDir(), codexRunCopyClientsLock(account)) {
 		if copiesRoot != nil {
@@ -859,17 +885,22 @@ func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root 
 	return unmarked, err
 }
 
-func markCodexDatabaseHome(home string) error {
-	root, err := openCodexRoot(home)
-	if err != nil {
-		return err
+func markCodexDatabaseHomes(homes []string) error {
+	for _, home := range homes {
+		root, err := openCodexRoot(home)
+		if err != nil {
+			return err
+		}
+		mark, err := root.OpenFile(codexSharedDatabasesFile, os.O_CREATE|os.O_WRONLY, 0o600)
+		_ = root.Close()
+		if err != nil {
+			return err
+		}
+		if err := mark.Close(); err != nil {
+			return err
+		}
 	}
-	defer root.Close()
-	mark, err := root.OpenFile(codexSharedDatabasesFile, os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	return mark.Close()
+	return nil
 }
 
 // indexCodexConversations has Codex enter what codexUnindexed names into the database
@@ -937,23 +968,40 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 	entered := false
 	defer func() { noted.attempted(entered || len(done.Done) > 0, app.Now()) }()
 	var failed error
-	// A Codex that hangs on these leaves half of the time for the conversations.
-	listing, stop := context.WithTimeout(ctx, codexIndexTimeout/2)
+	listing, stop := ctx, context.CancelFunc(func() {})
+	if len(noted.Threads) > 0 {
+		// A Codex that hangs on the databases leaves half of the time for these.
+		listing, stop = context.WithTimeout(ctx, codexIndexTimeout/2)
+	}
 	defer stop()
 	for _, home := range noted.fewestTries(slices.Clone(noted.Homes)) {
-		threads, err := listCodexDatabase(listing, indexer, home)
-		if err != nil {
-			failed = err
-			noted.failed(home)
-			continue
+		if listing.Err() != nil {
+			break
 		}
-		entered = true
+		at, threads := noted.Pages[home], map[string]string{}
+		err := listCodexDatabase(listing, indexer, home, &at, threads)
 		for id, name := range threads {
 			if noted.Threads[id] == "" {
 				noted.Threads[id] = name
 			}
 		}
+		if err != nil {
+			failed = err
+			if at == noted.Pages[home] {
+				noted.failed(home)
+				continue
+			}
+			entered = true
+			delete(noted.Tries, home)
+			if noted.Pages == nil {
+				noted.Pages = codexPages{}
+			}
+			noted.Pages[home] = at
+			continue
+		}
+		entered = true
 		delete(noted.Tries, home)
+		delete(noted.Pages, home)
 		noted.Homes = slices.DeleteFunc(noted.Homes, func(other string) bool { return other == home })
 	}
 	// The user can have deleted one since.
@@ -981,9 +1029,9 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 	return done, cmp.Or(err, failed)
 }
 
-// listCodexDatabase is the conversations in the database that home had when it was noted,
-// if it had one.
-func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, home string) (map[string]string, error) {
+// listCodexDatabase is ConversationIndexer.List for the database that home had when it was
+// noted, if it had one.
+func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, home string, at *codex.ListPosition, threads map[string]string) error {
 	homes := []string{home}
 	if filepath.Base(home) == codexSharedRunDir {
 		homes = append(homes, filepath.Join(filepath.Dir(home), codexSplitRunDir)) // see placeCodexRunHome
@@ -991,13 +1039,13 @@ func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, h
 	for _, home := range homes {
 		for _, dir := range []string{filepath.Join(home, codexEarlierDatabases), home} {
 			if databases, err := filepath.Glob(filepath.Join(dir, codex.DatabasePattern)); err != nil {
-				return nil, err
+				return err
 			} else if len(databases) > 0 {
-				return indexer.List(ctx, dir)
+				return indexer.List(ctx, dir, at, threads)
 			}
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // resolveCodexIndexer is the first of binaries that is there. The indexer has a HOME of

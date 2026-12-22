@@ -265,6 +265,7 @@ var jaErrors = map[string]string{
 	"kae app rm deletes the app's settings on this Mac and keeps the conversations; to confirm without a terminal, pass --yes":                                                                                               "kae app rm はこの Mac にあるアプリの設定を削除し、会話は残します。端末なしで確認するには --yes を指定してください",
 	"kae removed nothing, because the ChatGPT app of codex/%s has conversations that kae could not move to the shared history":                                                                                               "codex/%s の ChatGPT アプリに、共有の履歴へ移せない会話があるため、何も削除していません",
 	"kae removed nothing, because the ChatGPT app of codex/%s has conversations of its own and kae does not share %s: it is a link or another user can change it. Make it a directory that only you can change, then retry.": "codex/%s の ChatGPT アプリだけにある会話を、共有の履歴へ移せないため、何も削除していません。%s がリンクか、ほかのユーザーが変更できる状態です。自分だけが変更できるディレクトリにしてから再試行してください。",
+	"it is not a file that only you can read and change. Run: chmod 600 %s; or remove it when you do not need that login. Then start Codex again":                                                                            "自分だけが読み書きできるファイルではありません。chmod 600 %s を実行するか、そのログインが不要ならファイルを削除してから、Codex を起動し直してください",
 	"Codex could not add them now": "Codex が今は追加できませんでした",
 	"another kae process is adding conversations to the shared Codex history; retry shortly": "別の kae プロセスが、共有の Codex の履歴に会話を追加しています。しばらくしてから再試行してください",
 	"kae cannot read %s":               "%s を読み取れません",

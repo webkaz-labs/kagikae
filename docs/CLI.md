@@ -2925,25 +2925,28 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   it go. In a terminal, the list of `codex resume` shows only the conversations of the
   signed-in account (codex 0.179.0); `codex resume <session-id>` opens any.
 - **Conversations an app kept for itself** under an earlier kae move there when the app is
-  opened while closed. kae replaces no file. One whose ID is there already, and a file kae does
-  not know, stay in `kept-conversations` of the app home, with a warning. Codex then enters
-  each into its list, with its name; an archived one loses its name, because Codex names none.
-  When that fails, the conversations have moved all the same, a warning says so, and the next
-  Codex that kae starts goes on. While a Codex still uses one of them, nothing moves and the warning says to
-  quit it. For an app that is open, the warning says to quit it and open it again.
-- **Conversations of an earlier `kae run codex <account>`** are in the shared directory already,
-  but not in its list. The first launch of the account enters them with their names. Entering
-  takes at most 20 seconds of a launch and goes on at the next one, so a long history needs
-  several. What Codex fails on stays for a later launch, after three failures in a row only after
-  a wait of an hour up to a day; its file stays, and `codex resume <session-id>` can open it. Conversations of subagents are not entered.
+  opened while closed. kae replaces no file. One whose ID is there already, and a file kae
+  does not know, stay in `kept-conversations` of the app home, with a warning. Codex then
+  enters each into its list, with its name; an archived one loses its name, because Codex
+  names none. When that fails, the conversations have moved all the same, a warning says so,
+  and the next Codex that kae starts goes on. While a Codex still uses one of them, nothing
+  moves and the warning says to quit it. For an app that is open, the warning says to quit it
+  and open it again.
+- **Conversations of an earlier `kae run codex <account>`** are in the shared directory
+  already, but not in its list. The first launch of the account enters them with their names.
+  Entering takes at most 20 seconds of a launch and goes on at the next one, so a long history
+  needs several. It goes on also after you keep the conversations apart. What Codex fails on
+  stays for a later launch, after three failures in a row only after a wait of an hour up to a
+  day; its file stays, and `codex resume <session-id>` can open it. Conversations of subagents
+  are not entered.
 - **To keep the conversations apart**, name `sessions`, `archived_sessions` or
   `thread-writer-locks` in `shared_denylist_extra` of codex: one of them keeps all three and
   the databases apart, in the apps and in `kae run codex`, from the next start of each. A
   conversation that is shared already stays in the shared history and opens there as before,
-  also after `kae app rm`. The apps and runs that are apart do not list or open it. While a Codex of the account runs on a copy of its login, its
-  `kae run` keeps what it had and a warning says so. The conversations stay apart, with a
-  warning, as well when one of the three is a link in the real Codex home or another user can
-  change it.
+  also after `kae app rm`. The apps and runs that are apart do not list or open it. While a
+  Codex of the account runs on a copy of its login, its `kae run` keeps what it had and a
+  warning says so. The conversations stay apart, with a warning, as well when one of the three
+  is a link in the real Codex home or another user can change it.
 - **When the settings are copied again.** At an open of a closed app, and only when a setting
   in the real `config.toml` changed since the last copy. kae keeps the copy it replaces as
   `config.toml.previous` and says so, because changes made inside the app are in that file.

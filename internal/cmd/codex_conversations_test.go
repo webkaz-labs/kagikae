@@ -26,7 +26,8 @@ const (
 )
 
 // fakeCodexIndexer answers every request and keeps them in its home. The files beside
-// it are the page it lists, and the code of the error it answers a read with.
+// it are the first page it lists, the code of the error it answers a read with, and hangs,
+// with which it ends when it is asked for another page.
 const fakeCodexIndexer = `#!/bin/sh
 printf '%s\n' "$@" > argv
 printf '%s\n' "$PATH" > path
@@ -37,6 +38,7 @@ while IFS= read -r line; do
     id=${line#*\"id\":}
     id=${id%%,*}
     case $line in
+    *'"cursor":'*) [ ! -e "$here/hangs" ] || exit; printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id" ;;
     *'"method":"thread/list"'*) printf '{"id":%s,"result":%s}\n' "$id" "$(/bin/cat "$here/listed")" ;;
     *'"method":"thread/read"'*)
         if [ -e "$here/code" ]; then
@@ -563,6 +565,114 @@ func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
 		}
 		if run(t, f); readFile(t, requests) != asked {
 			t.Error("the next launch did it again")
+		}
+	})
+	// The home moves to where it does not see them. The shared list still gets them.
+	for _, tc := range []struct {
+		name string
+		busy bool // another kae holds the index when the home moves
+	}{{"kept apart before they were shared", false}, {"kept apart while another kae holds the index", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _, requests := setup(t)
+			denyCodexItems(f.app, codex.HistoryItem)
+			if tc.busy {
+				index := holdLock(t, f.app, "codex-index")
+				run(t, f)
+				index.Release()
+			}
+			run(t, f)
+			split := f.app.codexSharedRunHome("side")
+			if filepath.Base(split) != codexSplitRunDir || hasLinkedConversations(t, split) {
+				t.Fatalf("the home is not apart: %s", split)
+			}
+			asked := readFile(t, requests)
+			for _, want := range []string{`"threadId":"` + conversationA, `"name":"my work"`, `"name":"named on a copy"`, `"threadId":"` + conversationD} {
+				if !strings.Contains(asked, want) {
+					t.Errorf("Codex was not asked %s: %s", want, asked)
+				}
+			}
+			shared, err := f.app.codexSharedSourceHome()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if argv := readFile(t, filepath.Join(f.app.Paths.CodexIndexHome(), "argv")); !strings.Contains(argv, "sqlite_home = \""+shared+"\"") {
+				t.Errorf("they do not go to the shared list: %s", argv)
+			}
+			if run(t, f); readFile(t, requests) != asked {
+				t.Error("the next launch did it again")
+			}
+		})
+	}
+	t.Run("kept apart before all are entered", func(t *testing.T) {
+		f, indexer, requests := setup(t)
+		writeFile(t, filepath.Join(filepath.Dir(indexer), "code"), "-32603")
+		run(t, f)
+		if err := os.Remove(filepath.Join(filepath.Dir(indexer), "code")); err != nil {
+			t.Fatal(err)
+		}
+		asked := readFile(t, requests)
+		denyCodexItems(f.app, codex.HistoryItem)
+		run(t, f)
+		if asked = strings.TrimPrefix(readFile(t, requests), asked); !strings.Contains(asked, `"name":"my work"`) || !strings.Contains(asked, conversationD) {
+			t.Errorf("kae does not go on: %s", asked)
+		}
+		if _, err := os.Lstat(filepath.Join(f.app.Paths.CodexIndexHome(), codexUnindexedFile)); !os.IsNotExist(err) {
+			t.Errorf("something is still to do: %v", err)
+		}
+	})
+	t.Run("page by page", func(t *testing.T) {
+		f, indexer, requests := setup(t)
+		here := filepath.Dir(indexer)
+		writeFile(t, filepath.Join(here, "listed"), `{"data":[{"id":"`+conversationD+`","name":null}],"nextCursor":"second"}`)
+		writeFile(t, filepath.Join(here, "hangs"), "")
+		run(t, f)
+		if asked := readFile(t, requests); !strings.Contains(asked, `"threadId":"`+conversationD) {
+			t.Errorf("the page kae read is lost: %s", asked)
+		}
+		if err := os.Remove(filepath.Join(here, "hangs")); err != nil {
+			t.Fatal(err)
+		}
+		now := f.app.Now()
+		f.app.Now = func() time.Time { return now.Add(codexIndexMaxWait) }
+		asked := readFile(t, requests)
+		run(t, f)
+		if asked = strings.TrimPrefix(readFile(t, requests), asked); strings.Count(asked, `"archived":false,"cursor":"second"`) != 2 || strings.Contains(asked, `"archived":false,"limit"`) {
+			t.Errorf("kae starts again: %s", asked)
+		}
+		if _, err := os.Lstat(filepath.Join(f.app.Paths.CodexIndexHome(), codexUnindexedFile)); !os.IsNotExist(err) {
+			t.Errorf("something is still to do: %v", err)
+		}
+	})
+	t.Run("the record of the page is damaged", func(t *testing.T) {
+		f, _, requests := setup(t)
+		home := f.app.codexSharedRunHome("side")
+		writeFile(t, filepath.Join(home, codexSharedDatabasesFile), "")
+		index := f.app.Paths.CodexIndexHome()
+		writeFile(t, filepath.Join(index, codexUnindexedFile), `{"schema_version":1,"threads":{},"homes":["`+home+`"],"pages":{"`+home+`":7}}`)
+		for path, mode := range map[string]os.FileMode{filepath.Dir(index): 0o700, index: 0o700, filepath.Join(index, codexUnindexedFile): 0o600} {
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if run(t, f); !strings.Contains(readFile(t, requests), `"threadId":"`+conversationD) {
+			t.Error("kae does not start again")
+		}
+	})
+	t.Run("a home that never shared them", func(t *testing.T) {
+		f, _, requests := setup(t)
+		home := f.app.codexSharedRunHome("side")
+		for _, item := range []string{codex.HistoryItem, codex.ArchivedItem} {
+			if err := os.Remove(filepath.Join(home, item)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		denyCodexItems(f.app, codex.HistoryItem)
+		run(t, f)
+		if _, err := os.Lstat(filepath.Join(home, codexSharedDatabasesFile)); !os.IsNotExist(err) {
+			t.Errorf("kae took its database for a shared one: %v", err)
+		}
+		if _, err := os.Lstat(requests); !os.IsNotExist(err) {
+			t.Errorf("kae asked Codex: %v", err)
 		}
 	})
 	t.Run("later", func(t *testing.T) {

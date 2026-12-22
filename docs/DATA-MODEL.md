@@ -35,7 +35,7 @@ as `custom`, without its contents.
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | ChatGPT app homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex/<id>/` (`0700`) — one per codex account that `kae app open` started the ChatGPT app for; see § ChatGPT app homes |
 | further Codex homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-run/<account>/` (`0700`) — the `CODEX_HOME` of every `kae run codex` that runs on a login copy of the account. `auth.json` is the copy; the settings, conversations and writer locks are links to what a direct launch of the account reads. `apps/codex-run-split/<account>/` takes its place while the account has `.shared-run-split`. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch |
-| Codex index home | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-index/` (`0700`) — a Codex home without a login, on which kae has Codex enter conversations into the shared databases. It holds links to the shared conversations and stays, because Codex recorded those conversations by their path in it. `unindexed.json` (`0600`: `schema_version` `1`, `threads`, a name or `""` by conversation ID, `homes`, the paths of homes whose database has more, and `tries`, failures by ID or path, `failures`, launches in a row that entered nothing, and `retry_at`, the end of the wait after them) is there while some are still to enter. See [ADAPTERS.md](ADAPTERS.md) § Codex conversations |
+| Codex index home | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-index/` (`0700`) — a Codex home without a login, on which kae has Codex enter conversations into the shared databases. It holds links to the shared conversations and stays, because Codex recorded those conversations by their path in it. `unindexed.json` (`0600`) is there while some are still to enter; its fields are below. See [ADAPTERS.md](ADAPTERS.md) § Codex conversations |
 | Codex home kept apart | `isolation/global/codex/<account>/.shared-run-split/` under the data directory. The account's shared-config home, with its login, after its conversations were shared and the configuration keeps them apart. While it exists it is the one in use wherever these documents say `.shared-run`, and `.shared-run/` has only the links `sessions` and `archived_sessions`. `earlier-databases/` in it, and in an app home that was split the same way, has the `state_*.sqlite` files from before; a further split adds `earlier-databases-2/`. See [ADAPTERS.md](ADAPTERS.md) § Codex conversations |
 | Codex database mark | `.kae-shared-databases` in the `.shared-run/` of an account and in the home of its login copies. An empty file: kae noted the conversations of the home's own database for the shared list. See [ADAPTERS.md](ADAPTERS.md) § Codex conversations |
 | Codex placeholder | `isolation/global/codex/<account>/.shared-run/<item>/.kae-placeholder` under the data directory. An empty file that marks a directory kae made for a Codex on a login copy and nothing uses yet. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch. |
@@ -61,6 +61,15 @@ as `custom`, without its contents.
 | completion script (`completion --install`, default) | bash: `${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/kae`; zsh: the first existing user `fpath` dir (`${XDG_CONFIG_HOME:-~/.config}/zsh/completions`, `~/.zsh/completions`, `~/.zfunc`), else `${XDG_DATA_HOME:-~/.local/share}/zsh/site-functions/_kae`; fish: `${XDG_CONFIG_HOME:-~/.config}/fish/completions/kae.fish` (the dynamic script; calls `kae __complete` at completion time; the completion alone, without the kae shell function) |
 | completion mise hook (`completion --install`, opt-in) | `$MISE_CONFIG_DIR/conf.d/kagikae.toml`, else `${XDG_CONFIG_HOME:-~/.config}/mise/conf.d/kagikae.toml`; shared with global isolated settings |
 | completion migration intent | state directory `mise-completion-migration.json`: source/destination paths and selected shell, removed after successful migration; no config content or credential payload |
+
+`unindexed.json` of the Codex index home has `schema_version` `1` and:
+
+- `threads`: the name of each conversation still to enter, or `""`, by its ID
+- `homes`: the paths of homes whose database has more of them
+- `pages`: by such a path, how far kae read that database: `cursor`, and `archived` for the archived
+  ones. Without it, or when it is damaged, kae reads from the start
+- `tries`: failures by ID or path
+- `failures`: launches in a row that got no further, and `retry_at`, the end of the wait after them
 
 Directories holding metadata or secrets are created `0700`; secret and
 metadata files are written `0600`. Windows paths are defined in the design

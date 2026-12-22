@@ -300,7 +300,8 @@ uses capture history, not token expiry or an inferred credential owner. These
 records do not relax the account-harvest attribution rules above.
 One use is a second login of a codex account at the first path of a shared-config home that
 moved ([ADAPTERS.md](ADAPTERS.md) § Codex conversations): kae records it whole, removes the
-file and names the record, and orders the two by nothing.
+file and names the record, and orders the two by nothing. A file with the same bytes as the login in
+use is no second login, and kae only removes it.
 
 ## Moving Claude's plaintext fallback into preservation
 

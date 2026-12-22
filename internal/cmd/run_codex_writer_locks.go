@@ -96,7 +96,12 @@ func releaseCodexWriterLocks(root *os.Root) (bool, error) {
 	return err == nil, err
 }
 
-// warnCodexWriterLocksKept says that the writer locks in home stay its own.
-func warnCodexWriterLocksKept(home string) {
+// warnCodexWriterLocksKept says that the writer locks in home stay its own. Only a link
+// from an earlier launch still leads to the shared conversations then.
+func warnCodexWriterLocksKept(root *os.Root, home string) {
+	if !hasCodexConversationLink(root) {
+		warnf("kae kept %s, where a lock is held or something other than Codex writer locks is there, so the conversations of this account stay apart from those of the shared Codex home for now. Quit every Codex of this account, move anything else out of it, then start one again", filepath.Join(home, codexWriterLocks))
+		return
+	}
 	warnf("kae kept %s, where a lock is held or something other than Codex writer locks is there, so the conversations of this account are not kept off those of the shared Codex home. Quit every Codex of this account, move anything else out of it, then start one again", filepath.Join(home, codexWriterLocks))
 }

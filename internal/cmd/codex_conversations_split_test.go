@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -207,6 +208,34 @@ func TestRunSplitAfterSharingKeepsThePaths(t *testing.T) {
 	run()
 	leads("repaired")
 
+	// A kae from before the move ran at the first path and left a login there.
+	left := filepath.Join(first, codexSharedAuthFile)
+	leave := func(content string, mode os.FileMode) {
+		t.Helper()
+		writeFile(t, left, content)
+		if err := os.Chmod(left, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leave(login, 0o600)
+	if warned := run(); !strings.Contains(warned, "second copy") || strings.Contains(warned, "another login") {
+		t.Errorf("warnings for the same login = %s", warned)
+	}
+	if _, err := os.Lstat(left); !os.IsNotExist(err) {
+		t.Errorf("the copy is still there: %v", err)
+	}
+	leave(login+" ", 0o644)
+	if warned := run(); !strings.Contains(warned, "chmod 600 '") || !strings.Contains(warned, codexSharedAuthFile+"'") || readFile(t, left) != login+" " {
+		t.Errorf("warnings for a login others can read = %s", warned)
+	}
+	leave(login+" ", 0o600)
+	if warned := run(); !strings.Contains(warned, "kae preservation restore ") {
+		t.Errorf("warnings for another login = %s", warned)
+	}
+	if _, err := os.Lstat(left); !os.IsNotExist(err) || readFile(t, f.store("side")) != login {
+		t.Errorf("the other login is still there, or in use: %v", err)
+	}
+
 	denyCodexItems(f.app)
 	client = holdLock(t, f.app, codexRunCopyClientsLock("side"))
 	if warned := run(); !strings.Contains(warned, "stay apart for now") || f.app.codexSharedRunHome("side") != split {
@@ -214,14 +243,15 @@ func TestRunSplitAfterSharingKeepsThePaths(t *testing.T) {
 	}
 	client.Release()
 	writeFile(t, filepath.Join(first, "note"), "of the user")
-	// A kae from before the move ran there.
-	writeFile(t, filepath.Join(first, codexSharedAuthFile), login+"\n")
-	if err := os.Chmod(filepath.Join(first, codexSharedAuthFile), 0o600); err != nil {
-		t.Fatal(err)
+	leave(login+"\n", 0o644)
+	if warned := run(); !strings.Contains(warned, "stay apart until that login is gone") || f.app.codexSharedRunHome("side") != split {
+		t.Errorf("the home moved to a path with a login: %s", warned)
 	}
+	leave(login+"\n", 0o600)
 	warned := run()
 	records, err := preservation.ListRecords(f.app.Paths.PreservationsDir())
-	if err != nil || len(records) != 1 || !strings.Contains(warned, "kae preservation restore "+records[0].ID) || records[0].Digest != preservation.Digest([]byte(login+"\n")) {
+	kept := slices.IndexFunc(records, func(r preservation.Record) bool { return r.Digest == preservation.Digest([]byte(login+"\n")) })
+	if err != nil || len(records) != 2 || kept < 0 || !strings.Contains(warned, "kae preservation restore "+records[kept].ID) {
 		t.Errorf("the other login is not preserved: %v, %v, %s", records, err, warned)
 	}
 	if left, err := filepath.Glob(first + "-left-*/*"); err != nil || len(left) != 1 || filepath.Base(left[0]) != "note" {

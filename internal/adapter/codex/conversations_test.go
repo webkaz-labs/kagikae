@@ -173,27 +173,46 @@ func TestIndexConversations(t *testing.T) {
 }
 
 func TestListConversations(t *testing.T) {
-	request := func(archived, cursor string) string {
-		return `"method":"thread/list","params":{"archived":` + archived + cursor + `,"limit":20,"modelProviders":[],"sourceKinds":["cli","vscode","exec","appServer","unknown"],"useStateDbOnly":true}`
+	request := func(archived, cursor, limit string) string {
+		return `"method":"thread/list","params":{"archived":` + archived + cursor + `,"limit":` + limit + `,"modelProviders":[],"sourceKinds":["cli","vscode","exec","appServer","unknown"],"useStateDbOnly":true}`
 	}
 	first := replyLine(`"id":2`, "thread_list_result", `{"data":[{"id":"`+threadA+`","name":"a"}],"nextCursor":"next"}`)
+	const next = `,"cursor":"next"`
+	last := func(id string) []string {
+		return []string{request("true", "", "100"), replyLine(`"id":`+id, "thread_list_result", `{"data":[{"id":"`+threadC+`","name":null}],"nextCursor":null}`)}
+	}
 	for _, tc := range []struct {
 		name  string
+		at    ListPosition
 		steps []string
 		want  map[string]string
+		end   ListPosition
 		fails bool
 	}{
-		{"pages", []string{
-			request("false", ""), first,
-			request("false", `,"cursor":"next"`), replyLine(`"id":3`, "thread_list_result", listedPage),
-			request("true", ""), replyLine(`"id":4`, "thread_list_result", `{"data":[{"id":"`+threadC+`","name":null}],"nextCursor":null}`),
-		}, map[string]string{threadA: "a", threadB: "", threadC: ""}, false},
-		{"a failure", []string{request("false", ""), first, request("false", `,"cursor":"next"`), failureLine("3", "-32603")}, map[string]string{threadA: "a"}, true},
+		{"pages", ListPosition{}, append([]string{
+			request("false", "", "100"), first,
+			request("false", next, "100"), replyLine(`"id":3`, "thread_list_result", listedPage),
+		}, last("4")...), map[string]string{threadA: "a", threadB: "", threadC: ""}, ListPosition{Archived: true}, false},
+		{"a failure", ListPosition{}, []string{
+			request("false", "", "100"), first, request("false", next, "100"), failureLine("3", "-32603"),
+		}, map[string]string{threadA: "a"}, ListPosition{Cursor: "next"}, true},
+		{"from where the last call ended", ListPosition{Cursor: "next"}, append([]string{
+			request("false", next, "100"), replyLine(`"id":2`, "thread_list_result", listedPage),
+		}, last("3")...), map[string]string{threadB: "", threadC: ""}, ListPosition{Archived: true}, false},
+		{"from a place Codex does not know", ListPosition{Archived: true, Cursor: "next"}, append([]string{
+			request("true", next, "100"), failureLine("2", "-32600"),
+			request("false", "", "100"), replyLine(`"id":3`, "thread_list_result", listedPage),
+		}, last("4")...), map[string]string{threadB: "", threadC: ""}, ListPosition{Archived: true}, false},
+		{"a page that is too long", ListPosition{}, append([]string{
+			request("false", "", "100"), longLine(`{"id":2,"result":{"data":[{"preview":"`, `"}]}}`),
+			request("false", "", "10"), replyLine(`"id":3`, "thread_list_result", listedPage),
+		}, last("4")...), map[string]string{threadB: "", threadC: ""}, ListPosition{Archived: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := conversationFixture(t, conversationScript(tc.steps...)).List(t.Context(), "/databases")
-			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.fails {
-				t.Errorf("threads = %v, %v", got, err)
+			got, at := map[string]string{}, tc.at
+			err := conversationFixture(t, conversationScript(tc.steps...)).List(t.Context(), "/databases", &at, got)
+			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.fails || at != tc.end {
+				t.Errorf("threads = %v, at %+v, %v", got, at, err)
 			}
 		})
 	}

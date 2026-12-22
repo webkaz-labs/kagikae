@@ -376,27 +376,35 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", err
 	}
+	// Before a home that is to keep its conversations apart moves away from its database.
+	// One that never had shared conversations has nothing to note then.
+	apart := app.codexConversationsApart()
+	var unmarked []string
+	if !apart || hasCodexConversationLink(fence.homeRoot) || filepath.Base(fence.home) == codexSplitRunDir {
+		if unmarked, err = app.noteCodexRunDatabases(ctx, accountName, fence.homeRoot, fence.home); err != nil {
+			return "", err
+		}
+	}
+	if apart {
+		// What the Codex there writes from now on is not shared.
+		if err := markCodexDatabaseHomes(unmarked); err != nil {
+			return "", err
+		}
+		unmarked = nil
+	}
 	app, joining, notes, err := app.placeCodexRunHome(ctx, accountName, fence, shared)
 	if err != nil {
 		return "", err
 	}
 	defer joining.Release()
-	var unmarked []string
-	if !app.codexConversationsApart() {
-		if unmarked, err = app.noteCodexRunDatabases(ctx, accountName, fence.homeRoot, fence.home); err != nil {
-			return "", err
-		}
-	}
 	links, _, shareNotes, err := app.shareCodexConversations(ctx, fence.homeRoot, fence.home, sharedRoot, shared, codexSharedItems, []string{constants.ToolCodex})
 	if err != nil {
 		return "", err
 	}
 	warnMessages(append(notes, shareNotes...))
 	if codexConversationsLinked(fence.home, shared) {
-		for _, home := range unmarked {
-			if err := markCodexDatabaseHome(home); err != nil {
-				return "", err
-			}
+		if err := markCodexDatabaseHomes(unmarked); err != nil {
+			return "", err
 		}
 	}
 	if err := refuseOtherCodexLinks(fence.homeRoot, fence.home, func(name string) bool { return links[name] }); err != nil {
@@ -702,7 +710,7 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 				}
 			}
 			if stay = target == sharedTargetAccount; stay {
-				warnCodexWriterLocksKept(home)
+				warnCodexWriterLocksKept(root, home)
 			}
 		}
 		switch target {
@@ -717,7 +725,7 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 			linked, err := linkCodexSharedItem(root, shared, item.name, dest)
 			// A Codex made the directory between the check and the link.
 			if item.name == codexWriterLocks && errors.Is(err, fs.ErrExist) {
-				warnCodexWriterLocksKept(home)
+				warnCodexWriterLocksKept(root, home)
 				stay, linked, err = true, false, nil
 			}
 			if err != nil {

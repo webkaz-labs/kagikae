@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -89,10 +90,17 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 		if err := linkCodexConversationPaths(fence.dataRoot, links, shared); err != nil {
 			return fail(err)
 		}
+		if notes, err = app.preserveCodexLoginAt(ctx, account, fence, links); err != nil {
+			notes = []message{msgf("%s has a login of codex/%s too, from an earlier kae, and kae could not move it to a preservation record: %v", app.displayPath(filepath.Join(accountDir, codexSharedRunDir, codexSharedAuthFile)), account, err)}
+			if !app.codexConversationsApart() {
+				notes = append(notes, msgf("The conversations of codex/%s stay apart until that login is gone from there.", account))
+				return app.withCodexConversations(true), nil, notes, nil
+			}
+		}
 	}
 	apart := app.codexConversationsApart()
 	if apart && (split || !hasCodexConversationLink(fence.homeRoot)) || !apart && !split {
-		return app, nil, nil, nil
+		return app, nil, notes, nil
 	}
 	clients, err := lock.Acquire(app.Paths.LocksDir(), codexRunCopyClientsLock(account))
 	if errors.Is(err, lock.ErrBusy) {
@@ -100,7 +108,7 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 		if split {
 			note = msgf("The conversations of codex/%s stay apart for now, because a Codex runs on a copy of its login. Quit every Codex of this account, then start one again to share them.", account)
 		}
-		return app.withCodexConversations(split), nil, []message{note}, nil
+		return app.withCodexConversations(split), nil, append(notes, note), nil
 	}
 	if err != nil {
 		return fail(err)
@@ -111,12 +119,7 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 		return fail(err)
 	}
 	if split {
-		note, err := app.preserveCodexLoginAt(ctx, account, fence, links)
-		if err != nil {
-			clients.Release()
-			return app.withCodexConversations(true), nil, []message{msgf("The conversations of codex/%s stay apart for now, because %s has a login too and kae could not keep a copy of it: %v", account, app.displayPath(filepath.Join(accountDir, codexSharedRunDir)), err)}, nil
-		}
-		return app, clients, note, nil
+		return app, clients, notes, nil
 	}
 	defer clients.Release()
 	if err := setAsideCodexDatabases(fence.homeRoot); err != nil {
@@ -130,8 +133,9 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 
 // preserveCodexLoginAt moves a login that is in dir, the first path of a home that
 // placeCodexRunHome moved, to a preservation record: a kae from before the move writes one
-// there. The account keeps the login it uses now, and the record can replace it. The
-// caller holds the lease of the account and the lock of its copies, which that kae takes.
+// there. The account keeps the login it uses now, and the record can replace it. A second
+// copy of that login only goes. The caller holds the lease of the account, which a Codex
+// that can renew the login needs, also under that kae.
 func (app *App) preserveCodexLoginAt(ctx context.Context, account string, fence *codexStoreFence, dir string) ([]message, error) {
 	root, err := fence.dataRoot.OpenRoot(dir)
 	if err != nil {
@@ -139,14 +143,24 @@ func (app *App) preserveCodexLoginAt(ctx context.Context, account string, fence 
 	}
 	defer root.Close()
 	path := filepath.Join(fence.data, dir, codexSharedAuthFile)
-	var file quotaSourceFile
+	var file, own quotaSourceFile
 	opened, err := file.openInRoot(ctx, root, path, true, false)
 	login, err := file.readOpened(ctx, opened, err)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, errf(constants.ExitUnsafeRefused, "it is not a file that only you can read and change. Run: chmod 600 %s; or remove it when you do not need that login. Then start Codex again", shellSingleQuote(path))
+	}
+	opened, err = own.openInRoot(ctx, fence.homeRoot, filepath.Join(fence.home, codexSharedAuthFile), true, false)
+	if used, err := own.readOpened(ctx, opened, err); err == nil && bytes.Equal(used, login) {
+		if !file.current(ctx) {
+			return nil, errPreservationCredentialChanged
+		}
+		if err := root.Remove(codexSharedAuthFile); err != nil {
+			return nil, err
+		}
+		return []message{msgf("%s was a second copy of the login that codex/%s uses, from an earlier kae. kae removed that copy.", app.displayPath(path), account)}, nil
 	}
 	origin, _, err := app.codexSharedStoreOrigin(ctx, account)
 	if err != nil {

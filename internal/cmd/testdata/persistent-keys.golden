@@ -163,6 +163,9 @@ moved_from? string
 schema_version integer
 threads map{string}
 homes? array[string]
+pages? map{object}
+pages{}.archived? bool
+pages{}.cursor? string
 tries? map{integer}
 failures? integer
 retry_at? time

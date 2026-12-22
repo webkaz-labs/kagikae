@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 )
 
 // Once the user settings name a managed login, ordinary claude no longer reads the
@@ -216,6 +218,67 @@ func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
 				}
 				if traced := app.claudeLoginMismatchReport() != nil; traced != tc.traced {
 					t.Errorf("kae ls reports the /login as side: %v, want %v", traced, tc.traced)
+				}
+			})
+		})
+	}
+}
+
+// A switch to an account whose managed login kae recorded as rejected goes on and says
+// so, a dry-run too, until a new sign-in rewrites the item (docs/CLI.md § kae use
+// Semantics). Without a record it asks the Keychain nothing before the switch.
+func TestUseClaudeWarnsOfARejectedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name                               string
+		recorded, rewritten, dryRun, warns bool
+	}{
+		{name: "rejected", recorded: true, warns: true},
+		{name: "rejected, --dry-run", recorded: true, dryRun: true, warns: true},
+		{name: "signed in again since", recorded: true, rewritten: true},
+		{name: "no record", dryRun: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				app := newRunClaudeFixture(t, env, "main", "side").app
+				app.Env.LookPath = managedClaudeFixtureLookPath
+				revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Hour).Truncate(time.Second)}
+				probes := 0
+				probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+					probes++
+					return revision, nil
+				}
+				if tc.recorded {
+					pinned, err := app.withCanonicalClaudeData(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					capture, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, home, err := pinned.selectedClaudeLoginHome("main")
+					if err != nil {
+						t.Fatal(err)
+					}
+					owner := pinned.claudeDeadlineOwner(t.Context(), capture, home)
+					if owner == "" {
+						t.Fatal("fixture has no selected login owner")
+					}
+					recordClaudeLoginRejection(t, app, "main", owner, revision)
+				}
+				if tc.rewritten {
+					revision.Modified = revision.Modified.Add(time.Second)
+				}
+				code, out, stderr := captureBoth(t, func() int {
+					return runSwitch(t.Context(), app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
+				})
+				mustExit(t, constants.ExitOK, code, out+stderr)
+				warning := claudeLoginRejectedMessage("main").Error()
+				if got := strings.Contains(out, warning); got != tc.warns {
+					t.Errorf("the report warns = %v, want %v: %s", got, tc.warns, out)
+				}
+				if !tc.recorded && probes != 0 {
+					t.Errorf("a preview without a recorded rejection looked the item up %d times", probes)
 				}
 			})
 		})

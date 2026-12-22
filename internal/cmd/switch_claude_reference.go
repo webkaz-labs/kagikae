@@ -36,6 +36,7 @@ func referenceApplyPlan(plan toolPlan) toolPlan {
 // planClaudeReferences resolves, on a platform with managed logins, the selected
 // managed login of every claude plan and checks that it signs in as the account
 // and that kae may write the user settings, before anything is locked or written.
+// A selected login kae recorded as rejected is a warning of the plan.
 // A capture that records no identity digest is left to the check under the lease,
 // so a preview never opens the secret backend.
 func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) error {
@@ -54,6 +55,9 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 			return err
 		}
 		plans[i].Reference = entry.dir
+		if app.selectedClaudeLoginRejected(ctx, plan.Meta) {
+			plans[i].Warnings = append(plans[i].Warnings, claudeLoginRejectedMessage(plan.Account))
+		}
 	}
 	return nil
 }

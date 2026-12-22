@@ -225,6 +225,16 @@ func (app *App) readClaudeLoginObservation(ctx context.Context, capture account.
 	return result
 }
 
+// selectedClaudeLoginRejected reports whether capture's managed login still is the one kae
+// recorded as rejected, as kae ls shows it. Without a record it looks up nothing.
+func (app *App) selectedClaudeLoginRejected(ctx context.Context, capture account.Account) bool {
+	if app.claudeRejectionBinding(capture.Name) == "" {
+		return false
+	}
+	observation := app.readClaudeLoginObservation(ctx, capture, app.Now())
+	return observation != nil && observation.State == constants.ClaudeLoginRejected
+}
+
 // claudeObservationCache is one run's managed-login observations per account.
 type claudeObservationCache struct {
 	mu        sync.Mutex

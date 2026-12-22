@@ -1442,8 +1442,8 @@ on the same connection before sending any WebSocket or RPC bytes.
 
 Each observation uses the metadata-only thread requests and the 1 MiB message
 limit of § Existing Codex session observation, with no parent projection. On
-this connection only, `initialize` declares `experimentalApi`, and one
-`server/diagnostics` request with empty parameters reads the server's own count
+this connection only, `initialize` declares `experimentalApi`, and a
+`server/diagnostics` request with empty parameters, sent at most twice, reads the server's own count
 of running turns, the gauge `core.turns.active`. Kae uses that number alone; it
 discards the process ID, memory sizes and other gauges, and neither logs nor
 prints any of them. The observation's other limits are larger, because without a

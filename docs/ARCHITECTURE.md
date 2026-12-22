@@ -428,13 +428,16 @@ step 7 rolled any tool back. It is outside the locks for the reason
 run the same reconcile after their own locks are released.
 
 The whole switch wraps `ctx` in `keychain.WithReadCache`, so the `security`
-reads steps 3–6 make of one tool's keychain service collapse to a single
+reads steps 4–6 make of one tool's keychain service collapse to a single
 invocation (the recapture in step 5 adds no extra read or auth prompt); writes
 in step 6 invalidate the cache. The cache key is service+account, matching the
 specs: every keychain artifact kae ships is identified by both, so a service
 holding more than one legitimate item — codex's per-`CODEX_HOME` `Codex Auth` —
-is never conflated. No child runs
-during a switch, so the cache never serves a stale live credential.
+is never conflated. The cache opens before the locks, and a running daemon can
+refresh its login at any time, so a switch that makes the final Codex turn check
+starts the cache anew after it: the backup and the recapture read the login the
+daemon holds then. A switch without that check keeps what it read before the
+locks.
 
 `--dry-run` runs steps 1–3 and the resident socket check, and prints the plan from the
 artifact specs; it also

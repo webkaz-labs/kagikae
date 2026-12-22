@@ -227,8 +227,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
 	// keychain invocations (and auth prompts). Writes below invalidate the
-	// entry. No child process runs during a switch, so the cache never observes
-	// a stale live credential.
+	// entry. The final Codex turn check starts it anew: a daemon can refresh its
+	// login meanwhile.
 	ctx = keychain.WithReadCache(ctx)
 	// Coalesce kae's own secret-store reads too: each target snapshot payload is
 	// read for the stale warning (accountFreshness), the transaction preflight,
@@ -376,6 +376,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if turns != nil {
 		// The restart a switch owes was planned against the daemon the wait ended on.
 		replan := func(ctx context.Context) {
+			ctx = keychain.WithReadCache(ctx)
 			for i, plan := range plans {
 				if plan.Tool == constants.ToolCodex {
 					app.replanResidentDaemon(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
@@ -385,6 +386,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		if err := app.recheckCodexTurns(ctx, turns, replan); err != nil {
 			return nil, err
 		}
+		// What was read before the check may since have been refreshed by the daemon.
+		// The backup and the recapture must keep the login that the switch replaces.
+		ctx = keychain.WithReadCache(ctx)
 	}
 	// Before the backup and the first live write.
 	withAccountStore(report.Results, app.checkTargetAccountStores(ctx, be, plans, true))

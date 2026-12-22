@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -521,16 +522,7 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResidentFixture(t)
 			f.app.codexTurnPollInterval = time.Nanosecond
-			declared := f.holder.ResidentDaemon(f.app.realHomeEnv()).Socket
-			var next *fakeDaemon
-			takeOver := func() {
-				if err := os.Remove(declared); err != nil && !errors.Is(err, os.ErrNotExist) {
-					t.Error(err)
-				}
-				if err := os.Symlink(next.socket, declared); err != nil {
-					t.Error(err)
-				}
-			}
+			takeOver := f.daemonTakeover(t, func() string { return tc.count })
 			var scans atomic.Int32
 			f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
 				switch {
@@ -550,21 +542,8 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 				}
 				return true
 			})
-			next = startFakeDaemonWithTurns(t, accountReadReply(residentSide), func(p *wsrpctest.Peer, msg string) bool {
-				switch {
-				case strings.Contains(msg, `"name":"kagikae_session_observer"`):
-					_ = p.Send(wsrpctest.Text(`{"id":1,"result":{}}`))
-				case strings.Contains(msg, `"method":"thread/loaded/list"`):
-					_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
-				case strings.Contains(msg, `"method":"server/diagnostics"`):
-					_ = p.Send(turnCountReply(msg, tc.count))
-				default:
-					return false
-				}
-				return true
-			})
 			if tc.absent {
-				if err := os.Remove(declared); err != nil {
+				if err := os.Remove(f.holder.ResidentDaemon(f.app.realHomeEnv()).Socket); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -601,6 +580,91 @@ func TestUseCodexChecksTheDaemonThatTookOver(t *testing.T) {
 			// when none was there to plan one for.
 			if f.liveAccountID(t) != residentMain || f.restartCount() != 1 {
 				t.Fatalf("live account %s, %d restarts: %s", f.liveAccountID(t), f.restartCount(), stdout)
+			}
+		})
+	}
+}
+
+// daemonTakeover starts another daemon on the outgoing account, without threads and
+// with count's count of running turns, and returns what puts it behind the
+// declared socket.
+func (f *residentFixture) daemonTakeover(t *testing.T, count func() string) func() {
+	t.Helper()
+	next := startFakeDaemonWithTurns(t, accountReadReply(residentSide), func(p *wsrpctest.Peer, msg string) bool {
+		switch {
+		case strings.Contains(msg, `"name":"kagikae_session_observer"`):
+			_ = p.Send(wsrpctest.Text(`{"id":1,"result":{}}`))
+		case strings.Contains(msg, `"method":"thread/loaded/list"`):
+			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+		case strings.Contains(msg, `"method":"server/diagnostics"`):
+			_ = p.Send(turnCountReply(msg, count()))
+		default:
+			return false
+		}
+		return true
+	})
+	declared := f.holder.ResidentDaemon(f.app.realHomeEnv()).Socket
+	return func() {
+		if err := os.Remove(declared); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Error(err)
+		}
+		if err := os.Symlink(next.socket, declared); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A login that a daemon refreshes in the keyring during the final check is the one
+// the switch replaces, so it must reach the outgoing account's snapshot.
+func TestUseCodexKeepsALoginRefreshedDuringTheFinalCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		replaced bool
+	}{
+		{"same daemon", false},
+		{"replaced daemon", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newResidentFixture(t)
+			f.app.codexTurnPollInterval = time.Nanosecond
+			f.app.Env.GOOS = "darwin"
+			writeFile(t, filepath.Join(f.app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
+			sim := &keychainSim{present: true}
+			useProc(f.app, sim)
+			opts := commonOpts{Format: formatText}
+			for _, acct := range []struct{ name, id string }{{"main", residentMain}, {"side", residentSide}} {
+				sim.payload = codexChatGPTAuth(acct.id, "codex-"+acct.name+"-keyring")
+				code, out := captureStdout(t, func() int {
+					return runCapture(t.Context(), f.app, opts, constants.ToolCodex, acct.name)
+				})
+				mustExit(t, constants.ExitOK, code, out)
+			}
+			f.withDaemon(t, residentSide)
+			takeOver := f.daemonTakeover(t, func() string { return "0" })
+			refreshed := codexChatGPTAuth(residentSide, "codex-side-refreshed")
+			query, queries := f.app.daemonStatusQuery, 0
+			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
+				// The second query is the final check's first.
+				if queries++; queries == 2 {
+					if tc.replaced {
+						takeOver()
+					}
+					sim.payload = refreshed
+				}
+				return query(ctx, env, name, args...)
+			}
+			f.stubRestart(t, func(*restartCall) int { return 0 })
+			f.use(t, t.Context(), opts, constants.ToolCodex, "main")
+			be, err := f.app.secretBackend()
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept, _, err := be.Get(t.Context(), account.SecretRef(constants.ToolCodex, "side", credentialArtifactName(constants.ToolCodex)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if queries < 2 || !strings.Contains(sim.payload, residentMain) || !strings.Contains(string(kept), "codex-side-refreshed") {
+				t.Fatalf("after %d daemon queries the switch lost the refreshed login of side", queries)
 			}
 		})
 	}

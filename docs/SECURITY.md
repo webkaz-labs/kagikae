@@ -245,7 +245,9 @@ A single switch reads one tool's keychain service several times (`Detect`, the
 backup, and the switch-away recapture). `keychain` provides a context-scoped
 read cache (`WithReadCache`) wired into the switch path so those collapse to one
 `security` invocation (and at most one auth prompt); writes invalidate the
-cached service. Most drivers match by service alone, so the cache is keyed by
+cached service. The final Codex turn check starts the cache anew, so a switch that
+makes it reads once more afterwards ([ARCHITECTURE.md](ARCHITECTURE.md) § Switch
+Transaction). Most drivers match by service alone, so the cache is keyed by
 service; an account-scoped match (codex's per-`CODEX_HOME` `Codex Auth` item) keys
 the cache by service **and** account so a shared service stays correctly partitioned. The
 cache is per-command and never spans a child process run (`run -s`), where the

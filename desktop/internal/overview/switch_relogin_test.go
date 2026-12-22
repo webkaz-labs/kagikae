@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -52,6 +53,13 @@ func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 				}
 				check := func(a *App, view *ui.Tester) {
 					t.Helper()
+					named := 0
+					for _, text := range view.Texts() {
+						named += strings.Count(text, command)
+					}
+					if named != 1 {
+						t.Fatal("the command is not named exactly once", named, view.Texts())
+					}
 					if _, ok := view.Access(a.text("reloginCommandCopy")); ok != tc.copies {
 						t.Fatal("the copy action does not follow the CLI's command", view.Texts())
 					}

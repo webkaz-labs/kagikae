@@ -587,10 +587,10 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	}
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
-	commandCard := func() ui.Element {
+	commandFrame := func() ui.Element {
 		return ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface)
 	}
-	commandCard().Children(func() {
+	commandFrame().Children(func() {
 		ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
 	})
 	type recoveryCommand struct {
@@ -611,7 +611,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 	}
 	for _, path := range commands {
-		section := commandCard()
+		section := commandFrame()
 		feedback := ui.Local(section, "copy", func() string { return "" })
 		section.Children(func() {
 			ui.Text(c, a.text(path.label)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -733,7 +733,9 @@ type commandCard struct {
 // is kept.
 func (a *App) commandCardView(c *ui.Context, card commandCard) {
 	t := c.Theme()
-	section := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface)
+	// The edge separates the card from a panel of the same surface.
+	_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	section := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Border(1, edge)
 	feedback := ui.Local(section, "copy", func() string { return "" })
 	section.Children(func() {
 		if card.heading != "" {

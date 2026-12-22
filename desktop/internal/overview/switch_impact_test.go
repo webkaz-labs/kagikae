@@ -13,10 +13,9 @@ import (
 // 開いている会話が移ることを書く。確認・適用後の読み取り・管理画面で同じ文を使う。
 func TestSharedSwitchImpactFollowsTheTool(t *testing.T) {
 	const (
-		moves  = "開いている会話は次のターンから side に移ります。固定した作業先と kae run の会話は変わりません。独立環境で開いている会話も変わりません。"
-		login  = "通常の Claude が使うログインを、このアカウントの管理ログインに切り替え、グローバルの独立設定を解除します。作業先の固定は変わりません。"
-		stays  = "固定のない作業先では、新規起動時に実ホームの認証情報を使います。実行中のセッションは元のログイン先を使い続ける場合があります。"
-		manage = "実ホームの認証情報を置き換え、このツールのグローバルな独立環境を解除します。作業先の固定はそのままです。実行中のセッションは元のアカウントを使う場合があります。"
+		moves = "開いている会話は次のターンから side に移ります。固定した作業先と kae run の会話は変わりません。独立環境で開いている会話も変わりません。"
+		login = "通常の Claude が使うログインを、このアカウントの管理ログインに切り替え、グローバルの独立設定を解除します。作業先の固定は変わりません。"
+		stays = "固定のない作業先では、新規起動時に実ホームの認証情報を使います。実行中のセッションは元のログイン先を使い続ける場合があります。"
 	)
 	platform := claudeSwitchReference
 	t.Cleanup(func() { claudeSwitchReference = platform })
@@ -59,7 +58,7 @@ func TestSharedSwitchImpactFollowsTheTool(t *testing.T) {
 			a.switchResult, a.quickSwitchOpen = nil, false
 			a.ManagementAccount = tc.tool + "/side"
 			management := ui.NewTester(func(c *ui.Context) { a.managementSwitchControls(c) }, 600, 900)
-			if management.HasText(moves) != tc.moves || management.HasText(login) != tc.moves || management.HasText(manage) == tc.moves {
+			if management.HasText(moves) != tc.moves || management.HasText(login) != tc.moves || management.HasText(stays) == tc.moves {
 				t.Fatal("Management describes another tool's switch", management.Texts())
 			}
 		})

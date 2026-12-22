@@ -518,8 +518,9 @@ missing or unreadable, makes the check unavailable. Text mode announces verified
 active work on stderr and repeats with elapsed time at least 30 seconds apart
 while checks still find active turns. Native displays elapsed time during the
 verified wait and can end it with an interrupt (`codex_turn_wait_canceled`).
-A switch that Native runs with its progress pipe keeps running on an interrupt
-after the wait, so that one cannot stop the transaction. Under the switch lock kae
+An interrupt stops a switch that Native runs with its progress pipe only until
+the final check before the backup ends. The switch ignores a later interrupt,
+which therefore cannot stop it between the backup and the last write. Under the switch lock kae
 checks the same daemon and its turn status again before creating a backup. If
 the socket was absent, it must still be absent. Hooks, previews, isolated
 switches and `--no-restart` skip both checks.
@@ -536,8 +537,8 @@ The command exits with code `10` and reports `unsafe_refused` in JSON with a rea
 
 The text message of each refusal ends with its next step: retry after the work
 finishes, or run the same command with `--no-restart`. That run skips both
-checks, and sessions on the managed daemon keep the previous account until it
-restarts.
+checks and leaves the managed daemon and the ChatGPT app running; their sessions
+keep the previous account until they restart.
 
 The daemon can accept a new turn after the final read. The checks cover only
 sessions on that daemon. To give an active turn time to finish, leave its

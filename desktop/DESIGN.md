@@ -2050,11 +2050,13 @@ restarting** and **Stop switch**, with one line on what a switch without the
 restart leaves running. Either interrupts the CLI, which ends only its wait
 (`codex_turn_wait_canceled`); the app never kills it. Switch now then applies
 the same target with `--no-restart` in the same operation. A wait the CLI reports
-after its check offers neither.
+after its check offers neither. A stop that reaches the CLI after its final check
+cannot stop the switch; the applied result then says that the wait had already
+ended.
 The CLI can refuse before writing if its turn observation fails, finds a new
 turn or times out. The result states the typed CLI reason, why the check runs,
 the next step and that credentials are unchanged. It offers **Try again** (the
-same target) and **Switch without restarting** (`Restart=false`, `--no-restart`)
+same target, including a consent to quit ChatGPT, which the result then states) and **Switch without restarting** (`Restart=false`, `--no-restart`)
 beside the same line on a switch without the restart. Both apply without a new
 preview, because the refusal came before any write.
 See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)

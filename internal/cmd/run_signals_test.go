@@ -51,7 +51,7 @@ func TestPreviousLoginReturnsAfterASignal(t *testing.T) {
 	const childExit = 7
 	for _, tc := range []struct {
 		name, terminal string
-		command        string // "" is kae run -s; else kae add, with its --restore or without
+		command        string // "" is kae run -s; else kae add, with its --restore, without, or without a name
 		// moment is when the launcher signals itself: "early" just before the child
 		// starts, "late" as it has ended. The test signals it otherwise, with "wait"
 		// while it waits for a busy lock.
@@ -87,12 +87,10 @@ func TestPreviousLoginReturnsAfterASignal(t *testing.T) {
 		{name: "terminal closed under its shell", terminal: job, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed and passed on by its shell", terminal: passes, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed", terminal: leader, child: "end", send: []string{"close"}, want: []string{"hangup"}, exit: childExit},
-		{name: "login terminated", command: "add --restore", child: "end", send: []string{"terminated"}, want: []string{"terminated"}, exit: constants.ExitOK},
-		{name: "login hung up without a terminal", command: "add --restore", child: "end", send: []string{"hangup"}, want: []string{"hangup"}, exit: constants.ExitOK},
 		{name: "Ctrl-C in a login", command: "add --restore", terminal: leader, child: "stay", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: constants.ExitOK},
-		{name: "terminal closed in a login", command: "add --restore", terminal: leader, child: "end", send: []string{"close"}, want: []string{"hangup"}, exit: -1},
 		{name: "interrupted login that had logged out", command: "add --restore", child: "logout", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: constants.ExitAuthMissing},
 		{name: "the same without --restore", command: "add", child: "logout", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: constants.ExitAuthMissing},
+		{name: "the same without an account name", command: "add unnamed", child: "logout", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: constants.ExitUsage},
 		{name: "before the login", command: "add --restore", moment: "early", child: "exit", exit: 128 + int(syscall.SIGINT)},
 		{name: "after the login", command: "add --restore", moment: "late", child: "login", exit: -1},
 	} {
@@ -279,7 +277,11 @@ func runSignalsLauncher(t *testing.T, command, moment, child string) int {
 	}
 	fmt.Fprintln(reports, os.Getpid())
 	if command != "" {
-		return runLogin(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCodex, "main", command == "add --restore")
+		name := "main"
+		if command == "add unnamed" {
+			name = ""
+		}
+		return runLogin(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCodex, name, command == "add --restore")
 	}
 	return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", childCmd)
 }

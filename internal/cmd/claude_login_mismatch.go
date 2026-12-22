@@ -48,18 +48,15 @@ func claudeCurrentLoginMismatch(p paths.Paths, home string, st *state.State) (cl
 	if err != nil || !found || acc.ClaudeIdentityDigest == "" {
 		return claudeLoginMismatch{}, false
 	}
-	// A capture that recorded no organization matches the login of the same
-	// account in any organization: it cannot tell them apart.
-	live, withoutOrganization := claudeadapter.NativeConfigIdentityDigests(home)
-	same := func(digest string) bool { return digest == live || digest == withoutOrganization }
-	if live == "" || same(acc.ClaudeIdentityDigest) {
+	live := claudeadapter.NativeConfigIdentity(home)
+	if live.Digest == "" || live.MatchesDigest(acc.ClaudeIdentityDigest) {
 		return claudeLoginMismatch{}, false
 	}
 	mismatch := claudeLoginMismatch{Tool: constants.ToolClaude, Account: current, ReloginCommand: claudeReloginArgv(current)}
 	if accounts, err := account.List(p.AccountsDir()); err == nil {
 		var matches []string
 		for _, other := range accounts {
-			if other.Tool == constants.ToolClaude && other.Name != current && same(other.ClaudeIdentityDigest) {
+			if other.Tool == constants.ToolClaude && other.Name != current && live.MatchesDigest(other.ClaudeIdentityDigest) {
 				matches = append(matches, other.Name)
 			}
 		}

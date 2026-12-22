@@ -512,14 +512,6 @@ func NativeConfigWorkspaceDigest(home string) string {
 	return identity.WorkspaceDigest
 }
 
-// NativeConfigIdentityDigests is NativeConfigWorkspaceDigest and the digest
-// of the same account with its organization left out, which a capture that
-// recorded no organization holds. Both are "" when the workspace digest is.
-func NativeConfigIdentityDigests(home string) (workspace, withoutOrganization string) {
-	identity := NativeConfigIdentity(home)
-	return identity.Digest, identity.DigestWithoutOrganization()
-}
-
 // NativeConfigIdentity is the account the selected directory's configuration
 // names. It is empty without both the provider user and organization.
 func NativeConfigIdentity(home string) OAuthAccountIdentity {

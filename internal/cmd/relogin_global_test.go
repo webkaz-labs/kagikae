@@ -726,12 +726,13 @@ func TestAddRefusesAnotherAccountsLoginForAnExistingName(t *testing.T) {
 
 // A snapshot without an identity record is compared through what else names its
 // account: the digest in its metadata, the managed login's identity file and the
-// recorded address. Each form refuses and leaves the login before the command live; the
-// same person under another address, letter case or label is not stopped.
+// recorded address. A refusal leaves the login before the command live and names a step
+// that then lets the login in; the same person under another address, letter case or label is not stopped.
 func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
 	const other = "other-uuid" // the login the user picks; claude/main is main-uuid's
 	otherLogin := claudeOAuthAccount(other, other+"@example.com")
 	anotherOrganization := strings.Replace(otherLogin, "org-1", "org-2", 1)
+	const absent = "absent"
 	withIDs := func(token, user string, hour int) string {
 		return strings.Replace(claudeOAuthPayload(token, time.Date(2026, 6, 11, hour, 0, 0, 0, time.UTC)), `{"accessToken"`,
 			`{"accountUuid":"`+user+`","organizationUuid":"org-1","scopes":["user:inference"],"accessToken"`, 1)
@@ -743,13 +744,19 @@ func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
 		digest    string // the account whose digest account.toml holds
 		saved     string // the saved credential; "" is one without ids
 		live      string // the new credential; "" is one without ids
+		record    string // the new identity record; "" is otherLogin
 		given     string // --identity
 		refused   string // the reason; "" is a capture
-		noAddress bool   // the refusal does not name set-identity
+		noAddress bool   // the refusal does not name set-identity, which would not settle it
+		login     bool   // also through the login flow
 	}{
-		{name: "nothing names the account"},
-		{name: "managed login of another account", managed: fixtureClaudeOAuth("main"), refused: "it is not the account the managed login of claude/main signs in as"},
+		{name: "managed login of another account", login: true, managed: fixtureClaudeOAuth("main"), refused: "it is not the account the managed login of claude/main signs in as"},
 		{name: "managed login of another account by the credential's ids", managed: fixtureClaudeOAuth("main"), live: withIDs(reloggedToken, other, 9), refused: "it is not the account the managed login of claude/main signs in as"},
+		{name: "managed login of another account by the credential's ids alone", managed: fixtureClaudeOAuth("main"), live: withIDs(reloggedToken, other, 9), record: absent, refused: "it is not the account the managed login of claude/main signs in as", noAddress: true},
+		{name: "managed login of another account beside an older identity record", managed: fixtureClaudeOAuth("main"), recorded: "main-uuid@example.com", live: withIDs(reloggedToken, other, 9), record: fixtureClaudeOAuth("main"), refused: "it is not the account the managed login of claude/main signs in as", noAddress: true},
+		{name: "digest of an older identity record", digest: "main", live: withIDs(reloggedToken, other, 9), record: fixtureClaudeOAuth("main"), refused: "the login's credential and its identity record name different accounts", noAddress: true},
+		{name: "address of an older identity record", recorded: "main-uuid@example.com", live: withIDs(reloggedToken, other, 9), record: fixtureClaudeOAuth("main"), refused: "the login's credential and its identity record name different accounts", noAddress: true},
+		{name: "older identity record beside the managed login of the same account", digest: "main", managed: otherLogin, live: withIDs(reloggedToken, other, 9), record: fixtureClaudeOAuth("main")},
 		{name: "managed login of the same account", managed: otherLogin},
 		{name: "managed login of the same account under an earlier address", managed: claudeOAuthAccount(other, "earlier@example.com"), recorded: "earlier@example.com"},
 		{name: "managed login of the same user in another organization", managed: anotherOrganization, recorded: other + "@example.com", refused: "it is not the account the managed login of claude/main signs in as", noAddress: true},
@@ -758,12 +765,18 @@ func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
 		{name: "another address", recorded: "main-uuid@example.com", refused: "the identity recorded for claude/main is another address"},
 		{name: "the same address in another case", recorded: "Other-UUID@example.com"},
 		{name: "a label", recorded: "main login"},
-		{name: "another address with --identity", recorded: "main-uuid@example.com", given: "you@example.com"},
+		{name: "another address with --identity", login: true, recorded: "main-uuid@example.com", given: "you@example.com"},
+		{name: "managed login taken by another account with --identity", managed: fixtureClaudeOAuth("main"), recorded: "main-uuid@example.com", given: other + "@example.com"},
 		{name: "another address of the credential's own account", recorded: "main-uuid@example.com", saved: withIDs(mainToken, other, 3), live: withIDs(reloggedToken, other, 9)},
 		{name: "another account's digest", digest: "main", refused: "it is not the account kae recorded when it captured claude/main", noAddress: true},
 		{name: "the same account's digest", digest: "other", managed: fixtureClaudeOAuth("main")},
+		{name: "the same account's digest and a credential of another organization", digest: "other", live: strings.Replace(withIDs(reloggedToken, other, 9), "org-1", "org-2", 1), refused: "it is not the account kae recorded when it captured claude/main", noAddress: true},
 	} {
-		for _, form := range []string{"login", "--restore", "--no-login"} {
+		forms := []string{"--no-login"}
+		if tc.login {
+			forms = append(forms, "login", "--restore")
+		}
+		for _, form := range forms {
 			t.Run(tc.name+"/"+form, func(t *testing.T) {
 				app := testApp(t, nil)
 				creds := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
@@ -789,7 +802,11 @@ func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
 
 				login := func() {
 					writeFile(t, creds, cmp.Or(tc.live, claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour))))
-					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+otherLogin+`}`)
+					identity := `{"oauthAccount":` + cmp.Or(tc.record, otherLogin) + `}`
+					if tc.record == absent {
+						identity = `{}`
+					}
+					writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), identity)
 				}
 				opts := commonOpts{Format: formatText, IdentityOverride: tc.given}
 				be := testBackend(t, app)
@@ -841,6 +858,20 @@ func TestAddIntoAnIdentitylessSnapshotAsksTheOtherRecords(t *testing.T) {
 						t.Errorf("the refusal leaked %q: %q", pii, stderr)
 					}
 				}
+				// The step the refusal names lets the same login in.
+				if tc.noAddress {
+					_, err = buildAccountRm(context.Background(), app, opts, constants.ToolClaude, "main", false)
+				} else {
+					_, err = buildAccountSetIdentity(app, opts, constants.ToolClaude, "main", other+"@example.com")
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				login()
+				code, stderr = captureStderr(t, func() int {
+					return runCapture(context.Background(), app, opts, constants.ToolClaude, "main")
+				})
+				mustExit(t, constants.ExitOK, code, stderr)
 			})
 		}
 	}

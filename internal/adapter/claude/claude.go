@@ -500,11 +500,19 @@ type OAuthAccountIdentity struct {
 	User, Email, Organization, Digest string
 }
 
-// DigestWithoutOrganization is the digest a capture of the same account that
-// recorded no organization holds, or "" for no account.
-func (identity OAuthAccountIdentity) DigestWithoutOrganization() string {
-	profile, _ := json.Marshal(map[string]string{"accountUuid": identity.User, "emailAddress": identity.Email})
-	return OAuthIdentityDigest(profile)
+// InOrganization is the same account in organization, with the digest of that.
+func (identity OAuthAccountIdentity) InOrganization(organization string) OAuthAccountIdentity {
+	profile, _ := json.Marshal(map[string]string{
+		"accountUuid": identity.User, "emailAddress": identity.Email, "organizationUuid": organization,
+	})
+	return oauthIdentityRecord(profile)
+}
+
+// MatchesDigest reports whether digest was captured from this account. A capture that
+// recorded no organization matches the account in any organization: it cannot tell
+// them apart. An address is part of the digest, so another one does not match.
+func (identity OAuthAccountIdentity) MatchesDigest(digest string) bool {
+	return digest != "" && (digest == identity.Digest || digest == identity.InOrganization("").Digest)
 }
 
 // ParseOAuthAccountIdentity requires a provider user and email. An organization,

@@ -17,7 +17,7 @@ import (
 // acc although acc's snapshot holds no identity record to compare it with: another
 // record of kae's that is no secret names one (docs/CLI.md § kae add Semantics). Empty
 // means the same account or that nothing says. byEmail says that kae account
-// set-identity with the address of the live login settles it.
+// set-identity with the address of the live login lets it in.
 //
 // A snapshot with an identity record, and a saved credential that names the live
 // one's owner, have decided before. be is the caller's cached view, which has read
@@ -35,29 +35,17 @@ func (app *App) recordedElsewhereDiffers(ctx context.Context, be secret.Backend,
 		recorded = plan.Identity
 	}
 	if plan.Tool == constants.ToolClaude {
-		record := claudeadapter.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
-		live = record.Email
-		if acc.ClaudeIdentityDigest != "" && record.Digest != "" {
-			if acc.ClaudeIdentityDigest == record.Digest || acc.ClaudeIdentityDigest == record.DigestWithoutOrganization() {
-				return message{}, false
-			}
-			if record.Organization != "" {
-				return msgf("it is not the account kae recorded when it captured %s/%s", plan.Tool, plan.Account), false
-			}
+		login, disowned := liveClaudeLogin(plan, values)
+		var verdict adapter.OwnerVerdict
+		if verdict, why, byEmail = app.claudeRecordsVerdict(ctx, plan, acc, login, recorded); verdict != adapter.OwnerUnknown {
+			return why, byEmail
 		}
-		user, organization := liveClaudeOwner(plan, values, record)
-		if managed := app.managedClaudeLoginIdentity(ctx, plan.Account); user != "" && managed.User != "" {
-			sameUser := managed.User == user
-			otherOrganization := sameUser && organization != "" && managed.Organization != organization
-			// A /login inside the managed login can have made it another account's: the
-			// address recorded for the account then speaks for the live login.
-			if otherOrganization || !sameUser && !sameEmail(recorded, live) {
-				return msgf("it is not the account the managed login of %s/%s signs in as", plan.Tool, plan.Account), !sameUser
-			}
-			if sameUser {
-				return message{}, false
-			}
+		// Neither the digest nor an address can be compared with this login, and the
+		// capture would save the two together.
+		if disowned && (acc.ClaudeIdentityDigest != "" || !plan.IdentityGiven && isEmail(recorded)) {
+			return msgf("the login's credential and its identity record name different accounts"), false
 		}
+		live = login.Email
 	}
 	if !plan.IdentityGiven && isEmail(recorded) && isEmail(live) && !sameEmail(recorded, live) {
 		return msgf("the identity recorded for %s/%s is another address", plan.Tool, plan.Account), true
@@ -65,19 +53,49 @@ func (app *App) recordedElsewhereDiffers(ctx context.Context, be secret.Backend,
 	return message{}, false
 }
 
-// liveClaudeOwner is the provider's user and organization of the live claude login: the
-// ids the credential itself stores, or else those of record, the live identity record,
-// which can be stale.
-func liveClaudeOwner(plan toolPlan, values []artifact.Value, record claudeadapter.OAuthAccountIdentity) (user, organization string) {
-	for i, sp := range plan.Specs {
-		if sp.Name != credentialArtifactName(constants.ToolClaude) || !values[i].Present {
-			continue
-		}
-		if owner, known := claudeadapter.ParseOAuthCredentialAttribution(values[i].Data); known {
-			return owner.User, owner.Organization
-		}
+// claudeRecordsVerdict compares login with the digest in acc's metadata and then with
+// the account's managed login. recorded is the account's address. why and byEmail are
+// recordedElsewhereDiffers's, for OwnerDifferent.
+func (app *App) claudeRecordsVerdict(ctx context.Context, plan toolPlan, acc account.Account,
+	login claudeadapter.OAuthAccountIdentity, recorded string,
+) (verdict adapter.OwnerVerdict, why message, byEmail bool) {
+	switch {
+	case acc.ClaudeIdentityDigest == "" || login.Digest == "":
+	case login.MatchesDigest(acc.ClaudeIdentityDigest):
+		return adapter.OwnerSame, message{}, false
+	case login.Organization != "":
+		return adapter.OwnerDifferent, msgf("it is not the account kae recorded when it captured %s/%s", plan.Tool, plan.Account), false
 	}
-	return record.User, record.Organization
+	managed := app.managedClaudeLoginIdentity(ctx, plan.Account)
+	switch {
+	case login.User == "" || managed.User == "":
+		return adapter.OwnerUnknown, message{}, false
+	case managed.User == login.User && (login.Organization == "" || managed.Organization == login.Organization):
+		return adapter.OwnerSame, message{}, false
+	case managed.User != login.User && sameEmail(recorded, login.Email):
+		// A /login inside the managed login can have made it another account's: the
+		// address recorded for the account then speaks for the live login.
+		return adapter.OwnerUnknown, message{}, false
+	}
+	return adapter.OwnerDifferent, msgf("it is not the account the managed login of %s/%s signs in as", plan.Tool, plan.Account),
+		managed.User != login.User && isEmail(login.Email)
+}
+
+// liveClaudeLogin is the account of the live claude login: the ids the credential
+// itself stores, with the address of the live identity record when that names the same
+// user, or else that record, which can be older than the credential. disowned says that
+// the record names another user than the credential, so the login has no address and no
+// digest.
+func liveClaudeLogin(plan toolPlan, values []artifact.Value) (login claudeadapter.OAuthAccountIdentity, disowned bool) {
+	record := claudeadapter.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
+	_, owner, known := liveClaudeCredentialOwner(plan, values)
+	switch {
+	case !known:
+		return record, false
+	case record.User == owner.User:
+		return record.InOrganization(owner.Organization), false
+	}
+	return claudeadapter.OAuthAccountIdentity{User: owner.User, Organization: owner.Organization}, record.User != ""
 }
 
 // managedClaudeLoginIdentity is the account that the identity file of account's

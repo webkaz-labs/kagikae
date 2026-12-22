@@ -376,6 +376,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		}
 		if !result.Confirmed {
 			a.switchReasonView(c, result)
+			a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
 		}
 		if result.Confirmed {
 			a.switchResidentView(c, result, applied && hasReadAction)
@@ -573,12 +574,21 @@ func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 // Management's result.
 const switchReloginKey = "switch-relogin"
 
-// switchNextStepView draws what clears outcome's refusal. Management can show a
-// refused plan above a refused result, so each has its own key, which its re-login
-// button also takes for the focus.
+// switchNextStepView draws what clears outcome's refusal, or the terminal preview
+// that explains one. Management can show a refused plan above a refused result, so
+// each has its own key, which its re-login button also takes for the focus.
 func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutcome, management bool) {
-	if isSwitchReloginRefusal(outcome.ErrorCode) {
+	switch {
+	case isSwitchReloginRefusal(outcome.ErrorCode):
 		ui.Column(c.Key(key)).FillWidth().Children(func() { a.switchReloginView(c, key, outcome, management) })
+	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:
+		// The report has no reason the app has words for; the CLI's message, which
+		// the app does not show, names it. An isolated preview makes no such check.
+		ui.Column(c.Key(key)).FillWidth().Children(func() {
+			a.commandCardView(c.Key("switch-check-card"), commandCard{
+				hint: a.text("switchCheckHint"), command: "kae use -s --dry-run " + outcome.Target.Tool + " " + outcome.Target.Account,
+			})
+		})
 	}
 }
 

@@ -1565,7 +1565,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 		{"auth_unchanged", "CLI report: The login flow exited without changing authentication; nothing was captured.", "CLI の報告: ログイン処理は認証状態を変更せずに終了し、認証情報は保存されませんでした。"},
 		{"usage", "CLI report: A command or flag usage error occurred.", "CLI の報告: コマンドまたはオプションの指定エラーが発生しました。"},
 		{"cancelled", "CLI report: The picker was cancelled.", "CLI の報告: 選択操作がキャンセルされました。"},
-		{"lock_busy", "CLI report: Another kae operation holds a required lock.", "CLI の報告: 別の kae 操作が必要なロックを保持しています。"},
+		{"lock_busy", "CLI report: Another kae operation holds a required lock. Wait for it to finish.", "CLI の報告: 別の kae 操作が必要なロックを保持しています。終わるまでお待ちください。"},
 		{"not_found", "CLI report: The requested target was not found.", "CLI の報告: 指定した対象が見つかりませんでした。"},
 		{"unsafe_refused", "CLI report: A write was refused as unsafe.", "CLI の報告: 安全でないと判断した書き込みが拒否されました。"},
 		{"permission", "CLI report: A file permission or access error occurred.", "CLI の報告: ファイルの権限またはアクセスのエラーが発生しました。"},
@@ -1618,10 +1618,18 @@ func TestSwitchFailureReasons(t *testing.T) {
 						if strings.Contains(strings.Join(tt.Texts(), "\n"), "CANARY") {
 							t.Fatal("unrecognized diagnostic displayed")
 						}
+						// Only a refusal without a reason of its own needs the CLI's message.
+						if tt.HasText("kae use -s --dry-run codex side") != (test.code == "unsafe_refused" && phase != "wrong target") {
+							t.Fatal("the terminal preview does not follow the refusal", tt.Texts())
+						}
 						if phase == "result" {
 							contextLabel := ("Global / shared" + testSeparator(a.Japanese) + "Restart allowed")
 							if japanese {
 								contextLabel = "グローバル・共有モード、再起動を許可"
+							}
+							band := strings.Join(ui.NewTester(a.quickSwitchStatus, width, 300).Texts(), "\n")
+							if named := strings.Contains(band, reason); !strings.Contains(band, a.text("quickSwitchUnconfirmed")) || named != strings.HasPrefix(reason, a.text("switchReasonReport")) {
+								t.Fatal("the Overview status does not name the reported reason", band)
 							}
 							if !tt.HasText(a.text("switchUnknown")) || !tt.HasText(contextLabel) || !tt.HasText("codex / side") {
 								t.Fatal("reason changed unconfirmed outcome or provenance")

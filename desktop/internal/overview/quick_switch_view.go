@@ -303,6 +303,7 @@ func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 func (a *App) quickSwitchStatus(c *ui.Context) {
 	var target switchTarget
 	status, action := "", "quickSwitchViewResult"
+	reported := "" // the CLI's reason for an unconfirmed result
 	var completed *switchOutcome
 	if a.switchApplying {
 		target, status, action = a.switchRunningTarget, a.switchStageLabel("quickSwitchRunning"), "quickSwitchViewProgress"
@@ -311,6 +312,8 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		target, status = result.Target, "quickSwitchUnconfirmed"
 		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
 			status = reason
+		} else if !result.Confirmed {
+			reported = a.switchReasonText(result, false)
 		}
 		if result.Confirmed && result.Applied {
 			status = "quickSwitchApplied"
@@ -327,6 +330,9 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
 	}
 	outcome := a.switchStatusText(c, status, false)
+	if reported != "" {
+		outcome = a.joinParts(outcome, a.text("switchReasonReport")+reported)
+	}
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {
 		visibleOutcome = a.text("quickSwitchAppliedShort")

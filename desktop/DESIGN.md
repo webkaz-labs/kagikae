@@ -2094,6 +2094,13 @@ steps** and the CLI's `relogin_command` with a copy action, in the failed previe
 and in the result. The first opens the account's re-login panel in Overview, or
 its guide in Management.
 
+The status in Overview adds the CLI's reason to an unconfirmed result, as the details
+do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the
+app has words for, the failed preview and the result offer the text
+`kae use -s --dry-run` of the same target with a copy action. It changes nothing,
+and a refusal there prints the CLI's own message, which the app does not show. It
+does not repeat every check of the switch itself, so it can pass where that stopped.
+
 A refresh does not hold back a switch while the app has a previous list: neither a
 read in flight nor a failed one disables the action, because the CLI resolves and
 checks the target again. The CLI's plan does not report whether the current

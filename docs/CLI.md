@@ -6667,7 +6667,17 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
-  adds `relogin_command` (§ Recovery guidance).
+  adds `relogin_command` (§ Recovery guidance). An error of a shared switch
+  (`kae use` with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows what it
+  left: `unchanged` when it failed before the first write to a current login, and
+  `restored` when it had written one and put every one of them back from the backup.
+  The field covers the current login of each tool and the selection `state.json`
+  records; a backup, a refreshed snapshot and, after `restored`, the record of an
+  intended Claude user settings write in `state.json` can remain. It is absent when kae cannot
+  tell: the restore failed or could not resolve where a tool keeps its login, the
+  Claude user settings could not be read for the backup, or the switch itself
+  succeeded and removing the global isolated selection failed. A reader treats an
+  absent or unknown value as "check with `kae status`".
 
 ## Account operation progress
 

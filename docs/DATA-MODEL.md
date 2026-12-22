@@ -1180,6 +1180,7 @@ Defined in `internal/constants`; JSON uses exactly these tokens:
 - error codes: `ok`, `error`, `invalid_config`, `auth_missing`, `lock_busy`,
   `unsupported`, `cli_missing`, `not_found`, `permission`, `secret_store`,
   `unsafe_refused`, `auth_unchanged`, `usage`
+- what a failed switch left (`live_state` of an error): `unchanged`, `restored`
 - artifact kinds: `json-pointer`, `file`, `keychain`
 - drivers: `claude-file-patch`, `claude-keychain-patch`, `codex-auth-json`,
   `codex-keyring`, `agy-keychain`, `agy-file-snapshot` and `opencode-file-patch`

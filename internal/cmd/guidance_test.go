@@ -277,6 +277,49 @@ func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
 	}
 }
 
+// The listings run many times a day, so naming the re-login of an account captured
+// before the record kept its identity digest costs no read of the secret backend.
+func TestManagedReloginGuidanceReadsNoSecret(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	captureClaudeAt(t, app, "side", sideToken, app.Now().AddDate(0, 0, 30))
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gets := 0
+	app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
+	reads := func(argv ...string) int {
+		t.Helper()
+		gets = 0
+		_, out := captureStdout(t, func() int { return root(argv, func(string) *App { return app }) })
+		if !strings.Contains(out, "kae relogin claude side") {
+			t.Errorf("kae %v must name the re-login:\n%s", argv, out)
+		}
+		return gets
+	}
+	commands := [][]string{{}, {"status"}, {"ls"}}
+	want := make([]int, len(commands))
+	for i, argv := range commands {
+		want[i] = reads(argv...)
+	}
+	dir := app.Paths.AccountDir(constants.ToolClaude, "side")
+	record, _, err := account.Load(dir)
+	if err != nil || record.ClaudeIdentityDigest == "" {
+		t.Fatalf("the capture must record a digest: %+v, %v", record, err)
+	}
+	record.ClaudeIdentityDigest = ""
+	if err := account.Save(dir, record); err != nil {
+		t.Fatal(err)
+	}
+	for i, argv := range commands {
+		if got := reads(argv...); got != want[i] {
+			t.Errorf("kae %v read the secret backend %d times without a digest, %d with one", argv, got, want[i])
+		}
+	}
+}
+
 // Before any account, kae init names the managed re-login only where it can run.
 func TestInitNamesTheManagedReloginWhereItCanRun(t *testing.T) {
 	for _, tc := range []struct {
@@ -491,6 +534,11 @@ func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
 	} {
 		app.assumeManagedLogins = tc.managed
 		wants(strings.Join(tc.argv, " ")+" with a damaged record", stopped(tc.argv...), "claude/main: ", app.displayPath(filepath.Join(record, "account.toml"))+": the document has a syntax error at line 1; correct that file")
+	}
+
+	writeFile(t, filepath.Join(record, "account.toml"), "tool = \"codex\"\naccount = \"main\"\n")
+	if got := relogin(); !strings.Contains(got, "does not match its directory") || strings.Count(got, "account.toml") != 1 {
+		t.Errorf("a record of another tool must name its file once:\n%s", got)
 	}
 
 	settings := filepath.Join(app.Env.Home, ".claude", "settings.json")

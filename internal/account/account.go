@@ -101,7 +101,8 @@ func Load(dir string) (Account, bool, error) {
 	// as unreadable as a file that does not parse (docs/DATA-MODEL.md
 	// § Account Snapshot Metadata), so every reader can trust acc.Tool.
 	if tool := filepath.Base(filepath.Dir(dir)); acc.Tool != tool {
-		return Account{}, false, l10n.Errorf("parse %s: tool %q does not match its directory %q", metaFile(dir), acc.Tool, tool)
+		return Account{}, false, l10n.Errorf("parse %s: %w", metaFile(dir),
+			l10n.Errorf("tool %q does not match its directory %q", acc.Tool, tool))
 	}
 	return acc, true, nil
 }

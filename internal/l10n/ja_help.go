@@ -187,7 +187,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help [<command> [<subcommand>]] | --help | -h
-                                      this list, or one command's lines, examples
+                                       this list, or one command's lines, examples
                                        and flags (same as kae <command> --help)
 `: `使い方:
   kae [-f|--full]                      状態の報告（kae status と同じ）: このディレクトリの
@@ -349,7 +349,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae schema --json                    --json の報告の JSON Schema を表示
   kae version | --version | -v
   kae help [<command> [<subcommand>]] | --help | -h
-                                      この一覧。コマンドを付けると、その書式、例、
+                                       この一覧。コマンドを付けると、その書式、例、
                                        フラグ（kae <command> --help と同じ）
 `,
 	`Flags (structured commands):

@@ -490,7 +490,7 @@ const helpUsage = `Usage:
   kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
   kae help [<command> [<subcommand>]] | --help | -h
-                                      this list, or one command's lines, examples
+                                       this list, or one command's lines, examples
                                        and flags (same as kae <command> --help)
 `
 

@@ -8295,10 +8295,10 @@ Credential-health checks (warn-level):
   refuse with `managed_login_required` (§ kae use Semantics). Warn once per account,
   with `relogin_command`; honor the tool filter. Only where kae enrolls managed
   logins and its managed re-login can run, and not for a capture that records no
-  account identity, which that re-login refuses. Offline; reads the secret backend only
-  for the identity of an old capture. The text output of `kae add` for the account just
-  registered, `kae ls` and `kae status` gives the reason once and lists the re-login of
-  each such account; their JSON does not carry it.
+  account identity, which that re-login refuses. Offline; needs no secret
+  backend. The text output of `kae add` for the account just registered, `kae ls` and
+  `kae status` gives the reason once and lists the re-login of each such account; their
+  JSON does not carry it.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,

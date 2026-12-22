@@ -428,7 +428,7 @@ var jaReports = map[string]string{
 	"Tools not in use: %s; to check one, run: kae doctor <tool>":                          "使っていないツール: %s。検査するには kae doctor <tool> を実行してください",
 	"No account is registered yet; to start, run: kae init, then: kae add <tool>":         "アカウントはまだ登録されていません。kae init を実行し、続けて kae add <tool> を実行してください",
 	"No enabled tool has an account yet; to register one, run: kae add <tool>":            "有効なツールにアカウントがまだありません。登録するには kae add <tool> を実行してください",
-	"kae use cannot switch to a Claude account without a managed login; to sign in, run:": "管理ログインがない Claude アカウントには kae use で切り替えられません。ログインするには次を実行してください:",
+	"kae use cannot switch to a Claude account without a managed login; to sign in, run:": "管理ログインがない Claude アカウントには kae use で切り替えられません。再ログイン:",
 	"Next steps:": "次の手順:",
 	"  kae doctor                             # check the environment":                                    "  kae doctor                             # 環境の確認",
 	"  kae add --no-login <tool> <account>    # snapshot the current login":                               "  kae add --no-login <tool> <account>    # 現在のログインのスナップショット",

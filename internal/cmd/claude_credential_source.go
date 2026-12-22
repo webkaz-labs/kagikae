@@ -159,8 +159,8 @@ func (app *App) claudeSwitchNeedsManagedLogin() bool {
 // refuse for want of a managed login (claudeManagedLoginRequiredHere) and
 // kae relogin claude would give one, in order. Left out are an account whose
 // selection cannot be read, which the commands that use it report, and one whose
-// capture names no identity, which that re-login refuses. It starts no program, but
-// for an old capture reads the saved identity from the secret backend.
+// capture records no identity, which that re-login refuses. The everyday listings call
+// it, so it goes by the record alone and never opens the secret backend.
 func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts []string) []string {
 	if len(accounts) == 0 || !app.claudeSwitchNeedsManagedLogin() {
 		return nil
@@ -172,7 +172,9 @@ func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts 
 		if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonManagedLoginRequired {
 			continue
 		}
-		if identity, _ := app.savedClaudeIdentity(ctx, account, claudeIdentityWithBackend); identity != "" {
+		// A record from before the digest was kept says only that an identity was saved.
+		record, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
+		if err == nil && (record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present) {
 			missing = append(missing, account)
 		}
 	}

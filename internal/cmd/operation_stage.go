@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"os"
+	"os/signal"
+	"sync"
 
 	"golang.org/x/sys/unix"
 )
@@ -37,6 +39,19 @@ func operationStageContext(ctx context.Context) (context.Context, func()) {
 	}
 	send := func(stage operationStage) { _, _ = unix.Write(fd, []byte{byte(stage)}) }
 	return context.WithValue(ctx, operationStageKey{}, send), closePipe
+}
+
+var holdNativeInterruptOnce sync.Once
+
+// holdNativeInterrupt keeps an interrupt from ending a command that Native runs
+// with a progress pipe. Native interrupts a switch only to end its Codex turn
+// wait, which takes the signal itself (codexTurnWaitError); one that arrives
+// after the wait must not end the transaction. The hold lasts for the rest of
+// the process.
+func holdNativeInterrupt(ctx context.Context) {
+	if _, ok := ctx.Value(operationStageKey{}).(func(operationStage)); ok {
+		holdNativeInterruptOnce.Do(func() { signal.Notify(make(chan os.Signal, 1), os.Interrupt) })
+	}
 }
 
 func reportOperationStage(ctx context.Context, stage operationStage) {

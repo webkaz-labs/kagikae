@@ -2,12 +2,17 @@ package cmd
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"flag"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -75,5 +80,50 @@ func TestOperationStageDescriptor(t *testing.T) {
 				t.Fatalf("stage bytes %x, want %x", got, want)
 			}
 		})
+	}
+}
+
+// Native interrupts a switch to end its Codex turn wait. The wait takes the
+// signal; one after the wait leaves a command with a progress pipe running, while
+// a command without one still ends on it.
+func TestNativeInterruptHeldAfterTheTurnWait(t *testing.T) {
+	if flag.Arg(0) == "interrupt-child" {
+		ctx, closePipe := operationStageContext(context.Background())
+		defer closePipe()
+		holdNativeInterrupt(ctx)
+		wait, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		<-wait.Done()
+		stop()
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		time.Sleep(200 * time.Millisecond)
+		os.Stdout.WriteString("survived")
+		return
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, native := range []bool{true, false} {
+		dir := t.TempDir()
+		read, write, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		child := exec.CommandContext(t.Context(), binary, "-test.run=^TestNativeInterruptHeldAfterTheTurnWait$", "--", "interrupt-child")
+		child.Dir = dir
+		child.Env = []string{"HOME=" + dir}
+		if native {
+			child.Env = append(child.Env, "KAE_OPERATION_PROGRESS_FD=3")
+		}
+		child.ExtraFiles = []*os.File{write}
+		out, err := child.Output()
+		_ = read.Close()
+		_ = write.Close()
+		var exit *exec.ExitError
+		interrupted := errors.As(err, &exit) && exit.Sys().(syscall.WaitStatus).Signal() == syscall.SIGINT
+		if native && (err != nil || !bytes.Contains(out, []byte("survived"))) || !native && !interrupted {
+			t.Fatalf("native=%v: output %q, error %v", native, out, err)
+		}
 	}
 }

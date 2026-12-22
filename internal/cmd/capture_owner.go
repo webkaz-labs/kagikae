@@ -28,36 +28,28 @@ func (app *App) recordedElsewhereDiffers(ctx context.Context, be secret.Backend,
 	if recordsIdentity(ctx, be, plan.Specs, acc) || liveOwnerVerdict(ctx, be, plan.Tool, plan.Specs, acc, values) == adapter.OwnerSame {
 		return message{}, false
 	}
-	// An --identity the user gave states whose login this is, so an older recorded
-	// address does not speak against it.
-	recorded, live := acc.Identity, plan.Identity
-	if plan.IdentityGiven {
-		recorded = plan.Identity
-	}
+	live := plan.Identity
 	if plan.Tool == constants.ToolClaude {
-		login, disowned := liveClaudeLogin(plan, values)
+		login := liveClaudeLogin(plan, values)
 		var verdict adapter.OwnerVerdict
-		if verdict, why, byEmail = app.claudeRecordsVerdict(ctx, plan, acc, login, recorded); verdict != adapter.OwnerUnknown {
+		if verdict, why, byEmail = app.claudeRecordsVerdict(ctx, plan, acc, login); verdict != adapter.OwnerUnknown {
 			return why, byEmail
-		}
-		// Neither the digest nor an address can be compared with this login, and the
-		// capture would save the two together.
-		if disowned && (acc.ClaudeIdentityDigest != "" || !plan.IdentityGiven && isEmail(recorded)) {
-			return msgf("the login's credential and its identity record name different accounts"), false
 		}
 		live = login.Email
 	}
-	if !plan.IdentityGiven && isEmail(recorded) && isEmail(live) && !sameEmail(recorded, live) {
+	// An --identity the user gave states whose login this is, so an older recorded
+	// address does not speak against it.
+	if !plan.IdentityGiven && isEmail(acc.Identity) && isEmail(live) && !sameEmail(acc.Identity, live) {
 		return msgf("the identity recorded for %s/%s is another address", plan.Tool, plan.Account), true
 	}
 	return message{}, false
 }
 
 // claudeRecordsVerdict compares login with the digest in acc's metadata and then with
-// the account's managed login. recorded is the account's address. why and byEmail are
-// recordedElsewhereDiffers's, for OwnerDifferent.
+// the account's managed login. why and byEmail are recordedElsewhereDiffers's, for
+// OwnerDifferent.
 func (app *App) claudeRecordsVerdict(ctx context.Context, plan toolPlan, acc account.Account,
-	login claudeadapter.OAuthAccountIdentity, recorded string,
+	login claudeadapter.OAuthAccountIdentity,
 ) (verdict adapter.OwnerVerdict, why message, byEmail bool) {
 	switch {
 	case acc.ClaudeIdentityDigest == "" || login.Digest == "":
@@ -72,9 +64,11 @@ func (app *App) claudeRecordsVerdict(ctx context.Context, plan toolPlan, acc acc
 		return adapter.OwnerUnknown, message{}, false
 	case managed.User == login.User && (login.Organization == "" || managed.Organization == login.Organization):
 		return adapter.OwnerSame, message{}, false
-	case managed.User != login.User && sameEmail(recorded, login.Email):
+	case managed.User != login.User &&
+		(sameEmail(acc.Identity, login.Email) || plan.IdentityGiven && sameEmail(plan.Identity, login.Email)):
 		// A /login inside the managed login can have made it another account's: the
-		// address recorded for the account then speaks for the live login.
+		// address recorded for the account, or given for it, then speaks for the live
+		// login.
 		return adapter.OwnerUnknown, message{}, false
 	}
 	return adapter.OwnerDifferent, msgf("it is not the account the managed login of %s/%s signs in as", plan.Tool, plan.Account),
@@ -82,20 +76,40 @@ func (app *App) claudeRecordsVerdict(ctx context.Context, plan toolPlan, acc acc
 }
 
 // liveClaudeLogin is the account of the live claude login: the ids the credential
-// itself stores, with the address of the live identity record when that names the same
-// user, or else that record, which can be older than the credential. disowned says that
-// the record names another user than the credential, so the login has no address and no
-// digest.
-func liveClaudeLogin(plan toolPlan, values []artifact.Value) (login claudeadapter.OAuthAccountIdentity, disowned bool) {
+// itself stores, with the address of the live identity record, or else that record.
+// Without a record that names an account it has no address and no digest.
+// liveClaudeRecordOfAnother has refused a record of another user before.
+func liveClaudeLogin(plan toolPlan, values []artifact.Value) claudeadapter.OAuthAccountIdentity {
 	record := claudeadapter.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
 	_, owner, known := liveClaudeCredentialOwner(plan, values)
 	switch {
 	case !known:
-		return record, false
+		return record
 	case record.User == owner.User:
-		return record.InOrganization(owner.Organization), false
+		return record.InOrganization(owner.Organization)
 	}
-	return claudeadapter.OAuthAccountIdentity{User: owner.User, Organization: owner.Organization}, record.User != ""
+	return claudeadapter.OAuthAccountIdentity{User: owner.User, Organization: owner.Organization}
+}
+
+// liveClaudeRecordOfAnother reports whether the live identity record names another user
+// than the ids the live claude credential carries. One of the two is older, so a capture
+// would save a login of one account with the record of another.
+func liveClaudeRecordOfAnother(plan toolPlan, values []artifact.Value) bool {
+	_, owner, known := liveClaudeCredentialOwner(plan, values)
+	record := claudeadapter.ParseOAuthAccountIdentity(claudeCaptureProfile(plan, values))
+	return known && record.User != "" && record.User != owner.User
+}
+
+// liveClaudeCredentialOwner is the live claude credential in values and the account and
+// organization ids it carries; known is false without a credential that has both.
+func liveClaudeCredentialOwner(plan toolPlan, values []artifact.Value) (credential []byte, owner claudeadapter.OAuthCredentialAttribution, known bool) {
+	for i, sp := range plan.Specs {
+		if sp.Name == credentialArtifactName(constants.ToolClaude) && values[i].Present {
+			owner, known = claudeadapter.ParseOAuthCredentialAttribution(values[i].Data)
+			return values[i].Data, owner, known
+		}
+	}
+	return nil, claudeadapter.OAuthCredentialAttribution{}, false
 }
 
 // managedClaudeLoginIdentity is the account that the identity file of account's

@@ -7,7 +7,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
-	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -182,16 +181,4 @@ func liveClaudeCredentialAgrees(ctx context.Context, be secret.Backend, plan too
 	}
 	saved, ok := storedPayload(ctx, be, plan.Meta, credentialArtifactName(plan.Tool))
 	return !ok || (claude.Claude{}).CompareOwner(saved, credential) != adapter.OwnerDifferent
-}
-
-// liveClaudeCredentialOwner is the live claude credential in values and the account and
-// organization ids it carries; known is false without a credential that has both.
-func liveClaudeCredentialOwner(plan toolPlan, values []artifact.Value) (credential []byte, owner claude.OAuthCredentialAttribution, known bool) {
-	for i, sp := range plan.Specs {
-		if sp.Name == credentialArtifactName(constants.ToolClaude) && values[i].Present {
-			owner, known = claude.ParseOAuthCredentialAttribution(values[i].Data)
-			return values[i].Data, owner, known
-		}
-	}
-	return nil, claude.OAuthCredentialAttribution{}, false
 }

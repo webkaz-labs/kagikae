@@ -784,8 +784,11 @@ type captureRefusal struct {
 	tool, account string
 	owner         message // why it is another account's
 	byEmail       bool    // recordedElsewhereDiffers
-	downgrade     message
-	route         loginRoute // picks the remedy
+	// remedy is the login that brings a credential and an identity record of different
+	// accounts together; no other step does.
+	remedy    message
+	downgrade message
+	route     loginRoute // picks the remedy
 }
 
 // err is the refusal as a command error. outcome says what kae did with the live
@@ -797,6 +800,10 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 		return errf(constants.ExitUnsafeRefused,
 			"kae did not capture the %s login as %s/%s: %s; %s; check that the login you meant is in the intended global store; %s",
 			r.tool, r.tool, r.account, r.downgrade, outcome, accountLoginRemedy(r.tool, r.account, r.route))
+	}
+	if !r.remedy.Empty() {
+		return errf(constants.ExitUnsafeRefused, "kae did not capture the %s login as %s/%s: %s; %s; %s",
+			r.tool, r.tool, r.account, r.owner, outcome, r.remedy)
 	}
 	if afterLogin {
 		outcome = msgf("another account may have been selected in the login flow; %s", outcome)
@@ -854,6 +861,11 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	refusal := &captureRefusal{
 		tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active),
 		owner: msgf("kae cannot confirm it is the account that snapshot records"),
+	}
+	if !ownerCheckedAgainstProfile && plan.Tool == constants.ToolClaude && liveClaudeRecordOfAnother(plan, values) {
+		refusal.owner = msgf("the login's credential and its identity record name different accounts")
+		_, refusal.remedy = app.claudeRecaptureRemedy(plan.Account)
+		return refusal
 	}
 	if recordedIdentityDiffers(ctx, be, plan.Specs, acc, values) ||
 		!ownerCheckedAgainstProfile && liveOwnerDiffers(ctx, be, plan.Tool, plan.Specs, acc, values) {

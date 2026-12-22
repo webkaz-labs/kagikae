@@ -157,14 +157,21 @@ func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 			},
 		},
 		{
-			name: "refresh succeeded after a failed account list read", before: func(s *refreshSwitch) {
-				s.reply(s.reads, "")
-				now := s.Now()
+			// A watch report without a row's credential keeps the failed status,
+			// so only its later time shows that the list is current.
+			name: "watch report after a failed account list read", before: func(s *refreshSwitch) {
+				s.reply(s.reads, refreshInventory("shared", "main"))
 				s.readAccountInventory(true)
 				s.reply(s.reads, "")
-				s.Now = func() time.Time { return now.Add(time.Minute) }
-				s.readForeground(true)
-				s.reply(s.reads, refreshInventory("shared", "main"))
+				snapshot, err := decodeQuota(fmt.Appendf(nil, `{"schema_version":1,"event":"snapshot","phase":"complete","observed_at":%q,"selection_state":"known","global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":"main"}],"accounts":[{"tool":"codex","account":"alt","active":false,"state":"unavailable","forecasts":[]},{"tool":"codex","account":"main","active":true,"state":"unavailable","forecasts":[]},{"tool":"codex","account":"side","active":false,"state":"unavailable","forecasts":[]}]}`,
+					s.Now().Add(time.Minute).UTC().Format(time.RFC3339)))
+				if err != nil {
+					s.t.Fatal(err)
+				}
+				s.applyQuota(snapshot)
+				if s.accountInventory.status != "unavailable" {
+					s.t.Fatal("the watch report cleared the failed read; its time decides nothing here")
+				}
 			},
 		},
 	} {

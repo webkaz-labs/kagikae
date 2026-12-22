@@ -65,6 +65,7 @@ var boundarySites = map[string]boundarySite{
 	"claude_plaintext_move.go moveClaudePlaintextFallback preservation.Store.Save":                 {siteOther, 2, "claude's plaintext login"},
 	"codex_app_config.go writeConfig patch.WriteFileAtomicRoot":                                    {siteOther, 1, "the app's config.toml"},
 	"codex_app_home.go save patch.WriteFileAtomicRoot":                                             {siteOther, 1, "the app home's record file"},
+	"codex_conversations_split.go preserveCodexLoginAt preservation.Store.Save":                    {siteOther, 1, "keeps the whole login that an earlier kae used"},
 	"codex_conversations.go save patch.WriteFileAtomicRoot":                                        {siteOther, 1, "names of conversations by ID"},
 	"codex_app_login.go writeCodexLoginCopy writeManagedCodexCredentialAt":                         {sitePreserved, 1, "replaces only a login copy kae made, which ReadAppLogin reads and refuses with other_sessions (CREDENTIAL-RULES § Login copies)"},
 	"companion.go runCompanionAdd secret.Backend.Set":                                              {siteOther, 1, "a companion secret"},

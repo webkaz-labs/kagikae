@@ -650,6 +650,9 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 		return finish(opts, err)
 	}
 	for _, home := range homes {
+		if err := app.codexAppKeepsConversations(home); err != nil {
+			return finish(opts, err)
+		}
 		report.SizeBytes += codexAppSize(home.dir)
 	}
 	if opts.DryRun {
@@ -722,7 +725,28 @@ func (app *App) codexAppHasOwnConversations(home codexAppHome) (bool, error) {
 // codexAppLosesConversations reports whether a removal deletes conversations with the
 // app home.
 func (app *App) codexAppLosesConversations(home codexAppHome) bool {
-	return app.codexConversationsApart() && codexHasConversationDir(home.home())
+	return app.codexConversationsDenied() && codexHasConversationDir(home.home())
+}
+
+// codexAppKeepsConversations refuses to remove an app home with conversations of its own
+// that kae cannot share. Only a user who keeps them apart agreed to lose them.
+func (app *App) codexAppKeepsConversations(home codexAppHome) error {
+	path := app.unsafeCodexConversations()
+	if path == "" || app.codexConversationsDenied() {
+		return nil
+	}
+	root, err := openCodexRoot(home.home())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // an earlier removal got past it
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if own, err := hasOwnCodexConversations(root); err != nil || !own {
+		return err
+	}
+	return errf(constants.ExitUnsafeRefused, "kae removed nothing, because the ChatGPT app of codex/%s has conversations of its own and kae does not share %s: it is a link or another user can change it. Make it a directory that only you can change, then retry.", home.record.Account, app.displayPath(path))
 }
 
 // keepCodexAppConversations shares what an app home that is going away has not shared
@@ -734,6 +758,9 @@ func (app *App) keepCodexAppConversations(ctx context.Context, home codexAppHome
 	}
 	defer parent.Close()
 	if _, err := home.linkMovedPaths(parent); err != nil {
+		return nil, err
+	}
+	if err := app.codexAppKeepsConversations(home); err != nil {
 		return nil, err
 	}
 	own, err := app.codexAppHasOwnConversations(home)

@@ -2316,8 +2316,8 @@ conversations: `sessions`, `archived_sessions` and `thread-writer-locks` of the 
 home as links, and the databases of its `sqlite_home`. A home has all of it or none. Denying
 one of the three items denies all, and so does one that is a link in the shared Codex home or that
 another user can change. A home that still has conversations of its own gets no
-new link. The exception is a home whose own writer locks are in use while it has no conversations
-of its own: it keeps the locks, as above, and its own databases until the next launch. The databases are where a Codex on the shared home keeps them: `sqlite_home` of
+new link, nor does one whose own writer locks are in use: its Codex would write shared files that
+only its own database lists. The databases are where a Codex on the shared home keeps them: `sqlite_home` of
 its `config.toml`, else `CODEX_SQLITE_HOME`, else that home. An app home gets the path in its own
 `config.toml`. A direct launch, one on a login copy and the account's server get it as
 `-c sqlite_home=…`, because `config.toml` is a link there and a variable would reach a Codex that
@@ -2367,9 +2367,11 @@ with the names in its `session_index.jsonl`, and marks it with an empty `.kae-sh
 same server then reads the IDs from that database with `thread/list` (`useStateDbOnly`), every source
 but subagents.
 
-What is still to do is in `unindexed.json`. One launch spends at most 20 seconds on it. An answer
-`-32600` is final, as for a file Codex cannot read; any other error leaves the conversation for the
-next launch, three times at most. Not carried over: the names of archived conversations, and
+What is still to do is in `unindexed.json`. One launch spends at most 20 seconds on it, half of them
+on the databases, and asks first for what failed least. An answer `-32600` is final, as for a file
+Codex cannot read. After any other failure the conversation or database stays there for a later
+launch; after three launches in a row that entered nothing, kae waits an hour, and twice as long
+after each further one, up to a day. Not carried over: the names of archived conversations, and
 the memories and goals in a home's earlier databases.
 
 **Keeping apart what was shared.** The links at a path that Codex recorded have to stay, so a home
@@ -2377,8 +2379,17 @@ that is to keep its own conversations moves instead, before its next Codex start
 a new ID. `.shared-run` becomes `.shared-run-split` with the login and everything else in it, and the
 home of the login copies `apps/codex-run-split/<account>`; `.shared-run` then has only the links. When
 the conversations are shared again, `.shared-run-split` gets its first name back once its own have
-moved. Both moves need the account's lease and no Codex on a copy of the login; otherwise the home
-stays as it is, with a warning. A Codex never runs on `.shared-run-split` with shared conversations.
+moved. A login at `.shared-run` by then is from an earlier kae: kae keeps it in a preservation record,
+with a notice, and goes on with the login of `.shared-run-split`. Both moves need the account's lease
+and no Codex on a copy of the login; otherwise the home stays as it is, with a warning. A Codex never
+runs on `.shared-run-split` with shared conversations.
+
+Before such a move, kae puts the home's `state_*.sqlite` files into `earlier-databases` there, and
+Codex makes a new database from the home's own files. The earlier one has the shared conversations by
+paths that go on working. Codex would open one from it and lock it in the home's own
+`thread-writer-locks`, which a Codex on the shared home does not look at: of four turns that two
+Codexes completed that way, two were readable afterwards (0.179.0, 2026-12-23). Without that
+database the split home neither lists nor opens it (`no rollout found`).
 
 #### A Codex on a login copy
 

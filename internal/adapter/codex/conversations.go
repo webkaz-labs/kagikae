@@ -7,9 +7,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"io"
-	"maps"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -93,7 +91,7 @@ const invalidRequest = -32600
 // all but those of a subagent.
 var conversationSources = []string{"cli", "vscode", "exec", "appServer", "unknown"}
 
-// IndexedConversations is what IndexConversations did.
+// IndexedConversations is what ConversationIndexer.Index did.
 type IndexedConversations struct {
 	Done    []string // asking again for these changes nothing
 	Unread  int      // of Done: Codex could not read them
@@ -125,13 +123,13 @@ type ConversationIndexer struct {
 }
 
 // Index has Codex enter conversations, whose files are in the home, into its database
-// in sqliteHome. threads maps each to the name it had, or to "". Codex enters one it is
-// asked for by ID. Its listing of all of them does not do: it stops at 10,000 files and
+// in sqliteHome, in the order of ids. names has the name each had, or "". Codex enters one
+// it is asked for by ID. Its listing of all of them does not do: it stops at 10,000 files and
 // left out some below that (0.179.0, 2026-12-23).
-func (x ConversationIndexer) Index(ctx context.Context, sqliteHome string, threads map[string]string) (IndexedConversations, error) {
+func (x ConversationIndexer) Index(ctx context.Context, sqliteHome string, ids []string, names map[string]string) (IndexedConversations, error) {
 	var result IndexedConversations
 	err := x.run(ctx, sqliteHome, func(wire *conversationWire) error {
-		return wire.index(threads, &result)
+		return wire.index(ids, names, &result)
 	})
 	return result, err
 }
@@ -252,15 +250,15 @@ func (wire *conversationWire) ask(method string, params any) (conversationReply,
 	}
 }
 
-func (wire *conversationWire) index(threads map[string]string, result *IndexedConversations) error {
-	for _, id := range slices.Sorted(maps.Keys(threads)) {
+func (wire *conversationWire) index(ids []string, names map[string]string, result *IndexedConversations) error {
+	for _, id := range ids {
 		reply, err := wire.ask("thread/read", map[string]any{"threadId": id, "includeTurns": false})
 		if err != nil {
 			result.Failed = append(result.Failed, id)
 			return err
 		}
 		var read threadReadResult
-		switch name := threads[id]; {
+		switch name := names[id]; {
 		case reply.code != 0 && reply.code != invalidRequest:
 			result.Failed = append(result.Failed, id)
 			continue

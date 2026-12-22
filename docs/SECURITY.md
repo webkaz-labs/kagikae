@@ -1362,7 +1362,8 @@ with `open` and never quits one.
   conversation text, only file names and the names the user gave, and compares two files of one
   name byte for byte.
 - `kae app rm` deletes one directory that kae named, opened below its parent, and
-  follows no link. It deletes no conversation unless the user's configuration keeps them apart. It adds write permission only to directories the user owns in it,
+  follows no link. It deletes no conversation unless the user's configuration keeps them apart; one that kae
+  cannot share for another reason stops it. It adds write permission only to directories the user owns in it,
   because the app leaves some without.
 
 **Observing the daemon** is a local IPC probe that reads codex's auth state and

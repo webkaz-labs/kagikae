@@ -2934,13 +2934,13 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 - **Conversations of an earlier `kae run codex <account>`** are in the shared directory already,
   but not in its list. The first launch of the account enters them with their names. Entering
   takes at most 20 seconds of a launch and goes on at the next one, so a long history needs
-  several. What Codex fails on three times is left out of the list, with a warning; its file
-  stays, and `codex resume <session-id>` can open it. Conversations of subagents are not entered.
+  several. What Codex fails on stays for a later launch, after three failures in a row only after
+  a wait of an hour up to a day; its file stays, and `codex resume <session-id>` can open it. Conversations of subagents are not entered.
 - **To keep the conversations apart**, name `sessions`, `archived_sessions` or
   `thread-writer-locks` in `shared_denylist_extra` of codex: one of them keeps all three and
   the databases apart, in the apps and in `kae run codex`, from the next start of each. A
   conversation that is shared already stays in the shared history and opens there as before,
-  also after `kae app rm`. While a Codex of the account runs on a copy of its login, its
+  also after `kae app rm`. The apps and runs that are apart do not list or open it. While a Codex of the account runs on a copy of its login, its
   `kae run` keeps what it had and a warning says so. The conversations stay apart, with a
   warning, as well when one of the three is a link in the real Codex home or another user can
   change it.
@@ -3070,7 +3070,8 @@ can also name the wrong account when the clock was set back after the app starte
 browser data. The conversations stay in the shared history. Those the app still has for itself
 move there first, as at an open; when they cannot, kae removes nothing and exits `10`. Only
 an app that keeps its conversations apart loses those that it alone has, which the question
-says. It asks first; without a terminal it needs `--yes`, otherwise
+says, and only when `shared_denylist_extra` keeps them apart. An app that has some because kae
+cannot share a directory of the real Codex home stays, with exit `10`, also with `--dry-run`. It asks first; without a terminal it needs `--yes`, otherwise
 it exits `10`. It refuses with exit `10` while the app is open, checked again after the
 answer and once more after the app home has been renamed, before anything in it is deleted. When the
 app turns out to be open at that point, kae gives the app home its name back; if it cannot, it says

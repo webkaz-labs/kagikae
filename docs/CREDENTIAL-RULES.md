@@ -298,6 +298,9 @@ unattributed bytes under an original-store record and restore only through
 [CLI.md](CLI.md) § kae preservation Semantics. Its approved latest-three retention
 uses capture history, not token expiry or an inferred credential owner. These
 records do not relax the account-harvest attribution rules above.
+One use is a second login of a codex account at the first path of a shared-config home that
+moved ([ADAPTERS.md](ADAPTERS.md) § Codex conversations): kae records it whole, removes the
+file and names the record, and orders the two by nothing.
 
 ## Moving Claude's plaintext fallback into preservation
 

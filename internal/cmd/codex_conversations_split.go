@@ -111,13 +111,62 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 		return fail(err)
 	}
 	if split {
-		return app, clients, nil, nil
+		note, err := app.preserveCodexLoginAt(ctx, account, fence, links)
+		if err != nil {
+			clients.Release()
+			return app.withCodexConversations(true), nil, []message{msgf("The conversations of codex/%s stay apart for now, because %s has a login too and kae could not keep a copy of it: %v", account, app.displayPath(filepath.Join(accountDir, codexSharedRunDir)), err)}, nil
+		}
+		return app, clients, note, nil
 	}
 	defer clients.Release()
+	if err := setAsideCodexDatabases(fence.homeRoot); err != nil {
+		return fail(err)
+	}
 	if err := fence.moveHome(ctx, account, filepath.Join(accountDir, codexSplitRunDir)); err != nil {
 		return fail(err)
 	}
 	return app, nil, nil, linkCodexConversationPaths(fence.dataRoot, links, shared)
+}
+
+// preserveCodexLoginAt moves a login that is in dir, the first path of a home that
+// placeCodexRunHome moved, to a preservation record: a kae from before the move writes one
+// there. The account keeps the login it uses now, and the record can replace it. The
+// caller holds the lease of the account and the lock of its copies, which that kae takes.
+func (app *App) preserveCodexLoginAt(ctx context.Context, account string, fence *codexStoreFence, dir string) ([]message, error) {
+	root, err := fence.dataRoot.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	path := filepath.Join(fence.data, dir, codexSharedAuthFile)
+	var file quotaSourceFile
+	opened, err := file.openInRoot(ctx, root, path, true, false)
+	login, err := file.readOpened(ctx, opened, err)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	origin, _, err := app.codexSharedStoreOrigin(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	be, err := app.secretBackend()
+	if err != nil {
+		return nil, err
+	}
+	saved, err := app.preservationStore(be).Save(ctx, origin, login, "")
+	if err != nil {
+		return nil, preservationError(err)
+	}
+	if !file.current(ctx) {
+		return nil, errPreservationCredentialChanged
+	}
+	if err := root.Remove(codexSharedAuthFile); err != nil {
+		return nil, err
+	}
+	return []message{msgf("%s had another login of codex/%s, from an earlier kae. kae moved it to preservation %s and goes on with the login it used until now. To use the other one instead, run: kae preservation restore %s", app.displayPath(path), account, saved.Record.ID, saved.Record.ID)}, nil
 }
 
 // joinCodexRunHome gives a home that shares the conversations again its first path back,
@@ -175,10 +224,12 @@ func placeCodexAppHome(home *codexAppHome, apart bool) error {
 	if err != nil {
 		return err
 	}
-	linked := hasCodexConversationLink(root)
-	_ = root.Close()
-	if !linked {
+	defer root.Close()
+	if !hasCodexConversationLink(root) {
 		return nil
+	}
+	if err := setAsideCodexDatabases(root); err != nil {
+		return err
 	}
 	from, to := filepath.Base(home.dir), newCodexAppID()
 	// Until the links are there, only the record says where they go.

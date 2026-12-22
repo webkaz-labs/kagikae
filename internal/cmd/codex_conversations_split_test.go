@@ -29,11 +29,14 @@ func TestAppSplitAfterSharingKeepsThePaths(t *testing.T) {
 			t.Errorf("%s: the recorded path does not lead to the conversation", when)
 		}
 	}
+	writeDatabase(t, f.home.home(), "of the first home")
 	denyCodexItems(f.app, codex.HistoryItem)
 	if warned := f.open(t); warned != "" {
 		t.Errorf("warnings = %q", warned)
 	}
 	own := f.home.home()
+	databaseIsAside(t, own, codexEarlierDatabases, "of the first home")
+	writeDatabase(t, own, "of the split home")
 	if f.home.dir == first || onlyCodexAppHome(t, f.app).dir != f.home.dir || f.sqliteHome(t) != own || codexHasConversationDir(own) || hasLinkedConversations(t, own) {
 		t.Errorf("the app does not have a home apart: %s, databases in %s", f.home.dir, f.sqliteHome(t))
 	}
@@ -56,6 +59,7 @@ func TestAppSplitAfterSharingKeepsThePaths(t *testing.T) {
 
 	denyCodexItems(f.app, codex.HistoryItem)
 	f.open(t)
+	databaseIsAside(t, f.home.home(), codexEarlierDatabases+"-2", "of the split home")
 	writeFile(t, filepath.Join(f.home.home(), later), "of the last app")
 	code, stdout, stderr := runApp(t, f.app, "rm", "codex", "side", "--yes")
 	mustExit(t, constants.ExitOK, code, stdout+stderr)
@@ -65,6 +69,29 @@ func TestAppSplitAfterSharingKeepsThePaths(t *testing.T) {
 	}
 	if _, err := os.Lstat(f.home.dir); !os.IsNotExist(err) {
 		t.Errorf("the split home is still there: %v", err)
+	}
+}
+
+func writeDatabase(t *testing.T, home, content string) {
+	t.Helper()
+	for _, name := range []string{"state_5.sqlite", "state_5.sqlite-shm", "state_5.sqlite-wal"} {
+		writeFile(t, filepath.Join(home, name), content)
+	}
+}
+
+// databaseIsAside fails when a Codex on home can still use the database it had with the
+// shared conversations. It would open one of them there without the lock that a Codex on
+// the real home sees.
+func databaseIsAside(t *testing.T, home, dir, content string) {
+	t.Helper()
+	left, err := filepath.Glob(filepath.Join(home, codex.DatabasePattern+"*"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("the split home still has %q, %v", left, err)
+	}
+	for _, name := range []string{"state_5.sqlite", "state_5.sqlite-shm", "state_5.sqlite-wal"} {
+		if readFile(t, filepath.Join(home, dir, name)) != content {
+			t.Errorf("%s changed", name)
+		}
 	}
 }
 
@@ -154,8 +181,10 @@ func TestRunSplitAfterSharingKeepsThePaths(t *testing.T) {
 		t.Errorf("the home moved away from a Codex that runs on a copy: %s", warned)
 	}
 	client.Release()
+	writeDatabase(t, first, "of the first home")
 	run()
 	split := f.app.codexSharedRunHome("side")
+	databaseIsAside(t, split, codexEarlierDatabases, "of the first home")
 	if split == first || hasLinkedConversations(t, split) || f.app.codexRunCopyHome("side") == copies {
 		t.Fatalf("the conversations are not apart: %s", split)
 	}
@@ -185,7 +214,19 @@ func TestRunSplitAfterSharingKeepsThePaths(t *testing.T) {
 	}
 	client.Release()
 	writeFile(t, filepath.Join(first, "note"), "of the user")
-	run()
+	// A kae from before the move ran there.
+	writeFile(t, filepath.Join(first, codexSharedAuthFile), login+"\n")
+	if err := os.Chmod(filepath.Join(first, codexSharedAuthFile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	warned := run()
+	records, err := preservation.ListRecords(f.app.Paths.PreservationsDir())
+	if err != nil || len(records) != 1 || !strings.Contains(warned, "kae preservation restore "+records[0].ID) || records[0].Digest != preservation.Digest([]byte(login+"\n")) {
+		t.Errorf("the other login is not preserved: %v, %v, %s", records, err, warned)
+	}
+	if left, err := filepath.Glob(first + "-left-*/*"); err != nil || len(left) != 1 || filepath.Base(left[0]) != "note" {
+		t.Errorf("left %q, %v", left, err)
+	}
 	if f.app.codexSharedRunHome("side") != first || readFile(t, filepath.Join(first, later)) != "of the split home" || readFile(t, f.store("side")) != login {
 		t.Error("the account does not share its conversations again")
 	}

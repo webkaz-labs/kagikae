@@ -190,46 +190,92 @@ func TestCodexAppHomeMovesItsConversationsToTheSharedHome(t *testing.T) {
 	}
 }
 
-// A merge can stop after any step, and the next one ends it.
+// A merge can stop after any step, and the next one ends it: here one file is gone from
+// the old place already, and the other has both.
 func TestCodexConversationMergeGoesOn(t *testing.T) {
 	name, second := rollout(codex.HistoryItem, conversationA, ".jsonl"), rollout(codex.HistoryItem, conversationA, "_"+conversationD+".jsonl")
-	for _, tc := range []struct {
-		name  string
-		stops func(t *testing.T, own, real string)
-	}{
-		{"one file has both names", func(t *testing.T, own, real string) {
-			mkdirs(t, filepath.Dir(filepath.Join(real, name)))
-			if err := os.Link(filepath.Join(own, name), filepath.Join(real, name)); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"one file is gone from the old place", func(t *testing.T, own, real string) {
-			for _, file := range []string{name, second} {
-				writeFile(t, filepath.Join(real, file), readFile(t, filepath.Join(own, file)))
-			}
-			if err := os.Remove(filepath.Join(own, name)); err != nil {
-				t.Fatal(err)
-			}
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newCodexConversationsFixture(t)
-			for _, file := range []string{name, second} {
-				writeFile(t, filepath.Join(f.home.home(), file), file)
-			}
-			tc.stops(t, f.home.home(), f.real)
-			if warned := f.open(t); warned != "" {
-				t.Errorf("warnings = %q", warned)
-			}
-			for _, file := range []string{name, second} {
-				if got := readFile(t, filepath.Join(f.real, file)); got != file {
-					t.Errorf("%s = %q", file, got)
-				}
-			}
-			if !codexConversationsLinked(f.home.home(), f.shared) {
-				t.Error("the home does not use the shared conversations")
-			}
-		})
+	f := newCodexConversationsFixture(t)
+	writeFile(t, filepath.Join(f.home.home(), second), second)
+	for _, file := range []string{name, second} {
+		writeFile(t, filepath.Join(f.real, file), file)
+	}
+	if warned := f.open(t); warned != "" {
+		t.Errorf("warnings = %q", warned)
+	}
+	for _, file := range []string{name, second} {
+		if got := readFile(t, filepath.Join(f.real, file)); got != file {
+			t.Errorf("%s = %q", file, got)
+		}
+	}
+	if !codexConversationsLinked(f.home.home(), f.shared) {
+		t.Error("the home does not use the shared conversations")
+	}
+}
+
+// What is kept a second time gets a place of its own.
+func TestCodexKeptConversationsKeepEachOther(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	own := f.home.home()
+	unknown := filepath.Join(codex.HistoryItem, "a-later-format.bin")
+	for _, content := range []string{"first", "second"} {
+		if err := os.Remove(filepath.Join(own, codex.HistoryItem)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(own, unknown), content)
+		f.open(t)
+	}
+	kept := filepath.Join(own, codexKeptConversations)
+	if readFile(t, filepath.Join(kept, unknown)) != "first" || readFile(t, filepath.Join(kept, codex.HistoryItem+"-2", "a-later-format.bin")) != "second" {
+		t.Errorf("kept = %q", dirNames(t, kept))
+	}
+}
+
+// A home whose own writer locks are in use gets none of the links, because its Codex
+// would write shared files that only its own database lists.
+func TestCodexConversationsWaitForTheWriterLocks(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	own, name := f.home.home(), rollout(codex.HistoryItem, conversationA, ".jsonl")
+	lock := filepath.Join(own, codexWriterLocks, writerLockThread)
+	writeFile(t, lock, "")
+	held, err := os.OpenFile(lock, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	f.open(t)
+	if hasLinkedConversations(t, own) || f.sqliteHome(t) != own {
+		t.Fatalf("the home shares files but not the database, which is in %s", f.sqliteHome(t))
+	}
+	writeFile(t, filepath.Join(own, name), "of the app")
+	_ = held.Close()
+	f.open(t)
+	if readFile(t, filepath.Join(f.real, name)) != "of the app" || !strings.Contains(readFile(t, filepath.Join(f.indexHome(t), "requests")), conversationA) {
+		t.Error("the conversation is not shared and listed later")
+	}
+}
+
+func TestCodexIndexerWaits(t *testing.T) {
+	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	var noted codexUnindexed
+	for _, hours := range []int{0, 0, 1, 2, 4, 8, 16, 24, 24} {
+		noted.attempted(false, now)
+		wait := time.Duration(hours) * time.Hour
+		if wait > 0 && !noted.waits(now.Add(wait-time.Second)) || noted.waits(now.Add(wait)) {
+			t.Errorf("after %d failures the wait ends at %v, want %v", noted.Failures, noted.RetryAt, wait)
+		}
+	}
+	if noted.waits(now.Add(-time.Hour)) {
+		t.Error("a clock that was set back makes the wait longer")
+	}
+	if noted.attempted(true, now); noted.waits(now) || noted.Failures != 0 {
+		t.Errorf("a success leaves %+v", noted)
+	}
+	noted.failed("a")
+	if order := noted.fewestTries([]string{"a", "c", "b"}); !slices.Equal(order, []string{"b", "c", "a"}) {
+		t.Errorf("order = %q", order)
 	}
 }
 
@@ -311,16 +357,30 @@ func TestCodexConversationsAreIndexedLater(t *testing.T) {
 
 func TestAppRmKeepsConversations(t *testing.T) {
 	name, unknown := rollout(codex.HistoryItem, conversationA, ".jsonl"), filepath.Join(codex.ArchivedItem, "a-later-format.bin")
+	linked := func(item string) error {
+		return errors.Join(os.RemoveAll(item), os.Mkdir(item+".elsewhere", 0o700), os.Symlink(item+".elsewhere", item))
+	}
+	open := func(item string) error {
+		return errors.Join(os.MkdirAll(item, 0o700), os.Chmod(item, 0o777))
+	}
 	for _, tc := range []struct {
 		name string
 		// opened is an app that shares its conversations already.
 		opened, unknown, busy, denied bool
+		// unsafe makes an item of the real home one that kae does not share.
+		unsafe func(item string) error
+		item   string
 	}{
 		{name: "an app that never shared them"},
 		{name: "an app that shares them", opened: true},
 		{name: "a file kae does not know", unknown: true},
 		{name: "one is open elsewhere", busy: true},
 		{name: "kept apart by the configuration", denied: true},
+		{name: "linked sessions", unsafe: linked, item: codex.HistoryItem},
+		{name: "linked archive", unsafe: linked, item: codex.ArchivedItem},
+		{name: "linked locks", unsafe: linked, item: codexWriterLocks},
+		{name: "sessions others can change", unsafe: open, item: codex.HistoryItem},
+		{name: "kept apart by the configuration, with linked sessions", denied: true, unsafe: linked, item: codex.HistoryItem},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCodexConversationsFixture(t)
@@ -340,6 +400,21 @@ func TestAppRmKeepsConversations(t *testing.T) {
 			}
 			if tc.denied {
 				denyCodexItems(f.app, codex.HistoryItem)
+			}
+			if tc.unsafe != nil {
+				if err := tc.unsafe(filepath.Join(f.real, tc.item)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.unsafe != nil && !tc.denied {
+				for _, confirmed := range []string{"--dry-run", "--yes"} {
+					code, stdout, stderr := runApp(t, f.app, "rm", "codex", "side", confirmed)
+					mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
+					if !strings.Contains(stderr, "does not share") || readFile(t, filepath.Join(own, name)) != "of the app" || onlyCodexAppHome(t, f.app).dir != f.home.dir {
+						t.Errorf("%s: the app lost its conversation: %q", confirmed, stderr)
+					}
+				}
+				return
 			}
 			code, stdout, stderr := runApp(t, f.app, "rm", "codex", "side")
 			mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
@@ -514,12 +589,29 @@ func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
 				t.Errorf("warnings = %q", warned)
 			}
 		}
-		if warned := run(t, f); !strings.Contains(warned, "could not list the earlier conversations") || !strings.Contains(warned, "could not read 2 of") {
-			t.Errorf("warnings at the end = %q", warned)
-		}
+		run(t, f)
 		asked := readFile(t, requests)
 		if warned := run(t, f); strings.Contains(warned, "conversations") || readFile(t, requests) != asked {
-			t.Errorf("kae goes on without end: %q", warned)
+			t.Errorf("kae does not wait: %q", warned)
+		}
+		// Later it goes on with all of them, also when Codex starts to work only then.
+		writeFile(t, filepath.Join(filepath.Dir(indexer), "listed"), `{"data":[{"id":"`+conversationD+`","name":null}],"nextCursor":null}`)
+		if err := os.Remove(filepath.Join(filepath.Dir(indexer), "code")); err != nil {
+			t.Fatal(err)
+		}
+		now := f.app.Now()
+		f.app.Now = func() time.Time { return now.Add(time.Hour) }
+		if warned := run(t, f); strings.Contains(warned, "None is lost") {
+			t.Errorf("warnings = %q", warned)
+		}
+		asked = strings.TrimPrefix(readFile(t, requests), asked)
+		for _, want := range []string{`"name":"my work"`, `"name":"named on a copy"`, `"threadId":"` + conversationD} {
+			if !strings.Contains(asked, want) {
+				t.Errorf("Codex was not asked %s: %s", want, asked)
+			}
+		}
+		if _, err := os.Lstat(filepath.Join(f.app.Paths.CodexIndexHome(), codexUnindexedFile)); !os.IsNotExist(err) {
+			t.Errorf("something is still to do: %v", err)
 		}
 	})
 }

@@ -2,9 +2,11 @@ package codex
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -157,7 +159,7 @@ func TestIndexConversations(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			indexer := conversationFixture(t, conversationScript(tc.steps...))
-			got, err := indexer.Index(t.Context(), `/a "b"/c`, tc.threads)
+			got, err := indexer.Index(t.Context(), `/a "b"/c`, slices.Sorted(maps.Keys(tc.threads)), tc.threads)
 			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.lost || err != nil && strings.Contains(err.Error(), "PRIVATE") {
 				t.Errorf("result = %+v, %v", got, err)
 			}

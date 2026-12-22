@@ -31,23 +31,28 @@ import (
 // real Codex home, besides its databases (docs/ADAPTERS.md § Codex conversations).
 // They go together: Codex keeps a second process off a conversation only where both
 // lock it in one place.
+// The locks come first: without them linkCodexItems links none.
 var codexConversationItems = []codexSharedItem{
+	{codexWriterLocks, true, true},
 	{codex.HistoryItem, true, true},
 	{codex.ArchivedItem, true, true},
-	{codexWriterLocks, true, true},
 }
 
 const (
 	codexSQLiteHomeEnv = "CODEX_SQLITE_HOME"
 	// codexKeptConversations is where a home keeps files kae could not share.
 	codexKeptConversations = "kept-conversations"
+	// codexEarlierDatabases is where setAsideCodexDatabases puts databases.
+	codexEarlierDatabases = "earlier-databases"
 	// codexUnindexedFile holds codexUnindexed in the index home, while there is any.
 	codexUnindexedFile  = "unindexed.json"
 	codexUnindexedLimit = 64 << 20
 	// codexIndexTimeout bounds what one launch waits for. The next one goes on.
 	codexIndexTimeout = 20 * time.Second
-	// codexIndexTries is how often Codex may fail on one thing before kae gives it up.
-	codexIndexTries = 3
+	// codexIndexTries is how many launches may enter nothing before kae waits: an hour,
+	// then twice as long each time, up to codexIndexMaxWait.
+	codexIndexTries   = 3
+	codexIndexMaxWait = 24 * time.Hour
 )
 
 // codexUnindexed is what is in the shared home and may not be in its database yet.
@@ -55,8 +60,50 @@ type codexUnindexed struct {
 	SchemaVersion int               `json:"schema_version"`
 	Threads       map[string]string `json:"threads"` // the name of each conversation, or ""
 	// Homes had linked the conversations, but not the database, which is still in them.
-	Homes []string       `json:"homes,omitempty"`
-	Tries map[string]int `json:"tries,omitempty"` // failures, by conversation or home
+	Homes []string `json:"homes,omitempty"`
+	// Tries is the failures by conversation or home. Those with the fewest go first, so
+	// one that Codex hangs on does not keep the others out.
+	Tries map[string]int `json:"tries,omitempty"`
+	// Failures is how many launches in a row entered nothing, and RetryAt the end of the
+	// wait after them.
+	Failures int       `json:"failures,omitzero"`
+	RetryAt  time.Time `json:"retry_at,omitzero"`
+}
+
+// waits reports whether kae leaves Codex alone at now. A clock that was set back does
+// not make the wait longer.
+func (u codexUnindexed) waits(now time.Time) bool {
+	return now.Before(u.RetryAt) && u.RetryAt.Sub(now) <= codexIndexMaxWait
+}
+
+// attempted counts a launch that had Codex enter something or nothing.
+func (u *codexUnindexed) attempted(entered bool, now time.Time) {
+	if u.RetryAt = (time.Time{}); entered {
+		u.Failures = 0
+		return
+	}
+	if u.Failures++; u.Failures >= codexIndexTries {
+		wait := codexIndexMaxWait
+		if doubled := u.Failures - codexIndexTries; doubled < 5 {
+			wait = time.Hour << doubled
+		}
+		u.RetryAt = now.Add(wait)
+	}
+}
+
+// fewestTries is ids in the order in which to ask Codex for them.
+func (u codexUnindexed) fewestTries(ids []string) []string {
+	slices.SortFunc(ids, func(a, b string) int {
+		return cmp.Or(cmp.Compare(u.Tries[a], u.Tries[b]), cmp.Compare(a, b))
+	})
+	return ids
+}
+
+func (u *codexUnindexed) failed(name string) {
+	if u.Tries == nil {
+		u.Tries = map[string]int{}
+	}
+	u.Tries[name]++
 }
 
 // codexDeniedItems is the items a Codex home keeps apart. All of
@@ -81,7 +128,13 @@ func (app *App) codexConversationsApart() bool {
 	if app.codexConversationsStay != nil {
 		return *app.codexConversationsStay
 	}
-	return slices.ContainsFunc(app.bondDenylistItems(constants.ToolCodex), isCodexConversationItem) || app.unsafeCodexConversations() != ""
+	return app.codexConversationsDenied() || app.unsafeCodexConversations() != ""
+}
+
+// codexConversationsDenied reports whether the user keeps the conversations apart. When
+// kae only cannot share them, it deletes none (codexAppKeepsConversations).
+func (app *App) codexConversationsDenied() bool {
+	return slices.ContainsFunc(app.bondDenylistItems(constants.ToolCodex), isCodexConversationItem)
 }
 
 // withCodexConversations is app with codexConversationsApart decided.
@@ -152,7 +205,7 @@ func (app *App) shareCodexConversations(ctx context.Context, root *os.Root, home
 		if notes, err = app.mergeCodexConversations(ctx, root, home, sharedRoot, shared); err != nil {
 			return fail(err)
 		}
-	} else if path := app.unsafeCodexConversations(); path != "" && !slices.ContainsFunc(app.bondDenylistItems(constants.ToolCodex), isCodexConversationItem) {
+	} else if path := app.unsafeCodexConversations(); path != "" && !app.codexConversationsDenied() {
 		notes = append(notes, msgf("The conversations in %s stay apart from those of the other codex accounts, because kae does not share %s: it is a link or another user can change it.", app.displayPath(home), app.displayPath(path)))
 	}
 	if links, err = app.linkCodexItems(ctx, root, home, sharedRoot, shared, items); err != nil {
@@ -582,14 +635,9 @@ func replaceCodexConversationDir(root *os.Root, shared, name string) error {
 		if err := createCodexItemDir(root, codexKeptConversations); err != nil {
 			return err
 		}
-		kept := filepath.Join(codexKeptConversations, name)
-		for n := 2; ; n++ {
-			if _, err := root.Lstat(kept); errors.Is(err, fs.ErrNotExist) {
-				break
-			} else if err != nil {
-				return err
-			}
-			kept = filepath.Join(codexKeptConversations, fmt.Sprintf("%s-%d", name, n))
+		kept, err := freeCodexName(root, filepath.Join(codexKeptConversations, name), "")
+		if err != nil {
+			return err
 		}
 		if err := root.Rename(name, kept); err != nil {
 			return err
@@ -598,6 +646,51 @@ func replaceCodexConversationDir(root *os.Root, shared, name string) error {
 		return err
 	}
 	return root.Symlink(filepath.Join(shared, name), name)
+}
+
+// freeCodexName is name, or name with the first number, where root has none of leaves.
+func freeCodexName(root *os.Root, name string, leaves ...string) (string, error) {
+	free := name
+	for n := 2; ; n++ {
+		taken := false
+		for _, leaf := range leaves {
+			if _, err := root.Lstat(filepath.Join(free, leaf)); err == nil {
+				taken = true
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+		}
+		if !taken {
+			return free, nil
+		}
+		free = fmt.Sprintf("%s-%d", name, n)
+	}
+}
+
+// setAsideCodexDatabases takes the database of a home that is to keep its conversations
+// apart from now on. It has the shared ones by path, and a Codex that opened one from
+// there would not see the lock of a Codex on the real home: both would write it. Codex
+// makes a new database from the files the home has. The caller made sure that no Codex
+// runs on home.
+func setAsideCodexDatabases(root *os.Root) error {
+	databases, err := fs.Glob(root.FS(), codex.DatabasePattern+"*")
+	if err != nil || len(databases) == 0 {
+		return err
+	}
+	// A call that stopped halfway goes on with the same directory.
+	dir, err := freeCodexName(root, codexEarlierDatabases, databases...)
+	if err != nil {
+		return err
+	}
+	if err := createCodexItemDir(root, dir); err != nil {
+		return err
+	}
+	for _, name := range slices.Backward(databases) { // the database after its log
+		if err := root.Rename(name, filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // codexIndex is the home on which kae runs Codex to enter conversations into the
@@ -701,51 +794,52 @@ func (x codexIndex) note(ctx context.Context, ids []string, names map[string]str
 			noted.Threads[id] = names[id]
 		}
 	}
+	noted.RetryAt = time.Time{}
 	return x.save(noted)
 }
 
-// codexSharedDatabasesFile marks a home whose own database noteCodexDatabaseHome noted.
+// codexSharedDatabasesFile marks a home whose own database noteCodexDatabaseHome noted,
+// once the Codex there uses the shared one.
 const codexSharedDatabasesFile = ".kae-shared-databases"
 
 // noteCodexDatabaseHome records home, one of an account's kae run codex, for
 // indexCodexConversations when it has a database of its own: an earlier kae shared the
 // files alone. The names are in home, and only the database says which files are of its
 // conversations. root is home.
-func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home string) error {
+func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home string) (noted bool, err error) {
 	if _, err := root.Lstat(codexSharedDatabasesFile); !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return false, err
 	}
-	if databases, err := fs.Glob(root.FS(), codex.DatabasePattern); err != nil || len(databases) == 0 {
-		return err
+	databases, err := fs.Glob(root.FS(), codex.DatabasePattern)
+	earlier, earlierErr := fs.Glob(root.FS(), codexEarlierDatabases+"/"+codex.DatabasePattern)
+	if err = cmp.Or(err, earlierErr); err != nil || len(databases)+len(earlier) == 0 {
+		return false, err
 	}
 	names, err := codexThreadNames(root)
 	if err != nil {
-		return err
+		return false, err
 	}
 	index, err := app.openCodexIndex()
 	if exitOf(err) == constants.ExitLockBusy {
-		return nil // the next launch does it
+		return false, nil // the next launch does it
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer index.close()
-	if err := index.note(ctx, slices.Collect(maps.Keys(names)), names, home); err != nil {
-		return err
-	}
-	mark, err := root.OpenFile(codexSharedDatabasesFile, os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	return mark.Close()
+	return true, index.note(ctx, slices.Collect(maps.Keys(names)), names, home)
 }
 
-// noteCodexRunDatabases is noteCodexDatabaseHome for the home of the shared-config runs,
-// which root is, and for that of the login copies while no Codex runs there.
-func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root *os.Root) error {
-	home := filepath.Join(filepath.Dir(app.codexSharedRunHome(account)), codexSharedRunDir)
-	if err := app.noteCodexDatabaseHome(ctx, root, home); err != nil {
-		return err
+// noteCodexRunDatabases is noteCodexDatabaseHome for home, that of the shared-config runs,
+// which root is, and for that of the login copies while no Codex runs there. It returns
+// those to mark.
+func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root *os.Root, home string) (unmarked []string, err error) {
+	noted, err := app.noteCodexDatabaseHome(ctx, root, filepath.Join(filepath.Dir(home), codexSharedRunDir))
+	if err != nil {
+		return nil, err
+	}
+	if noted {
+		unmarked = append(unmarked, home)
 	}
 	copies := app.codexRunCopyHome(account)
 	copiesRoot, err := openCodexRoot(copies)
@@ -753,13 +847,29 @@ func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root 
 		if copiesRoot != nil {
 			_ = copiesRoot.Close()
 		}
-		return nil
+		return unmarked, nil
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer copiesRoot.Close()
+	if noted, err = app.noteCodexDatabaseHome(ctx, copiesRoot, copies); noted {
+		unmarked = append(unmarked, copies)
+	}
+	return unmarked, err
+}
+
+func markCodexDatabaseHome(home string) error {
+	root, err := openCodexRoot(home)
 	if err != nil {
 		return err
 	}
-	defer copiesRoot.Close()
-	return app.noteCodexDatabaseHome(ctx, copiesRoot, copies)
+	defer root.Close()
+	mark, err := root.OpenFile(codexSharedDatabasesFile, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return mark.Close()
 }
 
 // indexCodexConversations has Codex enter what codexUnindexed names into the database
@@ -778,6 +888,9 @@ func (app *App) indexCodexConversations(ctx context.Context, sqliteHome string, 
 	if err != nil {
 		return []message{msgf("kae could not add conversations to the shared list: %v", err)}
 	}
+	if noted.waits(app.Now()) {
+		return nil
+	}
 	notef("Adding conversations to the list that every codex account shares. This can take up to %d seconds.", int(codexIndexTimeout/time.Second))
 	done, err := app.runCodexIndexer(ctx, index, sqliteHome, binaries, &noted)
 	err = errors.Join(err, index.save(noted))
@@ -786,7 +899,7 @@ func (app *App) indexCodexConversations(ctx context.Context, sqliteHome string, 
 		err = l10n.Errorf("Codex could not add them now")
 	}
 	if err != nil {
-		notes = append(notes, msgf("Some conversations are in the shared history but not in its list yet (%v). None is lost: codex resume <session-id> opens one. The next Codex that kae starts tries again.", err))
+		notes = append(notes, msgf("Some conversations are in the shared history but not in its list yet (%v). None is lost: codex resume <session-id> opens one. kae tries again at a later start.", err))
 	}
 	if done.Unread > 0 {
 		notes = append(notes, msgf("Codex could not read %d of the conversations in the shared history, so its list does not have them. Their files are kept there.", done.Unread))
@@ -794,20 +907,12 @@ func (app *App) indexCodexConversations(ctx context.Context, sqliteHome string, 
 	if done.Unnamed > 0 {
 		notes = append(notes, msgf("%d of the conversations in the shared history lost their names, because Codex does not name an archived conversation.", done.Unnamed))
 	}
-	for _, home := range done.unlisted {
-		notes = append(notes, msgf("Codex could not list the earlier conversations of %s, so the shared list lacks those without a name. None is lost: codex resume <session-id> opens one.", app.displayPath(home)))
-	}
 	return notes
 }
 
-type codexIndexed struct {
-	codex.IndexedConversations
-	unlisted []string // homes kae gave up
-}
-
-// runCodexIndexer takes out of noted what Codex entered and what kae gives up.
-func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHome string, binaries []string, noted *codexUnindexed) (codexIndexed, error) {
-	var done codexIndexed
+// runCodexIndexer takes out of noted what Codex entered. What it failed on stays.
+func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHome string, binaries []string, noted *codexUnindexed) (codex.IndexedConversations, error) {
+	var done codex.IndexedConversations
 	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
 	defer cancel()
 	binary, err := app.resolveCodexIndexer(ctx, binaries)
@@ -829,27 +934,20 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 	indexer := codex.ConversationIndexer{Binary: binary, Dir: index.home, Env: []string{
 		"HOME=" + index.home, isolationEnvVar(constants.ToolCodex) + "=" + index.home, "PATH=" + app.Env.Getenv("PATH"), "TMPDIR=" + os.TempDir(),
 	}}
-	gaveUp := func(name string) bool {
-		if noted.Tries == nil {
-			noted.Tries = map[string]int{}
-		}
-		noted.Tries[name]++
-		if noted.Tries[name] < codexIndexTries {
-			return false
-		}
-		delete(noted.Tries, name)
-		return true
-	}
+	entered := false
+	defer func() { noted.attempted(entered || len(done.Done) > 0, app.Now()) }()
 	var failed error
-	for _, home := range slices.Clone(noted.Homes) {
-		threads, err := listCodexDatabase(ctx, indexer, home)
+	// A Codex that hangs on these leaves half of the time for the conversations.
+	listing, stop := context.WithTimeout(ctx, codexIndexTimeout/2)
+	defer stop()
+	for _, home := range noted.fewestTries(slices.Clone(noted.Homes)) {
+		threads, err := listCodexDatabase(listing, indexer, home)
 		if err != nil {
-			if !gaveUp(home) {
-				failed = err
-				continue
-			}
-			done.unlisted = append(done.unlisted, home)
+			failed = err
+			noted.failed(home)
+			continue
 		}
+		entered = true
 		for id, name := range threads {
 			if noted.Threads[id] == "" {
 				noted.Threads[id] = name
@@ -863,35 +961,40 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 	if err != nil {
 		return done, err
 	}
-	maps.DeleteFunc(noted.Threads, func(id, _ string) bool { return present[id] == nil })
+	for id := range noted.Threads {
+		if present[id] == nil {
+			delete(noted.Threads, id)
+			delete(noted.Tries, id)
+		}
+	}
 	if len(noted.Threads) == 0 {
 		return done, failed
 	}
-	done.IndexedConversations, err = indexer.Index(ctx, sqliteHome, noted.Threads)
+	done, err = indexer.Index(ctx, sqliteHome, noted.fewestTries(slices.Collect(maps.Keys(noted.Threads))), noted.Threads)
 	for _, id := range done.Done {
 		delete(noted.Threads, id)
 		delete(noted.Tries, id)
 	}
 	for _, id := range done.Failed {
-		if gaveUp(id) {
-			delete(noted.Threads, id)
-			done.Unread++
-		}
+		noted.failed(id)
 	}
 	return done, cmp.Or(err, failed)
 }
 
-// listCodexDatabase is the conversations in the database of home, if it has one.
+// listCodexDatabase is the conversations in the database that home had when it was noted,
+// if it had one.
 func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, home string) (map[string]string, error) {
 	homes := []string{home}
 	if filepath.Base(home) == codexSharedRunDir {
 		homes = append(homes, filepath.Join(filepath.Dir(home), codexSplitRunDir)) // see placeCodexRunHome
 	}
 	for _, home := range homes {
-		if databases, err := filepath.Glob(filepath.Join(home, codex.DatabasePattern)); err != nil {
-			return nil, err
-		} else if len(databases) > 0 {
-			return indexer.List(ctx, home)
+		for _, dir := range []string{filepath.Join(home, codexEarlierDatabases), home} {
+			if databases, err := filepath.Glob(filepath.Join(dir, codex.DatabasePattern)); err != nil {
+				return nil, err
+			} else if len(databases) > 0 {
+				return indexer.List(ctx, dir)
+			}
 		}
 	}
 	return nil, nil
@@ -915,9 +1018,8 @@ func (app *App) resolveCodexIndexer(ctx context.Context, binaries []string) (str
 }
 
 // keepCodexConversationPaths leaves links in place of an app home that goes away or gets
-// another name.
-// Codex records a conversation by its path in the home it ran on and finds it by
-// that path only. What kae could not share stays beside them. name is the app home
+// another name. Codex records a conversation by its path in the home it ran on and finds it
+// by that path only. What kae could not share stays beside them. name is the app home
 // below parent now, and original the name it had.
 func keepCodexConversationPaths(parent *os.Root, name, original string) error {
 	old, home := filepath.Join(name, codexAppHomeDir), filepath.Join(original, codexAppHomeDir)

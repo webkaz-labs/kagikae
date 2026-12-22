@@ -381,8 +381,9 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		return "", err
 	}
 	defer joining.Release()
+	var unmarked []string
 	if !app.codexConversationsApart() {
-		if err := app.noteCodexRunDatabases(ctx, accountName, fence.homeRoot); err != nil {
+		if unmarked, err = app.noteCodexRunDatabases(ctx, accountName, fence.homeRoot, fence.home); err != nil {
 			return "", err
 		}
 	}
@@ -391,6 +392,13 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		return "", err
 	}
 	warnMessages(append(notes, shareNotes...))
+	if codexConversationsLinked(fence.home, shared) {
+		for _, home := range unmarked {
+			if err := markCodexDatabaseHome(home); err != nil {
+				return "", err
+			}
+		}
+	}
 	if err := refuseOtherCodexLinks(fence.homeRoot, fence.home, func(name string) bool { return links[name] }); err != nil {
 		return "", err
 	}
@@ -659,7 +667,8 @@ func refuseOtherCodexLinks(root *os.Root, home string, known func(name string) b
 
 // linkCodexItems links each item of the shared Codex home into home and returns
 // the names that are links now. A home that mergeCodexConversations left with
-// conversations of its own gets none of codexConversationItems.
+// conversations of its own, or whose own writer locks are in use, gets no new link to
+// one of codexConversationItems.
 func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, items []codexSharedItem) (map[string]bool, error) {
 	deniedItems := app.codexDeniedItems()
 	own, err := ownCodexConversationDirs(root)
@@ -667,13 +676,14 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 		return nil, err
 	}
 	intended := map[string]bool{}
+	stay := len(own) > 0
 	for _, item := range items {
 		denied := slices.Contains(deniedItems, item.name)
 		target, dest, err := app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, denied)
 		if err != nil {
 			return nil, err
 		}
-		if len(own) > 0 && !denied && slices.Contains(codexConversationItems, item) {
+		if stay && !denied && slices.Contains(codexConversationItems, item) {
 			intended[item.name] = dest == sharedDestLink
 			continue
 		}
@@ -691,7 +701,7 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 					return nil, err
 				}
 			}
-			if target == sharedTargetAccount {
+			if stay = target == sharedTargetAccount; stay {
 				warnCodexWriterLocksKept(home)
 			}
 		}
@@ -708,7 +718,7 @@ func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, 
 			// A Codex made the directory between the check and the link.
 			if item.name == codexWriterLocks && errors.Is(err, fs.ErrExist) {
 				warnCodexWriterLocksKept(home)
-				linked, err = false, nil
+				stay, linked, err = true, false, nil
 			}
 			if err != nil {
 				return nil, err

@@ -508,12 +508,15 @@ when browser re-login is unavailable. Otherwise it appears under **Other
 sign-in options**. Paste it in a terminal outside bound directories after
 stopping sessions that use the global login.
 For the active Codex account in shared global mode, the Overview sign-in
-panel also reviews the ordinary login unless a shared-config approval is
-pending or saved. When the CLI review allows it, **Save approval in Chrome**
+panel starts with `kae relogin codex` and **Copy command**, unless a shared-config
+approval is pending or saved. Stop the Codex sessions that use the login, run
+the command in a terminal outside bound directories and sign in as the same
+account; the new login takes effect at once. The panel can also save an approval
+in Chrome, but this version cannot apply it to the ordinary login. When the CLI review allows it, **Save approval in Chrome**
 opens the reviewed profile and saves the approval for 30 minutes. If a matching
 approval is already saved, for example after the app restarted, the panel shows
 it with its original deadline without opening Chrome. The panel
-then shows that application to the ordinary login is pending; the current
+then says that this version cannot apply it yet; the current
 login is unchanged. **Discard saved approval** removes only that approval. If
 a different approval is saved by then, the app leaves it in place and says so.
 If the app could not confirm whether an approval was saved, run the displayed
@@ -633,7 +636,9 @@ keep the previous account until they restart. An open ChatGPT app prompts for co
 it quits and reopens. Open Switch options from the account details to choose
 a different environment or restart policy. A review applies only a matching
 successful plan. Back before Apply restores the list position and source control.
-During execution, Back returns to the list. The overview keeps the original
+You can switch while the list refreshes or after a refresh failed, as long as an
+earlier list is shown; the CLI checks the target again. When switching is
+stopped, the reason is shown below the list. During execution, Back returns to the list. The overview keeps the original
 target, environment, restart policy and reported outcome together, including
 after hiding and reopening. When the CLI reports a failed, pending or unverified
 restart, **Check restart** appears beside the credential result. Open the result
@@ -699,10 +704,12 @@ names starting with `-` (including `-`, `--`, `--config` and `--yes`) before any
 switch request, even when present in the inventory, and labels them unavailable for
 switching. The switch section identifies the tool, account, global scope and
 selected environment. Shared replaces real-home credentials and removes that
-tool's global isolation setting. Isolated configures an account-specific home.
+tool's global isolation setting; on macOS, Claude instead uses the account's managed login. Isolated configures an account-specific home.
 Outside a bound directory, start a new client from the next prompt in a
-mise-enabled terminal. Directory bindings stay in place, and running sessions
-can keep their original account.
+mise-enabled terminal. Directory bindings stay in place, and running Codex sessions
+can keep their original account. On macOS, open Claude conversations move to the new account
+at their next turn after a shared switch; those in bound directories, in an isolated
+environment or started with `kae run` do not change.
 The CLI owns the credential-store work in both modes.
 
 The explicit review defaults to leaving clients running. Safety flags precede
@@ -724,7 +731,8 @@ Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
 A Claude account without a managed login stops the preview and Apply with
 `managed_login_required`, and the switch screen names
-`kae relogin claude <account>` with the target account's name.
+`kae relogin claude <account>` with the target account's name. **Copy command**
+copies it, and **Open re-login steps** opens that account's re-login in the app.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview

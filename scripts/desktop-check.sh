@@ -32,7 +32,7 @@ chmod +x "$scratch/bin/security"
 
 export GOCACHE GOMODCACHE GOPATH GOENV
 export HOME="$scratch/home" PATH="$scratch/bin:${go%/go}:/usr/bin:/bin"
-export TZ=UTC LC_ALL=C.UTF-8 GOFLAGS='-mod=readonly -trimpath'
+export TZ=UTC LC_ALL=C.UTF-8 GOFLAGS=-mod=readonly
 unset CODEX_HOME CLAUDE_CONFIG_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
 
 cd "$repo/desktop"
@@ -43,8 +43,8 @@ status=0
 if [ "$(uname -s)" = Darwin ]; then
   # The tests read the CLI's report schema from outside their module, where Go's
   # test cache does not look. Its checksum in an unused linker variable changes
-  # the test binaries, so a changed schema runs them again. Add any other input
-  # from outside the module here too.
+  # the test binaries, so a changed schema runs them again; -trimpath would leave
+  # the flag out of them. Add any other input from outside the module here too.
   schema=$(cksum <"$repo/internal/reportschema/kae-1.json")
   "$go" test -ldflags="-X 'main.kaeReportSchema=$schema'" ./... || status=$?
 else

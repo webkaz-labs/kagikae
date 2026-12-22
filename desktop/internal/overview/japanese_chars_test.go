@@ -218,7 +218,7 @@ func TestJapaneseSentencesAreFollowedWithoutASeparator(t *testing.T) {
 	target := switchTarget{Tool: "codex", Account: "side", Mode: switchShared, Restart: true}
 	a.switchResult = &switchOutcome{Target: target, ErrorCode: "codex_turn_wait_timeout"}
 	view := ui.NewTester(a.View, 360, 500)
-	const summary = "前回の切替、codex / side、切り替えを中止しました。Codex のターンが完了したら、もう一度お試しください。グローバル・共有モード"
+	const summary = "前回の切替、codex / side、待機の上限まで待っても Codex のターンが終わらなかったため、切り替えを中止しました。グローバル・共有モード"
 	if _, ok := view.AccessByRole(ui.RoleStatus, summary); !ok {
 		t.Errorf("the switch summary %q is missing", summary)
 	}

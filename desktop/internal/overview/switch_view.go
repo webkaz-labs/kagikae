@@ -222,6 +222,9 @@ func (a *App) switchOperationView(c *ui.Context) {
 
 func (a *App) switchStageLabel(fallback string) string {
 	if a.switchRunningTarget.Restart && a.switchRunningTarget.managedRestart() {
+		if a.switchStop != nil && a.switchStop.stopping {
+			return "switchStoppingWait"
+		}
 		switch a.switchStage {
 		case runner.CodexTurnWaiting:
 			return "switchWaitingTurns"
@@ -300,9 +303,15 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			})
 		})
 	}
+	if a.canStopSwitchWait() {
+		a.switchWaitActions(c, statusFocus)
+	}
 	if result != nil {
 		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
 			status(reason)
+			if slices.Contains(codexTurnRefusals, result.ErrorCode) {
+				a.switchTurnRefusalView(c, result.ErrorCode, statusFocus)
+			}
 			return
 		}
 		switch {
@@ -518,4 +527,64 @@ func (a *App) switchReasonView(c *ui.Context, code, account string) {
 		reason = a.text("switchReasonReport") + reason
 	}
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
+}
+
+// switchTurnHints holds the next step a Codex turn refusal adds to its reason.
+var switchTurnHints = map[string]string{
+	"codex_turn_wait_timeout":       "switchTurnRetryLater",
+	"codex_turn_started":            "switchTurnRetryLater",
+	"codex_turn_status_unavailable": "switchTurnRetryUnverified",
+}
+
+// switchTurnRefusalView explains a Codex switch stopped at its turn check and
+// offers it again, with the restart or without it.
+func (a *App) switchTurnRefusalView(c *ui.Context, code string, statusFocus *string) {
+	t := c.Theme()
+	ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
+	if hint := switchTurnHints[code]; hint != "" {
+		ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
+	}
+	ui.Text(c, a.text("switchTurnUnchanged")).FillWidth().FontSize(t.Rem(.85))
+	effect := a.text("switchNoRestartEffect")
+	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	_, canRetry := a.switchRetryTarget(true)
+	_, canSwitchDirect := a.switchRetryTarget(false)
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+		a.switchRunAction(c, "switch-retry", "refresh", a.text("switchRetry"), "", !canRetry, statusFocus, func() { a.retrySwitch(true) })
+		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, func() { a.retrySwitch(false) })
+	})
+}
+
+// switchWaitActions offers, while the CLI waits for Codex turns, to switch now
+// without the restart or to stop the switch.
+func (a *App) switchWaitActions(c *ui.Context, statusFocus *string) {
+	t := c.Theme()
+	effect := a.text("switchNoRestartEffect")
+	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+		a.switchRunAction(c, "switch-now-without-restart", "play", a.text("switchNowWithoutRestart"), effect, false, statusFocus, func() { a.stopSwitchWait(true) })
+		a.switchRunAction(c, "switch-stop-wait", "close", a.text("switchStopWait"), "", false, statusFocus, func() { a.stopSwitchWait(false) })
+	})
+}
+
+// switchRunAction is a button that starts or steers a switch run. It disappears
+// when pressed, so its focus moves to the operation status, or in Overview,
+// where the status takes no focus, to the back button.
+func (a *App) switchRunAction(c *ui.Context, key, icon, label, description string, disabled bool, statusFocus *string, run func()) {
+	button := actionButton(c.Key(key), icon, label, true).Disabled(disabled)
+	if description != "" {
+		button.Description(description)
+	}
+	button.OnClick(func() {
+		focused := button.Focused()
+		run()
+		if !focused {
+			return
+		}
+		if statusFocus != nil {
+			*statusFocus = switchOperationStatusKey
+		} else {
+			a.focusTarget = quickSwitchBackKey
+		}
+	})
 }

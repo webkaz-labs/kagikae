@@ -716,6 +716,55 @@ func copyCommand(c *ui.Context, command string, feedback *string, copied, failed
 	})
 }
 
+// commandCard offers a command to run in a terminal: an optional heading, a
+// hint, the command and its copy button, then any further actions beside it.
+type commandCard struct {
+	heading, hint, command string
+	// primary marks the copy as the panel's main action.
+	primary bool
+	// focus and focusKey bind the copy button when focus is set.
+	focus    *string
+	focusKey string
+	actions  func()
+}
+
+// commandCardView draws card; c carries its key, under which the copy result
+// is kept.
+func (a *App) commandCardView(c *ui.Context, card commandCard) {
+	t := c.Theme()
+	section := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface)
+	feedback := ui.Local(section, "copy", func() string { return "" })
+	section.Children(func() {
+		if card.heading != "" {
+			ui.Text(c, card.heading).FillWidth().Bold().FontSize(t.Rem(.9))
+		}
+		if card.hint != "" {
+			ui.Text(c, card.hint).FillWidth().FontSize(t.Rem(.8))
+		}
+		ui.Text(c, card.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			label := a.text("reloginCommandCopy")
+			var button ui.Element
+			if card.primary {
+				button = ui.PrimaryButton(c.Key("copy-command"), label)
+			} else {
+				button = actionButton(c.Key("copy-command"), "copy", label, true)
+			}
+			if card.focus != nil {
+				button.FocusBind(card.focus, card.focusKey)
+			}
+			button.HandleInput(ignoreRepeatedActivation).
+				OnClick(func() { copyCommand(c, card.command, feedback, "commandCopied", "commandCopyFailed") })
+			if card.actions != nil {
+				card.actions()
+			}
+		})
+		if *feedback != "" {
+			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+		}
+	})
+}
+
 // selectedGlobalAccount reports the recorded active account of the shared
 // global selection, whose ordinary login the Overview panel reviews.
 func (a *App) selectedGlobalAccount(row Account) bool {

@@ -43,6 +43,8 @@ func (a *App) openInlineRelogin(row Account, anchor ui.Rect) {
 			a.focusTarget = inlineReloginAdvancedFocus
 			return
 		}
+	} else if row.Tool == "codex" && a.canBrowserRelogin(row) && a.browserReloginScope(row, true) == browserGlobalScope {
+		a.focusTarget = ordinaryCodexCopyFocus
 	}
 	if a.preferOrdinaryClaudeRelogin(row) || !a.canBrowserRelogin(row) && a.canCopyInlineClaudeRelogin(row) {
 		a.focusTarget = claudeReloginCopyFocus

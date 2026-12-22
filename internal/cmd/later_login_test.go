@@ -168,24 +168,26 @@ func TestOlderLiveCodexLoginLeavesTheSnapshot(t *testing.T) {
 // An older codex login may still refresh, so what is about to overwrite it keeps it.
 func TestDeclinedOlderCodexLoginIsKept(t *testing.T) {
 	older := func(app *App) string { return loginOf(app, "main", "older", time.Minute) }
+	runMain := func(t *testing.T, app *App) int {
+		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+			writeFile(t, codexAuthFile(app), older(app))
+			return 0, nil
+		})
+		return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", []string{"codex"})
+	}
 	for _, tc := range []struct {
-		name, reason string
-		run          func(*testing.T, *App) int
+		name, active, reason string
+		run                  func(*testing.T, *App) int
 	}{
-		{"kae run -s", constants.BackupReasonRunUnattributable, func(t *testing.T, app *App) int {
-			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
-				writeFile(t, codexAuthFile(app), older(app))
-				return 0, nil
-			})
-			return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", []string{"codex"})
-		}},
-		{"kae use", constants.BackupReasonSwitch, func(t *testing.T, app *App) int {
+		{"kae run -s", "main", constants.BackupReasonRunUnattributable, runMain},
+		{"kae run -s of another account", "side", constants.BackupReasonRunUnattributable, runMain},
+		{"kae use", "main", constants.BackupReasonSwitch, func(t *testing.T, app *App) int {
 			writeFile(t, codexAuthFile(app), older(app))
 			return runSwitch(context.Background(), app, commonOpts{Format: formatText, NoRestart: true}, constants.ToolCodex, "side")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := laterLoginApp(t, "main")
+			app := laterLoginApp(t, tc.active)
 			code, out, stderr := captureBoth(t, func() int { return tc.run(t, app) })
 			mustExit(t, constants.ExitOK, code, out+stderr)
 			metas, err := backup.List(app.Paths.BackupsDir())
@@ -201,6 +203,10 @@ func TestDeclinedOlderCodexLoginIsKept(t *testing.T) {
 			}
 			if want := "the older live codex login is kept in backup " + metas[i].ID + "; to go back to it, run: kae rollback --to " + metas[i].ID; !strings.Contains(stderr, want) || strings.Contains(stderr, "kae add") {
 				t.Errorf("want %q and no kae add: %s", want, stderr)
+			}
+			mismatch := "after that rollback, the live codex login is codex/main's while kae still records codex/side as the active account"
+			if said := strings.Contains(stderr, mismatch); said != (tc.active != "main") {
+				t.Errorf("said that the rollback leaves another account recorded: %v; %s", said, stderr)
 			}
 			if saved := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); !strings.Contains(saved, "rt-main-old\"") {
 				t.Errorf("the snapshot holds %s", saved)

@@ -567,12 +567,9 @@ func warnRecaptureFailed(tool, accountName string, err error) {
 	warnf("recapture of %s/%s failed: %v", tool, accountName, err)
 }
 
-// warnRecaptureDeclined reports a recapture kae declined while the copy it declined is
-// still worth keeping (for declinedWorthless it says only that the snapshot is unchanged)
-// — it could not establish whose login is live
-// (keepSnapshotIdentity), or it could not order the two copies at all
-// (recaptureWouldDowngrade's kind). Both paths that recapture route through it, so
-// the half that matters cannot drift apart: where the declined copy went.
+// warnRecaptureDeclined reports a recapture kae declined and, unless the copy is
+// declinedWorthless, where that copy went. Both paths that recapture route through it, so
+// that half cannot drift apart.
 //
 // **Refusing here destroys the copy unless something else holds it**, which is the
 // asymmetry that makes this guard different from the two siblings it shares a
@@ -1011,10 +1008,8 @@ func liveValuesCredential(tool string, values []artifact.Value) ([]byte, freshne
 // `run -s` (measured 2026-08-07), which is the same defect one guard over from the one
 // that commit was fixing.
 //
-// kind says whether the copy being declined is worth keeping: declinedWorthless for a
-// tombstone or a copy the later one invalidated, declinedOlder for one that may still
-// refresh, declinedOneAccount where kae simply cannot order them. A caller that
-// overwrites the live store owes the last two somewhere to survive.
+// kind means nothing without a reason. A caller that overwrites the live store owes any
+// kind but declinedWorthless somewhere to survive.
 // accountName names the account in the reason rather than acc.Name: account.toml's
 // recorded name and the name the caller resolved the snapshot under are not
 // guaranteed to agree, and it is the caller's name the user typed.

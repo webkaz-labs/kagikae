@@ -1315,6 +1315,11 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		}
 		for _, d := range declined {
 			warnRecaptureDeclined(d.plan.Tool, d.plan.Account, d.why, preID, declinedByRun, d.kind)
+			// The backup records the active account, which the run did not change.
+			if active := st.Active[d.plan.Tool]; d.kind == declinedOlder && preID != "" && active != "" && active != d.plan.Account {
+				infof("after that rollback, the live %s login is %s/%s's while kae still records %s/%s as the active account",
+					d.plan.Tool, d.plan.Tool, d.plan.Account, d.plan.Tool, active)
+			}
 		}
 	}
 

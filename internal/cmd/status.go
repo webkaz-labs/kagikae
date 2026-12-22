@@ -478,9 +478,7 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, unus
 	if len(needLogin) > 0 || len(unused) > 0 && len(rows) > 0 {
 		fmt.Println()
 	}
-	for _, account := range needLogin {
-		reportMessage(claudeManagedLoginNote(account))
-	}
+	printClaudeManagedLoginNote(needLogin)
 	if len(unused) > 0 {
 		reportf("Tools not in use: %s; to show them, run: kae status --full", l10n.List(unused))
 	}

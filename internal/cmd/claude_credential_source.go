@@ -16,6 +16,7 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -146,39 +147,48 @@ func (app *App) claudeManagedLoginMissingHere(exit int, account string) *cmdErro
 	return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
 }
 
+// claudeSwitchNeedsManagedLogin reports whether kae use claude refuses an account
+// without a managed login and the re-login that enrolls one can run here: Claude is
+// enabled, the platform has managed logins, and the environment does not block it.
+func (app *App) claudeSwitchNeedsManagedLogin() bool {
+	return slices.Contains(app.enabledTools(), constants.ToolClaude) &&
+		app.claudeManagedLoginPlatform() && app.claudeManagedReloginAvailable()
+}
+
 // claudeAccountsWithoutManagedLogin is the part of accounts a claude switch would
-// refuse for want of a managed login (claudeManagedLoginRequiredHere), in order. It
-// is empty where that refusal cannot happen or its re-login cannot run: Claude is
-// disabled, a platform without managed logins, or an environment that blocks the
-// managed re-login. An account whose selection cannot be read is left to the commands
-// that report why. It reads kae's own directories only.
+// refuse for want of a managed login (claudeManagedLoginRequiredHere) and
+// kae relogin claude would give one, in order. Left out are an account whose
+// selection cannot be read, which the commands that use it report, and one whose
+// capture names no identity, which that re-login refuses. It starts no program, but
+// for an old capture reads the saved identity from the secret backend.
 func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts []string) []string {
-	if len(accounts) == 0 || !slices.Contains(app.enabledTools(), constants.ToolClaude) ||
-		!app.claudeManagedLoginPlatform() || !app.claudeManagedReloginAvailable() {
+	if len(accounts) == 0 || !app.claudeSwitchNeedsManagedLogin() {
 		return nil
 	}
 	var missing []string
 	for _, account := range accounts {
 		_, _, err := app.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
 		var refusal *cmdError
-		if errors.As(err, &refusal) && refusal.reason == constants.ReloginReasonManagedLoginRequired {
+		if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonManagedLoginRequired {
+			continue
+		}
+		if identity, _ := app.savedClaudeIdentity(ctx, account, claudeIdentityWithBackend); identity != "" {
 			missing = append(missing, account)
 		}
 	}
 	return missing
 }
 
-// claudeManagedLoginNote says ahead of the switch what claudeManagedLoginRequired
-// would refuse it for.
-func claudeManagedLoginNote(account string) message {
-	return msgf("claude/%s has no managed login yet, and kae use claude %s needs one; %s", account, account, claudeReloginGuide(account))
-}
-
-// printClaudeManagedLoginNotes prints claudeManagedLoginNote for each account that
-// needs it. JSON reports carry no such line: doctor's managed_login_missing does.
-func (app *App) printClaudeManagedLoginNotes(ctx context.Context, accounts []string) {
-	for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, accounts) {
-		reportMessage(claudeManagedLoginNote(account))
+// printClaudeManagedLoginNote says ahead of the switch what claudeManagedLoginRequired
+// would refuse it for, and lists the re-login of each account. JSON reports carry no
+// such line: doctor's managed_login_missing does.
+func printClaudeManagedLoginNote(accounts []string) {
+	if len(accounts) == 0 {
+		return
+	}
+	reportf("kae use cannot switch to a Claude account without a managed login; to sign in, run:")
+	for _, account := range accounts {
+		fmt.Println("  " + claudeReloginCommand(account))
 	}
 }
 
@@ -192,7 +202,7 @@ func (app *App) claudeManagedLoginChecks(ctx context.Context, toolFilter string)
 	for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, app.registeredClaudeAccounts()) {
 		checks = append(checks, adapter.Check{
 			Tool: constants.ToolClaude, Code: constants.CheckManagedLoginMissing, Status: constants.StatusWarn,
-			Message: claudeManagedLoginNote(account), ReloginCommand: claudeReloginArgv(account),
+			Message: l10n.Of(claudeManagedLoginMissing(constants.ExitUnsafeRefused, account)), ReloginCommand: claudeReloginArgv(account),
 		})
 	}
 	return checks

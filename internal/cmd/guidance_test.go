@@ -12,6 +12,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -235,11 +236,19 @@ func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
 // switching names the re-login of the accounts that lack one, and of no other
 // account; JSON listings keep their shape.
 func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
-	const need = "run: kae relogin claude side"
+	const need = "kae relogin claude side"
 	ctx, text, asJSON := t.Context(), commonOpts{Format: formatText}, commonOpts{Format: formatJSON}
 	newApp := func(managed bool) *App {
 		app := testApp(t, nil)
 		captureClaudeManaged(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+		// The re-login refuses a capture without an identity, so none names it.
+		seedClaudeOAuth(t, app, claudeOAuthPayload(sideToken, app.Now().AddDate(0, 0, 30)))
+		if err := os.Remove(filepath.Join(app.Env.Home, ".claude.json")); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := captureStdout(t, func() int { return runCapture(ctx, app, text, constants.ToolClaude, "alt") }); code != constants.ExitOK {
+			t.Fatalf("capture without an identity: %s", out)
+		}
 		captureClaudeAt(t, app, "side", sideToken, app.Now().AddDate(0, 0, 30))
 		writeFile(t, app.ConfigPath, "version = 1\n")
 		app.assumeManagedLogins = managed
@@ -254,20 +263,38 @@ func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
 	}
 	for name, run := range surfaces {
 		_, out := captureStdout(t, func() int { return run(newApp(true), text) })
-		want := need
-		if name == "init" {
-			want = "  kae relogin claude side "
-		}
-		if !strings.Contains(out, want) || strings.Contains(out, "kae relogin claude main") {
+		if !strings.Contains(out, need) || strings.Contains(out, "kae relogin claude main") || strings.Contains(out, "kae relogin claude alt") {
 			t.Errorf("%s must name the re-login of claude/side alone:\n%s", name, out)
 		}
 		_, out = captureStdout(t, func() int { return run(newApp(false), text) })
-		if strings.Contains(out, "managed login yet") || strings.Contains(out, "sign in once more") {
+		if strings.Contains(out, "a managed login") || strings.Contains(out, "sign in once more") {
 			t.Errorf("%s names a managed login where kae enrolls none:\n%s", name, out)
 		}
 		_, out = captureStdout(t, func() int { return run(newApp(true), asJSON) })
-		if found := strings.Contains(out, "managed_login_missing"); found != (name == "doctor") || name != "doctor" && strings.Contains(out, "managed login yet") {
+		if found := strings.Contains(out, "managed_login_missing"); found != (name == "doctor") || name != "doctor" && strings.Contains(out, "a managed login") {
 			t.Errorf("%s --json: %s", name, out)
+		}
+	}
+}
+
+// Before any account, kae init names the managed re-login only where it can run.
+func TestInitNamesTheManagedReloginWhereItCanRun(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     map[string]string
+		enabled bool
+		want    bool
+	}{
+		{"managed logins", nil, true, true},
+		{"claude disabled", nil, false, false},
+		{"an override in the environment", map[string]string{"ANTHROPIC_API_KEY": "sk-test"}, true, false},
+	} {
+		app := testApp(t, tc.env)
+		assumeClaudeManagedLogins(app)
+		app.Config.Tools = map[string]config.Tool{constants.ToolClaude: {Enabled: &tc.enabled}}
+		_, out := captureStdout(t, func() int { return runInit(t.Context(), app, commonOpts{Format: formatText}) })
+		if strings.Contains(out, "kae relogin claude <account>") != tc.want {
+			t.Errorf("%s: want the re-login %v:\n%s", tc.name, tc.want, out)
 		}
 	}
 }
@@ -285,7 +312,7 @@ func TestAddLoginNamesTheManagedReloginItStillNeeds(t *testing.T) {
 		return runLogin(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
 	})
 	mustExit(t, constants.ExitOK, code, out)
-	if !strings.Contains(out, "Captured claude/side (now active)\nclaude/side has no managed login yet") {
+	if !strings.Contains(out, "Captured claude/side (now active)\nkae use cannot switch to a Claude account without a managed login; to sign in, run:\n  kae relogin claude side\n") {
 		t.Fatalf("result: %s", out)
 	}
 }

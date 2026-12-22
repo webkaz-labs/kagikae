@@ -86,7 +86,7 @@ func runInit(ctx context.Context, app *App, opts commonOpts) int {
 	reportf("  kae doctor                             # check the environment")
 	reportf("  kae add --no-login <tool> <account>    # snapshot the current login")
 	if registered := app.registeredClaudeAccounts(); len(registered) == 0 {
-		if app.claudeManagedLoginPlatform() {
+		if app.claudeSwitchNeedsManagedLogin() {
 			reportf("  kae relogin claude <account>           # after kae add: sign in once more so kae can switch to it")
 		}
 	} else {

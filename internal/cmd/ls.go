@@ -457,7 +457,7 @@ func printAccountItems(ctx context.Context, app *App, items []accountItem, addHi
 			}
 		}
 	}
-	app.printClaudeManagedLoginNotes(ctx, claudeAccountsOf(items))
+	printClaudeManagedLoginNote(app.claudeAccountsWithoutManagedLogin(ctx, claudeAccountsOf(items)))
 	// The estimate uses the local identity record. A named account hint
 	// requires matching the grant.
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {

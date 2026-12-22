@@ -2036,9 +2036,10 @@ unreadable path, dangling symlink or non-regular file fails instead of reporting
 successful setup. A readable symlink to valid configuration is retained.
 Initialization creates missing kae directories and initial configuration; it
 does not register accounts or select credentials. The text output ends with the
-next steps. Where Claude switches use managed logins they include
+next steps. Where Claude switches use managed logins and that re-login can run
+(`managed_login_missing`, § kae doctor --json), they include
 `kae relogin claude <account>`: once in that form while no Claude account is
-registered, then one line for each registered account that has no managed login.
+registered, then one line for each registered account the check would name.
 
 ## kae edit Semantics
 
@@ -8238,9 +8239,11 @@ Credential-health checks (warn-level):
 - `managed_login_missing`: a registered Claude account that `kae use claude` would
   refuse with `managed_login_required` (§ kae use Semantics). Warn once per account,
   with `relogin_command`; honor the tool filter. Only where kae enrolls managed
-  logins and its managed re-login can run. Offline; needs no secret backend. The text
-  output of `kae add` for the account just registered, `kae ls` and `kae status`
-  prints the same line, and their JSON does not carry it.
+  logins and its managed re-login can run, and not for a capture that records no
+  account identity, which that re-login refuses. Offline; reads the secret backend only
+  for the identity of an old capture. The text output of `kae add` for the account just
+  registered, `kae ls` and `kae status` gives the reason once and lists the re-login of
+  each such account; their JSON does not carry it.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,

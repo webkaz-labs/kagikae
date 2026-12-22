@@ -201,7 +201,7 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 	// under it as a switch's does.
 	reportMessage(result)
 	if tool == constants.ToolClaude && captured != "" {
-		app.printClaudeManagedLoginNotes(ctx, []string{captured})
+		printClaudeManagedLoginNote(app.claudeAccountsWithoutManagedLogin(ctx, []string{captured}))
 	}
 	slot.printDone(true)
 	return code

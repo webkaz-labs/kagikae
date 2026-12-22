@@ -336,9 +336,10 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	// Before the Chrome profile, which needs the identity too and whose setup would
-	// not supply it.
+	// not supply it. A scheduled renewal has nobody to show the capture to and keeps
+	// its own identity checks.
 	if scheduled == nil {
-		if err := app.checkClaudeReloginIdentity(ctx, name); err != nil {
+		if err := app.checkClaudeIdentityRecorded(ctx, name); err != nil {
 			return err
 		}
 	}

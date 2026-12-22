@@ -104,12 +104,12 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 		if saved && read == claudeIdentityRecorded {
 			return nil
 		}
-		if recorded, err := app.claudeCaptureRecordsIdentity(ctx, account); err != nil || recorded {
-			_, remedy := app.claudeRecaptureRemedy(account)
-			return errf(constants.ExitUnsafeRefused, "kae could not read the account identity saved for claude/%s to compare its managed Claude login with; run the command again, and if it still fails, capture the account again: %s", account, remedy).
-				withReason(constants.RunAuthUnverified)
+		if err := app.checkClaudeIdentityRecorded(ctx, account); err != nil {
+			return err
 		}
-		return app.claudeIdentityUnrecorded(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonOwnershipUnverified)
+		_, remedy := app.claudeRecaptureRemedy(account)
+		return errf(constants.ExitUnsafeRefused, "kae could not read the account identity saved for claude/%s to compare its managed Claude login with; run the command again, and if it still fails, capture the account again: %s", account, remedy).
+			withReason(constants.RunAuthUnverified)
 	}
 	if actual != expected {
 		return claudeLoginOfAnotherAccount(account)
@@ -180,10 +180,9 @@ func claudeRecordHasIdentity(record account.Account) bool {
 	return record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present
 }
 
-// checkClaudeReloginIdentity refuses the managed re-login of an account whose capture
-// records no identity to compare the new login with. A record it cannot read is left to
-// the re-login's own checks.
-func (app *App) checkClaudeReloginIdentity(ctx context.Context, account string) error {
+// checkClaudeIdentityRecorded refuses to compare a managed login with an account whose
+// capture is known to record no identity. A record it cannot read is left to the caller.
+func (app *App) checkClaudeIdentityRecorded(ctx context.Context, account string) error {
 	if recorded, err := app.claudeCaptureRecordsIdentity(ctx, account); err != nil || recorded {
 		return nil
 	}

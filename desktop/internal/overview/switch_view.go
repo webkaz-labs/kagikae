@@ -75,6 +75,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
 				a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
 			})
+			a.switchReloginView(c, plan, &a.managementFocusTarget)
 		} else {
 			if target.Mode == switchIsolated || movesClaudeConversations(target) {
 				a.switchImpactView(c, target)
@@ -340,6 +341,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			if isCodexTurnRefusal(result.ErrorCode) {
 				a.switchTurnRefusalView(c, result, statusFocus)
 			}
+			a.switchReloginView(c, result, statusFocus)
 			return
 		}
 		switch {
@@ -558,6 +560,56 @@ func (a *App) switchReasonView(c *ui.Context, code, account string) {
 		reason = a.text("switchReasonReport") + reason
 	}
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
+}
+
+const switchReloginKey = "switch-relogin"
+
+// switchReloginView offers the re-login that a switch stopped for a missing
+// managed login needs: the command to copy and the account's re-login in the
+// app. management is Management's focus target, nil in Overview.
+func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, management *string) {
+	if outcome.ErrorCode != switchManagedLoginRequired {
+		return
+	}
+	key := outcome.Target.Tool + "/" + outcome.Target.Account
+	i := slices.IndexFunc(a.Accounts, func(row Account) bool { return row.key() == key })
+	command, available := outcome.ReloginCommand, false
+	if i >= 0 {
+		available = a.reloginGuideAvailable(a.Accounts[i])
+		if command == "" {
+			command = claudeReloginCommand(a.Accounts[i])
+		}
+	}
+	a.commandCardView(c.Key("switch-relogin-card"), commandCard{
+		hint: a.text("switchReloginHint"), command: command,
+		actions: func() {
+			focus := management
+			if focus == nil {
+				focus = &a.focusTarget
+			}
+			actionButton(c.Key(switchReloginKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
+				FocusBind(focus, switchReloginKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+				if management != nil {
+					a.enterReloginGuide(key, reloginFromManagement)
+					return
+				}
+				// The guide opens on a listed account, which a filter can hide.
+				a.revealOverviewAccount(key)
+				a.openReloginGuide(key, ui.Rect{})
+			})
+		},
+	})
+}
+
+// switchReloginShown reports an open Overview switch panel that offers the
+// re-login of key.
+func (a *App) switchReloginShown(key string) bool {
+	shown := a.switchResult
+	if a.quickSwitchTarget != nil {
+		shown = a.switchPlan
+	}
+	return a.quickSwitchOpen && !a.switchApplying && shown != nil && shown.ErrorCode == switchManagedLoginRequired &&
+		shown.Target.Tool+"/"+shown.Target.Account == key
 }
 
 // switchTurnRefusalView explains a Codex switch stopped at its turn check and

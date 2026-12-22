@@ -717,7 +717,8 @@ func copyCommand(c *ui.Context, command string, feedback *string, copied, failed
 }
 
 // commandCard offers a command to run in a terminal: an optional heading, a
-// hint, the command and its copy button, then any further actions beside it.
+// hint, the command and its copy button (left out without a command), then any
+// further actions beside it.
 type commandCard struct {
 	heading, hint, command string
 	// primary marks the copy as the panel's main action.
@@ -741,20 +742,24 @@ func (a *App) commandCardView(c *ui.Context, card commandCard) {
 		if card.hint != "" {
 			ui.Text(c, card.hint).FillWidth().FontSize(t.Rem(.8))
 		}
-		ui.Text(c, card.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+		if card.command != "" {
+			ui.Text(c, card.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+		}
 		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-			label := a.text("reloginCommandCopy")
-			var button ui.Element
-			if card.primary {
-				button = ui.PrimaryButton(c.Key("copy-command"), label)
-			} else {
-				button = actionButton(c.Key("copy-command"), "copy", label, true)
+			if card.command != "" {
+				label := a.text("reloginCommandCopy")
+				var button ui.Element
+				if card.primary {
+					button = ui.PrimaryButton(c.Key("copy-command"), label)
+				} else {
+					button = actionButton(c.Key("copy-command"), "copy", label, true)
+				}
+				if card.focus != nil {
+					button.FocusBind(card.focus, card.focusKey)
+				}
+				button.HandleInput(ignoreRepeatedActivation).
+					OnClick(func() { copyCommand(c, card.command, feedback, "commandCopied", "commandCopyFailed") })
 			}
-			if card.focus != nil {
-				button.FocusBind(card.focus, card.focusKey)
-			}
-			button.HandleInput(ignoreRepeatedActivation).
-				OnClick(func() { copyCommand(c, card.command, feedback, "commandCopied", "commandCopyFailed") })
 			if card.actions != nil {
 				card.actions()
 			}

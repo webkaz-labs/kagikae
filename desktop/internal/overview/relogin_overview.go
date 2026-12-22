@@ -81,7 +81,14 @@ func (a *App) closeInlineRelogin() {
 		a.inlineReloginKey = ""
 		a.inlineReloginAnchor = ui.Rect{}
 		a.discardBrowserReloginReview(true)
-		a.focusTarget = a.reloginGuideFocus(key)
+		switch {
+		case a.switchReloginShown(key):
+			a.focusTarget = switchReloginKey
+		case a.quickSwitchOpen:
+			a.focusTarget = quickSwitchBackKey
+		default:
+			a.focusTarget = a.reloginGuideFocus(key)
+		}
 	}
 }
 

@@ -123,6 +123,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					ui.Text(c, a.text("switchPreviewFailed")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 					if plan.Target == target {
 						a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
+						a.switchReloginView(c, plan, nil)
 					}
 				}
 				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).

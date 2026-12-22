@@ -124,15 +124,15 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 // readProfile reads the selected generation's profile and requires it to name
 // the saved account's user and organization.
 func (managed *claudeManagedCredential) readProfile(ctx context.Context, app *App, account string) error {
-	unverified := app.claudeRunLoginError(constants.RunAuthUnverified, account)
+	unverified := func() error { return app.claudeRunLoginError(constants.RunAuthUnverified, account) }
 	data, _, err := readClaudeGenerationConfig(ctx, &managed.generation)
 	if err != nil {
-		return unverified
+		return unverified()
 	}
 	profile, found, err := patch.GetPointerJSONC(data, "/oauthAccount")
 	identity := claudeadapter.ParseOAuthAccountIdentity(profile)
 	if err != nil || !found || identity.User == "" || identity.Organization == "" {
-		return unverified
+		return unverified()
 	}
 	if identity.Digest != managed.expected {
 		return credentialUnconfirmed(constants.ToolClaude, account)

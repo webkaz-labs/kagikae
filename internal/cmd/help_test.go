@@ -55,14 +55,15 @@ func TestHelpRequestScope(t *testing.T) {
 		return captureBoth(t, func() int { return root(args, testNewApp) })
 	}
 	_, watch, _ := run("quota", "watch", "--json", "--help")
-	if !strings.Contains(watch, "kae quota watch --local-only") || strings.Contains(watch, "kae quota list") {
+	if !strings.Contains(watch, "kae quota watch --local-only") || strings.Contains(watch, "kae quota list") ||
+		!strings.Contains(watch, "\nFlags of kae quota, all subcommands together:\n") {
 		t.Errorf("quota watch --help must show watch alone:\n%s", watch)
 	}
 	if _, set, _ := run("env", "set", "-h"); !strings.Contains(set, "kae env set|unset|list ...") || strings.Contains(set, "kae env unset claude") {
 		t.Errorf("env set -h:\n%s", set)
 	}
 	// The second word of relogin is an account's tool, not a subcommand.
-	if _, relogin, _ := run("relogin", "codex", "--help"); !strings.Contains(relogin, "kae relogin [<tool>] ") {
+	if _, relogin, _ := run("relogin", "codex", "--help"); !strings.Contains(relogin, "kae relogin [<tool>] ") || !strings.Contains(relogin, "\nFlags:\n") {
 		t.Errorf("relogin codex --help must keep every form:\n%s", relogin)
 	}
 	if code, out, _ := run("--json", "--help"); code != constants.ExitOK || out != helpGolden(t) {

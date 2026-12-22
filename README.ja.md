@@ -252,7 +252,7 @@ macOS のみで、ソースから導入します（[インストール](#イン�
 | `kae completion <shell>` | シェル補完を出力する、または `--install` で登録する。 |
 | `kae mise init` | プロジェクトの mise タスクと補完を生成する。 |
 | `kae uninstall` | kae の連携と、記録があれば実行ファイルを削除する。 |
-| `kae help [<command>]` | すべてのコマンド、または 1 つのコマンドの書式、例、フラグを表示する（`kae <command> --help` も同じ）。 |
+| `kae help [<command> [<subcommand>]]` | すべてのコマンド、または 1 つのコマンドの書式、例、フラグを表示する（`kae <command> --help` も同じ）。 |
 | `kae version`（`kae -v`） | CLI のバージョンを表示する。 |
 
 結果を返すコマンドは `--json` に対応します。補完スクリプト、対話の手順、子プロセスの出力は

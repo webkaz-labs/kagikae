@@ -264,7 +264,7 @@ prerequisites and updates.
 | `kae completion <shell>` | Print or `--install` shell completion. |
 | `kae mise init` | Generate mise tasks / completion for a project. |
 | `kae uninstall` | Remove kae's integrations and, when recorded, its binary. |
-| `kae help [<command>]` | Every command, or one command's lines, examples and flags (also `kae <command> --help`). |
+| `kae help [<command> [<subcommand>]]` | Every command, or one command's lines, examples and flags (also `kae <command> --help`). |
 | `kae version` (`kae -v`) | Print the CLI version. |
 
 Commands that return reports support `--json`; completion scripts, interactive

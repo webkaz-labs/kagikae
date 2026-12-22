@@ -489,7 +489,8 @@ const helpUsage = `Usage:
                                        completion alone, for a completion file)
   kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
-  kae help [<command>] | --help | -h   this list, or one command's lines, examples
+  kae help [<command> [<subcommand>]] | --help | -h
+                                      this list, or one command's lines, examples
                                        and flags (same as kae <command> --help)
 `
 

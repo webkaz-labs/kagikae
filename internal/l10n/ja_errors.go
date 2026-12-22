@@ -434,7 +434,7 @@ var jaErrors = map[string]string{
 	"Claude did not report its sign-in status in time":                                                                                        "Claude が時間内にログイン状態を返しませんでした",
 	"claude/%s has no usable saved login; the command was not started; %s":                                                                    "claude/%s に使用できる保存済みログインがないため、起動しませんでした。%s",
 	"the saved login of claude/%s has expired; the command was not started; %s":                                                               "claude/%s の保存済みログインは期限切れのため、起動しませんでした。%s",
-	"kae cannot verify the saved login of claude/%s; the command was not started; run it again, and if it still fails: %s":                    "claude/%s の保存済みログインを確認できないため、起動しませんでした。もう一度実行し、それでも失敗する場合は次の手順に従ってください。%s",
+	"kae cannot verify the saved login of claude/%s; the command was not started; run it again, and if it still fails: %s":                    "claude/%s の保存済みログインを確認できないため、起動しませんでした。もう一度実行し、それでも失敗する場合は再ログインしてください。%s",
 	"Claude did not report the sign-in status of claude/%s in time; the command was not started; run it again":                                "Claude が時間内に claude/%s のログイン状態を返さなかったため、起動しませんでした。もう一度実行してください",
 	"cannot locate the shared Claude configuration":                                                                                           "共有元の Claude 設定が見つかりません",
 	"cannot read unambiguous shared Claude configuration":                                                                                     "共有元の Claude 設定を特定して読み取れません",

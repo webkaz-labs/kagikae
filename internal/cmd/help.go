@@ -115,7 +115,7 @@ func printCommandHelp(w io.Writer, command, sub string) bool {
 	if canon, ok := commandAliases[command]; ok {
 		command = canon
 	}
-	heading, lines := commandUsage(l10n.Sprintf(helpUsage), command, sub)
+	heading, lines, narrowed := commandUsage(l10n.Sprintf(helpUsage), command, sub)
 	if len(lines) == 0 {
 		return false
 	}
@@ -124,15 +124,21 @@ func printCommandHelp(w io.Writer, command, sub string) bool {
 	if examples := examplesFor(command, sub); len(examples) > 0 {
 		fmt.Fprintf(w, "\n%s\n  %s\n", l10n.Sprintf("Examples:"), strings.Join(examples, "\n  "))
 	}
-	fmt.Fprintf(w, "\n%s\n", l10n.Sprintf("Flags:"))
+	flags := l10n.Sprintf("Flags:")
+	if narrowed {
+		// The group has one parser, so these are not the subcommand's own.
+		flags = l10n.Sprintf("Flags of kae %s, all subcommands together:", command)
+	}
+	fmt.Fprintf(w, "\n%s\n", flags)
 	printFlagList(w, snapshotFlags(flagSetFor(command)))
 	return true
 }
 
 // commandUsage returns the heading of usage and the lines of command: every
 // synopsis that starts with it, each with the description below it. When the
-// command's second word is always a subcommand, sub keeps the synopses naming it.
-func commandUsage(usage, command, sub string) (heading string, lines []string) {
+// command's second word is always a subcommand, sub keeps the synopses naming it and
+// narrowed is true.
+func commandUsage(usage, command, sub string) (heading string, lines []string, narrowed bool) {
 	all := strings.Split(strings.TrimRight(usage, "\n"), "\n")
 	type synopsis struct {
 		subs  []string
@@ -158,12 +164,13 @@ func commandUsage(usage, command, sub string) (heading string, lines []string) {
 			last.lines = append(last.lines, line)
 		}
 	}
+	narrowed = grouped && named
 	for _, s := range found {
-		if !grouped || !named || slices.Contains(s.subs, sub) {
+		if !narrowed || slices.Contains(s.subs, sub) {
 			lines = append(lines, s.lines...)
 		}
 	}
-	return all[0], lines
+	return all[0], lines, narrowed
 }
 
 // examplesFor returns the examples of command, or only those of sub when it has any.

@@ -2246,8 +2246,9 @@ which record it is. What it names next depends on that record:
   captures the account again, which writes both. `kae account rm` and a capture without a
   login would delete the saved login and then save the two together under the name.
 
-When none of them decides, the capture proceeds. The comparison reads no further credential; with no live identity
-record it reads the saved one, once, to see that the snapshot records none.
+When none of them decides, the capture proceeds. The comparison reads no further
+credential; with no live identity record it reads the saved one, once, to see that the
+snapshot records none.
 
 An auto-detected name takes the email's local part, so two accounts can land on one name;
 the second is refused by these checks. With no live credential at all, the capture fails

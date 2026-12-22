@@ -120,6 +120,17 @@ func TestDoctorReportsSecretOrphan(t *testing.T) {
 	if !strings.Contains(msg, "ghost") || !strings.Contains(msg, "kae account rm") {
 		t.Fatalf("orphan message should name the account and kae account rm: %q", msg)
 	}
+
+	// A record that cannot be read is to correct, not to remove.
+	record := filepath.Join(app.Paths.AccountDir("claude", "ghost"), "account.toml")
+	writeFile(t, record, "x\n")
+	report = buildDoctor(ctx, app, "claude", doctorOptIns{})
+	if msg, ok := findCheck(report, constants.CheckSecretOrphan); ok {
+		t.Fatalf("an unreadable record must not make an orphan: %q", msg)
+	}
+	if msg, _ := findCheck(report, "account_unreadable"); !strings.Contains(msg, app.displayPath(record)) || strings.Contains(msg, "account rm") {
+		t.Fatalf("the finding must name the record to correct: %q", msg)
+	}
 }
 
 // The mirror of the orphan check: a snapshot declaring a payload the backend does

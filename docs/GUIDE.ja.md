@@ -34,6 +34,10 @@ kae status
 kae ls
 ```
 
+コマンドの書式と例とフラグは、`kae help <command>` か `kae <command> --help` で確かめられます。
+有効なツールにアカウントが 1 つも無い間、`kae` は最後に次の手順（`kae init` と `kae add <tool>`）を出します。
+`kae`、`kae status` とツールを指定しない `kae doctor` の文字の出力は、アカウントも kae が使えるログインも無いツールを省き、省いたツールの名前と表示のしかたを 1 行で示します。ログインを読み取れなかったツールは省きません。`kae doctor` は、省いたツールでも、認証を上書きする環境変数と認証ファイルの権限の警告を表示します。すべてのツールは `kae status --full`、1 つのツールの検査は `kae doctor <tool>` で表示します。`--json` は省きません。
+
 `kae use`、`kae rollback`、`kae run -s` は、別の kae が同じツールを使っているあいだは最長 5 秒、状態を記録しているあいだは最長 2 秒待ってから続けます。
 それでも空かなければ、終了コード 4（`lock_busy`）で止まります。
 ツールが空かないときは、ログインの途中か、`kae run -s` が開いたままの可能性があります。それを終えてから、同じコマンドを実行してください。
@@ -59,6 +63,7 @@ Claude Code は会話を始めたアカウントと組織に結び付けます�
 macOS では、`kae use claude <account>` は、保存済みのログインをグローバルのログインへ写しません。通常の Claude が読む `~/.claude/settings.json` の `env` に、そのアカウントの管理ログインを指す値を書き、`~/.claude.json` のアカウント情報を切り替えます。
 開いている会話も、次の送信からその管理ログインを使います。
 管理ログインが無いアカウントへは切り替えず、終了コード 10（`managed_login_required`）で止まり、`kae relogin claude <account>` を案内します。
+`kae add` の結果、`kae ls`、`kae status`、`kae doctor`（`managed_login_missing`）、`kae init` の次の手順も、管理ログインが無いアカウントだけに同じコマンドを出します。
 切り替えの前に、その管理ログインの認証情報が誰のものかを 1 回だけ読んで確かめます（`kae run -s` と `kae run claude <account>` も同じです）。別のアカウントのものと確定したときだけ、終了コード 10（`ownership_mismatch`）で止まり、`kae relogin claude <account>` を案内します。読めないときや 3 秒で終わらないときは、警告を 1 回出して続けます（切り替えの `--json` では claude の結果の `warnings` にも入ります）。`--dry-run`、`kae rollback`、人の操作なしに走る `kae use --auto`（mise の enter フック）は確かめず、この警告も出しません。`kae relogin claude <account>` の直後に通常の端末を移すときも、確かめたばかりなので読み直しません。
 切り替え先の管理ログインがもう使えないと kae が記録しているとき（`kae ls` に「無効」と出る状態）は、切り替えは止めず、`--dry-run` でも再ログインのコマンドを警告で示します。
 管理ログインを登録できるのは macOS の再ログインだけです。Linux など macOS 以外では、`kae use claude <account>`（`--dry-run` も含みます）と Claude を含むプロファイルの切り替えは、保存済みのログインを `~/.claude/.credentials.json` と `~/.claude.json` へ写します。管理ログインは要らず、ユーザー設定に参照を書きません。管理ログインが要る操作（管理ログインを使う固定など）は `managed_login_required` で止まり、管理ログインを登録できるのは macOS だけだと示します。この節の参照についての説明は macOS のものです。
@@ -517,7 +522,9 @@ Code Mode の注意書きなど、通常の Claude で答えた画面の案内�
 引き継ぐ名前の形は [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch が持ちます。
 `--no-prompt` を付けると、保存済みログインや作業先の信頼を確認できない場合は
 起動前に終了します。`--json` の `reason` で、再ログインと初期設定のどちらが
-必要かを区別できます。`--exec` では同じ PID で Claude に置き換わります。
+必要かを区別できます。ログインで止まったときの文と `relogin_command` は、アカウント名と再ログインの
+コマンドを示します。Claude がログイン状態を時間内に返さなかったときは再ログインを示さないので、
+もう一度実行してください。`--exec` では同じ PID で Claude に置き換わります。
 起動した Claude だけに権限設定を渡すには、`-- claude --settings <JSON またはファイル>`
 を使います。JSON の最上位に `permissions` を置き、その中に
 `allow`、`ask`、`deny`、`denyInsteadOfPrompting` を指定できます。
@@ -1030,6 +1037,8 @@ Claude のログインを kae が自動で元に戻すことはありません�
 | Claude 以外で、グローバルで有効なアカウントに再ログインしたい | 固定したディレクトリの外で、対応ツールの `kae relogin <tool>`（新しいログインをそのまま使います） |
 | Claude 以外で、グローバルで有効でない保存済みアカウントに再ログインしたい | 対応ツールで `kae add --restore <tool> <account>`（ログインの後、有効なアカウントのログインに戻します。有効なアカウントには使えません） |
 | 固定ディレクトリのアカウントに再ログインしたい | その場所で `kae status` を確認し、対応する `kae relogin <tool>`。Claude の参照先が管理ログインのディレクトリでは、`kae relogin claude <account> --scope shared-config` と同じく管理ログインを更新します |
+| 「固定していた元の認証情報の対応を確認できません」で再ログインが止まる | 表示されたディレクトリで `kae pin <profile>` を実行して、固定を書き直します。`-i` か `-t` を付けて固定していた場合は同じものを付けます。アカウントはプロファイルのものに戻るので、`kae pin <tool> <account>` で変えていた場合は、その後でもう一度実行します。`kae pin <tool> <account>` だけでは直りません |
+| Claude のユーザー設定がリンクで止まる | `~/.claude/settings.json` のリンクを、リンク先のファイルのコピーに置き換えてから再実行します。kae はリンク先へ書き込みません |
 | 管理ログインを使うアカウントの名前を変えたい | `kae account rename claude <old> <new>`。管理ログインは元の名前の場所に残り、固定ディレクトリは引き続きそれを使います。`kae relogin claude <new> --scope shared-config`、管理ログインを参照する固定ディレクトリでの `kae relogin`、またはスケジュールされたブラウザ更新で新しい名前の管理ログインができると移ります（`--renew-managed` はその場で更新し、移しません）。それまで起動・使用量・期限の確認も元の場所の管理ログインを使い、元の名前では保存できません。`kae add claude <old>` はバックアップとブラウザのログインの前に止まります（終了コードは [CLI.md](CLI.md) の `kae account rename`） |
 | macOS で `kae doctor` が Claude の `plaintext_fallback` を報告した | 表の下の「Claude の平文の認証ファイル」の手順に従います |
 | kae にログイン機能がないツール | 公式ツールでログインし、対象ストアと本人のアカウントを確認して `--no-login` で保存 |

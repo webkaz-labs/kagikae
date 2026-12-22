@@ -595,7 +595,7 @@ func TestClaudeManagedCredentialReadProfile(t *testing.T) {
 		generation: base, dir: base.path,
 		expected: claude.OAuthIdentityDigest([]byte(claudeOAuthAccount("main-uuid", "main-uuid@example.com"))),
 	}
-	if err := managed.readProfile(t.Context(), "main"); exitOf(err) != constants.ExitUnsafeRefused {
+	if err := managed.readProfile(t.Context(), app, "main"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("readProfile = %v, want exit %d", err, constants.ExitUnsafeRefused)
 	}
 	if managed.profile != nil {

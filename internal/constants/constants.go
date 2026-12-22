@@ -292,6 +292,7 @@ var checkCodes = []CheckCode{
 	CheckCredentialExpiring,
 	CheckCredentialSuperseded,
 	CheckSecretOrphan,
+	CheckAccountUnreadable,
 	CheckSecretMissing,
 	CheckCompanionMissing,
 	CheckCompanionBinary,
@@ -310,6 +311,7 @@ var checkCodes = []CheckCode{
 	CheckPlaintextFallback,
 	CheckKeychainInteraction,
 	CheckManagedBinding,
+	CheckManagedLoginMissing,
 	CheckClaudeAcknowledgement,
 	CheckCurrentLoginOtherAccount,
 	CheckChatGPTApp,
@@ -342,6 +344,9 @@ const (
 	// is exactly what invalidation does not move.
 	CheckCredentialSuperseded CheckCode = "credential_superseded"
 	CheckSecretOrphan         CheckCode = "secret_orphan"
+	// CheckAccountUnreadable: a stored secret item belongs to an account whose
+	// account.toml cannot be read, so whether it is an orphan is not known.
+	CheckAccountUnreadable CheckCode = "account_unreadable"
 	// CheckSecretMissing: the mirror of secret_orphan — a snapshot declares a
 	// stored payload the secret backend does not have, so applying that account
 	// cannot restore the artifact. Its own code because it needs no enumeration:
@@ -403,6 +408,9 @@ const (
 	// CheckManagedBinding: a binding on an account's managed Claude login names
 	// a generation that is no longer selected, or the account has none selected.
 	CheckManagedBinding CheckCode = "managed_binding"
+	// CheckManagedLoginMissing: a registered Claude account has no managed login
+	// yet, so a claude switch to it is refused until its re-login enrolls one.
+	CheckManagedLoginMissing CheckCode = "managed_login_missing"
 	// CheckClaudeAcknowledgement: the real home's Claude configuration holds a
 	// true top-level member that an account's shared-config configuration lacks:
 	// a notice acknowledgement the next launch adds, or a member kae does not

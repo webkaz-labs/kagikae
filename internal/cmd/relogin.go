@@ -303,15 +303,12 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude authentication overrides are set; start this browser login without them"))
 		}
 		capture, found, loadErr := account.Load(app.Paths.AccountDir(explicitTool, expectedAccount))
-		if loadErr != nil {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
-		}
-		if !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
-			return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", explicitTool, expectedAccount))
+		if loadErr != nil || !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
+			return finish(opts, app.errAccountRecord(explicitTool, expectedAccount, loadErr))
 		}
 		fragment, exists, err = readReloginBinding(ctx, absDir)
 		if err != nil {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+			return finish(opts, app.errBoundMappingUnconfirmed(absDir))
 		}
 		if (exists && requestedScope == constants.ReloginScopeGlobal) ||
 			(!exists && (requestedScope == constants.ReloginScopeDirectory || requestedScope == constants.ReloginScopeIsolated)) ||
@@ -353,7 +350,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			return finish(opts, err)
 		}
 		if owner == "" {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+			return finish(opts, app.errBoundMappingUnconfirmed(absDir))
 		}
 		// As on the named path: an interrupt cancels the login, so the
 		// candidate generation is discarded rather than published.
@@ -411,13 +408,13 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		defer releaseLocks(lifecycle)
 		capture, found, err := account.Load(app.Paths.AccountDir(tool, expectedAccount))
 		if err != nil || !found || capture.Tool != tool || capture.Name != expectedAccount {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+			return finish(opts, app.errAccountRecord(tool, expectedAccount, err))
 		}
 		current, _, err := readReloginBinding(ctx, absDir)
 		target, targetErr := app.reloginBoundTarget(absDir, tool, expectedAccount, current)
 		if err != nil || targetErr != nil || target.scope != constants.ReloginScopeDirectory ||
 			current.Mode != fragment.Mode || current.HomeDirs[tool] != dirs.Config || target.credDir != dirs.Cred {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+			return finish(opts, app.errBoundMappingUnconfirmed(absDir))
 		}
 		if dirs.Cred == "" && app.Env.IsSet(credentialEnvVar(tool)) {
 			return finish(opts, errf(constants.ExitUnsafeRefused,

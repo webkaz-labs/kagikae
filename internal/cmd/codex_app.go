@@ -46,7 +46,7 @@ const appUsage = "app open codex [<account>] | list [--light] | rm codex <accoun
 // cmdApp opens the ChatGPT app under a saved account beside the shared one
 // (docs/CLI.md § kae app Semantics).
 func cmdApp(ctx context.Context, args []string, newApp func(string) *App) int {
-	if asksForUsage(args) {
+	if len(args) == 0 {
 		return usageLine(appUsage)
 	}
 	action := args[0]
@@ -306,7 +306,7 @@ func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppO
 	}
 	// A case-insensitive volume finds main under Main too.
 	if !found || capture.Name != name {
-		return codexAppOpening{}, errUncapturedWithRemedy(constants.ToolCodex, name)
+		return codexAppOpening{}, app.errNoSnapshot(constants.ToolCodex, name)
 	}
 	var opening codexAppOpening
 	if opening.source, err = app.codexAppLoginSource(ctx, name); err != nil {

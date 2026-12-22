@@ -212,7 +212,7 @@ func TestLsOrdinaryClaudeEstimatePointsToTheOfficialLogin(t *testing.T) {
 				OrdinaryStoreDeadline: now.Add(tc.deadline), OrdinaryStoreAccount: "main", OrdinaryStoreGeneration: tc.generation,
 			}
 			_, out := captureStdout(t, func() int {
-				printAccountItems(app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: tc.full})
+				printAccountItems(t.Context(), app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: tc.full})
 				return constants.ExitOK
 			})
 			if got := strings.Count(out, hint); got != map[bool]int{false: 0, true: 1}[tc.want] {

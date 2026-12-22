@@ -338,7 +338,7 @@ func runLsAccountWithUsage(ctx context.Context, app *App, opts commonOpts, cache
 		report.ClaudeLoginMismatch = app.claudeLoginMismatchReport()
 		return encodeJSON(report)
 	}
-	printLsReport(app, report, opts)
+	printLsReport(ctx, app, report, opts)
 	return constants.ExitOK
 }
 
@@ -405,7 +405,7 @@ func runLs(ctx context.Context, app *App, opts commonOpts) int {
 	if accountErr != nil {
 		code = reportGroupError(accountErr)
 	} else {
-		groups = append(groups, func() { printLsReport(app, report, opts) })
+		groups = append(groups, func() { printLsReport(ctx, app, report, opts) })
 	}
 	if g.pins != nil {
 		groups = append(groups, func() { printPinsReport(app, g.pins, color) })
@@ -563,7 +563,7 @@ func runLsTool(ctx context.Context, app *App, opts commonOpts, req lsRequest) in
 		if reportManaged {
 			finishClaudeLoginObservations(items, app.Now().UTC(), false)
 		}
-		printAccountItems(app, items, "kae add "+tool, ordinaryDeadline, opts)
+		printAccountItems(ctx, app, items, "kae add "+tool, ordinaryDeadline, opts)
 		printSharedClaudeUsage(shared, app.Now())
 		fmt.Println()
 	}

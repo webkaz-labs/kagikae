@@ -233,6 +233,10 @@ func stageOneCases(t *testing.T) []stageOneCase {
 	text := commonOpts{Format: formatText}
 	tools := strings.Join(constants.Tools, ", ")
 	uncaptured, noConfig, busy := testApp(t, nil), testApp(t, nil), testApp(t, nil)
+	lost := testApp(t, nil)
+	if err := os.MkdirAll(lost.Paths.AccountDir("claude", "side"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	broken := testApp(t, nil)
 	broken.ConfigErr = errors.New("boom")
 	return []stageOneCase{
@@ -291,14 +295,24 @@ func stageOneCases(t *testing.T) []stageOneCase {
 			ja: "kae: 不明なツールです: \"cluade\"（ツール: " + strings.Join(constants.Tools, "、") + "）。もしかして: \"claude\"\n",
 		},
 		{
-			name: "account not captured",
+			name: "account not registered",
 			run: func(t *testing.T) (int, string) {
 				return captureStderr(t, func() int { return runSwitch(ctx, uncaptured, text, "claude", "side") })
 			},
-			en: "kae: account claude/side is not captured; first verify the live claude login belongs to account side " +
+			en: "kae: account claude/side is not registered; to list accounts, run: kae accounts; " +
+				"to register a new one, run: kae add claude <account>\n",
+			ja: "kae: アカウント claude/side は登録されていません。アカウントを一覧するには kae accounts を実行してください。" +
+				"新しく登録するには kae add claude <account> を実行してください\n",
+		},
+		{
+			name: "account registered without its snapshot",
+			run: func(t *testing.T) (int, string) {
+				return captureStderr(t, func() int { return runSwitch(ctx, lost, text, "claude", "side") })
+			},
+			en: "kae: account claude/side is registered, but its snapshot is missing; first verify the live claude login belongs to account side " +
 				"and uses the intended global store; only then, to re-capture, run: kae add --no-login claude side; " +
 				"if logged out or uncertain, see docs/CLI.md Recovery guidance before capture\n",
-			ja: "kae: アカウント claude/side は登録されていません。まず claude の現在のログインがアカウント side のもので、" +
+			ja: "kae: アカウント claude/side は登録されていますが、スナップショットがありません。まず claude の現在のログインがアカウント side のもので、" +
 				"意図したグローバルの認証ストアを使っていることを確認してください。確認できた場合に限り、登録し直すには " +
 				"kae add --no-login claude side を実行してください。ログアウトしている場合や確信が持てない場合は、" +
 				"登録する前に docs/CLI.md の Recovery guidance を参照してください\n",
@@ -395,7 +409,7 @@ func TestStageOneErrorsStayEnglishUnderJSONAndKaeLangEn(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("JSON error report: %v\n%s", err, stdout)
 	}
-	if code != constants.ExitNotFound || !strings.HasPrefix(report.Message, "account claude/side is not captured; first verify") {
+	if code != constants.ExitNotFound || !strings.HasPrefix(report.Message, "account claude/side is not registered; to list accounts") {
 		t.Errorf("the JSON error report must be English: exit %d, %q", code, report.Message)
 	}
 

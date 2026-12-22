@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -777,6 +778,10 @@ func TestMissingSnapshotRecoveryVerifiesBeforeCapture(t *testing.T) {
 	app := testApp(t, nil)
 	seedClaude(t, app, sideToken, "side-uuid")
 	before := claudeCreds(t, app)
+	// The account's record outlived its snapshot.
+	if err := os.MkdirAll(app.Paths.AccountDir("claude", "main"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for _, format := range []string{formatText, formatJSON} {
 		code, out, diagnostic := captureBoth(t, func() int {
 			return runSwitch(context.Background(), app, commonOpts{Format: format}, "claude", "main")

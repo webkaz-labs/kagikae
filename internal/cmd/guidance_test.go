@@ -2,14 +2,22 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // A lone name is always read as a profile, so `kae use main` and `kae use claude`
@@ -171,6 +179,382 @@ func TestVerifiedCaptureRemedyAsksBeforeCapturing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A name kae never registered gets the command that lists the registered ones and
+// no capture command under that name, from every command that takes an account; an
+// account kae has a record of keeps the re-capture steps.
+func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	typed := func(argv ...string) string {
+		t.Helper()
+		code, stderr := captureStderr(t, func() int { return root(argv, func(string) *App { return app }) })
+		if code != constants.ExitNotFound {
+			t.Fatalf("kae %v = %d: %s", argv, code, stderr)
+		}
+		return stderr
+	}
+	for _, argv := range [][]string{
+		{"use", "codex", "mian"},
+		{"use", "-i", "codex", "mian"},
+		{"run", "claude", "mian"},
+		{"relogin", "claude", "mian", "--scope", "global"},
+		{"relogin", "claude", "mian"},
+		{"relogin", "claude", "mian", "--dry-run"},
+		{"account", "rm", "codex", "mian"},
+		{"account", "rename", "codex", "mian", "side"},
+		{"profile", "set", "work", "codex", "mian"},
+	} {
+		got := typed(argv...)
+		if !strings.Contains(got, "/mian is not registered") || !strings.Contains(got, "run: kae accounts") ||
+			strings.Contains(got, "--no-login") || strings.Contains(got, "kae add codex mian") {
+			t.Errorf("kae %v: %s", argv, got)
+		}
+	}
+	if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolCodex] = "main" }); err != nil {
+		t.Fatal(err)
+	}
+	if got := typed("use", "codex", "main"); !strings.Contains(got, "kae add --no-login codex main") {
+		t.Errorf("an account state.json names must keep the re-capture steps: %s", got)
+	}
+	// A name that differs in case is another name, also where the file system finds
+	// the directory under it.
+	captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+	if err := os.MkdirAll(app.Paths.AccountDir(constants.ToolCodex, "side"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, argv := range [][]string{{"use", "codex", "SIDE"}, {"relogin", "claude", "SIDE"}} {
+		if got := typed(argv...); !strings.Contains(got, "/SIDE is not registered") || strings.Contains(got, "--no-login") {
+			t.Errorf("kae %v: %s", argv, got)
+		}
+	}
+}
+
+// Where a claude switch needs a managed login, every surface a user reads before
+// switching names the re-login of the accounts that lack one, and of no other
+// account; JSON listings keep their shape.
+func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
+	const need = "kae relogin claude side"
+	ctx, text, asJSON := t.Context(), commonOpts{Format: formatText}, commonOpts{Format: formatJSON}
+	newApp := func(managed bool) *App {
+		app := testApp(t, nil)
+		captureClaudeManaged(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+		// The re-login refuses a capture without an identity, so none names it.
+		seedClaudeOAuth(t, app, claudeOAuthPayload(sideToken, app.Now().AddDate(0, 0, 30)))
+		if err := os.Remove(filepath.Join(app.Env.Home, ".claude.json")); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := captureStdout(t, func() int { return runCapture(ctx, app, text, constants.ToolClaude, "alt") }); code != constants.ExitOK {
+			t.Fatalf("capture without an identity: %s", out)
+		}
+		captureClaudeAt(t, app, "side", sideToken, app.Now().AddDate(0, 0, 30))
+		writeFile(t, app.ConfigPath, "version = 1\n")
+		app.assumeManagedLogins = managed
+		return app
+	}
+	surfaces := map[string]func(app *App, opts commonOpts) int{
+		"add":    func(app *App, opts commonOpts) int { return runCapture(ctx, app, opts, constants.ToolClaude, "side") },
+		"status": func(app *App, opts commonOpts) int { return runStatus(ctx, app, opts) },
+		"ls":     func(app *App, opts commonOpts) int { return runLsAccount(ctx, app, opts) },
+		"doctor": func(app *App, opts commonOpts) int { return runDoctor(ctx, app, opts, "") },
+		"init":   func(app *App, opts commonOpts) int { return runInit(ctx, app, opts) },
+	}
+	for name, run := range surfaces {
+		_, out := captureStdout(t, func() int { return run(newApp(true), text) })
+		if !strings.Contains(out, need) || strings.Contains(out, "kae relogin claude main") || strings.Contains(out, "kae relogin claude alt") {
+			t.Errorf("%s must name the re-login of claude/side alone:\n%s", name, out)
+		}
+		_, out = captureStdout(t, func() int { return run(newApp(false), text) })
+		if strings.Contains(out, "a managed login") || strings.Contains(out, "sign in once more") {
+			t.Errorf("%s names a managed login where kae enrolls none:\n%s", name, out)
+		}
+		_, out = captureStdout(t, func() int { return run(newApp(true), asJSON) })
+		if found := strings.Contains(out, "managed_login_missing"); found != (name == "doctor") || name != "doctor" && strings.Contains(out, "a managed login") {
+			t.Errorf("%s --json: %s", name, out)
+		}
+	}
+}
+
+// The listings run many times a day, so naming the re-login of an account captured
+// before the record kept its identity digest costs no read of the secret backend.
+func TestManagedReloginGuidanceReadsNoSecret(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	captureClaudeAt(t, app, "side", sideToken, app.Now().AddDate(0, 0, 30))
+	be, err := app.secretBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gets := 0
+	app.backendForTest = countingGetBackend{Backend: be, gets: &gets}
+	reads := func(argv ...string) int {
+		t.Helper()
+		gets = 0
+		_, out := captureStdout(t, func() int { return root(argv, func(string) *App { return app }) })
+		if !strings.Contains(out, "kae relogin claude side") {
+			t.Errorf("kae %v must name the re-login:\n%s", argv, out)
+		}
+		return gets
+	}
+	commands := [][]string{{}, {"status"}, {"ls"}}
+	want := make([]int, len(commands))
+	for i, argv := range commands {
+		want[i] = reads(argv...)
+	}
+	dir := app.Paths.AccountDir(constants.ToolClaude, "side")
+	record, _, err := account.Load(dir)
+	if err != nil || record.ClaudeIdentityDigest == "" {
+		t.Fatalf("the capture must record a digest: %+v, %v", record, err)
+	}
+	record.ClaudeIdentityDigest = ""
+	if err := account.Save(dir, record); err != nil {
+		t.Fatal(err)
+	}
+	for i, argv := range commands {
+		if got := reads(argv...); got != want[i] {
+			t.Errorf("kae %v read the secret backend %d times without a digest, %d with one", argv, got, want[i])
+		}
+	}
+}
+
+// Before any account, kae init names the managed re-login only where it can run.
+func TestInitNamesTheManagedReloginWhereItCanRun(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     map[string]string
+		enabled bool
+		want    bool
+	}{
+		{"managed logins", nil, true, true},
+		{"claude disabled", nil, false, false},
+		{"an override in the environment", map[string]string{"ANTHROPIC_API_KEY": "sk-test"}, true, false},
+	} {
+		app := testApp(t, tc.env)
+		assumeClaudeManagedLogins(app)
+		app.Config.Tools = map[string]config.Tool{constants.ToolClaude: {Enabled: &tc.enabled}}
+		_, out := captureStdout(t, func() int { return runInit(t.Context(), app, commonOpts{Format: formatText}) })
+		if strings.Contains(out, "kae relogin claude <account>") != tc.want {
+			t.Errorf("%s: want the re-login %v:\n%s", tc.name, tc.want, out)
+		}
+	}
+}
+
+// The login form of kae add names it too, after its result line.
+func TestAddLoginNamesTheManagedReloginItStillNeeds(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	seedClaude(t, app, mainToken, "main-uuid")
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		seedClaude(t, app, sideToken, "side-uuid")
+		return 0, nil
+	})
+	code, out := captureStdout(t, func() int {
+		return runLogin(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, "Captured claude/side (now active)\nkae use cannot switch to a Claude account without a managed login; to sign in, run:\n  kae relogin claude side\n") {
+		t.Fatalf("result: %s", out)
+	}
+}
+
+// The everyday reports leave out the tools with no account and no login, say so in
+// one line, and lose nothing: --full, a named tool and JSON still carry them.
+func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := testApp(t, nil)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), `{"tokens":{"access_token":"a","account_id":"acct-main"}}`)
+	run := func(f func() int) string {
+		t.Helper()
+		_, out := captureStdout(t, f)
+		return out
+	}
+	const stopped = "opencode credential switching is stopped for now"
+	const unused = "Tools not in use: agy, opencode, copilot; "
+
+	status := run(func() int { return runStatus(ctx, app, text) })
+	// cursor is refused on this platform, which is an error to show in doctor and a
+	// tool without a login in status.
+	if want := strings.Replace(unused, "copilot", "cursor, copilot", 1) + "to show them, run: kae status --full\n"; !strings.Contains(status, want) || strings.Contains(status, stopped) {
+		t.Errorf("status lacks %q or keeps an unused tool:\n%s", want, status)
+	}
+	for _, tool := range []string{"claude ", "codex "} { // an account, and a login alone
+		if !strings.Contains(status, "\n"+tool) {
+			t.Errorf("status lacks the row of %s:\n%s", tool, status)
+		}
+	}
+	full := run(func() int { return runStatus(ctx, app, commonOpts{Format: formatText, Full: true}) })
+	if !strings.Contains(full, stopped) || strings.Contains(full, "Tools not in use") {
+		t.Errorf("status --full must show every tool:\n%s", full)
+	}
+	doctor := run(func() int { return runDoctor(ctx, app, text, "") })
+	if want := unused + "to check one, run: kae doctor <tool>\n"; !strings.Contains(doctor, want) ||
+		strings.Contains(doctor, stopped) || strings.Contains(doctor, "] copilot: ") || !strings.Contains(doctor, "[error] cursor: ") {
+		t.Errorf("doctor lacks %q, keeps an unused tool or drops an error:\n%s", want, doctor)
+	}
+	if named := run(func() int { return runDoctor(ctx, app, text, constants.ToolOpencode) }); !strings.Contains(named, stopped) {
+		t.Errorf("a named tool keeps its checks:\n%s", named)
+	}
+	for name, out := range map[string]string{
+		"status": run(func() int { return runStatus(ctx, app, commonOpts{Format: formatJSON}) }),
+		"doctor": run(func() int { return runDoctor(ctx, app, commonOpts{Format: formatJSON}, "") }),
+	} {
+		if !strings.Contains(out, stopped) || !strings.Contains(out, `"tool": "copilot"`) {
+			t.Errorf("%s --json must carry every tool:\n%s", name, out)
+		}
+	}
+}
+
+// A finding that does not depend on the tool being used, and a login that could not
+// be read, show for a tool without an account.
+func TestReportsKeepWhatAnUnusedToolStillHasToSay(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := testApp(t, map[string]string{"ANTHROPIC_API_KEY": "sk-test"})
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	credentials := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+	writeFile(t, credentials, "{}")
+	if err := os.Chmod(credentials, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, out := captureStdout(t, func() int { return runDoctor(ctx, app, text, "") })
+	if !strings.Contains(out, "Tools not in use: claude, codex, ") || strings.Contains(out, "claude not found") ||
+		!strings.Contains(out, "] claude: ANTHROPIC_API_KEY") || !strings.Contains(out, "] claude: "+credentials) {
+		t.Errorf("doctor must keep claude's environment and file mode findings alone:\n%s", out)
+	}
+
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
+	app.Env.GOOS = "darwin"
+	app.Env.Proc = &runnertest.SecurityFake{Stderr: "unreadable", Code: 1}
+	for name, run := range map[string]func() int{
+		"status": func() int { return runStatus(ctx, app, text) },
+		"doctor": func() int { return runDoctor(ctx, app, text, "") },
+	} {
+		_, out := captureStdout(t, run)
+		if _, unused, _ := strings.Cut(out, "Tools not in use: "); strings.Contains(unused, "codex") || !strings.Contains(out, "codex: ") || strings.Contains(out, "no Codex Auth keychain item") {
+			t.Errorf("%s must show a codex login it could not read, and not as absent:\n%s", name, out)
+		}
+	}
+}
+
+// With no account registered, kae names the command that starts using it.
+func TestStatusNamesTheFirstStep(t *testing.T) {
+	app := testApp(t, nil)
+	show := func() string {
+		t.Helper()
+		_, out := captureStdout(t, func() int { return runStatus(t.Context(), app, commonOpts{Format: formatText}) })
+		return out
+	}
+	if out := show(); !strings.HasSuffix(out, "No account is registered yet; to start, run: kae init, then: kae add <tool>\n") || strings.Contains(out, "kae edit") {
+		t.Errorf("without a config:\n%s", out)
+	}
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	if out := show(); !strings.HasSuffix(out, "No enabled tool has an account yet; to register one, run: kae add <tool>\n") {
+		t.Errorf("with a config:\n%s", out)
+	}
+	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+	if out := show(); strings.Contains(out, "to register one") {
+		t.Errorf("with an account:\n%s", out)
+	}
+}
+
+// A launch refused over the managed login names the account and its re-login; a
+// status read that ran out of time names only another try.
+func TestClaudeLaunchRefusalNamesTheNextStep(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	const relogin = "kae relogin claude main"
+	for _, tc := range []struct {
+		err     error
+		reason  string
+		message string
+		relogin bool
+	}{
+		{claude.ErrNativeConfigLoginExpired, constants.RunAuthExpired, "the saved login of claude/main has expired", true},
+		{errors.New("unreadable"), constants.RunAuthUnverified, "kae cannot verify the saved login of claude/main", true},
+		{claude.ErrNativeConfigLoginTimeout, constants.RunAuthUnverified, "Claude did not report the sign-in status of claude/main in time", false},
+	} {
+		got := app.claudeRunStatusError(tc.err, "main")
+		if exitOf(got) != constants.ExitAuthMissing || got.reason != tc.reason || !strings.HasPrefix(got.Error(), tc.message) ||
+			strings.Contains(got.Error(), relogin) != tc.relogin || (strings.Join(got.relogin, " ") == relogin) != tc.relogin {
+			t.Errorf("%v: %q (%s, %q)", tc.err, got.Error(), got.reason, got.relogin)
+		}
+		if tc.reason == constants.RunAuthUnverified && !strings.Contains(got.Error(), "run it again") {
+			t.Errorf("%v must name another try: %q", tc.err, got.Error())
+		}
+	}
+}
+
+// A stop over a file kae cannot use names the file and the step that clears it, and
+// the step named for a damaged binding does clear it.
+func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := overlayTestApp(t)
+	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	dir, _, _ := boundStoreForClaudeMain(t, app)
+	stopped := func(argv ...string) string {
+		t.Helper()
+		_, _, stderr := captureBoth(t, func() int { return root(argv, func(string) *App { return app }) })
+		return stderr
+	}
+	relogin := func() string {
+		t.Helper()
+		return stopped("relogin", "claude", "main", "--scope", constants.ReloginScopeDirectory)
+	}
+	wants := func(what, got string, words ...string) {
+		t.Helper()
+		for _, word := range words {
+			if !strings.Contains(got, word) {
+				t.Errorf("%s lacks %q:\n%s", what, word, got)
+			}
+		}
+	}
+
+	fragment := filepath.Join(dir, fragmentRelPath)
+	writeFile(t, fragment, readFile(t, fragment)+"EXTRA=1\n")
+	wants("a damaged binding", relogin(), "cannot confirm the original bound credential mapping of "+app.displayPath(dir), fragmentRelPath, "kae pin <profile>")
+	if code, out := captureStdout(t, func() int { return runPin(ctx, app, text, "main", modeShared, false) }); code != constants.ExitOK {
+		t.Fatalf("pin: %s", out)
+	}
+	if _, bound, err := readReloginBinding(ctx, dir); !bound || err != nil {
+		t.Errorf("the named command must repair the binding: bound %v, %v", bound, err)
+	}
+
+	record := app.Paths.AccountDir(constants.ToolClaude, "main")
+	writeFile(t, filepath.Join(record, "account.toml"), "x\n")
+	for _, tc := range []struct {
+		argv    []string
+		managed bool
+	}{
+		{[]string{"relogin", "claude", "main", "--scope", constants.ReloginScopeDirectory}, false},
+		{[]string{"relogin", "claude", "main"}, true},
+	} {
+		app.assumeManagedLogins = tc.managed
+		wants(strings.Join(tc.argv, " ")+" with a damaged record", stopped(tc.argv...), "claude/main: ", app.displayPath(filepath.Join(record, "account.toml"))+": the document has a syntax error at line 1; correct that file")
+	}
+
+	writeFile(t, filepath.Join(record, "account.toml"), "tool = \"codex\"\naccount = \"main\"\n")
+	if got := relogin(); !strings.Contains(got, "does not match its directory") || strings.Count(got, "account.toml") != 1 {
+		t.Errorf("a record of another tool must name its file once:\n%s", got)
+	}
+
+	settings := filepath.Join(app.Env.Home, ".claude", "settings.json")
+	target := filepath.Join(app.Env.Home, "dotfiles", "settings.json")
+	writeFile(t, target, "{}")
+	if err := os.Remove(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, settings); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readOwnedClaudeUserSettings(settings)
+	if exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("a linked settings file: %v", err)
+	}
+	wants("a linked settings file", err.Error(), settings, target, "replace the link with a copy")
 }
 
 // A tool whose switching is stopped has no command that logs it in or captures

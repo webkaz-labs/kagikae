@@ -93,7 +93,7 @@ func TestJapaneseLsSeparatesLoginScopes(t *testing.T) {
 	}
 	render := func(estimate ordinaryClaudeLoginEstimate, full bool) string {
 		_, out := captureStdout(t, func() int {
-			printAccountItems(app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: full})
+			printAccountItems(t.Context(), app, rows, "kae add <tool>", estimate, commonOpts{NoColor: true, Full: full})
 			return constants.ExitOK
 		})
 		accounts, _, _ := strings.Cut(out, "利用枠:")
@@ -160,7 +160,7 @@ func TestLsExplainsAnUnverifiedManagedDeadline(t *testing.T) {
 	}
 	render := func(full bool) string {
 		_, out := captureStdout(t, func() int {
-			printAccountItems(app, rows, "kae add <tool>", ordinary, commonOpts{NoColor: true, Full: full})
+			printAccountItems(t.Context(), app, rows, "kae add <tool>", ordinary, commonOpts{NoColor: true, Full: full})
 			return constants.ExitOK
 		})
 		return out
@@ -342,7 +342,7 @@ func TestJapaneseStatusPrintsBoundDirectoryHomesAndWarningCount(t *testing.T) {
 		}},
 	}
 	_, out := captureStdout(t, func() int {
-		printStatusReport(app, report, commonOpts{NoColor: true})
+		printStatusReport(t.Context(), app, report, nil, commonOpts{NoColor: true})
 		return 0
 	})
 	for _, want := range []string{

@@ -241,7 +241,7 @@ prerequisites and updates.
 
 | Command | Purpose |
 |---------|---------|
-| `kae` / `kae status` (`kae s`) | Show what is active per tool, with subscription windows when a reading exists (`16% (2h13m)`: used, time to reset). `-f`/`--full` adds identity, driver, exact reset times and reading ages ([listing rules](docs/CLI.md#subscription-windows-in-listings)). |
+| `kae` / `kae status` (`kae s`) | Show what is active per tool, with subscription windows when a reading exists (`16% (2h13m)`: used, time to reset). `-f`/`--full` adds identity, driver, exact reset times, reading ages and, on `status`, the tools not in use ([listing rules](docs/CLI.md#subscription-windows-in-listings)). |
 | `kae use <profile\|tool account>` (`kae u`) | Switch globally (`-i` isolated; automatic hooks use `--auto --quiet`). |
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
 | `kae unpin [--purge]` | Remove the directory binding; `--purge` also deletes its per-directory keychain credentials ([§ `kae unpin --json`](docs/CLI.md#kae-unpin---json)). |
@@ -264,6 +264,7 @@ prerequisites and updates.
 | `kae completion <shell>` | Print or `--install` shell completion. |
 | `kae mise init` | Generate mise tasks / completion for a project. |
 | `kae uninstall` | Remove kae's integrations and, when recorded, its binary. |
+| `kae help [<command> [<subcommand>]]` | Every command, or one command's lines, examples and flags (also `kae <command> --help`). |
 | `kae version` (`kae -v`) | Print the CLI version. |
 
 Commands that return reports support `--json`; completion scripts, interactive

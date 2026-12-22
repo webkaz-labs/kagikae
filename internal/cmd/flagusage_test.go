@@ -76,8 +76,9 @@ func argvCases(spec flagSpecUnderTest) [][]string {
 	return cases
 }
 
-// TestGroupHelpShowsTheUsage: a help flag is not an unknown subcommand.
-func TestGroupHelpShowsTheUsage(t *testing.T) {
+// TestGroupWithoutASubcommandShowsTheUsage: a group alone is a usage error, unlike a
+// group with a help flag (TestEveryCommandHasHelp).
+func TestGroupWithoutASubcommandShowsTheUsage(t *testing.T) {
 	for group, usage := range map[string]string{
 		"account":      "account rm|rename|set-identity ...",
 		"app":          appUsage,
@@ -87,11 +88,9 @@ func TestGroupHelpShowsTheUsage(t *testing.T) {
 		"profile":      "profile list|save|set|unset|rm|default ...",
 	} {
 		want := "usage: kae " + usage + "\n"
-		for _, args := range [][]string{nil, {"--help"}, {"-h"}} {
-			code, stdout, stderr := captureBoth(t, func() int { return root(append([]string{group}, args...), testNewApp) })
-			if code != constants.ExitUsage || stdout != "" || stderr != want {
-				t.Errorf("kae %s %q = %d, %q, %q; want %q", group, args, code, stdout, stderr, want)
-			}
+		code, stdout, stderr := captureBoth(t, func() int { return root([]string{group}, testNewApp) })
+		if code != constants.ExitUsage || stdout != "" || stderr != want {
+			t.Errorf("kae %s = %d, %q, %q; want %q", group, code, stdout, stderr, want)
 		}
 	}
 }
@@ -198,9 +197,9 @@ func TestFlagValueErrorsAreLocalizedAndEnglishInJSONMode(t *testing.T) {
 // keeping its description on the same line, and English in JSON mode.
 func TestUsageBlockPrintsTheCatalogsFlagDescriptions(t *testing.T) {
 	l10ntest.UseJapanese(t)
-	code, stderr := captureStderr(t, func() int { return root([]string{"use", "-h"}, testNewApp) })
+	code, stderr := captureStderr(t, func() int { return root([]string{"use", "--bogus"}, testNewApp) })
 	if code != constants.ExitUsage {
-		t.Errorf("use -h: exit %d, want %d", code, constants.ExitUsage)
+		t.Errorf("use --bogus: exit %d, want %d", code, constants.ExitUsage)
 	}
 	for _, want := range []string{
 		"use の使い方:\n",
@@ -209,11 +208,11 @@ func TestUsageBlockPrintsTheCatalogsFlagDescriptions(t *testing.T) {
 		"\n  -auto\n    \tグローバルな独立環境の選択を保ったまま、解決したプロファイルを適用\n",
 	} {
 		if !strings.Contains(stderr, want) {
-			t.Errorf("use -h: the usage block lacks %q:\n%s", want, stderr)
+			t.Errorf("use --bogus: the usage block lacks %q:\n%s", want, stderr)
 		}
 	}
-	_, stderr = captureStderr(t, func() int { return root([]string{"use", "--json", "-h"}, testNewApp) })
+	_, stderr = captureStderr(t, func() int { return root([]string{"use", "--json", "--bogus"}, testNewApp) })
 	if !strings.Contains(stderr, "\n  -P string\n    \talias for --profile\n") {
-		t.Errorf("use --json -h: the descriptions must stay English:\n%s", stderr)
+		t.Errorf("use --json --bogus: the descriptions must stay English:\n%s", stderr)
 	}
 }

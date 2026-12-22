@@ -389,7 +389,12 @@ func readOwnedClaudeUserSettings(path string) (integration.File, error) {
 		return integration.File{}, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return integration.File{}, errf(constants.ExitUnsafeRefused, "the Claude user settings %s is a link; kae does not write through it", path)
+		target, err := os.Readlink(path)
+		if err != nil {
+			return integration.File{}, errf(constants.ExitUnsafeRefused, "cannot read the Claude user settings %s", path)
+		}
+		return integration.File{}, errf(constants.ExitUnsafeRefused,
+			"the Claude user settings %s is a link to %s, and kae does not write through a link; replace the link with a copy of that file, then run the command again", path, target)
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !info.Mode().IsRegular() || !ok || int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 {

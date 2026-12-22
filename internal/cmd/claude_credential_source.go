@@ -11,9 +11,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -142,6 +145,83 @@ func (app *App) claudeManagedLoginMissingHere(exit int, account string) *cmdErro
 		return claudeManagedLoginMissing(exit, account)
 	}
 	return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
+}
+
+// claudeSwitchNeedsManagedLogin reports whether kae use claude refuses an account
+// without a managed login and the re-login that enrolls one can run here: Claude is
+// enabled, the platform has managed logins, and the environment does not block it.
+func (app *App) claudeSwitchNeedsManagedLogin() bool {
+	return slices.Contains(app.enabledTools(), constants.ToolClaude) &&
+		app.claudeManagedLoginPlatform() && app.claudeManagedReloginAvailable()
+}
+
+// claudeAccountsWithoutManagedLogin is the part of accounts a claude switch would
+// refuse for want of a managed login (claudeManagedLoginRequiredHere) and
+// kae relogin claude would give one, in order. Left out are an account whose
+// selection cannot be read, which the commands that use it report, and one whose
+// capture records no identity, which that re-login refuses. The everyday listings call
+// it, so it goes by the record alone and never opens the secret backend.
+func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts []string) []string {
+	if len(accounts) == 0 || !app.claudeSwitchNeedsManagedLogin() {
+		return nil
+	}
+	var missing []string
+	for _, account := range accounts {
+		_, _, err := app.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
+		var refusal *cmdError
+		if !errors.As(err, &refusal) || refusal.reason != constants.ReloginReasonManagedLoginRequired {
+			continue
+		}
+		// A record from before the digest was kept says only that an identity was saved.
+		record, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
+		if err == nil && (record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present) {
+			missing = append(missing, account)
+		}
+	}
+	return missing
+}
+
+// printClaudeManagedLoginNote says ahead of the switch what claudeManagedLoginRequired
+// would refuse it for, and lists the re-login of each account. JSON reports carry no
+// such line: doctor's managed_login_missing does.
+func printClaudeManagedLoginNote(accounts []string) {
+	if len(accounts) == 0 {
+		return
+	}
+	reportf("kae use cannot switch to a Claude account without a managed login; to sign in, run:")
+	for _, account := range accounts {
+		fmt.Println("  " + claudeReloginCommand(account))
+	}
+}
+
+// claudeManagedLoginChecks is doctor's managed_login_missing finding per registered
+// Claude account.
+func (app *App) claudeManagedLoginChecks(ctx context.Context, toolFilter string) []adapter.Check {
+	if toolFilter != "" && toolFilter != constants.ToolClaude {
+		return nil
+	}
+	var checks []adapter.Check
+	for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, app.registeredClaudeAccounts()) {
+		checks = append(checks, adapter.Check{
+			Tool: constants.ToolClaude, Code: constants.CheckManagedLoginMissing, Status: constants.StatusWarn,
+			Message: l10n.Of(claudeManagedLoginMissing(constants.ExitUnsafeRefused, account)), ReloginCommand: claudeReloginArgv(account),
+		})
+	}
+	return checks
+}
+
+// registeredClaudeAccounts names the registered Claude accounts, or none when they
+// cannot be listed: its callers only add guidance to a report.
+func (app *App) registeredClaudeAccounts() []string {
+	accounts, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolClaude)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(accounts))
+	for _, acc := range accounts {
+		names = append(names, acc.Name)
+	}
+	return names
 }
 
 func claudeNotBound(dir, account string) error {

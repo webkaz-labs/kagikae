@@ -31,7 +31,7 @@ func cmdInit(ctx context.Context, args []string, newApp func(string) *App) int {
 	return runInit(ctx, app, opts)
 }
 
-func runInit(_ context.Context, app *App, opts commonOpts) int {
+func runInit(ctx context.Context, app *App, opts commonOpts) int {
 	l, err := app.acquireConfigLock()
 	if err != nil {
 		return finish(opts, err)
@@ -85,5 +85,14 @@ func runInit(_ context.Context, app *App, opts commonOpts) int {
 	reportf("Next steps:")
 	reportf("  kae doctor                             # check the environment")
 	reportf("  kae add --no-login <tool> <account>    # snapshot the current login")
+	if registered := app.registeredClaudeAccounts(); len(registered) == 0 {
+		if app.claudeSwitchNeedsManagedLogin() {
+			reportf("  kae relogin claude <account>           # after kae add: sign in once more so kae can switch to it")
+		}
+	} else {
+		for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, registered) {
+			reportf("  %-38s # sign in once more so kae can switch to claude/%s", claudeReloginCommand(account), account)
+		}
+	}
 	return constants.ExitOK
 }

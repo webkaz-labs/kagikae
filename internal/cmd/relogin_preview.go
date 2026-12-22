@@ -223,11 +223,8 @@ func (app *App) checkReloginPreviewAccount(ctx context.Context, tool, name strin
 			withReason(constants.ReloginReasonUnavailable)
 	}
 	capture, err := app.readAccountMetadata(ctx, tool, name)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return errf(constants.ExitUnsafeRefused, "cannot verify the registered account")
-	}
 	if err != nil || capture.Tool != tool || capture.Name != name {
-		return errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name)
+		return app.errAccountRecord(tool, name, err)
 	}
 	return nil
 }

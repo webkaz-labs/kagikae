@@ -151,6 +151,29 @@ while [ ! -e release ]; do sleep 0.05; done
 	}
 }
 
+// A client that has not answered within the limit is reported as such, not as a
+// login that failed the check.
+func TestNativeConfigLoginDeadlineReportsATimeout(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "claude-fixture")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nwhile [ -e \"$0\" ]; do sleep 0.05; done\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = nativeConfigLoginDeadlineWithin(t.Context(), 200*time.Millisecond, binary, dir, dir, []string{"PATH=/usr/bin:/bin"})
+	if !errors.Is(err, ErrNativeConfigLoginTimeout) {
+		t.Fatalf("err = %v, want the timeout", err)
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err = nativeConfigLoginDeadlineWithin(ended, time.Minute, binary, dir, dir, []string{"PATH=/usr/bin:/bin"}); err == nil || errors.Is(err, ErrNativeConfigLoginTimeout) {
+		t.Fatalf("err = %v, want the caller's own end", err)
+	}
+}
+
 // A client that prints a signed-out status and exits non-zero reports the
 // sign-out, not a failed command.
 func TestNativeConfigLoginDeadlineReadsASignedOutStatus(t *testing.T) {

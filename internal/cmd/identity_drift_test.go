@@ -350,7 +350,7 @@ func TestDoctorIdentityRecordInvalidClassification(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, human := captureStdout(t, func() int {
-					printDoctorReport(report, commonOpts{Format: formatText})
+					printDoctorReport(report, nil, commonOpts{Format: formatText})
 					return 0
 				})
 				for _, private := range []string{"you@example.com", "main-uuid", mainToken} {

@@ -746,6 +746,7 @@
         "credential_expiring",
         "credential_superseded",
         "secret_orphan",
+        "account_unreadable",
         "secret_missing",
         "companion_missing",
         "companion_binary",
@@ -764,6 +765,7 @@
         "plaintext_fallback",
         "keychain_interaction",
         "managed_binding",
+        "managed_login_missing",
         "claude_acknowledgement",
         "current_login_other_account",
         "chatgpt_app"

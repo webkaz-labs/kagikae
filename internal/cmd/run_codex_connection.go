@@ -55,7 +55,7 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 		return finish(opts, l10n.Errorf("could not read the selected Codex account"))
 	}
 	if !exists || acc.Name != name || acc.Tool != constants.ToolCodex {
-		return finish(opts, errf(constants.ExitNotFound, "Codex account %q is not registered", name))
+		return finish(opts, errAccountNotRegistered(constants.ToolCodex, name))
 	}
 
 	report := codexConnectionReport{

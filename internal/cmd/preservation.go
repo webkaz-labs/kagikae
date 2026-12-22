@@ -92,7 +92,7 @@ func (app *App) writePreservationCredential(ctx context.Context, observed preser
 // cmdPreservation manages independently retained credential copies. Account
 // labels describe bindings, never an attribution of the preserved payload.
 func cmdPreservation(ctx context.Context, args []string, newApp func(string) *App) int {
-	if asksForUsage(args) {
+	if len(args) == 0 {
 		return usageLine("preservation <list|restore|rm> [<id>]")
 	}
 	action := args[0]
@@ -402,7 +402,7 @@ func (app *App) acquireBoundClaudeCredentialLease(ctx context.Context, origin pr
 // a fixed store and cannot authorize a restore.
 func (app *App) preservationOrigin(ctx context.Context, dir, tool string) (preservation.Origin, artifact.Spec, error) {
 	fail := func() (preservation.Origin, artifact.Spec, error) {
-		return preservation.Origin{}, artifact.Spec{}, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping")
+		return preservation.Origin{}, artifact.Spec{}, app.errBoundMappingUnconfirmed(dir)
 	}
 	if tool != constants.ToolClaude && tool != constants.ToolCodex {
 		return fail()

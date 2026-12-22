@@ -106,6 +106,17 @@ func TestCodexKeyringDetectAndDoctor(t *testing.T) {
 	if !storeOK || !authWarn {
 		t.Fatalf("keyring doctor: storeOK=%v authWarn=%v", storeOK, authWarn)
 	}
+	// An item that cannot be read is not an absent one.
+	env.Proc = &runnertest.SecurityFake{Stderr: "unreadable", Code: 1}
+	_, err = codexAdapter.Detect(context.Background(), env)
+	if err == nil {
+		t.Fatal("Detect must return the read failure")
+	}
+	for _, check := range codexAdapter.Doctor(context.Background(), env) {
+		if check.Code == constants.CheckAuthPresent && (check.Status != constants.StatusError || check.Message.Error() != err.Error()) {
+			t.Fatalf("an unreadable item: %+v, want the error %v", check, err)
+		}
+	}
 }
 
 func TestCodexHonorsCodexHome(t *testing.T) {

@@ -288,7 +288,7 @@ func claudeNativeConfigGetenv(home string) func(string) string {
 
 func (app *App) verifyClaudeNativeOwner(ctx context.Context, name, home string) error {
 	if _, err := app.claudeNativeDataDir(); err != nil {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, name)
 	}
 	if err := checkClaudeNativeFiles(home); err != nil {
 		return err
@@ -303,15 +303,15 @@ func (app *App) verifyClaudeHomeOwner(ctx context.Context, name, home string) er
 	if err != nil {
 		return err
 	}
-	return claudeHomeNames(name, home, expected)
+	return app.claudeHomeNames(name, home, expected)
 }
 
 // claudeHomeNames compares the identity file in a Claude configuration
 // directory with the saved account's digest.
-func claudeHomeNames(name, home, expected string) error {
+func (app *App) claudeHomeNames(name, home, expected string) error {
 	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
 	if actual == "" {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, name)
 	}
 	if actual != expected {
 		return credentialUnconfirmed(constants.ToolClaude, name)
@@ -351,7 +351,7 @@ func (app *App) savedClaudeIdentity(ctx context.Context, name string, read claud
 func (app *App) savedClaudeIdentityDigest(ctx context.Context, name string) (string, error) {
 	expected, _ := app.savedClaudeIdentity(ctx, name, claudeIdentityWithBackend)
 	if expected == "" {
-		return "", claudeRunLoginError(constants.RunAuthUnverified)
+		return "", app.claudeRunLoginError(constants.RunAuthUnverified, name)
 	}
 	return expected, nil
 }
@@ -364,10 +364,7 @@ func (app *App) checkClaudeNativeRunLogin(ctx context.Context, configured, name,
 	deadline, err := claudeadapter.CheckNativeConfigLogin(ctx, binary, app.Env, home)
 	observedAt := app.Now().UTC()
 	if err != nil {
-		if errors.Is(err, claudeadapter.ErrNativeConfigLoginExpired) {
-			return claudeRunLoginError(constants.RunAuthExpired)
-		}
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunStatusError(err, name)
 	}
 	if err := app.verifyClaudeNativeOwner(ctx, name, home); err != nil {
 		return err

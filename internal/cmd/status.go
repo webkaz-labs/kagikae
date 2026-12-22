@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -48,6 +49,9 @@ type toolStatus struct {
 	// accountItem.Usage; absent when kae has no reading.
 	Usage                *usageJSON `json:"usage,omitempty"`
 	quotaPreviousPeriods []quotaPreviousPeriod
+	// detectFailed is that the live login could not be read, so its absence is
+	// not known.
+	detectFailed bool
 }
 
 // toolAccount is a (tool, account) map key for the captured-identity lookup.
@@ -120,7 +124,16 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	printStatusReport(app, report, opts)
+	var unused []string
+	if !opts.Full {
+		keep := map[string]bool{}
+		for _, ts := range report.Tools {
+			// ts.Account can be the account of the directory's binding.
+			keep[ts.Tool] = ts.AuthPresent || ts.detectFailed || ts.Account != nil
+		}
+		unused = app.toolsNotInUse(keep)
+	}
+	printStatusReport(ctx, app, report, unused, opts)
 	report.ClaudeLoginMismatch.warn()
 	return constants.ExitOK
 }
@@ -213,6 +226,8 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 		}
 		if det := detections[i]; det.err != nil {
 			ts.Warnings = append(ts.Warnings, l10n.Of(det.err))
+			// A tool kae refuses here has no login it could use.
+			ts.detectFailed = !errors.Is(det.err, adapter.ErrUnsupported)
 		} else {
 			ts.Driver = det.info.Driver
 			ts.AuthPresent = det.info.AuthPresent
@@ -394,7 +409,7 @@ func globalIsolatedStatuses(app *App, synced map[string]string) []globalIsolated
 	return out
 }
 
-func printStatusReport(app *App, report *statusReport, opts commonOpts) {
+func printStatusReport(ctx context.Context, app *App, report *statusReport, unused []string, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	if report.Pinned != nil {
 		reportf("This directory: profile %s (bound, %s)", report.Pinned.Profile, report.Pinned.Mode)
@@ -416,7 +431,9 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 	now := app.Now()
 	rows := [][]string{}
 	usageItems := []accountItem{}
-	for _, ts := range report.Tools {
+	registered := slices.ContainsFunc(report.Tools, func(ts toolStatus) bool { return len(ts.Accounts) > 0 })
+	tools := slices.DeleteFunc(slices.Clone(report.Tools), func(ts toolStatus) bool { return slices.Contains(unused, ts.Tool) })
+	for _, ts := range tools {
 		accountName := "-"
 		if ts.Account != nil {
 			accountName = *ts.Account
@@ -444,10 +461,12 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 			})
 		}
 	}
-	printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
+	if len(rows) > 0 {
+		printAccountTable([]column{colTool, colAccount, colIdentity, colDriver, colAuth, colCredential, colNotes}, rows, opts.Full, color)
+	}
 	printSubscriptionUsage(usageItems, now, color, opts.Full)
 	warned := false
-	for _, ts := range report.Tools {
+	for _, ts := range tools {
 		for _, warning := range ts.Warnings {
 			fmt.Printf("\n%s: %s", ts.Tool, paint(constants.StatusWarn, l10n.Render(warning), color))
 			warned = true
@@ -456,8 +475,30 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 	if warned {
 		fmt.Println()
 	}
+	var needLogin []string
+	for _, ts := range report.Tools {
+		if ts.Tool == constants.ToolClaude {
+			needLogin = app.claudeAccountsWithoutManagedLogin(ctx, ts.Accounts)
+		}
+	}
+	if len(needLogin) > 0 || len(unused) > 0 && len(rows) > 0 {
+		fmt.Println()
+	}
+	printClaudeManagedLoginNote(needLogin)
+	if len(unused) > 0 {
+		reportf("Tools not in use: %s; to show them, run: kae status --full", l10n.List(unused))
+	}
 	fmt.Println()
-	printProfileList(report.Profiles)
+	if registered || len(report.Profiles) > 0 {
+		printProfileList(report.Profiles)
+	}
+	if !registered {
+		if app.requireConfigFile() != nil {
+			reportf("No account is registered yet; to start, run: kae init, then: kae add <tool>")
+		} else {
+			reportf("No enabled tool has an account yet; to register one, run: kae add <tool>")
+		}
+	}
 }
 
 type accountItem struct {

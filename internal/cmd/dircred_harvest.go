@@ -111,8 +111,8 @@ func (app *App) harvestBeforeDelete(ctx context.Context, be secret.Backend, spec
 	case exitOf(err) == constants.ExitNotFound:
 		// Same condition, and this is *housekeeping* rather than a purge — the case that
 		// used to delete the newest copy of a renamed account's credential. Worded from the
-		// fact rather than from the error: snapshotCredential says "is not captured; "
-		// followed by a kae add remedy, the wrong instruction for an account the user removed or
+		// fact rather than from the error: snapshotCredential says the account is not
+		// registered and names kae add, the wrong instruction for an account the user removed or
 		// renamed on purpose.
 		//
 		// Reached only by a store holding its **own** credential — a pre-split binding, or

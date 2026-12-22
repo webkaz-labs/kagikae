@@ -411,7 +411,7 @@ func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, e
 	}
 	if err := app.materializeDirCredential(ctx, be, constants.ToolClaude, entry.Account, entry.Dir, false, dirCredentialClaudeSharedRun); err != nil {
 		if exitOf(err) == constants.ExitAuthMissing {
-			return claudeRunLoginError(constants.RunAuthMissing)
+			return app.claudeRunLoginError(constants.RunAuthMissing, entry.Account)
 		}
 		return err
 	}
@@ -559,14 +559,14 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 	}
 	spec, ok := specByName(specs, credentialArtifactName(constants.ToolClaude))
 	if !ok {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, entry.Account)
 	}
 	value, err := artifact.ReadLive(ctx, app.Env.Keychain(), spec)
 	if err != nil {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, entry.Account)
 	}
 	if !value.Present {
-		return claudeRunLoginError(constants.RunAuthMissing)
+		return app.claudeRunLoginError(constants.RunAuthMissing, entry.Account)
 	}
 	if ownerCheck != claudeSkipOwner {
 		if err := app.verifyRunningClaudeLogin(ctx, be, entry.Account, dirs, specs, spec, value.Data, ownerCheck); err != nil {
@@ -576,21 +576,21 @@ func (app *App) checkClaudeRunLogin(ctx context.Context, be secret.Backend, entr
 	info := (claudeadapter.Claude{}).Freshness(value.Data)
 	now := app.Now()
 	if info.Revoked {
-		return claudeRunLoginError(constants.RunAuthMissing)
+		return app.claudeRunLoginError(constants.RunAuthMissing, entry.Account)
 	}
 	if info.MissingAccess {
 		info.ExpiresAt = time.Time{}
 		if info.HasRefresh && !info.RefreshExpiresAt.IsZero() && !info.RefreshExpiresAt.After(now) {
-			return claudeRunLoginError(constants.RunAuthExpired)
+			return app.claudeRunLoginError(constants.RunAuthExpired, entry.Account)
 		}
 	}
 	if needsRelogin(info, now) {
-		return claudeRunLoginError(constants.RunAuthExpired)
+		return app.claudeRunLoginError(constants.RunAuthExpired, entry.Account)
 	}
 	accessUsable := info.ExpiresAt.After(now)
 	refreshUsable := info.HasRefresh && info.RefreshExpiresAt.After(now)
 	if strict && !accessUsable && !refreshUsable {
-		return claudeRunLoginError(constants.RunAuthUnverified)
+		return app.claudeRunLoginError(constants.RunAuthUnverified, entry.Account)
 	}
 	return nil
 }
@@ -603,7 +603,7 @@ func (app *App) verifyRunningClaudeLogin(ctx context.Context, be secret.Backend,
 	acc, captured, kind, err := app.snapshotCredential(ctx, be, tool, name, spec.Name)
 	if err != nil {
 		if exitOf(err) == constants.ExitAuthMissing {
-			return claudeRunLoginError(constants.RunAuthMissing)
+			return app.claudeRunLoginError(constants.RunAuthMissing, name)
 		}
 		return err
 	}
@@ -631,18 +631,37 @@ func credentialUnconfirmed(tool, account string) *cmdError {
 	return errf(constants.ExitUnsafeRefused, "kae cannot confirm the existing credential for %s/%s; the command was not started", tool, account)
 }
 
-func claudeRunLoginError(reason string) *cmdError {
+// claudeRunLoginError refuses a launch of claude/account over its saved login,
+// naming the re-login that clears it.
+func (app *App) claudeRunLoginError(reason, account string) *cmdError {
+	const tool = constants.ToolClaude
+	argv, remedy := accountLogin(tool, account, app.loginRoute(tool, app.activeAccounts()[tool] == account))
 	var err *cmdError
 	switch reason {
 	case constants.RunAuthMissing:
-		err = errf(constants.ExitAuthMissing, "Claude has no usable saved login; the command was not started")
+		err = errf(constants.ExitAuthMissing, "claude/%s has no usable saved login; the command was not started; %s", account, remedy)
 	case constants.RunAuthExpired:
-		err = errf(constants.ExitAuthMissing, "the saved Claude login has expired; the command was not started")
+		err = errf(constants.ExitAuthMissing, "the saved login of claude/%s has expired; the command was not started; %s", account, remedy)
 	default:
-		err = errf(constants.ExitAuthMissing, "kae cannot verify the saved Claude login; the command was not started")
+		err = errf(constants.ExitAuthMissing, "kae cannot verify the saved login of claude/%s; the command was not started; run it again, and if it still fails: %s", account, remedy)
 	}
-	err.reason = reason
+	err.reason, err.relogin = reason, argv
 	return err
+}
+
+// claudeRunStatusError is the refusal for a failed read of Claude's own sign-in
+// status. A read that ran out of time says nothing about the login, so it names
+// no re-login.
+func (app *App) claudeRunStatusError(err error, account string) *cmdError {
+	switch {
+	case errors.Is(err, claudeadapter.ErrNativeConfigLoginExpired):
+		return app.claudeRunLoginError(constants.RunAuthExpired, account)
+	case errors.Is(err, claudeadapter.ErrNativeConfigLoginTimeout):
+		return errf(constants.ExitAuthMissing, "Claude did not report the sign-in status of claude/%s in time; the command was not started; run it again", account).
+			withReason(constants.RunAuthUnverified)
+	default:
+		return app.claudeRunLoginError(constants.RunAuthUnverified, account)
+	}
 }
 
 type claudeLinkAction uint8

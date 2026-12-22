@@ -83,6 +83,9 @@ func root(args []string, newApp func(string) *App) int {
 	if args[0] == "--version" || args[0] == "-v" {
 		return CmdVersion(args[1:])
 	}
+	if code, ok := helpRequest(args); ok {
+		return code
+	}
 	leave, code, ok := enterWorkDir(args)
 	if !ok {
 		return code
@@ -209,10 +212,9 @@ func root(args []string, newApp func(string) *App) int {
 	case "version":
 		return CmdVersion(args[1:])
 	case "help":
-		printHelp()
-		return constants.ExitOK
+		return cmdHelp(args[1:])
 	default:
-		return usageError("unknown command: %s (see kae help)%s", args[0], didYouMean(args[0], commandCandidates()))
+		return unknownCommand(args[0])
 	}
 }
 
@@ -487,7 +489,9 @@ const helpUsage = `Usage:
                                        completion alone, for a completion file)
   kae schema --json                    print the JSON Schema of the --json reports
   kae version | --version | -v
-  kae help | --help | -h
+  kae help [<command> [<subcommand>]] | --help | -h
+                                       this list, or one command's lines, examples
+                                       and flags (same as kae <command> --help)
 `
 
 const helpFlags = `Flags (structured commands):

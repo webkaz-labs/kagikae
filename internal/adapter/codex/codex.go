@@ -8,7 +8,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -302,6 +304,8 @@ func (c Codex) Detect(ctx context.Context, env adapter.Env) (adapter.Info, error
 	}
 	if _, err := os.Stat(specs[0].Target); err == nil {
 		info.AuthPresent = true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return info, err
 	} else if store == storeAuto {
 		// Under `auto` on macOS the keychain item was already probed while resolving
 		// the spec, so its absence is established. Elsewhere kae cannot read the
@@ -461,16 +465,24 @@ func storeChecks(ctx context.Context, env adapter.Env, tool, store string, sp ar
 		Tool: tool, Code: constants.CheckCredentialStore,
 		Status: constants.StatusOK, Message: storeMessage,
 	}}
-	// A read error is reported as absent, exactly as Detect's swallowed error was.
 	present := false
-	if sp.Kind == constants.KindKeychain {
-		if v, err := artifact.ReadLive(ctx, env.Keychain(), sp); err == nil {
-			present = v.Present
-		}
-	} else if _, err := os.Stat(sp.Target); err == nil {
+	var err error
+	if keychainItem {
+		var v artifact.Value
+		v, err = artifact.ReadLive(ctx, env.Keychain(), sp)
+		present = v.Present
+	} else if _, err = os.Stat(sp.Target); err == nil {
 		present = true
+	} else if errors.Is(err, fs.ErrNotExist) {
+		err = nil
 	}
 	switch {
+	case err != nil:
+		// Whether codex is logged in is not known, which is not the same as absent.
+		checks = append(checks, adapter.Check{
+			Tool: tool, Code: constants.CheckAuthPresent,
+			Status: constants.StatusError, Message: l10n.Of(err),
+		})
 	case present && keychainItem:
 		checks = append(checks, adapter.Check{
 			Tool: tool, Code: constants.CheckAuthPresent,

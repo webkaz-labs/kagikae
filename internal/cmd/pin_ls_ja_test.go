@@ -152,7 +152,7 @@ func TestLsReportsInJapanese(t *testing.T) {
 	_, out = captureStdout(t, func() int {
 		printProfileList([]profileStatus{{Name: "main", Accounts: map[string]string{"claude": "main"}, Active: true}})
 		printProfileList(nil)
-		printAccountItems(app, nil, "kae add <tool>", ordinaryClaudeLoginEstimate{}, commonOpts{Format: formatText})
+		printAccountItems(t.Context(), app, nil, "kae add <tool>", ordinaryClaudeLoginEstimate{}, commonOpts{Format: formatText})
 		return 0
 	})
 	for _, want := range []string{

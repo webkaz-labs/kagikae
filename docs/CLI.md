@@ -134,7 +134,8 @@ kae completion <bash|zsh|fish> [--install|--refresh|--no-function]
                                      #   printed, it also defines the kae shell function
 kae schema --json                    # print the JSON Schema of the --json reports
 kae version | --version | -v
-kae help | --help | -h
+kae help [<command> [<subcommand>]] | --help | -h
+                                     # every command, or one command's lines, examples and flags
 ```
 
 Tool names: `claude`, `codex`, `agy`, `opencode`, `cursor`, `copilot`.
@@ -158,6 +159,18 @@ Removed commands print their replacement and exit `64`:
 
 Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 
+## Help
+
+`kae help`, `kae --help` and `kae -h` print every command. `kae help <command>` and
+`kae <command> --help` (or `-h`) print one command, on stdout with exit `0`: its
+lines of the full help, examples and the flags its parser takes. A subcommand
+(`kae quota watch --help`) narrows the lines and examples to it where the full help
+lists it on its own; the flags stay those of the whole command, and their heading
+says so. The help flag counts anywhere among kae's own arguments: before
+`--`, and not as another flag's value. Nothing else runs. `kae help` with an unknown
+command exits `64` with a suggestion, a wrong flag or argument stays `64` on stderr,
+and a group without a subcommand (`kae env`) prints its usage line and exits `64`.
+
 ## Global Flags
 
 | Flag | Commands | Meaning |
@@ -174,7 +187,7 @@ Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
 | `--no-restart` | `use`, `add`, `rollback` | do not restart codex's managed daemon when it is not using the account the command leaves live, or quit the ChatGPT app when the command changed codex's account; warn instead (§ kae use Semantics) |
 | `--force` | `use`, `run --resume`, `account rm`, `profile rm` | on `use`, switch even when open Claude conversations may stop at Claude's account choice (§ kae use Semantics); on `run --resume`, resume a Claude conversation that may stop at Claude's account choice (§ kae run Semantics); on `account rm`, remove even the active account; on `profile rm`, even the default profile |
 | `--no-color` | all | disable color in human text output |
-| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules) and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
+| `--full` / `-f` | `status` (and bare `kae`), `accounts`, `ls` | add the `Identity` and `Driver` columns to the account tables (§ Output Rules), on `status` also the tools not in use (§ Human Text), and each window's absolute reset time and reading's age (§ Subscription windows in listings); `--json` is unchanged |
 | `--config <path>` | all | explicit config file path (overrides XDG lookup) |
 | `--auto` | bare `use` | preserve global isolated selections when applying a resolved profile; also marks the run as the hook shape, so codex's managed daemon and the ChatGPT app get a warning only, even with `--yes` (§ kae use Semantics) |
 | `--quiet` | bare `use` | suppress the success report (for hooks); errors still reported |
@@ -190,7 +203,7 @@ directory for everything it does in "the current directory": the binding it
 resolves, the programs it runs there (git, mise, `kae run` children and login
 flows) and the paths it derives. When the directory no longer exists (it was
 deleted, or deleted and made again at the same path, after the shell entered
-it), every command except `--help` and `--version` refuses before it reads or
+it), every command except `--help` (`kae <command> --help` too) and `--version` refuses before it reads or
 changes anything, with `the current directory no longer exists; change to an
 existing directory and run the command again` (in JSON mode, as the `message`
 of the error report). Change to an existing directory and run it again. Any
@@ -1456,7 +1469,10 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   before starting the child. It uses local login data, including the refresh
   deadline if known. Upstream rejection of a locally valid login can still occur.
   Exit `3` (`auth_missing`) reports `reason` as `login_missing`,
-  `login_expired` or `login_unverified`. An incomplete setup or untrusted
+  `login_expired` or `login_unverified`; the message names the account and its
+  re-login, also as `relogin_command`. When Claude does not report its sign-in
+  status in time, the reason is `login_unverified` too, without a re-login: run the
+  same command again. An incomplete setup or untrusted
   workspace exits `10` (`unsafe_refused`) with `setup_required` or
   `workspace_untrusted`.
 - `kae run codex <account> [-- <cmd...>]` selects the captured account.
@@ -2057,7 +2073,11 @@ preserves its bytes. Invalid config returns `invalid_config` (exit 2), and an
 unreadable path, dangling symlink or non-regular file fails instead of reporting
 successful setup. A readable symlink to valid configuration is retained.
 Initialization creates missing kae directories and initial configuration; it
-does not register accounts or select credentials.
+does not register accounts or select credentials. The text output ends with the
+next steps. Where Claude switches use managed logins and that re-login can run
+(`managed_login_missing`, § kae doctor --json), they include
+`kae relogin claude <account>`: once in that form while no Claude account is
+registered, then one line for each registered account the check would name.
 
 ## kae edit Semantics
 
@@ -2230,6 +2250,8 @@ verify both in the tool and its environment before login or capture.
 | Situation | Next step |
 |---|---|
 | Claude login expired, expiring or missing, any registered account | Run `kae relogin claude <account>`, in a bound directory as well, and approve as that account. Claude's own `/login` as kae's current account (the statusline and `kae ls` name it) also works; the kae command is recommended because it checks the account before it selects the login. While the real Claude user settings name a managed login, kae refuses the Claude logins into the global item that the ordinary terminal no longer reads ([§ kae add Semantics](#kae-add-semantics) lists them). It renews the account's managed login, which every Claude using the account reads, ordinary terminals included, and enrolls the first one (it enrolls one only on macOS: § kae use Semantics). Whether the account is active does not change the command. With no credential directory entry in the real user settings (after updating from a kae that copied logins into the global item), the re-login of the active account also points ordinary terminals at the managed login it renewed (§ Named Claude relogin). After a restore (a failed switch or `kae rollback`) the entry can hold the empty value, which selects the global login: after the re-login, run `kae use claude <account>` so that they read the managed login it renewed. The messages for the active account then add that step; `relogin_command` stays the re-login. Kae names this one command in every Claude re-login message, and JSON reports that name it carry it as `relogin_command`, an argument vector (account rows, and errors such as `managed_login_required` on macOS; off macOS that error carries none). Where the managed relogin cannot run and the real user settings name no managed login (§ Named Claude relogin), the messages and an account row's `relogin_command` name the global login instead: `kae relogin claude` for the active account, `kae add --restore claude <account>` otherwise. A directory bound to its own store (not the managed login) renews that store with `kae relogin` without an account, or the named form with `--scope directory` (the bound-directory row below). |
+| A re-login or restore cannot confirm the bound credential mapping of a directory | The directory's kae fragment does not name its store the way kae writes it, after a hand edit for example. Run `kae pin <profile>` there, with the `-i` or `-t` it was bound with: it writes the whole fragment again, with the accounts of the profile, so an account set there with `kae pin <tool> <account>` has to be set again. `kae pin <tool> <account>` edits the existing one and keeps the problem |
+| The Claude user settings file is a link (exit `10`) | kae writes the managed login's reference into `~/.claude/settings.json` and does not write through a link. Replace the link with a copy of the file it points to, then run the command again |
 | Other tool: global snapshot stale or expiring, account active | Confirm the account and intended global store outside a bound directory, stop other sessions using its credential, then run `kae relogin <tool>`. Select that account in the official login flow; kae captures it and keeps it live. Do not use `--restore` here: it would put the account's own older copy back, so kae refuses it. |
 | Other tool: global snapshot stale or expiring, account not active | The same prerequisites, then `kae add --restore <tool> <account>`. Select that account in the official login flow; kae captures it and restores the previous live state. |
 | Snapshot, payload or recorded identity missing/invalid | Verify that the live tool is logged into the intended account in the global store before `kae add --no-login <tool> <account>`. Capture records that login; it does not renew expired authentication. If logged out, first take the login path above. |
@@ -6497,6 +6519,7 @@ accounts.
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a
 tool and that tool's accounts, since `env list` takes no arguments and offering
 one would suggest a word the command rejects. `kae backup <TAB>` → `list`.
+`kae help <TAB>` → the commands.
 `kae quota list --account <TAB>` and `kae quota history --account <TAB>`
 → captured Claude and Codex accounts as
 `<tool>/<account>` (`kae __complete quota-accounts`).
@@ -6639,7 +6662,12 @@ suggestion never drifts from the real surface. To avoid noise a hint appears onl
 when the best edit distance is both `<= 2` and `<= len(input)/3 + 1`; a tie for
 the best distance, an exact match, or a wildly different token (`kae zzzzz`)
 appends nothing. Account names and flags are not suggested, and only one
-best-match candidate is named (no multi-candidate list).
+best-match candidate is named (no multi-candidate list). An account name kae has not
+registered gets the command that lists the registered ones, `kae accounts`, instead.
+Only an account whose record kae still has (its directory, or `state.json` naming it
+active or isolated) and whose snapshot is gone gets the re-capture steps of
+[Recovery guidance](#recovery-guidance): under a mistyped name they would save the
+current login as another account.
 
 Two other usage mistakes get the command that works, with the same exit codes.
 
@@ -8025,13 +8053,13 @@ Check `status` vocabulary: `ok`, `warn`, `error`, `skipped`.
 Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `env_conflict`, `credential_store`, `secret_backend`, `config_valid`,
 `unsupported`, `file_mode`, `credential_stale`, `credential_expiring`,
-`credential_superseded`, `secret_orphan`, `secret_missing`,
+`credential_superseded`, `secret_orphan`, `account_unreadable`, `secret_missing`,
 `companion_missing`, `companion_binary`, `companion_drift`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
+`managed_login_missing`, `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
 prints the same text as a warning before it writes; the exit code is unchanged
@@ -8231,6 +8259,10 @@ Credential-health checks (warn-level):
   by design and are never reported. Detected only where the backend can enumerate (file
   `readdir`, Linux `libsecret`); the darwin keychain cannot list by service, so
   the check is silently skipped there (documented gap; docs/SECURITY.md).
+- `account_unreadable`: the account a stored secret item belongs to has an
+  `account.toml` that kae cannot read, so the item is not called an orphan. Warn;
+  names the file and the cause, to correct by hand, and never `kae account rm`.
+  Reported where `secret_orphan` is.
 - `secret_missing`: the mirror of `secret_orphan` — a snapshot declares a stored
   payload (an artifact recorded `present`) that the secret backend does not have,
   so applying that account cannot restore the artifact. Names the snapshot, the
@@ -8259,6 +8291,14 @@ Credential-health checks (warn-level):
   it. The message names the tool, or the snapshot and its relogin remedy, and no id or
   email. The live finding tells the user to log in again as the account they mean to
   use; kae repairs neither.
+- `managed_login_missing`: a registered Claude account that `kae use claude` would
+  refuse with `managed_login_required` (§ kae use Semantics). Warn once per account,
+  with `relogin_command`; honor the tool filter. Only where kae enrolls managed
+  logins and its managed re-login can run, and not for a capture that records no
+  account identity, which that re-login refuses. Offline; needs no secret
+  backend. The text output of `kae add` for the account just registered, `kae ls` and
+  `kae status` gives the reason once and lists the re-login of each such account; their
+  JSON does not carry it.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,
@@ -8812,7 +8852,7 @@ The **active-account pointer** is restored only when its snapshot is still
 captured. A backup's `active_before` keeps the name it had at capture time, so a
 rollback across a `kae account rm`/`rename` would otherwise record an account that
 no longer exists — `kae status` naming a phantom and the next `kae use <tool>`
-failing with `account <tool>/<name> is not captured`. kae drops the entry for
+failing for want of that snapshot. kae drops the entry for
 that tool instead (the same "no active account" state `kae account rm` leaves) and
 warns on stderr, naming the account it could not restore. Never fatal and never a
 non-zero exit: the credentials are already rolled back, and what was lost is a
@@ -8865,6 +8905,18 @@ still depends on the host, terminal, installed Codex, configuration and account.
   | `kae` / `kae status` | `Tool / Account / Auth / Credential / Notes` | `Identity` after `Account`, `Driver` before `Auth` |
   | `kae accounts` | `Tool / Account / Active / Credential / Captured` | `Identity` after `Account`, `Driver` after `Active` |
   | `kae ls` Accounts (bare, `account` or a tool target) | `Tool / Account / Global selection / Login ends by` | `Identity` after `Account`, `Driver` after `Global selection`. Replaces `Login ends by` with `Saved credential` and adds `Managed login estimate` when available. |
+- `kae` / `kae status` and an unfiltered `kae doctor` leave out the tools not in use:
+  no account is registered, selected or globally isolated, and kae found no login it
+  can use, which includes a tool whose switching is stopped (§ Exit Codes). One line
+  names them and the command that shows them, `kae status --full` or
+  `kae doctor <tool>`. Left out are the tool's row and warnings, and doctor's
+  `binary_present`, `auth_present`, `driver`, `credential_store`, `unsupported` and
+  `upstream_version` findings. Every other finding shows, `env_conflict` and
+  `file_mode` among them, and a tool with an `error` finding or a login that could not
+  be read is not left out. JSON always carries every enabled tool.
+- While no enabled tool has an account, `kae` / `kae status` end with the first step:
+  `kae init` and then `kae add <tool>`, or `kae add <tool>` alone once the config
+  exists.
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the
   patched targets and an explicit `preserved` reminder line.
 - Color is semantic only (ok green, warn yellow, error red) and disabled for

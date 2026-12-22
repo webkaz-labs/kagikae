@@ -25,7 +25,7 @@ import (
 //	kae profile rm <name> [--force]         delete the whole profile
 //	kae profile default [<name>|--clear]    show or set default_profile
 func cmdProfile(ctx context.Context, args []string, newApp func(string) *App) int {
-	if asksForUsage(args) {
+	if len(args) == 0 {
 		return usageLine("profile list|save|set|unset|rm|default ...")
 	}
 	switch args[0] {
@@ -328,8 +328,7 @@ func buildProfileSet(_ context.Context, app *App, opts commonOpts, name, tool, a
 	if _, found, err := account.Load(app.Paths.AccountDir(tool, accountName)); err != nil {
 		return nil, err
 	} else if !found {
-		return nil, errf(constants.ExitNotFound,
-			"account %s/%s is not captured; run: kae add %s %s", tool, accountName, tool, accountName)
+		return nil, app.errNoSnapshot(tool, accountName)
 	}
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,

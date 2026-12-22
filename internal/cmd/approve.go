@@ -171,7 +171,7 @@ func targetApproveParties(parties []claudeAccountParty, missing []string, target
 	names := []string{target.from, target.to}
 	for _, name := range names {
 		if !slices.ContainsFunc(parties, func(p claudeAccountParty) bool { return p.name == name }) && !slices.Contains(missing, name) {
-			return nil, errAccountNotCaptured(constants.ToolClaude, name)
+			return nil, errAccountNotRegistered(constants.ToolClaude, name)
 		}
 	}
 	selected := make([]claudeAccountParty, 0, len(names))

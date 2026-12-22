@@ -209,7 +209,7 @@ func (app *App) checkBeforeSwitch(ctx context.Context, opts commonOpts, targets 
 				return nil, nil, err
 			}
 			if !found {
-				return nil, nil, errUncapturedWithRemedy(target.Tool, target.Account)
+				return nil, nil, app.errNoSnapshot(target.Tool, target.Account)
 			}
 		}
 		turns, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)

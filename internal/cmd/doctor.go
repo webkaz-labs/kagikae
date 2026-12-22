@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +78,11 @@ func runDoctor(ctx context.Context, app *App, opts commonOpts, toolFilter string
 		}
 		return exit
 	}
-	printDoctorReport(report, opts)
+	var unused []string
+	if toolFilter == "" {
+		unused = app.unusedTools(report.Checks)
+	}
+	printDoctorReport(report, unused, opts)
 	return exit
 }
 
@@ -275,6 +280,8 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 			report.Checks = append(report.Checks, check)
 		}
 	}
+
+	report.Checks = append(report.Checks, app.claudeManagedLoginChecks(ctx, toolFilter)...)
 
 	// An incomplete index affects shared credential attribution machine-wide,
 	// including when a tool filter omits the per-directory findings.
@@ -560,7 +567,8 @@ func (app *App) activeOrphanChecks(toolFilter string) []adapter.Check {
 }
 
 // orphanChecks warns when a stored secret item has no matching snapshot dir (a
-// leftover from manual cleanup). It runs only where the backend can enumerate
+// leftover from manual cleanup), and says so instead when the account's record is
+// there but cannot be read: removing that account is no remedy. It runs only where the backend can enumerate
 // (file readdir, Linux libsecret); the darwin keychain cannot list by service,
 // so the check is silently skipped there (documented gap; docs/SECURITY.md).
 func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter string) []adapter.Check {
@@ -587,7 +595,15 @@ func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter 
 		if toolFilter != "" && tool != toolFilter {
 			continue
 		}
-		if _, found, err := account.Load(app.Paths.AccountDir(tool, acct)); err == nil && found {
+		_, found, err := account.Load(app.Paths.AccountDir(tool, acct))
+		if err != nil {
+			checks = append(checks, adapter.Check{
+				Tool: tool, Code: constants.CheckAccountUnreadable,
+				Status: constants.StatusWarn, Message: l10n.Of(app.errAccountRecord(tool, acct, err)),
+			})
+			continue
+		}
+		if found {
 			continue
 		}
 		checks = append(checks, adapter.Check{
@@ -656,17 +672,66 @@ func (app *App) secretMissingChecks(ctx context.Context, be secret.Backend, tool
 	return checks
 }
 
-func printDoctorReport(report *doctorReport, opts commonOpts) {
+// unusedTools is toolsNotInUse as checks show it. An error keeps its tool in the
+// report: a login that could not be read is one.
+func (app *App) unusedTools(checks []adapter.Check) []string {
+	keep := map[string]bool{}
+	for _, check := range checks {
+		if check.Status == constants.StatusError || check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
+			keep[check.Tool] = true
+		}
+	}
+	return app.toolsNotInUse(keep)
+}
+
+// toolsNotInUse names the enabled tools the everyday text reports leave out
+// (docs/CLI.md § Human Text): no account of the tool is registered, selected or
+// globally isolated, and keep, the caller's evidence of a login, does not hold it.
+// Unreadable accounts or state leave none out.
+func (app *App) toolsNotInUse(keep map[string]bool) []string {
+	accounts, err := account.List(app.Paths.AccountsDir())
+	if err != nil {
+		return nil
+	}
+	st, err := app.loadState()
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(app.enabledTools(), func(tool string) bool {
+		return keep[tool] || st.Active[tool] != "" || st.Synced[tool] != "" ||
+			slices.ContainsFunc(accounts, func(acc account.Account) bool { return acc.Tool == tool })
+	})
+}
+
+// unusedToolCheck reports whether a finding of code says nothing about a tool not
+// in use. Any other finding, such as env_conflict or file_mode, shows for every tool.
+func unusedToolCheck(code constants.CheckCode) bool {
+	switch code {
+	case constants.CheckBinaryPresent, constants.CheckAuthPresent, constants.CheckDriver,
+		constants.CheckCredentialStore, constants.CheckUnsupported, constants.CheckUpstreamVersion:
+		return true
+	}
+	return false
+}
+
+func printDoctorReport(report *doctorReport, unused []string, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	reportf("platform: %s, secret backend: %s", report.Platform, report.SecretBackend)
 	fmt.Println()
 	for _, check := range report.Checks {
+		if unusedToolCheck(check.Code) && slices.Contains(unused, check.Tool) {
+			continue
+		}
 		label := paint(string(check.Status), fmt.Sprintf("[%s]", check.Status), color)
 		if check.Tool != "" {
 			fmt.Printf("%s %s: %s\n", label, check.Tool, l10n.Render(check.Message))
 		} else {
 			fmt.Printf("%s %s\n", label, l10n.Render(check.Message))
 		}
+	}
+	if len(unused) > 0 {
+		fmt.Println()
+		reportf("Tools not in use: %s; to check one, run: kae doctor <tool>", l10n.List(unused))
 	}
 	fmt.Println()
 	if report.OK {

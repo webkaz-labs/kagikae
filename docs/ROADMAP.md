@@ -1601,15 +1601,33 @@ completion itself stay.
 token, made at each open with no browser approval; a re-login is asked for only when the
 saved login has expired.
 
-**Approved (2026-12-17):** each account's app keeps its own Codex history on this Mac.
-Signing out in the app deletes the copy only and sends no revocation to the server. kae
-does not quit the app on its own.
+**Approved (2026-12-17):** signing out in the app deletes the copy only and sends no
+revocation to the server. kae does not quit the app on its own.
 
 **Approved (2026-12-17):** the menu-bar app opens them from a speech-bubble icon beside each
 codex account's name, and the codex heading carries 「共通の ChatGPT（今は main）」 for the app on
 the real Codex home. With two open, the app shows the notes and blocks nothing. Pressing the
 shared one always brings it to the front, which kae gained for it. Deleting an app home stays a
 CLI command ([desktop/DESIGN.md](../desktop/DESIGN.md) § ChatGPT apps in the overview).
+
+### Approval — one Codex history for every account (2026-12-23)
+
+**Approved (2026-12-23):** the Codex conversations on this Mac are shared by every codex
+account, as those of Claude are under `kae use` and `kae run`. This replaces the decision
+of 2026-12-17 that each account's app keeps its own history. A history per workspace is not
+built, and neither is a way to split, sort or export conversations.
+
+- The one place is the real Codex home, or the user's own `CODEX_HOME`. The databases of
+  its `sqlite_home`, `sessions`, `archived_sessions` and `thread-writer-locks` are shared
+  together or not at all, by the apps of `kae app` and by `kae run codex <account>`. The
+  login, the settings, `session_index.jsonl` and the app's own state stay per home. kae does
+  not write the real `config.toml`.
+- What an app has of its own moves there at its next open, while it is closed. kae
+  overwrites and loses no conversation, goes on after an interruption, and leaves one whose ID
+  is there already where it can be found, with a notice. kae writes no database of Codex:
+  Codex enters the conversations itself, and the app's earlier databases stay.
+- `kae app rm` deletes no conversation, and the paths under which Codex recorded them go
+  on working.
 
 ### Approval — several Codex at once (2026-12-17)
 

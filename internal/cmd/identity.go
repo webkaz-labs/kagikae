@@ -22,8 +22,9 @@ import (
 // explicit name and no override, an adapter without it (agy), a detection
 // failure, or an identity that sanitizes to empty is a hard error naming the
 // explicit form — never a silent fallback. With an explicit name and no
-// override, detection never blocks the capture: the name wins, and a detection
-// failure is warned (not silent) so a missing identity is visible.
+// override, detection never blocks the capture: the name wins and the identity
+// stays empty, which the caller says once the capture succeeded
+// (noteMissingIdentity).
 func (app *App) resolveAccount(ctx context.Context, tool, explicit, identityOverride string) (name, identity string, err error) {
 	ad, err := adapter.ForTool(tool)
 	if err != nil {
@@ -38,15 +39,6 @@ func (app *App) resolveAccount(ctx context.Context, tool, explicit, identityOver
 		case hasIdentifier:
 			if raw, derr := identifier.Identity(ctx, app.Env); derr == nil {
 				identity = strings.TrimSpace(raw)
-			} else {
-				// Not an error: identity is optional metadata, and some tools
-				// cannot expose it to kae (agy on current Antigravity resolves the
-				// account from an opaque keychain token, never written to disk).
-				// Frame it as a calm, optional note — not a failure — and point at
-				// the explicit fix. The raw cause is intentionally omitted so a
-				// missing file does not read like a bug.
-				notef("no login identity could be detected for %s; %s/%s was captured without one (identity is optional). To add it anytime, run: kae account set-identity %s %s <value>",
-					tool, tool, explicit, tool, explicit)
 			}
 		}
 		return explicit, identity, nil
@@ -79,6 +71,20 @@ func (app *App) resolveAccount(ctx context.Context, tool, explicit, identityOver
 			tool, raw, tool)
 	}
 	return name, strings.TrimSpace(raw), nil
+}
+
+// noteMissingIdentity says that a finished capture recorded no login identity.
+// It is a note, not a failure: identity is optional metadata, and some tools
+// cannot expose it to kae (agy on current Antigravity resolves the account from an
+// opaque keychain token, never written to disk). The cause is left out so a missing
+// file does not read like a bug. Call it only after the capture succeeded, since it
+// says the account was captured.
+func noteMissingIdentity(tool, accountName, identity string) {
+	if identity != "" {
+		return
+	}
+	notef("no login identity could be detected for %s; %s/%s was captured without one (identity is optional). To add it anytime, run: kae account set-identity %s %s <value>",
+		tool, tool, accountName, tool, accountName)
 }
 
 // sanitizeIdentity normalizes a supplied or detected login identity for storage

@@ -115,6 +115,7 @@ func buildCapture(ctx context.Context, app *App, opts commonOpts, tool, explicit
 	if err := app.saveActive(map[string]string{tool: accountName}, ""); err != nil {
 		return nil, err
 	}
+	noteMissingIdentity(tool, accountName, identity)
 	if identity != "" {
 		if err := app.ensureDedicatedChromeSelection(ctx, tool, accountName); err != nil {
 			report.Results[0].Warnings = append(report.Results[0].Warnings, msgf(dedicatedChromePreparationWarning, tool, accountName))

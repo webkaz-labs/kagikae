@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -136,13 +138,46 @@ func TestAddExplicitNameDetectionFailureLeavesIdentityEmpty(t *testing.T) {
 	seedClaudeOAuth(t, app, `{"accessToken":"x","subscriptionType":"max"}`) // credential, no .claude.json
 	ctx := context.Background()
 
-	code, out := captureStdout(t, func() int {
+	code, out, stderr := captureBoth(t, func() int {
 		return runCapture(ctx, app, commonOpts{Format: formatText}, "claude", "chosen")
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	acc, found, _ := account.Load(app.Paths.AccountDir(constants.ToolClaude, "chosen"))
 	if !found || acc.Identity != "" {
 		t.Fatalf("found=%v identity=%q, want captured with empty identity", found, acc.Identity)
+	}
+	if !strings.Contains(stderr, "claude/chosen was captured without one") {
+		t.Fatalf("the capture must say it recorded no identity: %s", stderr)
+	}
+}
+
+// Nothing says an account was captured when the capture failed or was a dry run.
+func TestAddWithoutAnIdentityClaimsNoCaptureItDidNotMake(t *testing.T) {
+	loggedOut, dryRun, login := testApp(t, nil), testApp(t, nil), testApp(t, nil)
+	seedClaudeOAuth(t, dryRun, `{"accessToken":"x","subscriptionType":"max"}`)
+	seedClaudeOAuth(t, login, `{"accessToken":"x","subscriptionType":"max"}`)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		return 1, os.Remove(filepath.Join(login.Env.Home, ".claude", ".credentials.json"))
+	})
+	for _, tc := range []struct {
+		name string
+		run  func() int
+		exit int
+	}{
+		{"logged out", func() int {
+			return runCapture(t.Context(), loggedOut, commonOpts{Format: formatText}, "claude", "main")
+		}, constants.ExitAuthMissing},
+		{"dry run", func() int {
+			return runCapture(t.Context(), dryRun, commonOpts{Format: formatText, DryRun: true}, "claude", "main")
+		}, constants.ExitOK},
+		{"login that left no credential", func() int {
+			return runLogin(t.Context(), login, commonOpts{Format: formatText}, "claude", "main", false)
+		}, constants.ExitAuthMissing},
+	} {
+		code, out, stderr := captureBoth(t, tc.run)
+		if code != tc.exit || strings.Contains(out+stderr, "was captured") {
+			t.Errorf("%s: exit %d, want %d:\n%s%s", tc.name, code, tc.exit, out, stderr)
+		}
 	}
 }
 

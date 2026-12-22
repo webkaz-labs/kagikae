@@ -554,6 +554,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
 	}
 
+	if captureValues == nil {
+		noteMissingIdentity(tool, accountName, plan.Identity)
+	}
 	if !req.activeOnly && plan.Identity != "" {
 		if err := app.ensureDedicatedChromeSelection(ctx, tool, accountName); err != nil {
 			warnf(dedicatedChromePreparationWarning, tool, accountName)

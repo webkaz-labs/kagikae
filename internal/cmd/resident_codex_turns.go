@@ -214,7 +214,7 @@ func codexTurnStartedError() *cmdError {
 // codexNoRestartRemedy is the next step every turn refusal names: a run that
 // restarts nothing has no turn to protect, so it skips the check.
 func codexNoRestartRemedy() l10n.Msg {
-	return l10n.Msgf("To switch now, run the same command with --no-restart; sessions on the managed daemon keep the previous account until it restarts")
+	return l10n.Msgf("To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart")
 }
 
 func codexTurnUnavailable() *cmdError {

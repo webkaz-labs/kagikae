@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
-	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,6 +17,10 @@ const (
 )
 
 type operationStageKey struct{}
+
+// nativeProgressKey marks a command that took Native's real progress pipe.
+// Tests that report stages in process set only operationStageKey.
+type nativeProgressKey struct{}
 
 // Native supplies a write-only pipe on descriptor 3. Take it before starting
 // children so they cannot emit progress or keep the channel open.
@@ -38,19 +42,26 @@ func operationStageContext(ctx context.Context) (context.Context, func()) {
 		return ctx, closePipe
 	}
 	send := func(stage operationStage) { _, _ = unix.Write(fd, []byte{byte(stage)}) }
+	ctx = context.WithValue(ctx, nativeProgressKey{}, true)
 	return context.WithValue(ctx, operationStageKey{}, send), closePipe
 }
 
-var holdNativeInterruptOnce sync.Once
+// nativeInterruptHeld is whether holdNativeInterrupt has registered its hold.
+var nativeInterruptHeld atomic.Bool
 
 // holdNativeInterrupt keeps an interrupt from ending a command that Native runs
-// with a progress pipe. Native interrupts a switch only to end its Codex turn
-// wait, which takes the signal itself (codexTurnWaitError); one that arrives
-// after the wait must not end the transaction. The hold lasts for the rest of
-// the process.
+// with its progress pipe. Native interrupts a switch only to end its Codex turn
+// checks: the wait and the final check before the backup each take the signal
+// themselves (codexTurnWaitError) and refuse. One that arrives after the final
+// check must not end the transaction. It registers a channel nobody reads
+// rather than signal.Ignore, because a check's own signal.NotifyContext would
+// lift an ignore and its stop would restore the default exit. The hold lasts
+// for the rest of the process.
 func holdNativeInterrupt(ctx context.Context) {
-	if _, ok := ctx.Value(operationStageKey{}).(func(operationStage)); ok {
-		holdNativeInterruptOnce.Do(func() { signal.Notify(make(chan os.Signal, 1), os.Interrupt) })
+	if native, _ := ctx.Value(nativeProgressKey{}).(bool); native {
+		if nativeInterruptHeld.CompareAndSwap(false, true) {
+			signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+		}
 	}
 }
 

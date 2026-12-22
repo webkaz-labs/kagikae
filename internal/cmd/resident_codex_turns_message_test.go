@@ -34,14 +34,14 @@ func TestCodexTurnRefusalsNameTheNoRestartSwitch(t *testing.T) {
 				t.Fatalf("unexpected refusal %v", tc.err)
 			}
 			english := l10n.Render(tc.err)
-			if !strings.HasSuffix(english, "To switch now, run the same command with --no-restart; sessions on the managed daemon keep the previous account until it restarts.") ||
+			if !strings.HasSuffix(english, "To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart.") ||
 				strings.Contains(english, "Retry") != tc.retry {
 				t.Fatalf("English refusal lost its next step: %s", english)
 			}
 			l10n.Set(l10n.Japanese)
 			defer l10n.Set(l10n.English)
 			japanese := l10n.Render(tc.err)
-			if !strings.HasSuffix(japanese, "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンのセッションは、デーモンが再起動するまで元のアカウントのままです。") ||
+			if !strings.HasSuffix(japanese, "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンと ChatGPT アプリはそのまま動き、そのセッションは再起動するまで元のアカウントのままです。") ||
 				strings.Contains(japanese, "再試行") != tc.retry {
 				t.Fatalf("Japanese refusal lost its next step: %s", japanese)
 			}

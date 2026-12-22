@@ -1111,5 +1111,5 @@ var jaErrors = map[string]string{
 	"cannot replace the link to the Claude user settings in %s; run kae pin there, or kae run --relink-shared-config, then run the command again": "%s にある Claude のユーザー設定へのリンクを置き換えられません。そのディレクトリで kae pin を実行するか kae run --relink-shared-config を実行してから、もう一度コマンドを実行してください",
 
 	// The next step every Codex turn refusal ends with (resident_codex_turns.go).
-	"To switch now, run the same command with --no-restart; sessions on the managed daemon keep the previous account until it restarts": "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンのセッションは、デーモンが再起動するまで元のアカウントのままです",
+	"To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart": "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンと ChatGPT アプリはそのまま動き、そのセッションは再起動するまで元のアカウントのままです",
 }

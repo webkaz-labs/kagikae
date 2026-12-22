@@ -83,6 +83,16 @@ func TestOperationStageDescriptor(t *testing.T) {
 	}
 }
 
+// A test that reports stages in process is not Native: it keeps its own
+// interrupt, so Ctrl-C still ends the test binary.
+func TestNativeInterruptHoldNeedsTheProgressPipe(t *testing.T) {
+	ctx := context.WithValue(t.Context(), operationStageKey{}, func(operationStage) {})
+	holdNativeInterrupt(ctx)
+	if nativeInterruptHeld.Load() {
+		t.Fatal("a stage reporter without Native's pipe held the interrupt")
+	}
+}
+
 // Native interrupts a switch to end its Codex turn wait. The wait takes the
 // signal; one after the wait leaves a command with a progress pipe running, while
 // a command without one still ends on it.

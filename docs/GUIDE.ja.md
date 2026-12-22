@@ -52,6 +52,7 @@ Claude Code は会話を始めたアカウントと組織に結び付けます�
 macOS では、`kae use claude <account>` は、保存済みのログインをグローバルのログインへ写しません。通常の Claude が読む `~/.claude/settings.json` の `env` に、そのアカウントの管理ログインを指す値を書き、`~/.claude.json` のアカウント情報を切り替えます。
 開いている会話も、次の送信からその管理ログインを使います。
 管理ログインが無いアカウントへは切り替えず、終了コード 10（`managed_login_required`）で止まり、`kae relogin claude <account>` を案内します。
+切り替えの前に、その管理ログインの認証情報が誰のものかを 1 回だけ読んで確かめます（`kae run -s` と `kae run claude <account>` も同じです）。別のアカウントのものと確定したときだけ、終了コード 10（`ownership_mismatch`）で止まり、`kae relogin claude <account>` を案内します。読めないときや 3 秒で終わらないときは、警告を 1 回出して続けます。`--dry-run` と `kae rollback` は確かめません。
 管理ログインを登録できるのは macOS の再ログインだけです。Linux など macOS 以外では、`kae use claude <account>`（`--dry-run` も含みます）と Claude を含むプロファイルの切り替えは、保存済みのログインを `~/.claude/.credentials.json` と `~/.claude.json` へ写します。管理ログインは要らず、ユーザー設定に参照を書きません。管理ログインが要る操作（管理ログインを使う固定など）は `managed_login_required` で止まり、管理ログインを登録できるのは macOS だけだと示します。この節の参照についての説明は macOS のものです。
 macOS で、ユーザー設定にまだ管理ログインへの参照が無い間は、通常の端末はグローバルのログインを使います。このとき `kae relogin claude <現在のアカウント>` で管理ログインを登録すると、`kae use claude <現在のアカウント>` と同じ書き方で通常の端末もそちらへ移します。
 kae の独立環境のフォルダが別の場所へのシンボリックリンクになっている場合も、`kae use -i` と同じく選択中の管理ログインを確かめられないため、終了コード 10 で止まります。
@@ -997,7 +998,7 @@ Claude の `/login` を直接使う場合は、kae の現在のアカウント�
 別のアカウントでログインすると、`kae ls`・`kae status`・`kae use` の警告、`kae doctor` の `current_login_other_account`、
 通常の端末の statusline（`kae statusline claude` を設定している場合）がそれを知らせ、`kae relogin claude <現在のアカウント>` を案内します。
 macOS でユーザー設定の値がロールバックで空になっているときは、通常の端末をその管理ログインへ移すため、続けて `kae use claude <現在のアカウント>` も案内します。
-kae は自動では元に戻しません。比べるのは実ホームの `~/.claude.json` が記録するアカウントだけで、認証情報やキーチェーンは読みません。
+kae は自動では元に戻しません。これらが比べるのは実ホームの `~/.claude.json` が記録するアカウントです。`kae use` と `kae doctor` は、現在使う管理ログインの認証情報の持ち主も確かめます。
 組織を記録していない古い登録は、同じアカウントのどの組織のログインとも一致するものとして扱います。設定で Claude を無効にしている間は知らせません。
 
 | 状況 | 次の操作 |

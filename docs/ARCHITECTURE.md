@@ -455,7 +455,9 @@ On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semanti
 elsewhere it copies its snapshot as any other plan does. After
 step 2 it takes the target account's shared native lease and resolves and checks the
 selected managed login generation, so a selection change cannot re-render the real-home
-reference between the check and the write; a refusal comes before step 4. Its
+reference between the check and the write; a refusal comes before step 4. The switch,
+not the shared resolution, then checks who owns the credential, so the restores that
+use the same resolution are never stopped by it. Its
 artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
 records the user settings reference. Step 6 writes the identity, then the reference
 through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes

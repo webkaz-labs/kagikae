@@ -1964,9 +1964,10 @@ private to that directory. After [shared-config relogin](CLI.md#claude-shared-co
 selects a provider-owned login, the configuration and credential namespace
 both come from that selected private directory. Kae uses the exact selected
 `CLAUDE_CONFIG_DIR`, with no secure-storage override, and checks the
-registered user and workspace, the scoped Keychain item or private file, and
-Claude's sign-in status. An invalid selection or failed verification stops the
-launch. Claude owns credential writes in this directory, and kae leaves the
+registered user and workspace, the scoped Keychain item or private file,
+Claude's sign-in status, and who owns the credential itself. An invalid selection
+or failed verification stops the launch, except that an owner kae cannot read is a
+warning ([CLI.md](CLI.md#claude-login-of-another-account)). Claude owns credential writes in this directory, and kae leaves the
 saved snapshot and the account credential store used by other modes intact.
 The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
@@ -1974,8 +1975,8 @@ model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 A claude `kae run -s` names the same selected directory as its child's
 `CLAUDE_CONFIG_DIR` unless the user's own value is set, and prepares it before the
 child starts under the same leases with the same preparation (links, authentication
-settings, inherited approvals and trust, the recheck of the selection), without
-the sign-in status check or the refusal of authentication overrides in the
+settings, inherited approvals and trust, the recheck of the selection) and the same
+owner check, without the sign-in status check or the refusal of authentication overrides in the
 environment, so the child's account record stays in that directory's
 `.claude.json` (§ kae run Semantics in
 [CLI.md](CLI.md)).

@@ -262,7 +262,9 @@ matches.
   naming `kae relogin claude <account>` (also as `relogin_command`); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
   sign in as the account; exit `4` (`lock_busy`) while a selection change
-  holds the lease. A settings file the writer refuses stops the switch the same
+  holds the lease. Under the same lease it then reads once who owns the credential
+  the generation holds (§ Claude login of another account, **Who owns the
+  credential**). A settings file the writer refuses stops the switch the same
   way. `--dry-run` makes these checks without the lease and lists the settings
   entry in `actions`. The backup records the reference, its value or its
   absence, beside the identity; so does every other backup that covers claude, such
@@ -1210,7 +1212,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account>`, as a switch does. kae checks
-  that the managed login signs in as the account, holds its native lease shared for the
+  that the managed login signs in as the account and holds that account's credential
+  (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
   --scope shared-config`, the desktop app's login update) stops with exit `4`
   (`lock_busy`) until the child exits, and holds the claude lock
@@ -2239,6 +2242,22 @@ Claude rewrites `oauthAccount` when its `/login` writes the managed login
 the user settings name has not been measured; the comparison sees only what
 the file records.
 
+**Who owns the credential.** On macOS, a shared `kae use`, `kae run -s` and
+`kae run claude <account>` also read the credential in the managed login they are
+about to use and compare the user and organization stored beside it with the
+account's ([SECURITY.md](SECURITY.md#unattended-keychain-reads) owns the read and
+its three-second limit). Another account's credential stops them with exit `10`
+and `ownership_mismatch`, naming `kae relogin claude <account>`, before a backup
+and before the child starts, so the notices below stay until that re-login. A
+credential kae cannot read, or one without those ids, is not called another
+account's: one warning on stderr, and the command goes on with its exit code. A
+switch to the current account that got that warning while the user settings already
+name its login and `~/.claude.json` records another account leaves that record as
+it is, since it is the only trace of the `/login`. `--dry-run` does not read the
+credential and does not predict the refusal. `kae rollback` and the restore of a
+failed switch do not check it. `kae run -i --managed-login` checks more strictly
+([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+
 When the two differ, kae names the registered account that matches the
 recorded one, or says "another account" for an account kae has not
 registered, and ends with the one re-login for the current account
@@ -2256,7 +2275,8 @@ The finding appears in:
   `claude_login_mismatch`: `tool`, `account` (kae's current account),
   `signed_in_as` (only for a registered account) and `relogin_command`.
   The desktop app reads it from its account listing.
-- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`).
+- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`), also when
+  only the credential in the current account's managed login is another account's.
 - The Claude statusline of an ordinary real-home session
   (§ Claude statusline input).
 
@@ -8132,8 +8152,10 @@ Credential-health checks (warn-level):
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,
-  with `relogin_command`; honor the tool filter. Offline; it reads no credential
-  and needs no secret backend.
+  with `relogin_command`; honor the tool filter. Offline; needs no secret backend.
+  When the record names the current account and the user settings name its managed
+  login, doctor reads that login's credential once and reports another account's the
+  same way, naming no account; one it cannot read is no finding.
 - `credential_owner_mismatch`: a claude snapshot's saved credential names another
   account than the snapshot's own identity record: its account id differs, or its
   organization id differs from the one the record holds. The state arises when a

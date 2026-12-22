@@ -138,8 +138,13 @@ that the item stayed unrenewed. The owner check of that item for a
 person-started `kae run -i --managed-login` launch takes the same route,
 under the 2026-12-11 approval in
 [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence): before
-preparation, before the child starts and after it exits. No other item takes
-this route; comparison items and saved captures keep the in-process reader. That reader first
+preparation, before the child starts and after it exits. So does the owner check
+of a shared claude switch (`kae use`, under the 2026-12-22 approval there), of a
+`kae run -s` claude target, of a `kae run claude <account>` launch on a managed
+login and of `kae doctor` for kae's current account: each reads the item once,
+the switch and the two runs under the account's native lease, and gives up after
+the same three seconds in all. A `--dry-run` and a restore read nothing.
+No other item takes this route; comparison items and saved captures keep the in-process reader. That reader first
 verifies the route and a unique match from the item's metadata, without the
 password; an empty search counts as unverified, because it cannot prove
 absence. The command then reads only the explicit login Keychain file, and
@@ -150,8 +155,11 @@ Kae runs the absolute path, never a `PATH` lookup. `security` has no option
 that refuses a dialog for this read (`man security`: its `-u` interaction
 option belongs to `authorize`), so the read ends after three seconds
 (`keychain.SecurityReadLimit`). A dialog, timeout, non-zero exit or changed
-revision leaves the read unverified and stops the decision or the launch
-there; kae does not wait for an answer to a dialog. Stdout stays in memory, and the error
+revision leaves the read unverified. That stops the renewal decision and the
+`--managed-login` launch there; the switch, `kae run -s` and `kae run claude`
+warn once and go on, and `kae doctor` says nothing, since only a credential read
+and found to be another account's is one. Kae does not wait for an answer to a
+dialog. Stdout stays in memory, and the error
 names neither the address nor the command's output.
 
 The Claude deadline observation reuses the official status response from

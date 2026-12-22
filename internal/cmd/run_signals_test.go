@@ -73,7 +73,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		// "close" act on the terminal.
 		send []string
 		want []string // what the child saw
-		exit int      // -1: the shell's, not read
+		exit int      // -1: not read; the shell's, or either of two
 	}{
 		{name: "terminated", child: "end", send: []string{"terminated"}, want: []string{"terminated"}, exit: childExit},
 		{name: "interrupted without a terminal", child: "end", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: childExit},
@@ -82,7 +82,8 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		{name: "closed output", child: "logout", closeOutput: true, send: []string{"terminated"}, want: []string{"terminated"}, exit: childExit},
 		{name: "ignored hangup", child: "end", nohup: true, send: []string{"hangup", "terminated"}, want: []string{"terminated"}, exit: childExit},
 		{name: "before the child", moment: "early", child: "exit", exit: 128 + int(syscall.SIGINT)},
-		{name: "after the child", moment: "late", child: "exit", exit: childExit},
+		// The signal can arrive after the hold has ended, and then it ends kae.
+		{name: "after the child", moment: "late", child: "exit", exit: -1},
 		{name: "waiting for a lock", moment: "wait", child: "exit", send: []string{"interrupt"}, exit: -1},
 		{name: "Ctrl-C", terminal: leader, child: "stay", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},
 		{name: "Ctrl-C with the child in its own group", terminal: leader, child: "apart", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},

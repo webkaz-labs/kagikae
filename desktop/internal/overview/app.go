@@ -46,10 +46,13 @@ type App struct {
 	// last asked the watch for a stdin refresh. Another listing with the same
 	// inventory does not ask again; a scheduled snapshot and a new watch
 	// generation forget it.
-	watchHoldRefresh          holdRefresh
-	watchAccountReadback      bool
-	watchMarksRefresh         bool
-	trayQuotaPending          bool
+	watchHoldRefresh     holdRefresh
+	watchAccountReadback bool
+	watchMarksRefresh    bool
+	trayQuotaPending     bool
+	// trayReadFailed records a failed menu bar read, which shows no failure of
+	// its own, until a read replaces the rows.
+	trayReadFailed            bool
 	detailQuotaPending        bool
 	switchUsageAfter          time.Time
 	quotaSwitchVersion        uint64
@@ -418,8 +421,8 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		return
 	}
 	defer a.notifyMenuBarQuotaChanged()
-	a.invalidateSwitchPreview()
 	if !live {
+		a.invalidateSwitchPreview()
 		a.accountInventory.reset()
 		a.automaticRenewal.reset()
 		a.claudeRenewal.reset()
@@ -514,6 +517,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.completeQuickSwitchRead(rows, partial, err)
 			}
 			if err == nil {
+				if live {
+					a.revalidateSwitchPreview(rows)
+				}
 				restoreProjectFocus := live && a.projectPinPlanActionFocused()
 				keepReloginGuide := live && a.managementReloginGuide && strings.HasPrefix(a.managementOrigin, reloginGuidePrefix)
 				a.CloseManagement()

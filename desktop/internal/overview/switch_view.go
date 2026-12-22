@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"time"
 
@@ -32,6 +33,14 @@ func (a *App) closeManagementPlanDetails() {
 	a.managementFocusTarget = switchPreviewKey
 }
 
+// managementSwitchOffered reports whether the selected account's switch panel
+// is about switching to it, also while switching is stopped. That panel then
+// says why, since a long account table leaves a line below it out of sight.
+func (a *App) managementSwitchOffered() bool {
+	_, offered := a.switchTargetForAccount(a.managementSelectedAccount(), false)
+	return offered && a.quickSwitchTarget == nil
+}
+
 func (a *App) managementSwitchControls(c *ui.Context) {
 	t := c.Theme()
 	if a.quickSwitchTarget != nil && !a.switchApplying {
@@ -60,6 +69,10 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			}
 		}
 	}
+	if a.managementSwitchOffered() && !a.accountInventory.watchConflict {
+		// The confirmation status above says why during a conflict.
+		a.switchStopLine(c)
+	}
 	if a.switchPreviewing {
 		ui.Text(c.Key(switchPreviewKey), a.text("switchPreviewing")).Role(ui.RoleStatus).Focusable().
 			FocusBind(&a.managementFocusTarget, switchPreviewKey)
@@ -68,18 +81,16 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 		if !plan.Confirmed {
 			ui.Column(c.Key("switch-preview-error")).FillWidth().Role(ui.RoleAlert).Children(func() {
 				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
-				a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
+				a.switchReasonView(c, plan)
 			})
+			a.switchReloginView(c, plan, true)
 		} else {
-			if target.Mode == switchIsolated {
-				a.switchIsolatedImpactView(c)
-			} else {
-				ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
-			}
+			a.switchImpactView(c, target)
 			if notices := a.switchConversationNotices(plan); len(notices) > 0 {
 				ui.Column(c.Key("switch-conversations")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBand(c, notices) })
 				a.switchConversationCommand(c, plan)
 			}
+			a.switchOlderListLine(c)
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)
@@ -136,10 +147,33 @@ func (a *App) switchScope(target switchTarget) string {
 	return a.text("quickSwitchScope")
 }
 
-func (a *App) switchIsolatedImpactView(c *ui.Context) {
+// claudeSwitchReference reports a platform where the CLI switches Claude by its
+// settings reference to a managed login, which a running Claude follows at its
+// next turn. Elsewhere it copies the saved login. A test covers both.
+var claudeSwitchReference = runtime.GOOS == "darwin"
+
+func movesClaudeConversations(target switchTarget) bool {
+	return claudeSwitchReference && target.Tool == "claude" && target.Mode == switchShared
+}
+
+// switchImpactTexts says what a switch to target does to the login ordinary
+// tools use, and to new and open sessions.
+func (a *App) switchImpactTexts(target switchTarget) (credential, session string) {
+	switch {
+	case target.Mode == switchIsolated:
+		return a.text("switchIsolatedImpact"), a.text("switchIsolatedSessionImpact")
+	case movesClaudeConversations(target):
+		return a.text("switchClaudeCredentialImpact"), fmt.Sprintf(a.text("switchClaudeSessionImpact"), target.Account)
+	default:
+		return a.text("quickSwitchCredentialImpact"), a.text("quickSwitchSessionImpact")
+	}
+}
+
+func (a *App) switchImpactView(c *ui.Context, target switchTarget) {
 	t := c.Theme()
-	ui.Text(c, a.text("switchIsolatedImpact")).FillWidth().FontSize(t.Rem(.85))
-	ui.Text(c, a.text("switchIsolatedSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	credential, session := a.switchImpactTexts(target)
+	ui.Text(c, credential).FillWidth().FontSize(t.Rem(.85))
+	ui.Text(c, session).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
 func (a *App) switchPreviewButton(c *ui.Context, key string) {
@@ -235,20 +269,23 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
-// switchReasonText is a stopped switch's reason for code, "" for a code without
-// one. The managed-login refusal names account in its enrollment command.
-func (a *App) switchReasonText(code, account string) string {
-	reason := a.text("switchReason:" + code)
-	if code == switchManagedLoginRequired {
-		reason = fmt.Sprintf(reason, account)
+// switchReasonText is a stopped switch's reason, "" for a code without one. The
+// managed-login refusal adds the account's enrollment command, unless
+// switchReloginView shows that command below it (carded).
+func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
+	reason := a.text("switchReason:" + outcome.ErrorCode)
+	if outcome.ErrorCode == switchManagedLoginRequired && (!carded || a.switchReloginCommand(outcome) == "") {
+		reason += fmt.Sprintf(a.text("switchManagedLoginCommand"), outcome.Target.Account)
 	}
 	return reason
 }
 
-func (a *App) switchStatusText(c *ui.Context, label string) string {
+// switchStatusText is label's line. carded reports a view that draws
+// switchReloginView below it.
+func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string {
 	// A refusal label comes from the result's own code (switchRefusalLabel).
 	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
-		return a.switchReasonText(result.ErrorCode, result.Target.Account)
+		return a.switchReasonText(result, carded)
 	}
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
@@ -267,7 +304,7 @@ func (a *App) switchStatusText(c *ui.Context, label string) string {
 func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
 	status := func(label string) ui.Element {
-		n := ui.Text(c.Key(switchOperationStatusKey), a.switchStatusText(c, label)).Role(ui.RoleStatus)
+		n := ui.Text(c.Key(switchOperationStatusKey), a.switchStatusText(c, label, true)).Role(ui.RoleStatus)
 		if statusFocus != nil {
 			n.Focusable().FocusBind(statusFocus, switchOperationStatusKey)
 		}
@@ -312,6 +349,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			if isCodexTurnRefusal(result.ErrorCode) {
 				a.switchTurnRefusalView(c, result, statusFocus)
 			}
+			a.switchReloginView(c, result, statusFocus != nil)
 			return
 		}
 		switch {
@@ -337,7 +375,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 			ui.Text(c, a.text("switchWaitAlreadyEnded")).FillWidth().FontSize(t.Rem(.85))
 		}
 		if !result.Confirmed {
-			a.switchReasonView(c, result.ErrorCode, result.Target.Account)
+			a.switchReasonView(c, result)
 		}
 		if result.Confirmed {
 			a.switchResidentView(c, result, applied && hasReadAction)
@@ -520,16 +558,67 @@ func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []r
 	})
 }
 
-// switchReasonView names a stopped switch's reason; the managed-login refusal
-// names the target account in its enrollment command.
-func (a *App) switchReasonView(c *ui.Context, code, account string) {
-	reason := a.switchReasonText(code, account)
+// switchReasonView names a stopped switch's reason, above its switchReloginView.
+func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
+	reason := a.switchReasonText(outcome, true)
 	if reason == "" {
 		reason = a.text("switchReasonUnknown")
 	} else {
 		reason = a.text("switchReasonReport") + reason
 	}
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
+}
+
+const switchReloginKey = "switch-relogin"
+
+// switchReloginView offers the re-login that a switch stopped for a missing
+// managed login needs: the command to copy and the account's re-login in the
+// app, which Management opens as its guide and Overview as the row's panel.
+func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, management bool) {
+	if outcome.ErrorCode != switchManagedLoginRequired {
+		return
+	}
+	key := outcome.Target.Tool + "/" + outcome.Target.Account
+	available := slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key && a.reloginGuideAvailable(row) })
+	focus := &a.focusTarget
+	if management {
+		focus = &a.managementFocusTarget
+	}
+	a.commandCardView(c.Key("switch-relogin-card"), commandCard{
+		hint: a.text("switchReloginHint"), command: a.switchReloginCommand(outcome),
+		actions: func() {
+			actionButton(c.Key(switchReloginKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
+				FocusBind(focus, switchReloginKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+				if management {
+					a.enterReloginGuide(key, reloginFromManagement)
+					return
+				}
+				// The guide opens on a listed account, which a filter can hide.
+				a.revealOverviewAccount(key)
+				a.openReloginGuide(key, ui.Rect{})
+			})
+		},
+	})
+}
+
+// switchReloginCommand is the re-login command the CLI gave for a switch stopped
+// for a missing managed login, or for the listed account, "" for neither.
+func (a *App) switchReloginCommand(outcome *switchOutcome) string {
+	if outcome.ReloginCommand != "" {
+		return outcome.ReloginCommand
+	}
+	return claudeReloginCommand(accountRegistration(a.Accounts, outcome.Target.Tool, outcome.Target.Account))
+}
+
+// switchReloginShown reports an open Overview switch panel that offers the
+// re-login of key.
+func (a *App) switchReloginShown(key string) bool {
+	shown := a.switchResult
+	if a.quickSwitchTarget != nil {
+		shown = a.switchPlan
+	}
+	return a.quickSwitchOpen && !a.switchApplying && shown != nil && shown.ErrorCode == switchManagedLoginRequired &&
+		shown.Target.Tool+"/"+shown.Target.Account == key
 }
 
 // switchTurnRefusalView explains a Codex switch stopped at its turn check and

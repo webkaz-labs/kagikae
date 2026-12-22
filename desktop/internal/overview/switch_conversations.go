@@ -151,17 +151,7 @@ func (a *App) switchConversationCommand(c *ui.Context, plan *switchOutcome) {
 	if !plan.stopsConversations() || len(plan.AccountChoice.ApproveCommand) == 0 {
 		return
 	}
-	t := c.Theme()
-	command := strings.Join(plan.AccountChoice.ApproveCommand, " ")
-	section := ui.Column(c.Key("switch-approve")).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface)
-	feedback := ui.Local(section, "copy", func() string { return "" })
-	section.Children(func() {
-		ui.Text(c, a.text("switchApproveHint")).FillWidth().FontSize(t.Rem(.8))
-		ui.Text(c, command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
-		actionButton(c.Key("switch-approve-copy"), "copy", a.text("reloginCommandCopy"), true).AlignSelf(ui.Start).
-			HandleInput(ignoreRepeatedActivation).OnClick(func() { copyCommand(c, command, feedback, "commandCopied", "commandCopyFailed") })
-		if *feedback != "" {
-			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
-		}
+	a.commandCardView(c.Key("switch-approve"), commandCard{
+		hint: a.text("switchApproveHint"), command: strings.Join(plan.AccountChoice.ApproveCommand, " "),
 	})
 }

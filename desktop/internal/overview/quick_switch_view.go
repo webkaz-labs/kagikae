@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -46,7 +47,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 	reviewed := ok && plan != nil && plan.Confirmed && plan.Target == target && !a.switchApplying && !a.switchPreviewing
 	restartFolded := false
 	canRead := !a.switchApplying && (a.Reader != nil || a.LiveSource != nil) &&
-		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && !ok)
+		(a.quickSwitchTarget == nil && a.switchResult != nil || a.quickSwitchTarget != nil && (!ok || a.switchOlderList() != ""))
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(t.Space(2)).Gap(t.Space(1.5)).Children(func() {
 		back := managementIconAction(c.Key(quickSwitchBackKey), "back", a.text("quickSwitchBack")).
 			Description(a.text("backToAccounts")).Tooltip(a.text("backToAccounts")).
@@ -85,12 +86,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					})
 				})
 				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy || a.mutationRunning()).FillEqually()
-				if intent.Mode == switchIsolated {
-					a.switchIsolatedImpactView(c)
-				} else {
-					ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
-					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				}
+				a.switchImpactView(c, intent)
 			})
 			policy := a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			// A reviewed plan states an allowed restart in the band and the table,
@@ -108,6 +104,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				}
 				return
 			}
+			a.switchOlderListLine(c)
 			// Keep the keyboard position when Preview becomes a status, then Plan details.
 			if a.switchPreviewing {
 				ui.Text(c.Key(quickSwitchPreviewKey), a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus).
@@ -123,7 +120,8 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				} else if plan != nil {
 					ui.Text(c, a.text("switchPreviewFailed")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 					if plan.Target == target {
-						a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
+						a.switchReasonView(c, plan)
+						a.switchReloginView(c, plan, false)
 					}
 				}
 				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).
@@ -186,6 +184,10 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 			footer = a.switchScope(intent)
 		}
 		ui.Column(c).FillWidth().Padding(t.Space(2), t.Space(3)).Gap(t.Space(1)).Children(func() {
+			// The review's body already shows a selection being confirmed.
+			if !a.accountInventory.watchConflict {
+				a.switchStopLine(c)
+			}
 			ui.Row(c).FillWidth().Gap(t.Space(2)).Children(func() {
 				ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Tooltip(label).Bold().FontSize(t.Rem(.8))
 				ui.Text(c, footer).Shrink(0).FontSize(t.Rem(.72)).TextColor(t.TextMuted)
@@ -240,18 +242,46 @@ func (a *App) switchInventoryReadAction(c *ui.Context) {
 }
 
 func (a *App) switchInventoryConfirmationStatus(c *ui.Context) {
-	label := "quickSwitchBlockedRefresh"
 	t := c.Theme()
+	label, failed := a.switchConflictReason()
 	color := t.TextMuted
-	if a.accountInventory.cancel == nil {
-		switch a.accountInventory.status {
-		case "unavailable":
-			label, color = "quickSwitchReadFailure", t.Warning
-		case "partial":
-			label, color = "partial", t.Warning
-		}
+	if failed {
+		color = t.Warning
 	}
 	ui.Text(c, a.text(label)).FillWidth().TextColor(color).FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+}
+
+// switchStopLine says in words why the switch actions beside it are disabled.
+func (a *App) switchStopLine(c *ui.Context) {
+	if text := a.switchStopText(); text != "" {
+		ui.Text(c.Key("switch-stop-reason"), text).FillWidth().FontSize(c.Theme().Rem(.8)).
+			TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	}
+}
+
+// switchOlderListLine says in a review that its list may be older.
+func (a *App) switchOlderListLine(c *ui.Context) {
+	if key := a.switchOlderList(); key != "" {
+		ui.Text(c, a.text(key)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+	}
+}
+
+// overviewSwitchStop is the stop line below the account list, where it leaves
+// the rows in place. The open account card has its own.
+func (a *App) overviewSwitchStop(c *ui.Context) {
+	if a.detailOpen || a.switchStopText() == "" || !slices.ContainsFunc(a.visibleAccounts(), func(row Account) bool {
+		_, offered := a.overviewSwitchOffer(row)
+		return offered
+	}) {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c.Key("overview-switch-stop")).FillWidth().Shrink(0).AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(1), t.Space(3)).Children(func() {
+		ui.Box(c).Grow(1).MinWidth(0).Children(func() { a.switchStopLine(c) })
+		if a.accountInventory.watchConflict {
+			a.switchInventoryReadAction(c)
+		}
+	})
 }
 
 func (a *App) quickSwitchReadFeedback(c *ui.Context) {
@@ -260,15 +290,12 @@ func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 		impact := ""
 		if a.quickSwitchReadStatus == "quickSwitchSelectionMatches" || a.quickSwitchReadStatus == "quickSwitchSelectionDiffers" {
 			observed := a.quickSwitchObservedSelection
-			impact = "quickSwitchSessionImpact"
-			if observed.Mode == switchIsolated {
-				impact = "switchIsolatedSessionImpact"
-			}
+			_, impact = a.switchImpactTexts(observed)
 			status = fmt.Sprintf(status, observed.Tool+" / "+observed.Account, a.switchScope(observed))
 		}
 		ui.Text(c, status).FillWidth().Role(ui.RoleStatus)
 		if impact != "" {
-			ui.Text(c, a.text(impact)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+			ui.Text(c, impact).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		}
 	}
 }
@@ -299,7 +326,7 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	if completed != nil {
 		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
 	}
-	outcome := a.switchStatusText(c, status)
+	outcome := a.switchStatusText(c, status, false)
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {
 		visibleOutcome = a.text("quickSwitchAppliedShort")

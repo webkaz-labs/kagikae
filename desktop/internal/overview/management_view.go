@@ -253,6 +253,9 @@ func (a *App) managementAccountView(c *ui.Context) {
 	}
 	list := func() {
 		a.managementAccountsTable(c, split)
+		if connected && (!detail || !a.managementSwitchOffered()) {
+			a.switchStopLine(c)
+		}
 		if !connected && a.canDemoBatchRelogin() {
 			ui.Row(c).Children(func() {
 				actionButton(c.Key(batchReloginEntryKey), "key", a.text("batchReloginDemo"), true).
@@ -584,10 +587,10 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 	}
 	ui.Text(c, a.text("reloginVerifyStore")).Bold().FontSize(t.Rem(.9)).Role(ui.RoleHeading).Level(2)
 	ui.Text(c, a.text("reloginChecks")).FillWidth().FontSize(t.Rem(.85))
-	commandCard := func() ui.Element {
+	commandFrame := func() ui.Element {
 		return ui.Column(c).FillWidth().Gap(t.Space(.5)).Padding(t.Space(1), t.Space(2)).Radius(t.Radius).Background(t.Surface)
 	}
-	commandCard().Children(func() {
+	commandFrame().Children(func() {
 		ui.Text(c, "kae status\nkae ls --pins").FillWidth().Font(commandFont).FontSize(t.Rem(.85))
 	})
 	type recoveryCommand struct {
@@ -608,7 +611,7 @@ func (a *App) managementReloginView(c *ui.Context, row Account) {
 		}
 	}
 	for _, path := range commands {
-		section := commandCard()
+		section := commandFrame()
 		feedback := ui.Local(section, "copy", func() string { return "" })
 		section.Children(func() {
 			ui.Text(c, a.text(path.label)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
@@ -713,10 +716,68 @@ func copyCommand(c *ui.Context, command string, feedback *string, copied, failed
 	})
 }
 
+// commandCard offers a command to run in a terminal: an optional heading, a
+// hint, the command and its copy button (left out without a command), then any
+// further actions beside it.
+type commandCard struct {
+	heading, hint, command string
+	// primary marks the copy as the panel's main action.
+	primary bool
+	// focus and focusKey bind the copy button when focus is set.
+	focus    *string
+	focusKey string
+	actions  func()
+}
+
+// commandCardView draws card; c carries its key, under which the copy result
+// is kept.
+func (a *App) commandCardView(c *ui.Context, card commandCard) {
+	t := c.Theme()
+	// The edge separates the card from a panel of the same surface.
+	_, edge := overviewRaisedSurface(c, a.effectiveOverviewBackground(c))
+	section := ui.Column(c).FillWidth().Gap(t.Space(1)).Padding(t.Space(1.5)).Radius(t.Radius).Background(t.Surface).Border(1, edge)
+	feedback := ui.Local(section, "copy", func() string { return "" })
+	section.Children(func() {
+		if card.heading != "" {
+			ui.Text(c, card.heading).FillWidth().Bold().FontSize(t.Rem(.9))
+		}
+		if card.hint != "" {
+			ui.Text(c, card.hint).FillWidth().FontSize(t.Rem(.8))
+		}
+		if card.command != "" {
+			ui.Text(c, card.command).FillWidth().Font(commandFont).FontSize(t.Rem(.85))
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
+			if card.command != "" {
+				label := a.text("reloginCommandCopy")
+				var button ui.Element
+				if card.primary {
+					button = ui.PrimaryButton(c.Key("copy-command"), label)
+				} else {
+					button = actionButton(c.Key("copy-command"), "copy", label, true)
+				}
+				if card.focus != nil {
+					button.FocusBind(card.focus, card.focusKey)
+				}
+				button.HandleInput(ignoreRepeatedActivation).
+					OnClick(func() { copyCommand(c, card.command, feedback, "commandCopied", "commandCopyFailed") })
+			}
+			if card.actions != nil {
+				card.actions()
+			}
+		})
+		if *feedback != "" {
+			ui.Text(c, a.text(*feedback)).FillWidth().FontSize(t.Rem(.8)).Role(ui.RoleStatus)
+		}
+	})
+}
+
 // selectedGlobalAccount reports the recorded active account of the shared
-// global selection, whose ordinary login the Overview panel reviews.
+// global selection, whose ordinary login the Overview panel reviews. After a
+// failed refresh the previous list still decides it for Codex, whose re-login
+// the CLI checks against the account it finds selected.
 func (a *App) selectedGlobalAccount(row Account) bool {
-	if a.closed || !a.live || a.failed || a.Reader == nil || row.Tool != "claude" && row.Tool != "codex" ||
+	if a.closed || !a.live || a.failed && row.Tool != "codex" || a.Reader == nil || row.Tool != "claude" && row.Tool != "codex" ||
 		!(switchTarget{Tool: row.Tool, Account: row.Name, Mode: switchIsolated}).eligible() {
 		return false
 	}

@@ -355,7 +355,7 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 		for name, render := range map[string]func(c *ui.Context){
 			"switch status":       func(c *ui.Context) { a.switchOperation(c, false, nil) },
 			"quick switch status": a.quickSwitchStatus,
-			"preview failure":     func(c *ui.Context) { a.switchReasonView(c, reason, "side") },
+			"preview failure":     func(c *ui.Context) { a.switchReasonView(c, a.switchResult) },
 		} {
 			view := ui.NewTester(render, 450, 420)
 			texts := strings.Join(view.Texts(), "\n")
@@ -938,7 +938,7 @@ func TestSwitchFixtureImages(t *testing.T) {
 			if err := f.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if !tt.HasText(a.text("switchConfirm")) || !tt.HasText(a.text("switchImpact")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentKind:session")+": "+a.text("residentOutcome:warned")) || tt.HasText(a.text("switchAction:file")+": ~/.codex/auth.json") {
+			if !tt.HasText(a.text("switchConfirm")) || !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("residentKind:daemon")+": "+a.text("residentOutcome:opted_out")) || !tt.HasText(a.text("residentKind:session")+": "+a.text("residentOutcome:warned")) || tt.HasText(a.text("switchAction:file")+": ~/.codex/auth.json") {
 				t.Fatal("switch review or default policy labels are missing")
 			}
 			for _, raw := range []string{"daemon: differs / planned", "session: unknown / warned"} {

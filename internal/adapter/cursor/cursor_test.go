@@ -53,6 +53,27 @@ func TestCursorIdentityFailures(t *testing.T) {
 	}
 }
 
+// A status command that never answers is a detection failure, not a wait without end.
+func TestCursorIdentityStopsWaiting(t *testing.T) {
+	defer func(limit time.Duration) { statusLimit = limit }(statusLimit)
+	statusLimit = time.Millisecond
+	runner.With(silentCursorAgent{}, func() {
+		if got, err := (Cursor{}).Identity(t.Context(), cursorEnv()); err == nil || !strings.Contains(err.Error(), "did not answer in time") {
+			t.Errorf("Identity = %q, %v; want a time limit", got, err)
+		}
+	})
+}
+
+type silentCursorAgent struct{}
+
+func (silentCursorAgent) Run(ctx context.Context, _ runner.Request) runner.Result {
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+	}
+	return runner.Result{Code: -1}
+}
+
 // makeJWT builds a minimal unsigned-looking JWT whose payload carries exp.
 func makeJWT(exp int64) string {
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none"}`))

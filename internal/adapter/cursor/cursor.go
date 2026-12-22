@@ -8,6 +8,7 @@ package cursor
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
@@ -133,16 +134,25 @@ func (c Cursor) Detect(ctx context.Context, env adapter.Env) (adapter.Info, erro
 // statusLoginMarker precedes the email in `cursor-agent status` output.
 const statusLoginMarker = "Logged in as "
 
+// statusLimit bounds `cursor-agent status`, which can wait for the network, as the
+// Claude sign-in status after a login is bounded. A variable so a test can shorten it.
+var statusLimit = 10 * time.Second
+
 // Identity reads the logged-in email from `cursor-agent status` so
 // `kae add cursor` (no name) can default the account name. Discovery 2026-06-16:
 // the command prints a single line `✓ Logged in as <email>` (UTF-8 check glyph,
 // no ANSI, exit 0); kae extracts the text after "Logged in as " and lets cmd
 // sanitize the email to a local-part account name. A non-zero exit, a line
-// without the marker, or an empty identity is a detection failure (cmd then
-// names the explicit form). cursor-agent status may hit the network — acceptable
+// without the marker, an empty identity, or no answer within statusLimit is a
+// detection failure (cmd then names the explicit form). cursor-agent status may hit the network — acceptable
 // on the interactive `kae add` path. Runs through the runner seam.
 func (Cursor) Identity(ctx context.Context, env adapter.Env) (string, error) {
+	ctx, cancel := context.WithTimeout(runner.WithProcessGroup(ctx), statusLimit)
+	defer cancel()
 	stdout, stderr, code := runner.Run(ctx, runner.Command(env.WorkDir, binaryName, "status"))
+	if code != 0 && ctx.Err() == context.DeadlineExceeded {
+		return "", l10n.Errorf("cursor-agent status did not answer in time")
+	}
 	if code != 0 {
 		return "", l10n.Errorf("cursor-agent status failed (exit %d): %s", code, runner.Snippet(stderr))
 	}

@@ -2424,7 +2424,7 @@ at 64); an explicit name always wins. The per-tool source:
 | opencode | the `/openai` access token's `https://api.openai.com/profile` email claim (JWT), else `/openai` `accountId` (an opaque UUID) |
 | copilot | `config.json` (JSONC) `/lastLoggedInUser.login` |
 | agy | `~/.gemini/google_accounts.json` `.active` — the active Google account email an older Antigravity login last wrote (legacy, may be stale; the keychain token itself is opaque) |
-| cursor | `cursor-agent status` prints `✓ Logged in as <email>` (observed 2026-06-16: single line, no ANSI, exit 0); the `Identifier` parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, or an empty identity is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. |
+| cursor | `cursor-agent status` prints `✓ Logged in as <email>` (observed 2026-06-16: single line, no ANSI, exit 0); the `Identifier` parses the text after `Logged in as ` through the runner seam. A non-zero exit, a missing marker, an empty identity, or no answer within 10 seconds is a detection failure. `cursor-agent status` may hit the network — acceptable on the interactive `kae add` path. The limit is there because an interrupt does not end kae while it captures a login ([CLI.md](CLI.md) § kae add Semantics). |
 
 A detection failure (logged out, unreadable, or sanitizes to empty) is a usage
 error naming the explicit form, never a silent fallback. Identity reads only

@@ -1028,6 +1028,7 @@ var jaErrors = map[string]string{
 	"%w: opencode credential switching is stopped for now (OpenCode keeps its credentials in a database that kae has not verified)": "%w: opencode の認証情報の切替は当面停止しています（OpenCode は認証情報を、kae が未確認のデータベースに保存します）",
 	"%w: cursor auth switching is not supported on %s yet (credential switching is verified on macOS only)":                         "%w: %s ではまだ cursor の認証の切替に対応していません（認証情報の切替を確認しているのは macOS だけです）",
 	"cursor-agent status failed (exit %d): %s":               "cursor-agent status が失敗しました（終了コード %d）: %s",
+	"cursor-agent status did not answer in time":             "cursor-agent status が時間内に応答しませんでした",
 	"cursor-agent status did not report a logged-in account": "cursor-agent status がログイン中のアカウントを報告しませんでした",
 	"cursor-agent status reported an empty account":          "cursor-agent status が空のアカウントを報告しました",
 

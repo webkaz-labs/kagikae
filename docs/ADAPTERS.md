@@ -682,7 +682,9 @@ requests, and adds the experimental `server/diagnostics` for its
 `core.turns.active` gauge. In Codex 0.179.0 that gauge counts the running tasks of
 the whole server process: it rises when a turn's task starts, falls when the task
 is dropped, and is listed only after the first one (upstream source,
-`core/src/tasks/mod.rs` and `diagnostics/src/lib.rs`, read 2026-12-22). A server
+`core/src/tasks/mod.rs` and `diagnostics/src/lib.rs`, read 2026-12-22). The task is
+dropped before the turn's end hooks and its end event are finished, so the count can
+read 0 while that cleanup runs; the model's work is over by then. A server
 without the method or the gauge is judged by its threads alone. The verdicts and
 limits are in
 [SECURITY.md](SECURITY.md#active-codex-turns-before-a-shared-switch).

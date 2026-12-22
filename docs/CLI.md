@@ -509,36 +509,26 @@ A manual shared switch that applies a Codex account checks the real-home
 managed daemon when its socket exists and the command may restart it. This
 includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
 profile selects Codex and is being applied. Kae waits up to five minutes until
-the daemon runs no turn. It reads the daemon's loaded threads and then its own count of running
-turns. A count of 1 or more, or an active thread, keeps the wait going. A count
-of 0 without an active thread ends it, even when some threads cannot be read.
+the daemon runs no turn. Text mode announces verified active work on stderr and
+repeats with elapsed time at least 30 seconds apart while checks still find
+active turns. Native displays elapsed time during the verified wait and can end
+it with an interrupt (`codex_turn_wait_canceled`).
 
-A daemon that gives no usable count, such as one that has not run a turn yet, is
-judged by its threads alone: each must be idle or not loaded. A system-error thread counts only when its newest turn, read with a
-metadata-only turn listing, has finished and has a completion time, because an
-error event can arrive during a running turn. An active thread counts
-whatever its active flags. Without a count, a thread status kae cannot read, more than 512 loaded threads, a
-broken connection, or a system-error thread whose newest turn is running,
-missing, unreadable or without a completion time leaves the check unread.
+A daemon that cannot be identified or read, or that was replaced or started
+meanwhile, is checked again from the start every second, and the switch stops with
+`codex_turn_status_unavailable` after 30 seconds without a readable result. Kae
+does not announce this as waiting for a turn; after five seconds text mode says
+once on stderr that it is checking again. [SECURITY.md](SECURITY.md) § Active Codex
+turns before a shared switch owns what counts as a running turn, what makes a
+check unreadable and which answers end it at once.
 
-Kae repeats an unread check every second, starting with which daemon runs, and
-stops with `codex_turn_status_unavailable` after 30 seconds without a readable
-result. A daemon that cannot be identified, or that was replaced or started
-meanwhile, is handled the same way: the new daemon is checked in full. Kae does
-not announce this as waiting for a turn; after five seconds text mode says once on
-stderr that it is checking again. A missing `codex` command, a server that is not
-PID-managed and one without a needed thread method are not asked again. Text mode announces verified
-active work on stderr and repeats with elapsed time at least 30 seconds apart
-while checks still find active turns. Native displays elapsed time during the
-verified wait and can end it with an interrupt (`codex_turn_wait_canceled`).
-An interrupt stops a switch that Native runs with its progress pipe only until
-the final check before the backup ends. The switch ignores a later interrupt,
-which therefore cannot stop it between the backup and the last write. Under the switch lock kae
-checks the daemon and its turns again before creating a backup,
-repeating an unread check for up to ten seconds in all. A daemon that replaced the
-first one or started since passes on its own answers, and kae plans its restart
-from the account it holds. Hooks, previews, isolated
-switches and `--no-restart` skip both checks.
+Under the switch lock kae checks the daemon and its turns again before creating a
+backup, for up to ten seconds in all. A daemon that replaced the first one or
+started since passes on its own answers, and kae plans its restart from the
+account it holds. An interrupt stops a switch that Native runs with its progress
+pipe only until this final check ends. The switch ignores a later interrupt,
+which therefore cannot stop it between the backup and the last write. Hooks,
+previews, isolated switches and `--no-restart` skip both checks.
 
 These refusals stop the entire switch, including the other tools in a profile,
 before backup, credential or state writes.

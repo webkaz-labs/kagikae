@@ -352,6 +352,8 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	}
 	if waited {
 		planResidents(ctx)
+		// A tool can have refreshed its login since that read.
+		ctx = keychain.WithReadCache(ctx)
 	}
 	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
 	if err != nil {

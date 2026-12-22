@@ -247,16 +247,17 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 		}
 	}
 
-	// The pre-rollback backup and the superseded-credential warning read the same live
-	// credential and identity, which on darwin is a `security` subprocess each. The cache
-	// opens only under the locks, so the probe's lock-free read above is not reused for
-	// the backup. No child process runs during a rollback, so the cache cannot observe a
-	// store something else moved, and the restore's own writes invalidate the entries
-	// they touch — the same idiom as the switch (docs/ARCHITECTURE.md § Caching).
-	ctx = keychain.WithReadCache(ctx)
 	if waited {
 		planResidents(ctx)
 	}
+
+	// The pre-rollback backup and the superseded-credential warning read the same live
+	// credential and identity, which on darwin is a `security` subprocess each. The cache
+	// opens only under the locks and after the probes, so that the backup reads the login
+	// that is live now. No child process runs during a rollback, so the cache cannot observe a
+	// store something else moved, and the restore's own writes invalidate the entries
+	// they touch — the same idiom as the switch (docs/ARCHITECTURE.md § Caching).
+	ctx = keychain.WithReadCache(ctx)
 
 	st, err := app.loadStateBeforeWrites()
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/extern/proc"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 )
 
@@ -169,23 +170,98 @@ func TestSwitchWaitsToRecordState(t *testing.T) {
 	}
 }
 
-// What another process wrote during the wait is what the switch backs up, files and
-// applies.
-func TestSwitchReadsAgainAfterALockWait(t *testing.T) {
+// lockWaitKeychainApp has codex/main and codex/side captured from the Keychain, side live.
+func lockWaitKeychainApp(t *testing.T) (*App, *keychainSim) {
+	t.Helper()
 	app := testApp(t, nil)
 	sim := &keychainSim{present: true}
 	useProc(app, sim)
 	app.Env.GOOS = "darwin"
 	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
-	ctx, opts := context.Background(), commonOpts{Format: formatText, NoRestart: true}
-	capture := func(name, payload string) {
-		t.Helper()
-		sim.payload = payload
-		code, out := captureStdout(t, func() int { return runCapture(ctx, app, opts, constants.ToolCodex, name) })
+	for _, login := range []struct{ name, payload string }{
+		{"main", consistentLogin(conflictAcctMain, "rt-main")},
+		{"side", consistentLogin(conflictAcctSide, "rt-side")},
+	} {
+		sim.payload = login.payload
+		code, out := captureStdout(t, func() int {
+			return runCapture(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCodex, login.name)
+		})
 		mustExit(t, constants.ExitOK, code, out)
 	}
-	capture("main", consistentLogin(conflictAcctMain, "rt-main"))
-	capture("side", consistentLogin(conflictAcctSide, "rt-side"))
+	return app, sim
+}
+
+// refreshAfterRead replaces the login with next, once next is set, right after it is
+// read, as a running codex can.
+type refreshAfterRead struct {
+	*keychainSim
+	next string
+}
+
+func (r *refreshAfterRead) Run(ctx context.Context, req proc.Request) proc.Result {
+	before := r.readW
+	res := r.keychainSim.Run(ctx, req)
+	if r.next != "" && r.readW > before {
+		r.payload, r.next = r.next, ""
+	}
+	return res
+}
+
+// The resident plan of a command that waited reads the live login, and codex can refresh
+// it before the backup, which must hold the login that is replaced.
+func TestBackupAfterALockWaitHoldsTheLatestLogin(t *testing.T) {
+	ctx, opts := context.Background(), commonOpts{Format: formatText, NoRestart: true}
+	useMain := func(app *App) int { return runSwitch(ctx, app, opts, constants.ToolCodex, "main") }
+	for _, tc := range []struct {
+		name          string
+		before        func(*App) int
+		run           func(*App) int
+		account, live string
+	}{
+		{"kae use", nil, useMain, conflictAcctSide, "rt-side-LATER"},
+		{"kae rollback", useMain, func(app *App) int { return runRollback(ctx, app, opts, "") }, conflictAcctMain, "rt-main-LATER"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, sim := lockWaitKeychainApp(t)
+			if tc.before != nil {
+				code, out, stderr := captureBoth(t, func() int { return tc.before(app) })
+				mustExit(t, constants.ExitOK, code, out+stderr)
+			}
+			refreshing := &refreshAfterRead{keychainSim: sim}
+			useProc(app, refreshing)
+			busyLock(t, app, constants.ToolCodex, func() { refreshing.next = consistentLogin(tc.account, tc.live) })
+			code, out, stderr := captureBoth(t, func() int { return tc.run(app) })
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			metas, err := backup.List(app.Paths.BackupsDir())
+			if err != nil || len(metas) == 0 {
+				t.Fatalf("backups: %v, %v", metas, err)
+			}
+			if kept, _ := backupCredential(testBackend(t, app), metas[0], constants.ToolCodex)(ctx); !strings.Contains(string(kept), tc.live) {
+				t.Errorf("the backup holds %s, want %s", kept, tc.live)
+			}
+		})
+	}
+}
+
+// A Ctrl-C during a pause ends the wait even when the lock is free by then.
+func TestInterruptedLockWaitTakesNothing(t *testing.T) {
+	app := lockWaitApp(t)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	busyLock(t, app, constants.ToolCodex, stop)
+	defer app.waitForLocks()()
+	locks, _, err := app.acquireLocksWaiting(ctx, []string{constants.ToolCodex})
+	releaseLocks(locks)
+	if exitOf(err) != constants.ExitLockBusy {
+		t.Errorf("took %d locks with %v, want lock_busy", len(locks), err)
+	}
+}
+
+// What another process wrote during the wait is what the switch backs up, files and
+// applies.
+func TestSwitchReadsAgainAfterALockWait(t *testing.T) {
+	app, sim := lockWaitKeychainApp(t)
+	ctx, opts := context.Background(), commonOpts{Format: formatText, NoRestart: true}
 	be := testBackend(t, app)
 	busyLock(t, app, constants.ToolCodex, func() {
 		plans, err := app.loadPlansWithSnapshots(ctx, []runTarget{{Tool: constants.ToolCodex, Account: "main"}})

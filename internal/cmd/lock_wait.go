@@ -39,13 +39,16 @@ func (app *App) waitForLocks() (stop func()) {
 func (app *App) retryBusy(ctx context.Context, left *time.Duration, try func() error) (waited bool, err error) {
 	for {
 		err := try()
-		if exitOf(err) != constants.ExitLockBusy || *left <= 0 || ctx.Err() != nil {
+		if exitOf(err) != constants.ExitLockBusy || *left <= 0 {
 			return waited, err
 		}
 		waited = true
 		interval := min(lockRetryInterval, *left)
 		app.sleep(ctx, interval)
 		*left -= interval
+		if ctx.Err() != nil {
+			return true, err
+		}
 	}
 }
 

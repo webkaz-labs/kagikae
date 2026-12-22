@@ -32,8 +32,9 @@ func leftAs(err error, left constants.LiveState) error {
 }
 
 // finishSwitch is finish for a shared switch, the one place that reports what a failed one
-// left. buildSwitchTargets marks every failure after its first write to a current login,
-// so any other error left the logins as they were.
+// left. An unmarked error is reported as having left the logins as they were:
+// buildSwitchTargets marks every failure after its first write to a current login, and a
+// caller marks what fails after a completed switch with leftAs(err, "").
 func finishSwitch(opts commonOpts, err error) int {
 	return finish(opts, leftAs(err, constants.LiveStateUnchanged))
 }

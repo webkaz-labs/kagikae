@@ -320,26 +320,47 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		if !read.countTurns || stopped || err != nil && !errors.Is(err, errSessionShape) {
 			return err
 		}
-		// Read last, so that a turn that began while the threads were read counts.
-		// An answer without a usable count leaves the verdict to the threads.
-		diagnostics, countErr := call("server/diagnostics", struct{}{}, nil)
-		if countErr == nil {
-			report.activeTurns = projectActiveTurns(diagnostics.result)
-		} else if !errors.Is(countErr, errSessionShape) {
+		readCount := func() (*uint64, error) {
+			diagnostics, err := call("server/diagnostics", struct{}{}, nil)
+			if err != nil {
+				return nil, err
+			}
+			return projectActiveTurns(diagnostics.result)
+		}
+		// The count is always the last thing read of a server that gives one, so that
+		// a turn that began while anything else was read counts. An answer without a
+		// usable count leaves the verdict to the threads.
+		count, countErr := readCount()
+		if countErr != nil && !errors.Is(countErr, errSessionShape) {
 			return countErr
 		}
-		if err != nil || report.activeTurns != nil {
+		report.activeTurns = count
+		if err != nil || count != nil || read.turnsFor == nil {
 			return err
 		}
+		turnsRead := false
 		for i := range report.Sessions {
 			if row := &report.Sessions[i]; read.turnsFor(*row) {
 				if err := readTurns(row); err != nil {
 					// Without this thread's turns the threads show nothing.
 					return err
 				}
+				turnsRead = true
 			}
 		}
-		return nil
+		if !turnsRead || countErr != nil {
+			return nil
+		}
+		// The gauge was only missing: the server's first turn can have begun since,
+		// also in a thread already read as idle.
+		count, err = readCount()
+		if errors.Is(err, errSessionShape) {
+			return errSessionShape // unreadable, but not for lack of a needed method
+		}
+		if err == nil && count != nil && *count > 0 {
+			report.activeTurns = count
+		}
+		return err
 	})
 	// The error is that of a method the observation needs, or of the connection.
 	report.unsupported = errors.Is(err, errSessionUnsupported)
@@ -405,9 +426,9 @@ func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version
 // lists it only once a first turn has started.
 const activeTurnsGauge = "core.turns.active"
 
-// projectActiveTurns keeps that count of a server/diagnostics result; nil when
-// it is absent, named twice or not a non-negative integer.
-func projectActiveTurns(raw []byte) *uint64 {
+// projectActiveTurns keeps that count of a server/diagnostics result, nil when it
+// is absent. One named twice or not a non-negative integer is an error.
+func projectActiveTurns(raw []byte) (*uint64, error) {
 	var doc struct {
 		Gauges []struct {
 			Name  string          `json:"name"`
@@ -415,7 +436,7 @@ func projectActiveTurns(raw []byte) *uint64 {
 		} `json:"gauges"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
-		return nil
+		return nil, errSessionShape
 	}
 	var count *uint64
 	for _, gauge := range doc.Gauges {
@@ -424,11 +445,11 @@ func projectActiveTurns(raw []byte) *uint64 {
 		}
 		value, err := strconv.ParseUint(string(gauge.Value), 10, 64)
 		if err != nil || count != nil {
-			return nil
+			return nil, errSessionShape
 		}
 		count = &value
 	}
-	return count
+	return count, nil
 }
 
 // stoppedSession reports whether a thread's status proves that no turn of it

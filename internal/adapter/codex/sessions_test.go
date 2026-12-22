@@ -173,7 +173,8 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 		turns                  string   // reply to thread/turns/list for systemError threads; "!" is an error
 		wantActive, wantVerify bool
 		// count is the value of core.turns.active in the reply to
-		// server/diagnostics; "" leaves it out and "!" is an error.
+		// server/diagnostics; "" leaves it out and "!" is an error. After "|" is
+		// that of the second reply, which follows any turns read without a count.
 		count string
 	}{
 		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true, ""},
@@ -194,6 +195,12 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 		{"thread limit", slices.Repeat([]string{"idle"}, 512), "", false, true, ""},
 		{"over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, false, ""},
 		{"active before the thread limit", append([]string{"active"}, slices.Repeat([]string{"idle"}, 512)...), "", true, true, ""},
+		// The server's first turn can begin while the turns are read.
+		{"first turn beginning after its thread was read", []string{"idle", "systemError"}, done, true, true, "|1"},
+		{"count 0 after a finished turn", []string{"systemError"}, done, false, true, "|0"},
+		{"count 0 after an unfinished turn", []string{"systemError"}, rewritten, false, false, "|0"},
+		{"refused count after a finished turn", []string{"systemError"}, done, false, false, "|!"},
+		{"negative count after a finished turn", []string{"systemError"}, done, false, false, "|-1"},
 		// The server's count of running turns decides over what could not be read.
 		{"count 0 over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, true, "0"},
 		{"count 0 with an unreadable thread", []string{"unknown", "idle"}, "", false, true, "0"},
@@ -257,18 +264,22 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 				}
 			}
 			counted := tc.count == "0" || tc.count == "1"
-			if !stopped {
+			addCount := func(count string) {
 				gauges := `{"name":"core.threads.live","value":1}`
-				if tc.count != "" {
-					gauges += `,{"name":"core.turns.active","value":` + tc.count + `}`
+				if count != "" {
+					gauges += `,{"name":"core.turns.active","value":` + count + `}`
 				}
 				reply := fmt.Sprintf(`{"id":%d,"result":{"process":{"id":1,"residentMemoryBytes":null},"gauges":[%s]}}`, id, gauges)
-				if tc.count == "!" {
-					reply = fmt.Sprintf(`{"id":%d,"error":{"code":-32600,"message":"x"}}`, id)
+				if count == "!" {
+					reply = fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id)
 				}
 				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"server/diagnostics","params":{}}`, id))
 				replies = append(replies, reply)
 				id++
+			}
+			if !stopped {
+				first, second, _ := strings.Cut(tc.count, "|")
+				addCount(first)
 				// Turns are asked for only without a usable count.
 				if counted {
 					systemErrors = nil
@@ -281,6 +292,10 @@ func TestObserveRunningTurnsVerdict(t *testing.T) {
 					}
 					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
 					id++
+				}
+				// Only a server that merely left the count out is asked again.
+				if first == "" && len(systemErrors) > 0 && tc.turns != "!" {
+					addCount(second)
 				}
 			}
 			var observed TurnObservation

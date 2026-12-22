@@ -1454,7 +1454,13 @@ session ID or active flag does not make a thread unreadable.
 
 The order is fixed: the thread list and each thread's status, then the count, and
 only without a usable count the turns of the threads whose status is
-`systemError`. An error event during a running turn also produces that status, so
+`systemError`. The last thing read of a server that answers with its diagnostics
+is always the count: when the first answer only lacked the gauge and turns were
+read since, Kae asks once more, because the server's first turn can have begun
+meanwhile in a thread already read as idle. A second count of 1 or more is
+verified active work. A count of 0 or a gauge still missing leaves the verdict to
+the threads, and an answer that is refused or invalid makes the observation
+unreadable. An error event during a running turn also produces that status, so
 Kae then sends one metadata-only turn listing for each (`itemsView` `notLoaded`,
 newest first). Such a thread counts as stopped only when its newest turn
 completed, was interrupted or failed and has a completion time. Without one the
@@ -1466,15 +1472,15 @@ The threads and the count of one connection decide together:
 
 - A thread read as active is verified active work, and the observation ends there.
 - A count of 1 or more is verified active work, whatever the threads show.
-- A count of 0 without an active thread verifies that no turn runs, even when
+- A first count of 0 without an active thread verifies that no turn runs, even when
   some threads could not be read or were beyond the thread or page limit, as long
   as the first page of the thread list was read.
 - Without a usable count, every thread must be read as stopped; anything else
   makes the observation unreadable. A missing gauge is not 0: Codex 0.179.0 lists
   it only once the first turn has started (upstream source,
   `diagnostics/src/lib.rs` and `core/src/tasks/mod.rs`, read 2026-12-22). A
-  refused request, a value that is not a non-negative integer and a gauge listed
-  twice count as missing. So does a count that the time or size limits leave
+  refused first request, a value that is not a non-negative integer and a gauge
+  listed twice count as missing. So does a count that the time or size limits leave
   unread, because they end the connection.
 
 An attempt that verifies nothing is repeated from the start: Kae identifies the

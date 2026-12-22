@@ -193,18 +193,23 @@ func ManagedDaemonPIDFiles(spec adapter.DaemonSpec) (legacy, current string) {
 
 // ManagedPIDDaemonStatus selects the same PID record as stock daemon version.
 // The version output identifies the package and backend but omits the PID.
-func ManagedPIDDaemonStatus(output []byte, spec adapter.DaemonSpec) (socket, pidFile string) {
+// unmanaged is whether it reports a running server that is not PID-managed:
+// upstream then names no backend. Empty results without it are no answer.
+func ManagedPIDDaemonStatus(output []byte, spec adapter.DaemonSpec) (socket, pidFile string, unmanaged bool) {
 	running, socket, backend, managedPath, ok := parseDaemonVersion(output)
-	if !ok || !running || backend != "pid" || !filepath.IsAbs(managedPath) {
-		return "", ""
+	if ok && running && backend != "pid" {
+		return "", "", true
+	}
+	if !ok || !running || !filepath.IsAbs(managedPath) {
+		return "", "", false
 	}
 	home := filepath.Dir(filepath.Dir(spec.Socket))
 	legacyPackage := filepath.Join(home, "packages", "standalone")
 	legacy, current := ManagedDaemonPIDFiles(spec)
 	if strings.HasPrefix(filepath.Clean(managedPath), legacyPackage+string(filepath.Separator)) {
-		return socket, legacy
+		return socket, legacy, false
 	}
-	return socket, current
+	return socket, current, false
 }
 
 // ReadManagedDaemonPID reads the PID in a bounded, same-user stock state file.

@@ -188,7 +188,7 @@ func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets
 	if err != nil {
 		return nil, err
 	}
-	var turnPeer *codexTurnPeer
+	var turns *codexTurnCheck
 	if protectedCodexSwitch(opts, targets) {
 		holdNativeInterrupt(ctx)
 		// A profile with an uncaptured target should fail before waiting on Codex.
@@ -201,19 +201,19 @@ func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets
 				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
 			}
 		}
-		turnPeer, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)
+		turns, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)
 		if err != nil {
 			return nil, err
 		}
 		reportOperationStage(ctx, codexTurnChecked)
-		if turnPeer.waited {
+		if turns.waited {
 			// Conversations may have opened meanwhile. The wait asks nothing again.
 			if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
 				return nil, err
 			}
 		}
 	}
-	return buildSwitchTargets(ctx, app, opts, targets, profileName, turnPeer, choice)
+	return buildSwitchTargets(ctx, app, opts, targets, profileName, turns, choice)
 }
 
 func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
@@ -222,7 +222,7 @@ func protectedCodexSwitch(opts commonOpts, targets []runTarget) bool {
 	})
 }
 
-func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turnPeer *codexTurnPeer, choice *claudeAccountChoice) (*switchReport, error) {
+func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets []runTarget, profileName string, turns *codexTurnCheck, choice *claudeAccountChoice) (*switchReport, error) {
 	// Coalesce the `security` reads a single switch makes of each tool's
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
@@ -324,7 +324,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// ride in the results and run in the caller, once the transaction has
 	// succeeded and the deferred releaseLocks below has run.
 	mode := residentModeOf(opts)
-	mode.compareCodexUser = turnPeer != nil
+	mode.compareCodexUser = turns != nil
 	for i, plan := range plans {
 		app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
 	}
@@ -373,8 +373,16 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 			return nil, err
 		}
 	}
-	if turnPeer != nil {
-		if err := app.recheckCodexTurns(ctx, turnPeer); err != nil {
+	if turns != nil {
+		// The restart a switch owes was planned against the daemon the wait ended on.
+		replan := func(ctx context.Context) {
+			for i, plan := range plans {
+				if plan.Tool == constants.ToolCodex {
+					app.replanResidentDaemon(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+				}
+			}
+		}
+		if err := app.recheckCodexTurns(ctx, turns, replan); err != nil {
 			return nil, err
 		}
 	}

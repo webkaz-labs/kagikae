@@ -169,34 +169,53 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 	)
 	for _, tc := range []struct {
 		name                   string
-		threads                []string
-		turns                  string // reply to thread/turns/list for systemError threads; "!" is an error
+		threads                []string // "!" is a refused list
+		turns                  string   // reply to thread/turns/list for systemError threads; "!" is an error
 		wantActive, wantVerify bool
+		// count is the value of core.turns.active in the reply to
+		// server/diagnostics; "" leaves it out and "!" is an error.
+		count string
 	}{
-		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true},
-		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true},
-		{"system error with interrupted newest turn", []string{"systemError"}, stopped, false, true},
-		{"system error with interrupted newest turn and no completion", []string{"systemError"}, rewritten, false, false},
-		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false},
-		{"system error with no turns", []string{"systemError"}, empty, false, false},
-		{"system error with unreadable turns", []string{"systemError"}, "!", false, false},
-		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true},
-		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false},
-		{"active after an unreadable thread", []string{"unknown", "active"}, "", true, true},
-		{"active with a new flag", []string{"new flag"}, "", true, true},
-		{"active with malformed flags", []string{"bad flags"}, "", true, true},
-		{"idle with invalid metadata", []string{"bad fields"}, "", false, true},
-		{"more than two MiB", []string{"large", "large", "large"}, "", false, true},
-		{"more threads than kae sessions lists", slices.Repeat([]string{"idle"}, 33), "", false, true},
-		{"thread limit", slices.Repeat([]string{"idle"}, 512), "", false, true},
-		{"over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, false},
-		{"active before the thread limit", append([]string{"active"}, slices.Repeat([]string{"idle"}, 512)...), "", true, true},
+		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true, ""},
+		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true, ""},
+		{"system error with interrupted newest turn", []string{"systemError"}, stopped, false, true, ""},
+		{"system error with interrupted newest turn and no completion", []string{"systemError"}, rewritten, false, false, ""},
+		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false, ""},
+		{"system error with no turns", []string{"systemError"}, empty, false, false, ""},
+		{"system error with unreadable turns", []string{"systemError"}, "!", false, false, ""},
+		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true, ""},
+		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false, ""},
+		{"active after an unreadable thread", []string{"unknown", "active"}, "", true, true, ""},
+		{"active with a new flag", []string{"new flag"}, "", true, true, ""},
+		{"active with malformed flags", []string{"bad flags"}, "", true, true, ""},
+		{"idle with invalid metadata", []string{"bad fields"}, "", false, true, ""},
+		{"more than two MiB", []string{"large", "large", "large"}, "", false, true, ""},
+		{"more threads than kae sessions lists", slices.Repeat([]string{"idle"}, 33), "", false, true, ""},
+		{"thread limit", slices.Repeat([]string{"idle"}, 512), "", false, true, ""},
+		{"over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, false, ""},
+		{"active before the thread limit", append([]string{"active"}, slices.Repeat([]string{"idle"}, 512)...), "", true, true, ""},
+		// The server's count of running turns decides over what could not be read.
+		{"count 0 over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, true, "0"},
+		{"count 0 with an unreadable thread", []string{"unknown", "idle"}, "", false, true, "0"},
+		{"count 0 with a system error whose turns are refused", []string{"systemError"}, "!", false, true, "0"},
+		{"count 0 with an active thread", []string{"new flag"}, "", true, true, "0"},
+		{"count 0 without a thread list", []string{"!"}, "", false, false, "0"},
+		{"count 1 with idle threads", []string{"idle"}, "", true, true, "1"},
+		{"count 1 with a system error", []string{"systemError"}, stopped, true, true, "1"},
+		{"count 1 without a thread list", []string{"!"}, "", true, true, "1"},
+		{"refused count with idle threads", []string{"idle"}, "", false, true, "!"},
+		{"refused count with a system error", []string{"systemError"}, rewritten, false, false, "!"},
+		{"negative count with a system error", []string{"systemError"}, rewritten, false, false, "-1"},
+		{"fractional count with a system error", []string{"systemError"}, rewritten, false, false, "0.0"},
+		{"text count with a system error", []string{"systemError"}, rewritten, false, false, `"0"`},
+		{"null count with a system error", []string{"systemError"}, rewritten, false, false, "null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The peer lists 32 threads a page. The check reads 16 pages at most
 			// and nothing after an active thread.
 			const pageSize, pageLimit = 32, 16
 			want := append([]string{}, sessionInitialRequests...)
+			want[0] = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_session_observer","version":"test"},"capabilities":{"experimentalApi":true}}}`
 			ids := make([]string, len(tc.threads))
 			for i := range ids {
 				ids[i] = fmt.Sprintf("thread-%d", i)
@@ -211,8 +230,12 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 				return fmt.Sprintf(`{"id":%d,"result":{"data":%s,"nextCursor":%s}}`, id, list, next)
 			}
 			replies := []string{`{"id":1,"result":{}}`, "", listReply(2, 0)}
-			id := 3
+			id, stopped := 3, false
 			for i, kind := range tc.threads {
+				if kind == "!" {
+					replies[2] = `{"id":2,"error":{"code":-32000,"message":"x"}}`
+					break
+				}
 				if i == pageSize*pageLimit {
 					break
 				}
@@ -225,6 +248,7 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 				replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{"id":%q,"status":%s}}}`, id, ids[i], statuses[kind]))
 				id++
 				if strings.HasPrefix(statuses[kind], `{"type":"active"`) {
+					stopped = true
 					break
 				}
 				if kind != "systemError" {
@@ -237,6 +261,18 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
 				}
 				id++
+			}
+			if !stopped {
+				gauges := `{"name":"core.threads.live","value":1}`
+				if tc.count != "" {
+					gauges += `,{"name":"core.turns.active","value":` + tc.count + `}`
+				}
+				reply := fmt.Sprintf(`{"id":%d,"result":{"process":{"id":1,"residentMemoryBytes":null},"gauges":[%s]}}`, id, gauges)
+				if tc.count == "!" {
+					reply = fmt.Sprintf(`{"id":%d,"error":{"code":-32600,"message":"x"}}`, id)
+				}
+				want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"server/diagnostics","params":{}}`, id))
+				replies = append(replies, reply)
 			}
 			var observed TurnObservation
 			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {

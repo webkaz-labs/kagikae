@@ -149,6 +149,48 @@ func (app *App) residentsAfterLogin(ctx context.Context, tool string, before cre
 	return &slot
 }
 
+// replanResidentDaemon reads the daemon again after another one took its place
+// since residentsBeforeSwitch, and replaces the daemon entry and the restart owed.
+// The apps and sessions do not depend on the daemon and keep their entries. A
+// restart the first plan already announced is not announced twice.
+func (app *App) replanResidentDaemon(ctx context.Context, tool string, target credentialReader, slot *residentSlot, mode residentMode) {
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return
+	}
+	holder, ok := ad.(adapter.ResidentHolder)
+	if !ok || len(slot.Residents) == 0 {
+		return
+	}
+	spec := holder.ResidentDaemon(app.Env)
+	target = readOnce(target)
+	probe := app.compareResidentDaemon(ctx, holder, spec, target, mode.compareCodexUser)
+	changes := accountChanges(ctx, holder, liveCredential(ad, app.Env), target, mode.compareCodexUser)
+	announced := slot.restart != nil
+	entry := &slot.Residents[0]
+	outcome, owed := daemonOutcomeBefore(probe.observed, changes, mode)
+	entry.Observed, entry.Outcome = probe.observed, outcome
+	slot.restart = nil
+	if owed {
+		slot.restart = &pendingRestart{entry: entry, op: mode.op, holder: holder, spec: spec}
+	}
+	manual := func() string { return app.residentRestartCommand(holder, spec) }
+	if !announced || !owed {
+		noticeResidents(mode, probe.observed, daemonOffTarget(probe.observed, changes), nil, manual)
+	}
+	warnProbeOriginator(probe, manual)
+}
+
+// warnProbeOriginator says that the probe named the daemon's client. A daemon that
+// differs is restarted into one no client has initialized, and a restart that
+// fails or is left pending names the manual restart itself.
+func warnProbeOriginator(probe daemonProbe, manual func() string) {
+	if probe.originated && (probe.observed == constants.ResidentObservedMatches ||
+		probe.observed == constants.ResidentObservedUnknown) {
+		warnMessage(probeOriginatorMessage(manual()))
+	}
+}
+
 // planResidents is residentsBeforeSwitch with the two credentials it compares
 // open: target is what the command leaves live and previous what was live
 // before it; nil reads the live credential.
@@ -217,12 +259,7 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	}
 	manual := func() string { return app.residentRestartCommand(holder, spec) }
 	noticeResidents(mode, probe.observed, daemonOffTarget(probe.observed, changes), apps, manual)
-	// A daemon that differs is restarted into one no client has initialized, and a
-	// restart that fails or is left pending names the manual restart itself.
-	if probe.originated && (probe.observed == constants.ResidentObservedMatches ||
-		probe.observed == constants.ResidentObservedUnknown) {
-		warnMessage(probeOriginatorMessage(manual()))
-	}
+	warnProbeOriginator(probe, manual)
 	// The session warning follows the notice, so the entries are built above it.
 	if counted {
 		terminals.notice()

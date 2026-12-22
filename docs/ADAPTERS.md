@@ -2568,6 +2568,13 @@ release, patch releases included. The warning neither refuses the release nor
 changes the exit code. Raising the floor needs a confined trial of the new
 release for each of those paths.
 
+**Codex running-turn count.** The turn check before a shared switch lets
+`core.turns.active` decide over threads it cannot read
+([SECURITY.md](SECURITY.md#active-codex-turns-before-a-shared-switch)), so a
+release that changed its meaning could let a switch pass over a running turn.
+Before raising the codex version in the table, run the check of that release in
+[VALIDATION.md](VALIDATION.md) § Other tools, the row that names `core.turns.active`.
+
 **Claude session registry.** The registry read of
 [SECURITY.md](SECURITY.md) § Claude session registry observation depends on an
 undocumented layout. On 2026-12-11 the real-home registry of Claude Code

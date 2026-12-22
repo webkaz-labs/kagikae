@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -219,22 +220,28 @@ func TestManagedPIDDaemonStatus(t *testing.T) {
 	spec := adapter.DaemonSpec{Socket: home + "/app-server-control/app-server-control.sock"}
 	for _, tc := range []struct {
 		name, backend, managedPath, want string
+		unmanaged                        bool
 	}{
-		{"legacy", "pid", home + "/packages/standalone/current/bin/codex", home + "/app-server-daemon/app-server.pid"},
-		{"current", "pid", home + "/packages/standalone-next/current/bin/codex", home + "/app-server-daemon/daemon.pid"},
-		{"no managed path", "pid", "", ""},
-		{"other backend", "service", home + "/packages/standalone/current/bin/codex", ""},
+		{"legacy", "pid", home + "/packages/standalone/current/bin/codex", home + "/app-server-daemon/app-server.pid", false},
+		{"current", "pid", home + "/packages/standalone-next/current/bin/codex", home + "/app-server-daemon/daemon.pid", false},
+		{"no managed path", "pid", "", "", false},
+		{"other backend", "service", home + "/packages/standalone/current/bin/codex", "", true},
+		// Upstream leaves the backend out for a server it does not manage.
+		{"no backend", "", home + "/packages/standalone/current/bin/codex", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := fmt.Appendf(nil, `{"status":"running","backend":%q,"socketPath":%q,"managedCodexPath":%q}`,
 				tc.backend, spec.Socket, tc.managedPath)
-			socket, path := ManagedPIDDaemonStatus(report, spec)
+			if tc.backend == "" {
+				report = bytes.Replace(report, []byte(`"backend":"",`), nil, 1)
+			}
+			socket, path, unmanaged := ManagedPIDDaemonStatus(report, spec)
 			wantSocket := ""
 			if tc.want != "" {
 				wantSocket = spec.Socket
 			}
-			if socket != wantSocket || path != tc.want {
-				t.Fatalf("managed status = (%q, %q), want (%q, %q)", socket, path, wantSocket, tc.want)
+			if socket != wantSocket || path != tc.want || unmanaged != tc.unmanaged {
+				t.Fatalf("managed status = (%q, %q, %v), want (%q, %q, %v)", socket, path, unmanaged, wantSocket, tc.want, tc.unmanaged)
 			}
 		})
 	}

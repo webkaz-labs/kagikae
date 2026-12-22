@@ -44,8 +44,9 @@ func ProcCommand(dir, name string, args ...string) proc.Request {
 }
 
 // ProcLocal is the proc.Runner production hands a moved call site: proc.Local
-// behind kae's policy. It refuses what CheckProc refuses; proc.Local itself
-// gives the child PWD=Dir whatever Env says.
+// behind kae's policy. It refuses what CheckProc refuses and gives a request
+// under WithProcessGroup a group of its own; proc.Local itself gives the child
+// PWD=Dir whatever Env says.
 type ProcLocal struct{}
 
 var _ proc.Runner = ProcLocal{}
@@ -54,6 +55,9 @@ var _ proc.Runner = ProcLocal{}
 func (ProcLocal) Run(ctx context.Context, req proc.Request) proc.Result {
 	if err := CheckProc(req); err != nil {
 		return proc.Result{Code: -1, NotStarted: true, Err: err}
+	}
+	if inProcessGroup(ctx) && req.Group == proc.GroupNone {
+		req.Group = proc.GroupTerm
 	}
 	return proc.Local{}.Run(ctx, req)
 }

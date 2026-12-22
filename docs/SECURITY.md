@@ -1459,7 +1459,7 @@ is always the count: when the first answer only lacked the gauge and turns were
 read since, Kae asks once more, because the server's first turn can have begun
 meanwhile in a thread already read as idle. A second count of 1 or more is
 verified active work. A count of 0 or a gauge still missing leaves the verdict to
-the threads, and an answer that is refused or invalid makes the observation
+the threads, and a second answer that is refused or invalid makes the observation
 unreadable. An error event during a running turn also produces that status, so
 Kae then sends one metadata-only turn listing for each (`itemsView` `notLoaded`,
 newest first). Such a thread counts as stopped only when its newest turn
@@ -1478,10 +1478,15 @@ The threads and the count of one connection decide together:
 - Without a usable count, every thread must be read as stopped; anything else
   makes the observation unreadable. A missing gauge is not 0: Codex 0.179.0 lists
   it only once the first turn has started (upstream source,
-  `diagnostics/src/lib.rs` and `core/src/tasks/mod.rs`, read 2026-12-22). A
-  refused first request, a value that is not a non-negative integer and a gauge
-  listed twice count as missing. So does a count that the time or size limits leave
-  unread, because they end the connection.
+  `diagnostics/src/lib.rs` and `core/src/tasks/mod.rs`, read 2026-12-22). A first
+  request the server does not support, a value that is not a non-negative integer
+  and a gauge listed twice count as missing. So does a count that the time or size
+  limits leave unread, because they end the connection. Unsupported means error
+  `-32601`, or `-32600`, with which Codex 0.179.0 answers a method it does not
+  know (observed 2026-12-22 on an isolated server).
+- A first request refused with any other error, such as `-32001` of an overloaded
+  server, makes the observation unreadable, also when every thread was read as
+  stopped, and no turns are read: the next attempt can read the count.
 
 An attempt that verifies nothing is repeated from the start: Kae identifies the
 daemon again with every check above, connects anew and combines no results across

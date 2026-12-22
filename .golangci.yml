@@ -3,6 +3,9 @@ version: "2"
 run:
   timeout: 5m
   modules-download-mode: readonly
+  # Gates run side by side from sibling worktrees; without this the second one
+  # fails on golangci-lint's machine-wide lock.
+  allow-parallel-runners: true
 
 linters:
   default: none

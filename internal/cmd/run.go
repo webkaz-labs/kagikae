@@ -47,7 +47,8 @@ const (
 // mutation — it can still write the account snapshot when materializing that home harvests a newer
 // credential out of it); --env injects the env-profile vars only. On success the child's exit code is returned verbatim;
 // kae's own exit codes apply only to failures before the child starts (and to a
-// failed restore afterwards). The child owns stdio, so --json affects only kae's
+// failed restore afterwards) and to a run a signal stopped (docs/CLI.md § kae run
+// Semantics). The child owns stdio, so --json affects only kae's
 // error reports.
 func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	kaeArgs, childCmd := splitAtDashDash(args)
@@ -1092,6 +1093,14 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	if err != nil {
 		return 0, err
 	}
+	// From here to the end of the restore an interrupt, a termination or a closed
+	// terminal must not end kae: they end the child, or keep it from starting. A run
+	// with nothing to put back keeps their ordinary effect.
+	if len(copied) > 0 || identitySpecs != nil {
+		hold := runner.HoldSignals()
+		defer hold.Release()
+		ctx, windowCtx = runner.WithSignalHold(ctx, hold), runner.WithSignalHold(windowCtx, hold)
+	}
 	// A copied claude login reaches every ordinary Claude while the child runs, so the
 	// run is marked in the shared selection, which then attributes none of them.
 	var endTemporary func()
@@ -1335,6 +1344,9 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			filepath.Join(userConfig, ".claude.json"), claudeTarget)
 	}
 
+	if early := (*runner.SignaledBeforeStartError)(nil); errors.As(runErr, &early) {
+		return 0, errf(128+int(early.Signal), "kae was interrupted before %s started, so it did not run", childCmd[0])
+	}
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {
 		return childCode, l10n.Errorf("run %s: %w", childCmd[0], runErr)
 	}

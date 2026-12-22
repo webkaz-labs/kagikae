@@ -20,9 +20,9 @@ func TestCompanionShowCancellationInterrupts(t *testing.T) {
 	t.Cleanup(func() { interruptGrace = grace })
 	dir := t.TempDir()
 	cli := filepath.Join(dir, "kae")
-	// The ready mark follows the trap, and the shell waits in the wait builtin,
-	// which a trapped signal ends at once; a foreground sleep may swallow it.
-	script := "#!/bin/sh\ntrap 'touch \"" + dir + "/interrupted\"; exit 130' INT\ntouch \"" + dir + "/ready\"\nwhile :; do sleep 0.05 & wait $!; done\n"
+	// The ready mark follows the trap and, like the wait, is a builtin: a trapped
+	// signal ends the wait at once, and a foreground child may swallow it.
+	script := "#!/bin/sh\ntrap 'touch \"" + dir + "/interrupted\"; exit 130' INT\n: >\"" + dir + "/ready\"\nwhile :; do sleep 0.05 & wait $!; done\n"
 	if err := os.WriteFile(cli, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

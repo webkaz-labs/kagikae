@@ -74,6 +74,12 @@ description = "Build packages"
 shell = "bash scripts/with-gotmpdir.sh sh -o errexit -c"
 run = "go build ./..."
 
+[tasks.desktop-check]
+hide = true
+description = "Vet, test and build the separate Desktop module (docs/VALIDATION.md § Standard Suite)"
+shell = "bash scripts/with-gotmpdir.sh --stable sh -o errexit -c"
+run = "bash scripts/desktop-check.sh"
+
 [tasks.tui-e2e-setup]
 hide = true
 description = "Install the PTY suite's pinned dependencies from the lockfile when node_modules is missing or was installed from another lockfile"
@@ -163,7 +169,7 @@ run = "go run ./tools/devtools/cmd/externcheck internal/extern"
 
 [tasks.check]
 description = "Run the standard local validation suite"
-depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tmpwork-selftest", "tui-e2e-fast", "extern-check"]
+depends = ["lint", "test", "vet", "mod-verify", "build", "smoke-selftest", "smoke-selftest-mutations-fast", "docs-check", "docs-check-selftest", "tmpwork-selftest", "tui-e2e-fast", "extern-check", "desktop-check"]
 
 # Deliberately not a dependency of `check`. What a report does and does not mean is
 # tools/devtools/cmd/docscan/main.go's header, which is the one copy of it.

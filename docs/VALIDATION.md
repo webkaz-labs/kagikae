@@ -27,7 +27,12 @@ own their environment constraints.
 The [Desktop app](../desktop/BUILD.md#development-and-preview-windows) is a separate
 Go module. Root Go package tests, vet and build do not cover that module; the
 darwin/arm64 platform job builds, vets and tests it (§ Check retention and CI
-admission), and its documented checks run locally in addition when changing it. Headless UI tests and PNG renders
+admission). The local gate covers it through the `desktop-check` task
+(`scripts/desktop-check.sh`, whose header states the test isolation): vet, test and
+build under `TZ=UTC` and `LC_ALL=C.UTF-8`, on every run, with the tests on macOS
+only and unchanged packages answered from Go's test cache. No workflow runs
+`mise run check`, so this does not change CI. The lint and formatter tasks do not
+cover that module. Headless UI tests and PNG renders
 do not establish native window, keyboard or assistive-technology acceptance.
 
 Slower release-time checks live in `mise run audit` (govulncheck and installed-tool
@@ -69,8 +74,8 @@ there first.
 The test, build, vet, formatter, static analysis and docs checks in `mise.toml`
 put temporary Go work under the first nonempty value of `GOTMPDIR` and
 `TMPDIR`, with `/tmp` as the default. The selected parent must exist.
-The test task reads `GOTMPDIR` through `go env` and uses a stable subdirectory
-per checkout and command. Concurrent runs fall back to private directories.
+The test and `desktop-check` tasks read `GOTMPDIR` through `go env` and use a
+stable subdirectory per checkout and command. Concurrent runs fall back to private directories.
 The stable path lets Go reuse results of tests that call `t.TempDir()`.
 These tasks remove their own directory on exit or when interrupted by
 `SIGTERM`, `SIGINT` or `SIGHUP`, retrying after restoring owner permissions

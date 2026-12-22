@@ -498,8 +498,12 @@ matches.
   account (`ownership_mismatch` for another account, `ownership_unverified`
   when it names none; both name
   `kae relogin claude <account> --scope shared-config`) or when the capture
-  records no identity (`ownership_unverified`, naming a new capture of the
-  account), and with exit `4` (`lock_busy`) while a selection change holds the
+  records no identity (`ownership_unverified`, naming the login that captures
+  the account again and never the managed relogin, which stops at the same
+  check, so the report has no `relogin_command`: `kae add claude <account>`
+  while the user settings name a managed login, after a switch to another
+  account when it is the active one; otherwise `kae add --restore claude
+  <account>`, or `kae relogin claude` for the active account), and with exit `4` (`lock_busy`) while a selection change holds the
   lease. Re-running `kae pin` over an opted-in directory refuses the same way.
   Its `--dry-run` reads no secret backend and leaves a capture without a
   recorded identity digest to the apply; `kae pin --expect-plan` checks it

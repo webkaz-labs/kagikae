@@ -71,6 +71,22 @@ func claudeReloginGuide(account string) message {
 	return l10n.Bare(msgf("to sign in again, run: kae relogin claude %s", account))
 }
 
+// claudeRecaptureRemedy is the login that saves claude/account again with its
+// identity, for a capture that records none. The managed relogin compares with that
+// identity and would stop too, so unlike accountLoginRemedy it is never named. Under
+// a managed login reference kae add captures and puts the previous login back, but
+// refuses the active account (docs/CLI.md § kae add Semantics).
+func (app *App) claudeRecaptureRemedy(account string) message {
+	active := app.activeAccounts()[constants.ToolClaude] == account
+	switch {
+	case !app.ordinaryClaudeReadsManagedLogin():
+		return accountLoginRemedy(constants.ToolClaude, account, loginRoute{active: active})
+	case active:
+		return msgf("switch to another account with kae use claude <account>, then run: kae add claude %s", account)
+	}
+	return msgf("to log in as that account, run: kae add claude %s (captures the new login and restores the previous live state)", account)
+}
+
 // claudeAutomaticCheckCommand is the command that resolves an automatic Claude
 // check of account with reason: kae use claude when the user settings name an
 // earlier generation, else the account's re-login.

@@ -102,7 +102,7 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 		}
 		return errf(constants.ExitUnsafeRefused,
 			"kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s",
-			account, accountLoginRemedy(constants.ToolClaude, account, app.loginRoute(constants.ToolClaude, app.activeAccounts()[constants.ToolClaude] == account))).
+			account, app.claudeRecaptureRemedy(account)).
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	if actual != expected {

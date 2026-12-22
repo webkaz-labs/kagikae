@@ -67,7 +67,7 @@ func runGlobalRelogin(ctx context.Context, app *App, opts commonOpts, absDir, ex
 	} else {
 		_, bound, err = readReloginBinding(ctx, absDir)
 		if err != nil {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping"))
+			return finish(opts, app.errBoundMappingUnconfirmed(absDir))
 		}
 	}
 	if err != nil {

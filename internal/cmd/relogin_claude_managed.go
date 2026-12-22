@@ -179,12 +179,12 @@ func (app *App) namedClaudeReloginScope(ctx context.Context, name, requested str
 // the global login of the active account; a bound directory there never
 // infers the global store (claudeInferredReloginScopes).
 func (app *App) namedClaudeReloginScopes(ctx context.Context) (scopes []string, forced bool, err error) {
-	unconfirmed := errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
-		withReason(constants.ReloginReasonUnavailable)
 	dir, err := cwdAbs()
 	if err != nil {
-		return nil, false, unconfirmed
+		return nil, false, errf(constants.ExitUnsafeRefused, "cannot confirm the original bound credential mapping").
+			withReason(constants.ReloginReasonUnavailable)
 	}
+	unconfirmed := app.errBoundMappingUnconfirmed(dir).withReason(constants.ReloginReasonUnavailable)
 	_, bound, err := readReloginBinding(ctx, dir)
 	if err != nil {
 		return nil, false, unconfirmed

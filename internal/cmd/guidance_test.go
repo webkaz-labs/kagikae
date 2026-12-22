@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -368,6 +370,59 @@ func TestClaudeLaunchRefusalNamesTheNextStep(t *testing.T) {
 			t.Errorf("%v must name another try: %q", tc.err, got.Error())
 		}
 	}
+}
+
+// A stop over a file kae cannot use names the file and the step that clears it, and
+// the step named for a damaged binding does clear it.
+func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := overlayTestApp(t)
+	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+	dir, _, _ := boundStoreForClaudeMain(t, app)
+	relogin := func() string {
+		t.Helper()
+		_, _, stderr := captureBoth(t, func() int {
+			return runReloginFor(ctx, app, text, constants.ToolClaude, "main", constants.ReloginScopeDirectory)
+		})
+		return stderr
+	}
+	wants := func(what, got string, words ...string) {
+		t.Helper()
+		for _, word := range words {
+			if !strings.Contains(got, word) {
+				t.Errorf("%s lacks %q:\n%s", what, word, got)
+			}
+		}
+	}
+
+	fragment := filepath.Join(dir, fragmentRelPath)
+	writeFile(t, fragment, readFile(t, fragment)+"EXTRA=1\n")
+	wants("a damaged binding", relogin(), "cannot confirm the original bound credential mapping of "+app.displayPath(dir), fragmentRelPath, "kae pin <profile>")
+	if code, out := captureStdout(t, func() int { return runPin(ctx, app, text, "main", modeShared, false) }); code != constants.ExitOK {
+		t.Fatalf("pin: %s", out)
+	}
+	if _, bound, err := readReloginBinding(ctx, dir); !bound || err != nil {
+		t.Errorf("the named command must repair the binding: bound %v, %v", bound, err)
+	}
+
+	record := app.Paths.AccountDir(constants.ToolClaude, "main")
+	writeFile(t, filepath.Join(record, "account.toml"), "x\n")
+	wants("a damaged record", relogin(), "claude/main", app.displayPath(record), "line 1", "correct account.toml")
+
+	settings := filepath.Join(app.Env.Home, ".claude", "settings.json")
+	target := filepath.Join(app.Env.Home, "dotfiles", "settings.json")
+	writeFile(t, target, "{}")
+	if err := os.Remove(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, settings); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readOwnedClaudeUserSettings(settings)
+	if exitOf(err) != constants.ExitUnsafeRefused {
+		t.Fatalf("a linked settings file: %v", err)
+	}
+	wants("a linked settings file", err.Error(), settings, target, "replace the link with a copy")
 }
 
 // A tool whose switching is stopped has no command that logs it in or captures

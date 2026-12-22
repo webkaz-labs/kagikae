@@ -213,7 +213,7 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		return finish(opts, errAccountNotRegistered(tool, name))
 	}
 	if err != nil || registered.Tool != tool || registered.Name != name {
-		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
+		return finish(opts, app.errAccountRecordUnverified(tool, name, err))
 	}
 	if err := validateAccountSecretRefs(registered, tool, name); err != nil {
 		return finish(opts, err)

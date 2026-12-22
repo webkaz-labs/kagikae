@@ -411,6 +411,15 @@ func readDirFragment() (info fragmentInfo, exists bool, err error) {
 	return readFragmentAt("")
 }
 
+// errBoundMappingUnconfirmed refuses a login or restore for dir, whose binding does
+// not name its store the way kae writes it. Binding the profile again writes the whole
+// fragment; re-binding one tool edits the existing one, which keeps the problem.
+func (app *App) errBoundMappingUnconfirmed(dir string) *cmdError {
+	return errf(constants.ExitUnsafeRefused,
+		"cannot confirm the original bound credential mapping of %s (%s); to write the binding again, run there: kae pin <profile> (with the -i or -t it was bound with)",
+		app.displayPath(dir), fragmentRelPath)
+}
+
 // readFragmentAt is readDirFragment for a directory kae is not standing in:
 // the bound directories a breadcrumb names (pinindex.go). An empty dir means
 // the current one.

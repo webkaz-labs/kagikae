@@ -287,6 +287,16 @@ func errAccountExists(tool, accountName string) *cmdError {
 	return errf(constants.ExitUnsafeRefused, "account %s/%s already exists", tool, accountName)
 }
 
+// errAccountRecordUnverified refuses tool/name over a record that cannot be read
+// (cause) or, without a cause, does not name that account.
+func (app *App) errAccountRecordUnverified(tool, name string, cause error) *cmdError {
+	dir := app.displayPath(app.Paths.AccountDir(tool, name))
+	if cause == nil {
+		return errf(constants.ExitUnsafeRefused, "cannot verify the registered account %s/%s: %s holds no record of it; correct account.toml there, then run the command again", tool, name, dir)
+	}
+	return errf(constants.ExitUnsafeRefused, "cannot verify the registered account %s/%s in %s (%w); correct account.toml there, then run the command again", tool, name, dir, cause)
+}
+
 // errAccountNotRegistered is the not-found error for a name kae has no account
 // under. It names the command that lists the registered names and never a
 // candidate: account names are not suggested (docs/CLI.md § Did-you-mean hints).

@@ -630,7 +630,7 @@ known global environment. If the global selection is unknown, that icon opens
 a review. Shared Codex switches wait for running turns. Managed-daemon terminals
 can reconnect to the same conversation. During the wait, **Switch now without
 restarting** and **Stop switch** end it. A switch stopped at the turn check
-explains why and offers **Try again** and **Switch without restarting**. Without
+explains why and offers **Review switch again** and **Switch without restarting**. Without
 the restart, the managed daemon and ChatGPT keep running, and their open sessions
 keep the previous account until they restart. An open ChatGPT app prompts for confirmation before
 it quits and reopens. Open Switch options from the account details to choose
@@ -726,15 +726,22 @@ the resident processes as a table (target, current state, plan) and the long res
 For shared Codex with restart allowed, Apply waits for active turns on the
 verified global daemon and checks again before writing credentials. If the final
 check finds active work or Kae cannot verify the daemon's turn status, Apply
-reports that the switch stopped. Leave the current terminal open and retry after
-its work finishes, or switch without the restart from the result. The check covers sessions on the global daemon. Terminal-local
+reports that the switch stopped. Leave the current terminal open and choose
+**Review switch again** in the result after its work finishes, or switch without the
+restart from the result. The check covers sessions on the global daemon. Terminal-local
 managed servers and direct `codex --no-daemon` sessions are outside its scope.
 Claude shows that CLI-managed restart does not apply and always uses
 `--no-restart`; a prior Codex choice does not carry into its operation.
-A Claude account without a managed login stops the preview and Apply with
-`managed_login_required`, and the switch screen names
+A Claude account without a managed login (`managed_login_required`), or whose
+managed login is another account's (`ownership_mismatch`) or names no account
+kae can read (`ownership_unverified`), stops the switch before it writes. The
+switch screen says which, and names
 `kae relogin claude <account>` with the target account's name. **Copy command**
 copies it, and **Open re-login steps** opens that account's re-login in the app.
+If instead kae has no saved identity for the account, a re-login does not help. The
+screen says so and gives the command from the CLI that logs in as that account and
+saves it again. For the account in use, it can ask you to switch to another one
+first. An older CLI gives no command; update kae, then review the switch again.
 For isolated, select the environment in the review and preview again. The command
 uses `-i` and `--no-restart`; `.` and `..` are unavailable as isolated account names.
 Target, environment, and restart policy changes require another preview. A preview
@@ -752,9 +759,16 @@ Apply runs once at a time and survives closing/hiding a view or changing the
 inspected account. Switching to Demo is disabled while it runs. Ordinary Quit
 is blocked during execution and opens management status; quit again after
 completion. OS session ending cannot be prevented. Apply has no read-only 20-second deadline. Output remains capped at
-1 MiB, with stderr retained only as notice presence. A nonzero exit, external
-timeout or an interrupted/unreadable execution report does not establish that nothing changed;
-there is no automatic retry. Check the CLI state before deciding the next action.
+1 MiB, with stderr retained only as notice presence.
+
+When a shared switch fails, the result says what it left: the current login was not
+changed, or it was put back from the backup. When the CLI does not say, as with an older
+CLI, a timeout or an unreadable report, the app says that it could not confirm this;
+check with `kae status` before deciding the next action. There is no automatic retry. If
+another kae operation held a lock, or an open conversation stopped the switch, the result
+offers **Review switch again**. It reads a new plan and opens the review in Overview;
+nothing is applied until you confirm there. For a lock this needs a CLI that says what
+the switch left.
 
 Credential application and resident-client outcomes are shown separately; a
 restart failure does not erase reported credential success, nor does success mean

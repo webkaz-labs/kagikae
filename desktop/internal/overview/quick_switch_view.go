@@ -121,7 +121,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					ui.Text(c, a.text("switchPreviewFailed")).FillWidth().TextColor(t.Warning).Role(ui.RoleStatus)
 					if plan.Target == target {
 						a.switchReasonView(c, plan)
-						a.switchReloginView(c, plan, false)
+						a.switchNextStepView(c, switchReloginKey, plan, false)
 					}
 				}
 				actionButton(c.Key(quickSwitchPreviewKey), "activity", a.text("switchPreview"), true).
@@ -309,9 +309,6 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	} else if result := a.switchResult; result != nil {
 		completed = result
 		target, status = result.Target, "quickSwitchUnconfirmed"
-		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
-			status = reason
-		}
 		if result.Confirmed && result.Applied {
 			status = "quickSwitchApplied"
 			if target.Mode == switchIsolated {
@@ -326,7 +323,13 @@ func (a *App) quickSwitchStatus(c *ui.Context) {
 	if completed != nil {
 		label = fmt.Sprintf(a.text("quickSwitchLast"), label)
 	}
-	outcome := a.switchStatusText(c, status, false)
+	outcome := a.switchStatusText(c, status)
+	if completed != nil && !completed.Confirmed {
+		outcome = a.switchFailureText(completed, status, false)
+		if reason := a.switchReasonText(completed, false); reason != "" && switchRefusalLabel(completed.ErrorCode) == "" {
+			outcome = a.sentences(outcome, a.text("switchReasonReport")+reason)
+		}
+	}
 	visibleOutcome := outcome
 	if status == "quickSwitchApplied" {
 		visibleOutcome = a.text("quickSwitchAppliedShort")

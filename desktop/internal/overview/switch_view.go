@@ -83,7 +83,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				ui.Text(c, a.text("switchPreviewFailed")).TextColor(t.Warning)
 				a.switchReasonView(c, plan)
 			})
-			a.switchReloginView(c, plan, true)
+			a.switchNextStepView(c, "switch-plan-next-step", plan, true)
 		} else {
 			a.switchImpactView(c, target)
 			if notices := a.switchConversationNotices(plan); len(notices) > 0 {
@@ -269,24 +269,62 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
-// switchReasonText is a stopped switch's reason, "" for a code without one. The
-// managed-login refusal adds the account's enrollment command, unless
-// switchReloginView shows that command below it (carded).
+// switchReasonText is a stopped switch's reason, "" for a code without one. A
+// refusal with a command of its own adds the next step, unless switchNextStepView
+// shows it below (carded).
 func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
 	reason := a.text("switchReason:" + outcome.ErrorCode)
-	if outcome.ErrorCode == switchManagedLoginRequired && (!carded || a.switchReloginCommand(outcome) == "") {
+	if isSwitchReloginRefusal(outcome.ErrorCode) && (!carded || a.switchReloginCommand(outcome) == "") {
 		reason += fmt.Sprintf(a.text("switchManagedLoginCommand"), outcome.Target.Account)
+	}
+	if outcome.ErrorCode == switchIdentityUnrecorded && (!carded || outcome.Recapture.Command == "") {
+		return a.sentences(reason, a.switchRecaptureHint(outcome.Recapture))
 	}
 	return reason
 }
 
-// switchStatusText is label's line. carded reports a view that draws
-// switchReloginView below it.
-func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string {
-	// A refusal label comes from the result's own code (switchRefusalLabel).
-	if result := a.switchResult; result != nil && label != "" && label == switchRefusalLabel(result.ErrorCode) {
-		return a.switchReasonText(result, carded)
+// switchRecaptureHint is the step that saves an account without an identity again.
+func (a *App) switchRecaptureHint(recapture switchRecapture) string {
+	switch {
+	case recapture.Command == "":
+		return a.text("switchRecaptureUnnamedHint")
+	case recapture.SwitchFirst:
+		return a.text("switchRecaptureSwitchFirstHint")
 	}
+	return a.text("switchRecaptureHint")
+}
+
+// switchFailureText is the status of a failed switch: its refusal, or that it
+// failed when the CLI says what it left, or unknown. carded reports a view that
+// draws switchNextStepView below it.
+func (a *App) switchFailureText(result *switchOutcome, unknown string, carded bool) string {
+	text := a.text("switchFailed")
+	switch {
+	case switchRefusalLabel(result.ErrorCode) != "":
+		text = a.switchReasonText(result, carded)
+	case result.LiveState == "":
+		return a.text(unknown)
+	}
+	if live := a.switchLiveText(result); live != "" {
+		return a.sentences(text, live)
+	}
+	return text
+}
+
+// switchLiveText says what a failed shared switch left of the current login. An
+// isolated switch does not report it.
+func (a *App) switchLiveText(result *switchOutcome) string {
+	switch {
+	case result.Target.Mode != switchShared:
+		return ""
+	case result.LiveState == "":
+		return a.text("switchLiveUnknown")
+	}
+	return a.text("switchLive:" + result.LiveState)
+}
+
+// switchStatusText is label's line, with the elapsed time of a turn wait.
+func (a *App) switchStatusText(c *ui.Context, label string) string {
 	if label != "switchWaitingTurns" || a.switchTurnWaitSince.IsZero() {
 		return a.text(label)
 	}
@@ -303,13 +341,14 @@ func (a *App) switchStatusText(c *ui.Context, label string, carded bool) string 
 
 func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *string) {
 	t := c.Theme()
-	status := func(label string) ui.Element {
-		n := ui.Text(c.Key(switchOperationStatusKey), a.switchStatusText(c, label, true)).Role(ui.RoleStatus)
+	statusLine := func(text string) ui.Element {
+		n := ui.Text(c.Key(switchOperationStatusKey), text).Role(ui.RoleStatus)
 		if statusFocus != nil {
 			n.Focusable().FocusBind(statusFocus, switchOperationStatusKey)
 		}
 		return n
 	}
+	status := func(label string) ui.Element { return statusLine(a.switchStatusText(c, label)) }
 	if a.switchApplying {
 		status(a.switchStageLabel("switchApplying")).Bold()
 	}
@@ -343,15 +382,16 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 	if a.canStopSwitchWait() {
 		a.switchWaitActions(c, statusFocus)
 	}
-	if result != nil {
-		if reason := switchRefusalLabel(result.ErrorCode); reason != "" {
-			status(reason)
-			if isCodexTurnRefusal(result.ErrorCode) {
-				a.switchTurnRefusalView(c, result, statusFocus)
-			}
-			a.switchReloginView(c, result, statusFocus != nil)
-			return
+	if result != nil && !result.Confirmed {
+		statusLine(a.switchFailureText(result, "switchUnknown", true))
+		if switchRefusalLabel(result.ErrorCode) == "" {
+			a.switchReasonView(c, result)
 		}
+		a.switchAgainView(c, result, statusFocus)
+		a.switchNextStepView(c, switchReloginKey, result, statusFocus != nil)
+		return
+	}
+	if result != nil {
 		switch {
 		case applied:
 			// Lead with the applied credential. One help on the status carries the
@@ -374,12 +414,7 @@ func (a *App) switchOperation(c *ui.Context, hasReadAction bool, statusFocus *st
 		if a.switchStopLate {
 			ui.Text(c, a.text("switchWaitAlreadyEnded")).FillWidth().FontSize(t.Rem(.85))
 		}
-		if !result.Confirmed {
-			a.switchReasonView(c, result)
-		}
-		if result.Confirmed {
-			a.switchResidentView(c, result, applied && hasReadAction)
-		}
+		a.switchResidentView(c, result, applied && hasReadAction)
 	}
 }
 
@@ -558,7 +593,7 @@ func (a *App) switchResidentTable(c *ui.Context, result *switchOutcome, rows []r
 	})
 }
 
-// switchReasonView names a stopped switch's reason, above its switchReloginView.
+// switchReasonView names a stopped switch's reason, above its switchNextStepView.
 func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 	reason := a.switchReasonText(outcome, true)
 	if reason == "" {
@@ -569,15 +604,42 @@ func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 	ui.Text(c, reason).FillWidth().FontSize(c.Theme().Rem(.85))
 }
 
+// switchReloginKey is the re-login button of the one refusal Overview shows, and of
+// Management's result.
 const switchReloginKey = "switch-relogin"
 
-// switchReloginView offers the re-login that a switch stopped for a missing
-// managed login needs: the command to copy and the account's re-login in the
-// app, which Management opens as its guide and Overview as the row's panel.
-func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, management bool) {
-	if outcome.ErrorCode != switchManagedLoginRequired {
-		return
+// switchNextStepView draws what clears outcome's refusal, or the terminal preview
+// that explains one. Management can show a refused plan above a refused result, so
+// each has its own key, which its re-login button also takes for the focus.
+func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutcome, management bool) {
+	switch {
+	case isSwitchReloginRefusal(outcome.ErrorCode):
+		ui.Column(c.Key(key)).FillWidth().Children(func() { a.switchReloginView(c, key, outcome, management) })
+	case outcome.ErrorCode == switchIdentityUnrecorded && outcome.Recapture.Command != "":
+		ui.Column(c.Key(key)).FillWidth().Children(func() {
+			a.commandCardView(c.Key("switch-recapture-card"), commandCard{
+				hint: a.switchRecaptureHint(outcome.Recapture), command: outcome.Recapture.Command,
+			})
+		})
+	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:
+		// The report has no reason the app has words for; the CLI's message, which
+		// the app does not show, names it. An isolated preview makes no such check.
+		hint := a.text("switchCheckHint")
+		if !outcome.Preview {
+			hint = a.sentences(hint, a.text("switchCheckPassed"))
+		}
+		ui.Column(c.Key(key)).FillWidth().Children(func() {
+			a.commandCardView(c.Key("switch-check-card"), commandCard{
+				hint: hint, command: "kae use -s --dry-run " + outcome.Target.Tool + " " + outcome.Target.Account,
+			})
+		})
 	}
+}
+
+// switchReloginView offers the re-login that clears a stopped switch
+// (isSwitchReloginRefusal): the command to copy and the account's re-login in the
+// app, which Management opens as its guide and Overview as the row's panel.
+func (a *App) switchReloginView(c *ui.Context, focusKey string, outcome *switchOutcome, management bool) {
 	key := outcome.Target.Tool + "/" + outcome.Target.Account
 	available := slices.ContainsFunc(a.Accounts, func(row Account) bool { return row.key() == key && a.reloginGuideAvailable(row) })
 	focus := &a.focusTarget
@@ -587,8 +649,8 @@ func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, managemen
 	a.commandCardView(c.Key("switch-relogin-card"), commandCard{
 		hint: a.text("switchReloginHint"), command: a.switchReloginCommand(outcome),
 		actions: func() {
-			actionButton(c.Key(switchReloginKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
-				FocusBind(focus, switchReloginKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
+			actionButton(c.Key(focusKey), "key", a.text("accountReloginOpen"), true).Disabled(!available).
+				FocusBind(focus, focusKey).HandleInput(ignoreRepeatedActivation).OnClick(func() {
 				if management {
 					a.enterReloginGuide(key, reloginFromManagement)
 					return
@@ -601,8 +663,8 @@ func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, managemen
 	})
 }
 
-// switchReloginCommand is the re-login command the CLI gave for a switch stopped
-// for a missing managed login, or for the listed account, "" for neither.
+// switchReloginCommand is the re-login command the CLI gave for the stopped
+// switch, or for the listed account, "" for neither.
 func (a *App) switchReloginCommand(outcome *switchOutcome) string {
 	if outcome.ReloginCommand != "" {
 		return outcome.ReloginCommand
@@ -617,32 +679,34 @@ func (a *App) switchReloginShown(key string) bool {
 	if a.quickSwitchTarget != nil {
 		shown = a.switchPlan
 	}
-	return a.quickSwitchOpen && !a.switchApplying && shown != nil && shown.ErrorCode == switchManagedLoginRequired &&
+	return a.quickSwitchOpen && !a.switchApplying && shown != nil && isSwitchReloginRefusal(shown.ErrorCode) &&
 		shown.Target.Tool+"/"+shown.Target.Account == key
 }
 
-// switchTurnRefusalView explains a Codex switch stopped at its turn check and
-// offers it again, with the restart or without it.
-// The retry keeps the original consent to quit ChatGPT, which it states.
-func (a *App) switchTurnRefusalView(c *ui.Context, result *switchOutcome, statusFocus *string) {
+// switchAgainView offers the review of a failed switch that can pass now. A Codex
+// switch stopped at its turn check also says why, and offers the switch without the
+// restart at once.
+func (a *App) switchAgainView(c *ui.Context, result *switchOutcome, statusFocus *string) {
+	if !result.offersReview() {
+		return
+	}
 	t := c.Theme()
-	ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
-	if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
-		ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
-	}
-	ui.Text(c, a.text("switchTurnUnchanged")).FillWidth().FontSize(t.Rem(.85))
-	retryEffect := ""
-	if result.Target.Restart && !result.Target.KeepDesktop {
-		retryEffect = a.text("switchRetryQuitsChatGPT")
-		ui.Text(c, retryEffect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	}
+	turn := isCodexTurnRefusal(result.ErrorCode)
 	effect := a.text("switchNoRestartEffect")
-	ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-	_, canRetry := a.switchRetryTarget(true)
-	_, canSwitchDirect := a.switchRetryTarget(false)
+	if turn {
+		ui.Text(c, a.text("switchTurnCheckWhy")).FillWidth().FontSize(t.Rem(.85))
+		if hint := codexTurnRefusalHints[result.ErrorCode]; hint != "" {
+			ui.Text(c, a.text(hint)).FillWidth().FontSize(t.Rem(.85))
+		}
+		ui.Text(c, effect).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	}
 	ui.Row(c).FillWidth().Wrap().Gap(t.Space(1)).Children(func() {
-		a.switchRunAction(c, "switch-retry", "refresh", a.text("switchRetry"), retryEffect, !canRetry, statusFocus, func() { a.retrySwitch(true) })
-		a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !canSwitchDirect, statusFocus, func() { a.retrySwitch(false) })
+		_, ready := a.switchAgainTarget(result.Target.Restart)
+		a.switchRunAction(c, "switch-review-again", "refresh", a.text("switchReviewAgain"), "", !ready, statusFocus, func() { a.reviewSwitchAgain(statusFocus != nil) })
+		if turn {
+			_, ready := a.switchAgainTarget(false)
+			a.switchRunAction(c, "switch-without-restart", "play", a.text("switchWithoutRestart"), effect, !ready, statusFocus, a.switchWithoutRestart)
+		}
 	})
 }
 

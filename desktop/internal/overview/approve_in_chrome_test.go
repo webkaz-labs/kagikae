@@ -15,6 +15,89 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
+// A re-login that leaves settings behind says so, by kind and count, on the review,
+// while Chrome is open and on the result, and still runs in one press.
+func TestReloginNamesUncarriedSettingsBeforeChrome(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the CLI browser login requires macOS")
+	}
+	for _, tc := range []struct {
+		name, settings string
+		en, ja         []string
+	}{
+		{
+			"left behind", `{"kind":"mcp_servers","count":1,"outcome":"left_behind"},{"kind":"account_move_approvals","count":2,"outcome":"left_behind"}`,
+			[]string{"Not carried into the new login: MCP servers, account-move approvals (2)."},
+			[]string{"MCP サーバー、アカウント移動の許可 2 件。"},
+		},
+		{
+			"missing file", `{"kind":"workspace_trust","count":3,"outcome":"not_inherited"},{"kind":"theme","count":1,"outcome":"follows_shared"}`,
+			[]string{"not carried over: workspace trust (3).", "Following your shared Claude settings: theme."},
+			[]string{"作業先の信頼 3 件。", "共有元の設定に従うもの: テーマ。"},
+		},
+		{"a kind of a later CLI", `{"kind":"CANARY","count":1,"outcome":"left_behind"}`, []string{"Not carried into the new login: other settings."}, []string{"その他の設定。"}},
+		{"nothing to say", `{"kind":"theme","count":0,"outcome":"left_behind"},{"kind":"theme","count":1,"outcome":"CANARY"}`, nil, nil},
+	} {
+		for _, inline := range []bool{true, false} {
+			for _, japanese := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/inline%t/ja%t", tc.name, inline, japanese), func(t *testing.T) {
+					updates := make(chan func(), 2)
+					applied := make(chan struct{})
+					a := switchApp(t, func(_ context.Context, req runner.ReadRequest) (runner.ReadResult, error) {
+						if slices.Contains(req.Args, "--dry-run") {
+							return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `","uncarried_settings":[` + tc.settings + `]}`)}, nil
+						}
+						<-applied
+						return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + `,"status":"applied"}`)}, nil
+					})
+					t.Cleanup(a.Close)
+					a.Publish = func(update func()) { updates <- update }
+					a.Manage = func() {}
+					a.Japanese = japanese
+					a.Accounts = []Account{{Tool: "claude", Name: "side"}}
+					row := a.Accounts[0]
+					screen := a.ManagementView
+					if inline {
+						screen = a.View
+						a.openInlineRelogin(row, ui.Rect{})
+					} else {
+						a.showReloginGuide(row.key(), reloginFromManagement)
+					}
+					view := ui.NewTester(screen, 760, 900)
+					want := tc.en
+					if japanese {
+						want = tc.ja
+					}
+					check := func(stage string) {
+						t.Helper()
+						view.Frame()
+						texts := strings.Join(view.Texts(), "\n")
+						for _, text := range want {
+							if !strings.Contains(texts, text) {
+								t.Fatalf("%s does not say %q: %s", stage, text, texts)
+							}
+						}
+						if strings.Contains(texts, "CANARY") || want == nil && strings.Contains(texts, a.text("reloginSetting:theme")) {
+							t.Fatalf("%s says more than the preview reported: %s", stage, texts)
+						}
+						if strings.Contains(texts, a.text("reloginUncarriedChecked")) != (stage == "the result" && want != nil) {
+							t.Fatalf("%s does not say when the settings were checked: %s", stage, texts)
+						}
+					}
+					a.runBrowserRelogin(row, "preview", browserSharedScope, false, inline)
+					receiveUpdate(t, updates)()
+					check("the review")
+					a.runBrowserRelogin(row, browserApplyClaude, browserSharedScope, false, inline)
+					check("the open Chrome approval")
+					close(applied)
+					receiveUpdate(t, updates)()
+					check("the result")
+				})
+			}
+		}
+	}
+}
+
 func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the CLI browser login requires macOS")
@@ -137,6 +220,9 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 			if !a.CanQuit() || !overview.HasText(a.text(tc.want)) ||
 				slices.ContainsFunc(stops, func(key string) bool { return overview.HasText(a.text(key)) != (key == tc.stop) }) {
 				t.Fatal("unexpected final state", overview.Texts())
+			}
+			if check := "kae relogin claude side --scope shared-config --dry-run"; overview.HasText(check) != (tc.want == "reloginBrowserClaudeSettingsConflict") {
+				t.Fatal("only a settings conflict names the preview that explains it", overview.Texts())
 			}
 			again := "reloginBrowserReviewAgain"
 			if tc.stop == "reloginOneStepStoppedContinue" {

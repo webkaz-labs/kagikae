@@ -251,15 +251,29 @@ func claudeRunSettingChanges(local, updated []byte, desired map[string]json.RawM
 // pointers' prefix and suffix, in the order a message lists them.
 var claudeRunKindNames = []struct {
 	prefix, suffix string
+	kind           constants.ReloginSettingKind
 	name           message
 }{
-	{"/theme", "", msgf("theme")},
-	{"/hasCompletedOnboarding", "", msgf("onboarding")},
-	{"/lastOnboardingVersion", "", msgf("onboarding version")},
-	{claudeRunServerPrefix, "", msgf("MCP servers")},
-	{"/projects/", "/disabledMcpServers", msgf("MCP servers turned off in a workspace")},
-	{"/projects/", "/hasTrustDialogAccepted", msgf("workspace trust")},
-	{claudeRunApprovalPrefix, "", msgf("account-move approvals")},
+	{"/theme", "", constants.ReloginSettingTheme, msgf("theme")},
+	{"/hasCompletedOnboarding", "", constants.ReloginSettingOnboarding, msgf("onboarding")},
+	{"/lastOnboardingVersion", "", constants.ReloginSettingOnboardingVersion, msgf("onboarding version")},
+	{claudeRunServerPrefix, "", constants.ReloginSettingMCPServers, msgf("MCP servers")},
+	{"/projects/", "/disabledMcpServers", constants.ReloginSettingDisabledServers, msgf("MCP servers turned off in a workspace")},
+	{"/projects/", "/hasTrustDialogAccepted", constants.ReloginSettingWorkspaceTrust, msgf("workspace trust")},
+	{claudeRunApprovalPrefix, "", constants.ReloginSettingApprovals, msgf("account-move approvals")},
+}
+
+// claudeRunKindCounts counts pointers by kind, in the order of claudeRunKindNames.
+func claudeRunKindCounts(pointers []string) []int {
+	counts := make([]int, len(claudeRunKindNames))
+	for i, kind := range claudeRunKindNames {
+		for _, pointer := range pointers {
+			if strings.HasPrefix(pointer, kind.prefix) && strings.HasSuffix(pointer, kind.suffix) {
+				counts[i]++
+			}
+		}
+	}
+	return counts
 }
 
 // claudeRunSettingKinds names the kinds of pointers and of a number of notice
@@ -279,14 +293,8 @@ func claudeRunSettingKinds(pointers []string, acknowledgements int) message {
 		}
 		kinds = name
 	}
-	for _, kind := range claudeRunKindNames {
-		count := 0
-		for _, pointer := range pointers {
-			if strings.HasPrefix(pointer, kind.prefix) && strings.HasSuffix(pointer, kind.suffix) {
-				count++
-			}
-		}
-		add(kind.name, count)
+	for i, count := range claudeRunKindCounts(pointers) {
+		add(claudeRunKindNames[i].name, count)
 	}
 	add(msgf("notice acknowledgements"), acknowledgements)
 	return kinds

@@ -217,3 +217,37 @@ const (
 func (ReloginConflictKind) Tokens() []string {
 	return Strings(ReloginConflictSharedLink, ReloginConflictSharedSource, ReloginConflictPrivateSetting, ReloginConflictInherited, ReloginConflictRemovedInherited, ReloginConflictUnreadableConfig)
 }
+
+// ReloginSettingKind is the kind of a Claude setting that a relogin does not carry
+// from the outgoing store into the new one.
+type ReloginSettingKind string
+
+const (
+	ReloginSettingTheme             ReloginSettingKind = "theme"
+	ReloginSettingOnboarding        ReloginSettingKind = "onboarding"
+	ReloginSettingOnboardingVersion ReloginSettingKind = "onboarding_version"
+	ReloginSettingMCPServers        ReloginSettingKind = "mcp_servers"
+	ReloginSettingDisabledServers   ReloginSettingKind = "disabled_mcp_servers"
+	ReloginSettingWorkspaceTrust    ReloginSettingKind = "workspace_trust"
+	ReloginSettingApprovals         ReloginSettingKind = "account_move_approvals"
+)
+
+func (ReloginSettingKind) Tokens() []string {
+	return Strings(ReloginSettingTheme, ReloginSettingOnboarding, ReloginSettingOnboardingVersion, ReloginSettingMCPServers, ReloginSettingDisabledServers, ReloginSettingWorkspaceTrust, ReloginSettingApprovals)
+}
+
+// ReloginSettingOutcome is what becomes of a Claude setting a relogin does not carry.
+type ReloginSettingOutcome string
+
+const (
+	// ReloginSettingLeftBehind stays in the outgoing store alone.
+	ReloginSettingLeftBehind ReloginSettingOutcome = "left_behind"
+	// ReloginSettingNotInherited is a consent the account has to give again.
+	ReloginSettingNotInherited ReloginSettingOutcome = "not_inherited"
+	// ReloginSettingFollowsShared takes the real home's value.
+	ReloginSettingFollowsShared ReloginSettingOutcome = "follows_shared"
+)
+
+func (ReloginSettingOutcome) Tokens() []string {
+	return Strings(ReloginSettingLeftBehind, ReloginSettingNotInherited, ReloginSettingFollowsShared)
+}

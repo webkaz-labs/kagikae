@@ -25,13 +25,13 @@ func (s *Switcher) executeIsolated(ctx context.Context, target switchTarget, pre
 	}
 
 	var report struct {
-		Schema    int             `json:"schema_version"`
-		OK        *bool           `json:"ok"`
-		DryRun    *bool           `json:"dry_run"`
-		Fragment  string          `json:"fragment"`
-		Profile   json.RawMessage `json:"profile"`
-		ErrorCode string          `json:"error_code"`
-		Results   []struct {
+		Schema   int             `json:"schema_version"`
+		OK       *bool           `json:"ok"`
+		DryRun   *bool           `json:"dry_run"`
+		Fragment string          `json:"fragment"`
+		Profile  json.RawMessage `json:"profile"`
+		switchRefusal
+		Results []struct {
 			Tool    string          `json:"tool"`
 			Account string          `json:"account"`
 			Home    string          `json:"home"`
@@ -43,7 +43,7 @@ func (s *Switcher) executeIsolated(ctx context.Context, target switchTarget, pre
 	}
 	if raw.ExitCode != 0 {
 		if !*report.OK {
-			result.ErrorCode = switchErrorCode(report.ErrorCode)
+			result.refuse(raw.ExitCode, report.switchRefusal)
 		}
 		return result
 	}

@@ -541,13 +541,23 @@ matches.
   account (`ownership_mismatch` for another account, `ownership_unverified`
   when it names none; both name
   `kae relogin claude <account> --scope shared-config`) or when the capture
-  records no identity (`ownership_unverified`, naming a new capture of the
-  account), and with exit `4` (`lock_busy`) while a selection change holds the
-  lease. Re-running `kae pin` over an opted-in directory refuses the same way.
-  Its `--dry-run` reads no secret backend and leaves a capture without a
-  recorded identity digest to the apply; `kae pin --expect-plan` checks it
-  under the pin lock before the pin record is written, so that refusal leaves
-  the binding unchanged.
+  records no identity (`ownership_unverified`, naming the login that captures
+  the account again and never the managed relogin, which stops at the same
+  check, so the report has `recapture` (§ Output Rules) and no
+  `relogin_command`), and with exit `4` (`lock_busy`) while a selection
+  change holds the lease. While the user settings name a managed login, that
+  login is `kae add claude <account>`. It refuses the active account, so that
+  one needs another account with a managed login to switch to first; if there
+  is none, add one with `kae add claude <other>`, then
+  `kae relogin claude <other>`. Otherwise the login is
+  `kae add --restore claude <account>`, which keeps the active account's
+  login live, or `kae relogin claude` for the active account.
+
+  Re-running `kae pin` over an opted-in directory refuses the same way. Its
+  `--dry-run` reads no secret backend and leaves a capture without a recorded
+  identity digest to the apply; `kae pin --expect-plan` checks it under the pin
+  lock before the pin record is written, so that refusal leaves the binding
+  unchanged.
 
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
 long-running codex sessions may keep using their previous account after kae rewrites
@@ -4560,9 +4570,23 @@ approval the store changed, the relogin goes on and a warning names the kinds in
 words with their counts: theme, onboarding, onboarding version, MCP servers, MCP
 servers turned off in a workspace, workspace trust and account-move approvals.
 The previous store keeps them. Both warnings come before Chrome opens and in the
-text `--dry-run` preview; the `--json` preview does not carry them. Only a
-setting that the new store turns out to have no place for is named after the
-approval.
+text `--dry-run` preview. Only a setting that the new store turns out to have no
+place for is named after the approval.
+
+The `--json` preview writes neither warning to stderr. It gives the same settings
+in the optional array `uncarried_settings`, present only when there are some. Each
+entry has a `kind`, its `count` and an `outcome`, and never a name, a value or a
+path; an MCP server list kae cannot read counts as one:
+
+| `outcome` | Meaning |
+|---|---|
+| `left_behind` | kae cannot copy it. The previous store keeps it; set it again in Claude after the relogin |
+| `not_inherited` | The outgoing `.claude.json` is missing, and this consent is not inherited again; accept it again in Claude |
+| `follows_shared` | The outgoing `.claude.json` is missing, and the shared source decides it |
+
+`kind` is `theme`, `onboarding`, `onboarding_version`, `mcp_servers`,
+`disabled_mcp_servers`, `workspace_trust` or `account_move_approvals`.
+`apply_supported` does not depend on the array.
 
 Shared links and files kae cannot read still stop the relogin with exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output
@@ -6777,17 +6801,23 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   § kae schema Semantics.
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
-  adds `relogin_command` (§ Recovery guidance). An error of a shared switch
-  (`kae use` with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows what it
-  left: `unchanged` when it failed before the first write to a current login, and
-  `restored` when it had written one and put every one of them back from the backup.
-  The field covers the current login of each tool and the selection `state.json`
-  records; a backup, a refreshed snapshot and, after `restored`, the record of an
-  intended Claude user settings write in `state.json` can remain. It is absent when kae cannot
-  tell: the restore failed or could not resolve where a tool keeps its login, the
-  Claude user settings could not be read for the backup, or the switch itself
-  succeeded and removing the global isolated selection failed. A reader treats an
-  absent or unknown value as "check with `kae status`".
+  adds `relogin_command` (§ Recovery guidance). A Claude account whose capture
+  records no identity adds `recapture` instead: `command`, the argument vector
+  of the login that captures the account again, and `switch_first: true` when
+  the account is active and `command` needs a switch to another account first.
+  A reader runs that command and does not compose its own: another login can
+  replace the active account's live one. An error of a shared switch (`kae use`
+  with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows
+  what it left: `unchanged` when it failed before the first write to a current
+  login, and `restored` when it had written one and put every one of them back
+  from the backup. The field covers the current login of each tool and the
+  selection `state.json` records; a backup, a refreshed snapshot and, after
+  `restored`, the record of an intended Claude user settings write in
+  `state.json` can remain. It is absent when kae cannot tell: the restore failed
+  or could not resolve where a tool keeps its login, the Claude user settings
+  could not be read for the backup, or the switch itself succeeded and removing
+  the global isolated selection failed. A reader treats an absent or unknown
+  value as "check with `kae status`".
 
 ## Account operation progress
 

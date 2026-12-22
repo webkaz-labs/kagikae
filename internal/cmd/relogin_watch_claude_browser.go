@@ -210,7 +210,7 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 	if !observed.rejected && (observed.latest.IsZero() || observed.latest.After(now.Add(reloginLeadTime))) {
 		return nil, claudeBrowserNotDue{}
 	}
-	warnings, err := app.prepareClaudeReloginSettings(ctx, app.Paths.ClaudeSharedRunDir(name), previous, "")
+	uncarried, err := app.prepareClaudeReloginSettings(ctx, app.Paths.ClaudeSharedRunDir(name), previous, "")
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +220,7 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 	if status := app.updateWatchRetryCooldown(ctx, reloginWatchBrowserFile, name, true); status != "" {
 		return nil, errReloginWatchPending
 	}
-	warnMessages(warnings)
+	warnMessages(uncarried.warnings())
 	reserve := func(ctx context.Context) error {
 		switch app.reserveWatchBrowser(ctx, constants.ToolClaude, name, target) {
 		case "":

@@ -103,13 +103,18 @@ func (a *App) overviewSwitchOffer(row Account) (switchTarget, bool) {
 
 func (a *App) startQuickSwitch(key string) bool {
 	target, ok := a.switchAccountTarget(key, false)
-	if !ok || a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
+	return ok && a.startSwitchReview(target)
+}
+
+// startSwitchReview opens target's review and reads its preview.
+func (a *App) startSwitchReview(target switchTarget) bool {
+	if a.closed || a.collectionBusy || a.mutationRunning() || a.Publish == nil {
 		return false
 	}
 	a.invalidateSwitchPreview()
 	a.cancelAccountDetailChecks()
 	a.quickSwitchTarget = &target
-	a.quickSwitchSource = key
+	a.quickSwitchSource = target.Tool + "/" + target.Account
 	a.quickSwitchReturnFocus = ""
 	a.openQuickSwitchReview()
 	a.previewSwitch()
@@ -149,7 +154,7 @@ func (a *App) startOverviewSwitch(key string) {
 func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome) {
 	a.quickSwitchAuto = false
 	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
-	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
+	desktopRunning := chatGPTQuitUnreviewed(target, result)
 	// The CLI's plan does not report whether the current selection is shared or
 	// isolated, so only a list known to be current confirms the mode.
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
@@ -166,7 +171,19 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 		a.showQuickSwitchReviewInOverview()
 	}
 	a.quickSwitchFromManagement = false
-	if desktopRunning {
+	a.reviewChatGPTQuit(target, result)
+}
+
+// chatGPTQuitUnreviewed reports a preview that found ChatGPT running although its
+// target leaves the app alone. The plan names a restart that such a switch skips.
+func chatGPTQuitUnreviewed(target switchTarget, result switchOutcome) bool {
+	return target.KeepDesktop && switchPreviewHasChatGPT(result)
+}
+
+// reviewChatGPTQuit previews an open review again with the quit of a running
+// ChatGPT, which the review then states before Apply.
+func (a *App) reviewChatGPTQuit(target switchTarget, result switchOutcome) {
+	if a.quickSwitchTarget != nil && chatGPTQuitUnreviewed(target, result) {
 		a.quickSwitchTarget.KeepDesktop = false
 		a.previewSwitch()
 	}

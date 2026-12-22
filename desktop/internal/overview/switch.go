@@ -23,9 +23,23 @@ type Switcher struct {
 
 type switchMode string
 
-// switchManagedLoginRequired is the CLI's refusal of a Claude switch to an account
-// without a managed login, shown as a stopped switch in every run.
-const switchManagedLoginRequired = "managed_login_required"
+// The CLI's refusals of a Claude switch before any write that the account's re-login
+// clears: it has no managed login, or the one it has signs in as another account or
+// as none kae could read. Each is shown as a stopped switch in every run.
+const (
+	switchManagedLoginRequired = "managed_login_required"
+	switchOwnershipMismatch    = "ownership_mismatch"
+	switchOwnershipUnverified  = "ownership_unverified"
+)
+
+func isSwitchReloginRefusal(code string) bool {
+	return code == switchManagedLoginRequired || code == switchOwnershipMismatch || code == switchOwnershipUnverified
+}
+
+// switchIdentityUnrecorded is the app's code for an ownership_unverified report
+// without the account's relogin_command: the saved account records no identity, and a
+// re-login would stop at the same check (docs/CLI.md § kae use Semantics).
+const switchIdentityUnrecorded = "identity_unrecorded"
 
 const (
 	switchShared   switchMode = ""
@@ -71,8 +85,18 @@ type switchOutcome struct {
 	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
 	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
-	ReloginCommand                       string // the CLI's re-login for a managed-login refusal, "" when it names none
+	LiveState                            string // what a failed shared switch left: unchanged, restored, or "" when the CLI cannot tell
+	ReloginCommand                       string // the CLI's command for isSwitchReloginRefusal, "" when it names none
+	Recapture                            switchRecapture
 	Fragment, Home                       string
+}
+
+// switchRecapture is the CLI's recapture for switchIdentityUnrecorded: the login that
+// saves the account again, after a switch to another account with SwitchFirst.
+// Command is "" when the CLI names none the app knows, as one before recapture.
+type switchRecapture struct {
+	Command     string
+	SwitchFirst bool
 }
 
 func NewSwitcher(binary string, run runner.SwitchRun) (*Switcher, error) {
@@ -150,14 +174,12 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 		return result
 	}
 	var report struct {
-		Schema    int             `json:"schema_version"`
-		OK        *bool           `json:"ok"`
-		DryRun    *bool           `json:"dry_run"`
-		Profile   json.RawMessage `json:"profile"`
-		ErrorCode string          `json:"error_code"`
-		Reason    string          `json:"reason"`
-		Relogin   []string        `json:"relogin_command"`
-		Results   []struct {
+		Schema  int             `json:"schema_version"`
+		OK      *bool           `json:"ok"`
+		DryRun  *bool           `json:"dry_run"`
+		Profile json.RawMessage `json:"profile"`
+		switchRefusal
+		Results []struct {
 			Tool            string               `json:"tool"`
 			Account         string               `json:"account"`
 			Driver          string               `json:"driver"`
@@ -174,17 +196,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 	}
 	if raw.ExitCode != 0 {
 		if !*report.OK {
-			result.ErrorCode = switchErrorCode(report.ErrorCode)
-			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
-			// run that may restart, and the claude reasons always.
-			typed := switchRefusalLabel(report.Reason) != "" &&
-				(report.Reason == switchManagedLoginRequired || report.Reason == switchClaudeAccountChoice || target.Restart && !preview)
-			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
-				result.ErrorCode = report.Reason
-				if report.Reason == switchManagedLoginRequired {
-					result.ReloginCommand = claudeReloginCommandLine(target.Account, report.Relogin)
-				}
-			}
+			result.refuse(raw.ExitCode, report.switchRefusal)
 		}
 		return result
 	}
@@ -214,6 +226,58 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 	result.AccountChoice = row.AccountChoice
 	raw.ConfirmQuotaHandoff()
 	return result
+}
+
+// switchRefusal is what a failed switch report says of its reason, in either mode.
+type switchRefusal struct {
+	ErrorCode string   `json:"error_code"`
+	Reason    string   `json:"reason"`
+	LiveState string   `json:"live_state"`
+	Relogin   []string `json:"relogin_command"`
+	Recapture struct {
+		Command     []string `json:"command"`
+		SwitchFirst bool     `json:"switch_first"`
+	} `json:"recapture"`
+}
+
+// recapture is the report's recapture for account when its command is exactly one
+// the CLI names there (docs/CLI.md § Output Rules).
+func (report switchRefusal) recapture(account string) switchRecapture {
+	command := report.Recapture.Command
+	for _, known := range [][]string{
+		{"kae", "add", "claude", account},
+		{"kae", "add", "--restore", "claude", account},
+		{"kae", "relogin", "claude"},
+	} {
+		if slices.Equal(command, known) {
+			return switchRecapture{Command: strings.Join(command, " "), SwitchFirst: report.Recapture.SwitchFirst}
+		}
+	}
+	return switchRecapture{}
+}
+
+// refuse records a failed report's reason. A typed refusal is shown as a stopped
+// switch: the codex turn wait only for a run that may restart, and the claude
+// reasons always.
+func (result *switchOutcome) refuse(exit int, report switchRefusal) {
+	result.ErrorCode = switchErrorCode(report.ErrorCode)
+	if !result.Preview && result.Target.Mode == switchShared && slices.Contains([]string{"unchanged", "restored"}, report.LiveState) {
+		result.LiveState = report.LiveState
+	}
+	if exit != 10 || result.ErrorCode != "unsafe_refused" {
+		return
+	}
+	relogin := result.Target.Tool == "claude" && isSwitchReloginRefusal(report.Reason)
+	if relogin || report.Reason == switchClaudeAccountChoice || isCodexTurnRefusal(report.Reason) && result.Target.Restart && !result.Preview {
+		result.ErrorCode = report.Reason
+	}
+	if relogin {
+		result.ReloginCommand = claudeReloginCommandLine(result.Target.Account, report.Relogin)
+		if report.Reason == switchOwnershipUnverified && result.ReloginCommand == "" {
+			result.ErrorCode = switchIdentityUnrecorded
+			result.Recapture = report.recapture(result.Target.Account)
+		}
+	}
 }
 
 // reportedSessionAdoption keeps the three values a switch report can carry. A
@@ -248,7 +312,7 @@ func isCodexTurnRefusal(code string) bool {
 }
 
 func switchRefusalLabel(code string) string {
-	if isCodexTurnRefusal(code) || code == switchManagedLoginRequired || code == switchClaudeAccountChoice {
+	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchIdentityUnrecorded || code == switchClaudeAccountChoice {
 		return "switchReason:" + code
 	}
 	return ""
@@ -422,6 +486,8 @@ func (a *App) startSwitchPreviewAfter(auto bool, shown *switchOutcome) {
 			}
 			if auto {
 				a.finishQuickSwitchPreview(target, result)
+			} else {
+				a.reviewChatGPTQuit(target, result)
 			}
 		})
 	}()
@@ -665,11 +731,25 @@ func (a *App) stopSwitchWait(switchNow bool) {
 	a.switchStop.interrupt()
 }
 
-// switchRetryTarget is the switch a turn refusal offers again: the same account
-// and mode, with or without the managed restart.
-func (a *App) switchRetryTarget(restart bool) (switchTarget, bool) {
+// offersReview reports a failed switch that can pass once another kae operation or
+// a conversation has ended. A busy lock can also follow a write, so it needs the
+// CLI's word on what the switch left. A turn refusal, which older CLIs give without
+// that word, always comes before any write.
+func (result *switchOutcome) offersReview() bool {
+	switch {
+	case result == nil || result.Confirmed || result.Target.Mode != switchShared:
+		return false
+	case isCodexTurnRefusal(result.ErrorCode):
+		return true
+	}
+	return result.LiveState != "" && (result.ErrorCode == "lock_busy" || result.ErrorCode == switchClaudeAccountChoice)
+}
+
+// switchAgainTarget is the failed switch's target while a switch can start: the
+// same account and mode, with or without the managed restart.
+func (a *App) switchAgainTarget(restart bool) (switchTarget, bool) {
 	result := a.switchResult
-	if a.switchApplying || result == nil || !isCodexTurnRefusal(result.ErrorCode) || !a.canStartSwitch() {
+	if !result.offersReview() || a.quickSwitchTarget != nil || !a.canStartSwitch() {
 		return switchTarget{}, false
 	}
 	target, ok := a.switchAccountTarget(result.Target.Tool+"/"+result.Target.Account, restart)
@@ -678,11 +758,26 @@ func (a *App) switchRetryTarget(restart bool) (switchTarget, bool) {
 	return target, ok && target.eligible()
 }
 
-// retrySwitch applies a refused Codex switch again. The refusal came before any
-// write, so the reviewed plan still describes it; without the restart it skips
-// the turn check.
-func (a *App) retrySwitch(restart bool) {
-	if target, ok := a.switchRetryTarget(restart); ok {
+// reviewSwitchAgain opens the failed switch's review in Overview, which management
+// brings forward, with a new preview. The open review ends the offer, so a second
+// press starts nothing.
+func (a *App) reviewSwitchAgain(management bool) {
+	result := a.switchResult
+	if result == nil {
+		return
+	}
+	if target, ok := a.switchAgainTarget(result.Target.Restart); ok && a.startSwitchReview(target) && management {
+		a.showQuickSwitchReviewInOverview()
+	}
+}
+
+// switchWithoutRestart applies a switch refused at its Codex turn check without the
+// restart, which has no turn to check.
+func (a *App) switchWithoutRestart() {
+	if a.switchResult == nil || !isCodexTurnRefusal(a.switchResult.ErrorCode) {
+		return
+	}
+	if target, ok := a.switchAgainTarget(false); ok {
 		a.runSwitch(target, switchApplyStep, false)
 	}
 }

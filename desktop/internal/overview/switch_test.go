@@ -322,11 +322,12 @@ func testSwitchShowsTypedCodexTurnRefusal(t *testing.T, reason string) {
 	a.switchResult = &switchOutcome{
 		Target:    switchTarget{Tool: "codex", Account: "side", Restart: true},
 		ErrorCode: reason,
+		LiveState: "unchanged",
 	}
 	view := ui.NewTester(func(c *ui.Context) {
 		a.switchOperation(c, false, nil)
 	}, 450, 420)
-	if _, ok := view.AccessByRole(ui.RoleStatus, a.text("switchReason:"+reason)); !ok ||
+	if _, ok := view.AccessByRole(ui.RoleStatus, a.sentences(a.text("switchReason:"+reason), a.text("switchLive:unchanged"))); !ok ||
 		view.HasText(a.text("switchUnknown")) {
 		t.Fatal("a pre-write refusal must be shown as a stopped switch")
 	}

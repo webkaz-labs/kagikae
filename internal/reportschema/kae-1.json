@@ -1535,6 +1535,9 @@
         "relogin_command": {
           "$ref": "#/$defs/relogin_command"
         },
+        "recapture": {
+          "$ref": "#/$defs/claude_recapture"
+        },
         "account_choice": {
           "$ref": "#/$defs/claude_account_choice"
         },
@@ -1545,6 +1548,28 @@
         "live_state": {
           "description": "What a failed shared switch left of the current logins and the recorded selection; absent when kae cannot tell.",
           "$ref": "#/$defs/live_state"
+        }
+      }
+    },
+    "claude_recapture": {
+      "description": "The login that saves a Claude account again when its capture records no identity, which no relogin_command clears.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "description": "The kae command, as an argument vector. The user logs in as the account the report is about.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "switch_first": {
+          "description": "The account is active, and command refuses it until a switch to another account.",
+          "type": "boolean"
         }
       }
     },
@@ -4347,6 +4372,47 @@
           "items": {
             "$ref": "#/$defs/relogin_settings_conflict"
           }
+        },
+        "uncarried_settings": {
+          "description": "Claude settings the relogin would not carry into the new store, by kind (docs/CLI.md § Claude shared-config relogin).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_uncarried_setting"
+          }
+        }
+      }
+    },
+    "relogin_uncarried_setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "count",
+        "outcome"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "theme",
+            "onboarding",
+            "onboarding_version",
+            "mcp_servers",
+            "disabled_mcp_servers",
+            "workspace_trust",
+            "account_move_approvals"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "left_behind",
+            "not_inherited",
+            "follows_shared"
+          ]
         }
       }
     },

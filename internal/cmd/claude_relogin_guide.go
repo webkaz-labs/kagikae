@@ -5,6 +5,7 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
 // claudeReloginArgv is the one Claude re-login kae names for an account: the
@@ -69,6 +70,34 @@ func claudeReloginCommand(account string) string {
 // with, so the wording and the command have one source.
 func claudeReloginGuide(account string) message {
 	return l10n.Bare(msgf("to sign in again, run: kae relogin claude %s", account))
+}
+
+// claudeRecapture is the report's `recapture`: the login that saves an account again
+// with its identity.
+type claudeRecapture struct {
+	Command reportschema.List[string] `json:"command"`
+	// SwitchFirst: the account is active and Command refuses it until a switch to
+	// another account.
+	SwitchFirst bool `json:"switch_first,omitempty"`
+}
+
+// claudeRecaptureRemedy is the login that saves claude/account again with its
+// identity, for a capture that records none, as the report's fields and as the
+// clause that names it. The managed relogin compares with that identity and would
+// stop too, so unlike accountLoginRemedy it is never named. Under a managed login
+// reference kae add captures and puts the previous login back, but refuses the
+// active account (docs/CLI.md § kae add Semantics).
+func (app *App) claudeRecaptureRemedy(account string) (claudeRecapture, message) {
+	active := app.activeAccounts()[constants.ToolClaude] == account
+	if !app.ordinaryClaudeReadsManagedLogin() {
+		argv, clause := accountLogin(constants.ToolClaude, account, loginRoute{active: active})
+		return claudeRecapture{Command: argv}, clause
+	}
+	recapture := claudeRecapture{Command: []string{"kae", "add", constants.ToolClaude, account}, SwitchFirst: active}
+	if active {
+		return recapture, msgf("switch to another account with kae use claude <account>, then run: kae add claude %s, and log in as claude/%s", account, account)
+	}
+	return recapture, msgf("to log in as that account, run: kae add claude %s (captures the new login and restores the previous live state)", account)
 }
 
 // claudeAutomaticCheckCommand is the command that resolves an automatic Claude

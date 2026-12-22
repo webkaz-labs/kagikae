@@ -759,6 +759,24 @@ type claudeRunCarry struct {
 	inherited []string                   // still the inherited value; the shared source decides
 	deleted   []string                   // inherited, then deleted there; stays deleted
 	uncopied  []string                   // unreadable, or an approval, which is never carried
+	lost      []string                   // recorded, while the document that held them is gone
+}
+
+// claudeRunCarryRecords is claudeRunCarrySettings for an outgoing store whose document is
+// gone, with only its inheritance records left. A missing file is not a deletion of each
+// setting, so the shared source decides them, except workspace trust and account-move
+// approvals: one taken back there must not return.
+func claudeRunCarryRecords(oldJournal claudeRunInheritance) claudeRunCarry {
+	carry := claudeRunCarry{lost: slices.Sorted(maps.Keys(oldJournal))}
+	for _, pointer := range carry.lost {
+		consent := strings.HasPrefix(pointer, "/projects/") || strings.HasPrefix(pointer, claudeRunApprovalPrefix)
+		if consent && claudeRunDeletedHere(oldJournal[pointer]) {
+			carry.deleted = append(carry.deleted, pointer)
+		} else {
+			carry.inherited = append(carry.inherited, pointer)
+		}
+	}
+	return carry
 }
 
 // claudeRunCarrySettings sorts the settings of the outgoing document by its
@@ -826,8 +844,8 @@ func claudeRunCarrySettings(oldDoc []byte, oldJournal claudeRunInheritance) (cla
 // applyTo prepares doc, the new store's document, and journal, its inheritance
 // records, for the merge of the shared settings. What the official login wrote there
 // gives way: to the outgoing store's own value, and, unless a record already covers
-// it, to the shared source's word on an inherited one. uncopied are the pointers the
-// new store will not hold.
+// it, to the shared source's word on an inherited one. uncopied are the pointers doc
+// has no place for, beside c.uncopied.
 func (c claudeRunCarry) applyTo(doc []byte, journal claudeRunInheritance) (seeded []byte, records claudeRunInheritance, uncopied []string, err error) {
 	editor, err := patch.ParseJSONPointerDocument(doc)
 	if err != nil {
@@ -835,7 +853,6 @@ func (c claudeRunCarry) applyTo(doc []byte, journal claudeRunInheritance) (seede
 	}
 	records = make(claudeRunInheritance, len(journal)+len(c.deleted))
 	maps.Copy(records, journal)
-	uncopied = slices.Clone(c.uncopied)
 	for _, pointer := range c.inherited {
 		value, exists, err := editor.Get(pointer)
 		if err != nil || !exists || slices.Contains(journal[pointer], claudeRunValueDigest(value)) {

@@ -492,7 +492,8 @@ var jaWarnings = map[string]string{
 	"this conversation may stop at Claude's account choice under claude/%s":                    "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
 
 	// What a Claude relogin could not carry (internal/cmd/claude_managed_activation.go).
-	"kae could not carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them": "claude/%s だけの Claude の設定の一部（%s）を、新しいログインの保存先に引き継げませんでした。前の保存先には残っています",
+	"kae cannot carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them, so set them again in Claude after the re-login":                                                                                        "claude/%s だけの Claude の設定の一部（%s）は、新しいログインの保存先に引き継げません。前の保存先には残るので、再ログインの後に Claude でもう一度設定してください。",
+	"the Claude configuration in the previous store of claude/%s is missing; of the settings it had inherited (%s), workspace trust and account-move approvals are not inherited again and the others follow the real home, so accept again in Claude what you need": "claude/%s の前の保存先に Claude の設定ファイルがありません。継承していた設定（%s）のうち、作業先の信頼とアカウント移動の許可は引き継がず、ほかは実ホームの設定に従います。必要な許可は Claude でもう一度してください。",
 
 	// What a Claude shared-config launch beside a running Claude could not add (internal/cmd/run_claude_inheritance.go).
 	"kae could not add what changed in the real home's Claude configuration (%s) to claude/%s: %s; Claude starts without it, and the next kae run claude %s tries again": "実ホームの Claude の設定で変わったもの（%s）を claude/%s に追加できませんでした: %s。Claude は反映しないまま起動します。次の kae run claude %s でもう一度追加します。",

@@ -98,6 +98,13 @@ func warnMessage(m error) {
 	fmt.Fprintln(os.Stderr, "kae: warning: "+l10n.Render(m))
 }
 
+// warnMessages is warnMessage for each of ms.
+func warnMessages(ms []message) {
+	for _, m := range ms {
+		warnMessage(m)
+	}
+}
+
 // noteMessage is warnMessage for a `kae: note:` line.
 func noteMessage(m error) {
 	fmt.Fprintln(os.Stderr, "kae: note: "+l10n.Render(m))

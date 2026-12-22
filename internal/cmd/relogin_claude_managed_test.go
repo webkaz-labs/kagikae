@@ -96,6 +96,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		conflicts                   []reloginSettingsConflict // Path is checked apart
 		hidden                      []string                  // must not appear in any output
 		text                        []string                  // lines the text preview prints
+		warns                       string                    // what the text preview warns of; JSON leaves it out
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
@@ -161,9 +162,18 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
 				`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
 		}},
-		{name: "inherited theme deleted from the outgoing store", selected: true, supported: true, change: func(t *testing.T, app *App) {
+		{name: "outgoing config missing beside its records", selected: true, supported: true, warns: "claude/main is missing; of the settings it had inherited (theme)", change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunInheritanceName), `{"/theme":["-"]}`)
 		}},
+		{
+			name: "an approval the outgoing store changed", selected: true, supported: true, warns: "into the new login's store (account-move approvals)",
+			change: func(t *testing.T, app *App) {
+				const key = "login:11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222>login:33333333-3333-3333-3333-333333333333:44444444-4444-4444-4444-444444444444"
+				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
+				writeFile(t, filepath.Join(store, claudeRunConfigName), `{"approvedAccountMoves":{"`+key+`":false}}`)
+				writeFile(t, filepath.Join(store, claudeRunInheritanceName), `{"`+claudeRunApprovalPrefix+key+`":["`+claudeRunValueDigest(json.RawMessage("true"))+`"]}`)
+			},
+		},
 		{
 			name: "outgoing projects is not an object", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, hidden: []string{`"projects"`},
 			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName}},
@@ -289,11 +299,14 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 				}
 			}
 			preview(t, tc.reason, tc.supported, tc.conflicts)
-			if len(tc.text) != 0 {
+			if len(tc.text) != 0 || tc.warns != "" {
 				code, stdout, stderr := captureBoth(t, func() int {
 					return runReloginPreview(t.Context(), app, commonOpts{Format: formatText, DryRun: true}, "claude", "main", scope)
 				})
 				mustExit(t, constants.ExitOK, code, stdout+stderr)
+				if (stderr == "") != (tc.warns == "") || !strings.Contains(stderr, tc.warns) {
+					t.Fatalf("text preview stderr = %q, want %q", stderr, tc.warns)
+				}
 				for _, want := range tc.text {
 					if !strings.Contains(stdout, want) {
 						t.Fatalf("text preview lacks %q:\n%s", want, stdout)
@@ -892,6 +905,10 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					if !strings.Contains(stderr, "ordinary Claude terminals do not use it yet") || !strings.Contains(stderr, claudeManagedUseCommand(name)) {
 						t.Fatalf("the failed switch does not warn with kae use: %q", stderr)
 					}
+				} else if tc.removedTrust {
+					if strings.Count(stderr, "warning") != 1 || !strings.Contains(stderr, "of the settings it had inherited (workspace trust)") {
+						t.Fatalf("stderr = %q, want one warning of the missing configuration", stderr)
+					}
 				} else if stderr != "" {
 					t.Fatalf("unexpected warning: %q", stderr)
 				}
@@ -1158,6 +1175,7 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 		want                         map[string]string
 		deleted                      []string // recorded as deleted in the new store
 		warns                        string   // the kinds a warning names; empty for none
+		late                         bool     // only the new store shows what warns names
 		stops                        bool
 	}{
 		{
@@ -1202,7 +1220,7 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 			want:    map[string]string{"/theme": `"light"`, server: ""}, deleted: []string{server}, warns: "(MCP servers)",
 		},
 		{
-			name: "no place for workspace settings", source: `{}`, signed: `{"projects":{"/work":[]}}`,
+			name: "no place for workspace settings", late: true, source: `{}`, signed: `{"projects":{"/work":[]}}`,
 			old:   `{"theme":"light","projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]}}}`,
 			want:  map[string]string{"/theme": `"light"`},
 			warns: "(MCP servers turned off in a workspace, workspace trust)",
@@ -1212,6 +1230,13 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 			old: `{"approvedAccountMoves":{"` + strings.TrimPrefix(move, "/approvedAccountMoves/") + `":false}}`, records: record(move, "true"),
 			want: map[string]string{move: ""}, deleted: []string{move}, warns: "(account-move approvals)",
 		},
+		{
+			name: "missing outgoing config", source: `{` + shared + `,` + accepted + `}`, signed: `{"hasCompletedOnboarding":true}`,
+			records: record("/theme", `"dark"`) + "," + record("/hasCompletedOnboarding", "true") + "," + record(server, `{"command":"shared"}`) + "," + record(work+"/hasTrustDialogAccepted", "true"),
+			want:    map[string]string{"/theme": `"dark"`, "/hasCompletedOnboarding": "true", server + "/command": `"shared"`, work + "/hasTrustDialogAccepted": ""},
+			deleted: []string{work + "/hasTrustDialogAccepted"}, warns: "(theme, onboarding, MCP servers, workspace trust)",
+		},
+		{name: "missing outgoing config without records", source: `{` + shared + `}`, want: map[string]string{"/theme": `"dark"`}},
 		{name: "unreadable outgoing config", source: `{}`, old: `{"theme":`, stops: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1224,17 +1249,30 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 			runDir := app.Paths.ClaudeSharedRunDir("main")
 			next := filepath.Join(home, "next")
 			writeFile(t, filepath.Join(home, claudeRunConfigName), tc.source)
-			writeFile(t, filepath.Join(runDir, claudeRunConfigName), tc.old)
+			if tc.old != "" {
+				writeFile(t, filepath.Join(runDir, claudeRunConfigName), tc.old)
+			}
 			writeFile(t, filepath.Join(runDir, claudeRunInheritanceName), `{`+tc.records+`}`)
 			signed := tc.signed
 			if signed == "" {
 				signed = "{}"
 			}
 			writeFile(t, filepath.Join(next, claudeRunConfigName), signed)
-			_, _, stderr := captureBoth(t, func() int {
-				err = app.checkClaudeReloginSettings(t.Context(), runDir, "", next)
-				return 0
-			})
+			before, checkErr := app.checkClaudeReloginSettings(t.Context(), runDir, "", "")
+			if (checkErr != nil) != tc.stops {
+				t.Errorf("the check before the browser: %v", checkErr)
+			}
+			after, err := app.checkClaudeReloginSettings(t.Context(), runDir, "", next)
+			if tc.late {
+				before, after = after, before
+			}
+			if len(after) != 0 {
+				t.Errorf("the other check also warns: %v", after)
+			}
+			var warned string
+			if len(before) != 0 {
+				warned = joinMessages(before).Error()
+			}
 			if tc.stops {
 				if exitOf(err) != constants.ExitUnsafeRefused {
 					t.Fatalf("err = %v, want a refusal", err)
@@ -1255,8 +1293,8 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 					t.Errorf("record of %s = %v, want a deletion", pointer, journal[pointer])
 				}
 			}
-			if (stderr == "") != (tc.warns == "") || !strings.Contains(stderr, tc.warns) || strings.Contains(stderr, "private-mcp") || strings.Contains(stderr, "/work") {
-				t.Errorf("stderr = %q, want the kinds %q alone", stderr, tc.warns)
+			if (warned == "") != (tc.warns == "") || !strings.Contains(warned, tc.warns) || strings.Contains(warned, "private-mcp") || strings.Contains(warned, "/work") {
+				t.Errorf("warnings = %q, want the kinds %q alone", warned, tc.warns)
 			}
 			// The next exclusive launch keeps what the relogin settled.
 			if err := app.inheritClaudeRunSettings(t.Context(), next); err != nil {

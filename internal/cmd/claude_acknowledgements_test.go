@@ -256,9 +256,8 @@ func TestClaudeAcknowledgementsRereadUnderLock(t *testing.T) {
 		}
 		writeFile(t, target, `{"theme":"dark","claudeWrote":true}`)
 	}
-	pending, err := app.carryClaudeAcknowledgements(context.Background(), home)
-	if err != nil || len(pending) != 0 {
-		t.Fatalf("carry = %q, %v", pending, err)
+	if err := app.carryClaudeRunSettings(context.Background(), "main", home); err != nil {
+		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, target), map[string]string{
 		"/claudeWrote": "true", "/codeModeCaveatsAcceptedV1": "true", "/theme": `"dark"`,
@@ -288,7 +287,7 @@ func TestClaudeAcknowledgementsKeepAnotherHoldersLock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := app.carryClaudeAcknowledgements(context.Background(), home); err != nil {
+	if err := app.carryClaudeRunSettings(context.Background(), "main", home); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(lockDir); err != nil || !info.IsDir() {

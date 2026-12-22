@@ -178,7 +178,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			},
 			fix: func(t *testing.T, app *App) {
 				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
-				if err := app.inheritClaudeRunSettings(t.Context(), store, true); err != nil {
+				if err := app.inheritClaudeRunSettings(t.Context(), store); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -567,7 +567,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 				for _, dir := range projects {
 					t.Chdir(dir)
-					if err := app.inheritClaudeRunSettings(t.Context(), previous, true); err != nil {
+					if err := app.inheritClaudeRunSettings(t.Context(), previous); err != nil {
 						t.Fatal(err)
 					}
 				}

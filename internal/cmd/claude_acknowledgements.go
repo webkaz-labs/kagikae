@@ -174,58 +174,14 @@ func addClaudeAcknowledgements(doc []byte, names []string) ([]byte, error) {
 const claudeConfigLockSuffix = ".lock"
 
 // claudeConfigLockWait bounds how long kae waits for Claude's save lock before
-// it leaves the acknowledgements to a later launch. A variable so tests need
-// not wait it out.
+// it leaves the inherited settings and acknowledgements to a later launch. A
+// variable so tests need not wait it out.
 var claudeConfigLockWait = time.Second
 
 // claudeConfigLockHeld runs right after kae takes Claude's save lock of the
 // configuration file target; tests use it to write the file as a Claude save
 // that finished before the lock was taken would.
 var claudeConfigLockHeld = func(target string) {}
-
-// carryClaudeAcknowledgements adds to home's private configuration the
-// acknowledgements the real configuration holds and it lacks. It runs at every
-// shared-config launch, under the shared side of the account's lease too, and
-// so writes the file under Claude Code's own lock, reading it again under the
-// lock so a running Claude's save is neither lost nor overwritten. pending are
-// the acknowledgements left out because the lock stayed held past
-// claudeConfigLockWait, by a save in progress or a lock a stopped Claude left
-// behind; the launch goes on either way.
-func (app *App) carryClaudeAcknowledgements(ctx context.Context, home string) (pending []string, err error) {
-	target := filepath.Join(home, claudeRunConfigName)
-	source, err := app.claudeRunSource(ctx, target)
-	if err != nil {
-		return nil, err
-	}
-	local, err := readClaudeRunConfig(target)
-	if err != nil {
-		return nil, err
-	}
-	carry, _, err := claudeAcknowledgementGaps(source, local)
-	if err != nil || len(carry) == 0 {
-		return nil, err
-	}
-	release, held, err := acquireClaudeConfigLock(ctx, target)
-	if err != nil {
-		return nil, err
-	}
-	if !held {
-		return carry, nil
-	}
-	defer release()
-	claudeConfigLockHeld(target)
-	if local, err = readClaudeRunConfig(target); err != nil {
-		return nil, err
-	}
-	if carry, _, err = claudeAcknowledgementGaps(source, local); err != nil || len(carry) == 0 {
-		return nil, err
-	}
-	updated, err := addClaudeAcknowledgements(local, carry)
-	if err != nil {
-		return nil, err
-	}
-	return nil, patch.WriteFileAtomic(target, updated, patch.CredentialFileMode)
-}
 
 // acquireClaudeConfigLock takes Claude Code's save lock of the configuration
 // file target, in the resolved directory Claude names it from, waiting up to
@@ -261,20 +217,6 @@ func acquireClaudeConfigLock(ctx context.Context, target string) (release func()
 		}
 		made.Close()
 	}, true, nil
-}
-
-// carryClaudeAcknowledgementsForLaunch is carryClaudeAcknowledgements for a
-// launch of account: what it could not add is a warning, and the launch goes
-// on with its exit code unchanged (decision 3 of the 2026-12-18 approval in
-// docs/ROADMAP.md).
-func (app *App) carryClaudeAcknowledgementsForLaunch(ctx context.Context, account, home string) {
-	pending, err := app.carryClaudeAcknowledgements(ctx, home)
-	switch {
-	case err != nil:
-		warnf("kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them", account)
-	case len(pending) > 0:
-		warnf("Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them", account, len(pending))
-	}
 }
 
 // claudeAcknowledgementChecks reports, for each Claude account whose

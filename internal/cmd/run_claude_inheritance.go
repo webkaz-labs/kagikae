@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -29,7 +30,10 @@ const (
 	claudeRunInheritanceName = ".kae-inherited-settings.json"
 )
 
-func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write bool) error {
+// inheritClaudeRunSettings makes home's private configuration hold what it inherits
+// from the shared one, withdrawals included. The caller holds the exclusive side of
+// the account's leases, so no Claude runs from home.
+func (app *App) inheritClaudeRunSettings(ctx context.Context, home string) error {
 	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
 	if err != nil {
 		return err
@@ -37,15 +41,159 @@ func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write
 	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
 	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
 	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
-	}
-	if !write {
-		if !bytes.Equal(updated, local) {
-			return errf(constants.ExitLockBusy, claudeSettingsBusy)
-		}
-		return nil
+		return errClaudeRunInheritance()
 	}
 	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+}
+
+func errClaudeRunInheritance() error {
+	return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
+}
+
+// claudeRunUpdate is what a launch beside a running Claude changes in the private
+// configuration: the inherited settings it adds or replaces (kinds, for a message)
+// and the notice acknowledgements it adds.
+type claudeRunUpdate struct {
+	local, updated          []byte
+	journal, pending, final claudeRunInheritance
+	kinds, acknowledgements []string
+}
+
+// planClaudeRunUpdate reads the shared source, home's private configuration and its
+// inheritance records, and refuses with lock_busy an update that takes a value back:
+// a running Claude may still act on it.
+func (app *App) planClaudeRunUpdate(ctx context.Context, home string) (claudeRunUpdate, error) {
+	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
+	if err != nil {
+		return claudeRunUpdate{}, err
+	}
+	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
+	update := claudeRunUpdate{local: local, journal: journal}
+	if update.updated, update.pending, update.final, err = mergeClaudeRunSettings(local, desired, journal); err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	changed, removed, err := claudeRunSettingChanges(local, update.updated, desired, journal)
+	if err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	if len(removed) > 0 {
+		return claudeRunUpdate{}, errf(constants.ExitLockBusy, claudeSettingsBusy, l10n.List(claudeRunSettingKinds(removed)))
+	}
+	update.kinds = claudeRunSettingKinds(changed)
+	if update.acknowledgements, _, err = claudeAcknowledgementGaps(source, local); err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	if update.updated, err = addClaudeAcknowledgements(update.updated, update.acknowledgements); err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	return update, nil
+}
+
+// carryClaudeRunSettings brings home's private configuration up to the shared one
+// for a launch of account under the shared side of its lease, while another Claude of
+// the account may run and save the same file (docs/ADAPTERS.md § Claude shared-config
+// launch). It writes under Claude Code's own save lock and plans again under it, so
+// neither that Claude's save nor another launch's is lost. An error stops the launch;
+// what could not be written is a warning, and the launch goes on.
+func (app *App) carryClaudeRunSettings(ctx context.Context, account, home string) error {
+	update, err := app.planClaudeRunUpdate(ctx, home)
+	if err != nil || bytes.Equal(update.updated, update.local) {
+		return err
+	}
+	target := filepath.Join(home, claudeRunConfigName)
+	release, held, err := acquireClaudeConfigLock(ctx, target)
+	if err != nil {
+		update.warnUnwritten(account)
+		return nil
+	}
+	if !held {
+		update.warnLockHeld(account)
+		return nil
+	}
+	defer release()
+	claudeConfigLockHeld(target)
+	if update, err = app.planClaudeRunUpdate(ctx, home); err != nil || bytes.Equal(update.updated, update.local) {
+		return err
+	}
+	if err := saveClaudeRunSettings(home, update.local, update.updated, update.journal, update.pending, update.final); err != nil {
+		update.warnUnwritten(account)
+	}
+	return nil
+}
+
+func (u claudeRunUpdate) warnUnwritten(account string) {
+	if len(u.kinds) > 0 {
+		warnf("kae could not add the real home's changed Claude settings (%s) to claude/%s; Claude starts without them", l10n.List(u.kinds), account)
+	}
+	if len(u.acknowledgements) > 0 {
+		warnf("kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them", account)
+	}
+}
+
+func (u claudeRunUpdate) warnLockHeld(account string) {
+	if len(u.kinds) > 0 {
+		warnf("Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae left the real home's changed settings (%s) for a later launch; Claude starts without them", account, l10n.List(u.kinds))
+	}
+	if len(u.acknowledgements) > 0 {
+		warnf("Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them", account, len(u.acknowledgements))
+	}
+}
+
+// claudeRunSettingChanges compares the settings kae inherits in local with updated,
+// the merge of desired and journal into it.
+func claudeRunSettingChanges(local, updated []byte, desired map[string]json.RawMessage, journal claudeRunInheritance) (changed, removed []string, err error) {
+	before, err := patch.ParseJSONPointerDocument(local)
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err := patch.ParseJSONPointerDocument(updated)
+	if err != nil {
+		return nil, nil, err
+	}
+	pointers := make(map[string]struct{}, len(desired)+len(journal))
+	for pointer := range desired {
+		pointers[pointer] = struct{}{}
+	}
+	for pointer := range journal {
+		pointers[pointer] = struct{}{}
+	}
+	for _, pointer := range slices.Sorted(maps.Keys(pointers)) {
+		old, held, err := before.Get(pointer)
+		if err != nil {
+			return nil, nil, err
+		}
+		value, holds, err := after.Get(pointer)
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case held && !holds:
+			removed = append(removed, pointer)
+		case held != holds || !bytes.Equal(old, value):
+			changed = append(changed, pointer)
+		}
+	}
+	return changed, removed, nil
+}
+
+// claudeRunSettingKinds names the kinds of pointers for a message, with a count when
+// several share one: a pointer embeds a workspace path or an MCP server name.
+func claudeRunSettingKinds(pointers []string) []string {
+	counts := make(map[string]int)
+	for _, pointer := range pointers {
+		kind := claudeReloginSettingClass(pointer)
+		if strings.HasPrefix(pointer, "/approvedAccountMoves/") {
+			kind = "account_move_approval"
+		}
+		counts[kind]++
+	}
+	kinds := slices.Sorted(maps.Keys(counts))
+	for i, kind := range kinds {
+		if counts[kind] > 1 {
+			kinds[i] = fmt.Sprintf("%s (%d)", kind, counts[kind])
+		}
+	}
+	return kinds
 }
 
 func (app *App) readClaudeRunInheritanceInputs(ctx context.Context, home string) (source, local []byte, journal claudeRunInheritance, err error) {

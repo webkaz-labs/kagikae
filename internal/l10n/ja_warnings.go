@@ -491,7 +491,9 @@ var jaWarnings = map[string]string{
 	"could not check whether this conversation stops at Claude's account choice; launching it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。起動します",
 	"this conversation may stop at Claude's account choice under claude/%s":                    "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
 
-	// Notice acknowledgements a Claude shared-config launch carries (internal/cmd/claude_acknowledgements.go).
+	// What a Claude shared-config launch beside a running Claude could not add (internal/cmd/run_claude_inheritance.go).
+	"kae could not add the real home's changed Claude settings (%s) to claude/%s; Claude starts without them":                                                                                                                                              "実ホームで変わった Claude の設定（%s）を claude/%s に追加できませんでした。Claude は反映しないまま起動します",
+	"Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae left the real home's changed settings (%s) for a later launch; Claude starts without them":                                        "claude/%s の設定の保存のロックが外れなかった（保存中か、残ったロック）ため、実ホームで変わった設定（%s）は後の起動に回します。Claude は反映しないまま起動します",
 	"kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them":                                                                                                              "実ホームの Claude の案内への同意を claude/%s に追加できませんでした。Claude がその案内を出すことがあります。kae doctor が名前を示します",
 	"Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them": "claude/%s の設定の保存のロックが外れなかった（保存中か、残ったロック）ため、今回は案内への同意を追加しませんでした（%d 件は後の起動に回します）。Claude がその案内を出すことがあります。kae doctor が名前を示します",
 }

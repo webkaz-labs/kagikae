@@ -6,8 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/patch"
@@ -50,7 +52,7 @@ func TestClaudeRunInheritanceKeepsPrivateOverridesAndRetractsRevokedValues(t *te
 }
 `
 	writeFile(t, source, sharedConfig)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, target)
@@ -93,7 +95,7 @@ func TestClaudeRunInheritanceKeepsPrivateOverridesAndRetractsRevokedValues(t *te
 
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+mustClaudeRunJSON(t, cwd)+
 		`:{"disabledMcpServers":["user~server"]}},"mcpServers":{"user~server":{"command":"fixture"}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, target), map[string]string{
@@ -120,7 +122,7 @@ func TestClaudeRunInheritanceRecognizesOnlyAffirmativeWorkspaceRecords(t *testin
 			source := filepath.Join(app.Env.Home, ".claude.json")
 			writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 				mustClaudeRunJSON(t, workspace)+`:{"hasTrustDialogAccepted":`+tc.value+`}}}`)
-			if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+			if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 				t.Fatal(err)
 			}
 			if err := verifyClaudeRunTrust(ctx, home); err == nil {
@@ -151,19 +153,19 @@ func TestClaudeRunKeepsPreviouslyInheritedWorkspaceTrust(t *testing.T) {
 	writeFile(t, source, `{"projects":{`+accepted(first)+","+accepted(second)+`}}`)
 	for _, dir := range []string{first, second} {
 		chdirTo(t, dir)
-		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 			t.Fatal(err)
 		}
 	}
 	chdirTo(t, first)
-	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
+	if err := app.carryClaudeRunSettings(ctx, "main", home); err != nil {
 		t.Fatalf("both previously prepared workspaces should be reusable: %v", err)
 	}
 	writeFile(t, source, `{"projects":{`+accepted(first)+`}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, false); exitOf(err) != constants.ExitLockBusy {
+	if err := app.carryClaudeRunSettings(ctx, "main", home); exitOf(err) != constants.ExitLockBusy {
 		t.Fatalf("revoked trust should require exclusive preparation, got %v", err)
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, filepath.Join(home, ".claude.json")), map[string]string{
@@ -178,7 +180,7 @@ func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T)
 	home := t.TempDir()
 	target := filepath.Join(home, ".claude.json")
 	writeFile(t, source, `{"mcpServers": SENSITIVE}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err == nil || strings.Contains(err.Error(), "SENSITIVE") {
+	if err := app.inheritClaudeRunSettings(ctx, home); err == nil || strings.Contains(err.Error(), "SENSITIVE") {
 		t.Fatalf("malformed source error: %v", err)
 	}
 	if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
@@ -189,7 +191,7 @@ func TestClaudeRunInheritanceRefusesLinksAndRedactsMalformedSource(t *testing.T)
 	if err := os.Symlink(source, target); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err == nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err == nil {
 		t.Fatal("accepted symlink destination")
 	}
 	if got := readFile(t, source); got != valid {
@@ -227,7 +229,7 @@ func TestClaudeRunWorkspacesIncludesVerifiedPrimaryCheckout(t *testing.T) {
 	home := t.TempDir()
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 		mustClaudeRunJSON(t, root)+`:{"hasTrustDialogAccepted":true}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, filepath.Join(home, ".claude.json")), map[string]string{
@@ -246,7 +248,7 @@ func TestClaudeRunInheritanceRetriesInterruptedUpdates(t *testing.T) {
 	home := t.TempDir()
 	target := filepath.Join(home, ".claude.json")
 	writeFile(t, source, `{"theme":"light"}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -267,13 +269,13 @@ func TestClaudeRunInheritanceRetriesInterruptedUpdates(t *testing.T) {
 			}
 			return originalSync(f)
 		}
-		err := app.inheritClaudeRunSettings(ctx, home, true)
+		err := app.inheritClaudeRunSettings(ctx, home)
 		patch.SyncFile = originalSync
 		if err == nil || !strings.Contains(err.Error(), "simulated interruption") {
 			t.Fatalf("staging retry fixture: %v", err)
 		}
 		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.before)})
-		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 			t.Fatal(err)
 		}
 		assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": mustClaudeRunJSON(t, tc.theme)})
@@ -294,7 +296,7 @@ func TestClaudeRunWorkspaceDoesNotUseTrustAboveNestedGitMarker(t *testing.T) {
 	source := filepath.Join(app.Env.Home, ".claude.json")
 	writeFile(t, source, `{"hasCompletedOnboarding":true,"projects":{`+
 		mustClaudeRunJSON(t, outer)+`:{"hasTrustDialogAccepted":true}}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	if err := verifyClaudeRunTrust(ctx, home); err == nil {
@@ -356,7 +358,7 @@ func TestClaudeRunInheritsAccountMoveApprovals(t *testing.T) {
 	target := filepath.Join(home, ".claude.json")
 	writeFile(t, target, `{"approvedAccountMoves":{"`+local2side+`":true}}`)
 	writeFile(t, source, `{"approvedAccountMoves":{"`+main2shared+`":true,"`+shared2main+`":true}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	pointer := func(key string) string { return "/approvedAccountMoves/" + key }
@@ -365,7 +367,7 @@ func TestClaudeRunInheritsAccountMoveApprovals(t *testing.T) {
 	})
 
 	writeFile(t, source, `{"approvedAccountMoves":{"`+main2shared+`":false}}`)
-	if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+	if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, target), map[string]string{
@@ -392,7 +394,7 @@ func TestClaudeRunInheritanceLeavesUnknownPrivateApprovals(t *testing.T) {
 			target := filepath.Join(home, ".claude.json")
 			writeFile(t, target, tc.local)
 			writeFile(t, filepath.Join(shared, ".claude.json"), `{"theme":"dark","approvedAccountMoves":{"`+key+`":true}}`)
-			if err := app.inheritClaudeRunSettings(context.Background(), home, true); err != nil {
+			if err := app.inheritClaudeRunSettings(context.Background(), home); err != nil {
 				t.Fatal(err)
 			}
 			got := readFile(t, target)
@@ -415,6 +417,222 @@ func TestClaudeRunInheritancePointerAcceptsOnlyAccountMoveKeys(t *testing.T) {
 	} {
 		if got := isClaudeRunInheritancePointer(pointer); got != want {
 			t.Errorf("isClaudeRunInheritancePointer(%q) = %v, want %v", pointer, got, want)
+		}
+	}
+}
+
+// A launch beside another running Claude of the account applies what the real home
+// gained or changed since, and is refused only for a setting it withdrew
+// (docs/ADAPTERS.md § Claude shared-config launch).
+func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.T) {
+	server := func(command string) map[string]any { return map[string]any{"command": command} }
+	trusted := func(workspace string, project map[string]any) map[string]any {
+		project["hasTrustDialogAccepted"] = true
+		return map[string]any{workspace: project}
+	}
+	for _, tc := range []struct {
+		name     string
+		untrust  bool // the workspace has no trust when the first Claude starts
+		change   func(app *App, workspace string) map[string]any
+		lockHeld bool
+		noPrompt bool
+		exit     int
+		stderr   string // what stderr must name; empty for no warning about settings
+		fields   func(workspace string) map[string]string
+	}{
+		{
+			name:   "theme changed",
+			change: func(*App, string) map[string]any { return map[string]any{"theme": "light"} },
+			fields: func(string) map[string]string { return map[string]string{"/theme": `"light"`} },
+		},
+		{
+			name: "MCP server added",
+			change: func(*App, string) map[string]any {
+				return map[string]any{"mcpServers": map[string]any{"mcp-one": server("one"), "mcp-two": server("two")}}
+			},
+			fields: func(string) map[string]string { return map[string]string{"/mcpServers/mcp-two/command": `"two"`} },
+		},
+		{
+			name: "workspace trust added", untrust: true, noPrompt: true,
+			change: func(_ *App, workspace string) map[string]any {
+				return map[string]any{"projects": trusted(workspace, map[string]any{})}
+			},
+			fields: func(workspace string) map[string]string {
+				return map[string]string{claudeRunTrustPointer(workspace): "true"}
+			},
+		},
+		{
+			name: "MCP server removed", exit: constants.ExitLockBusy, stderr: "mcp_server",
+			change: func(*App, string) map[string]any {
+				return map[string]any{"mcpServers": map[string]any{}, "theme": "light"}
+			},
+			fields: func(string) map[string]string {
+				return map[string]string{"/mcpServers/mcp-one/command": `"one"`, "/theme": `"dark"`}
+			},
+		},
+		{
+			name: "MCP server disabled", exit: constants.ExitLockBusy, stderr: "mcp_server",
+			change: func(_ *App, workspace string) map[string]any {
+				return map[string]any{"projects": trusted(workspace, map[string]any{"disabledMcpServers": []string{"mcp-one"}})}
+			},
+			fields: func(string) map[string]string { return map[string]string{"/mcpServers/mcp-one/command": `"one"`} },
+		},
+		{
+			name: "save lock held", lockHeld: true, stderr: "changed settings (mcp_server, theme)",
+			change: func(*App, string) map[string]any {
+				return map[string]any{"theme": "light", "mcpServers": map[string]any{"mcp-one": server("one"), "mcp-two": server("two")}}
+			},
+			fields: func(string) map[string]string {
+				return map[string]string{"/theme": `"dark"`, "/mcpServers/mcp-two": ""}
+			},
+		},
+		{
+			name: "untrusted with --no-prompt", untrust: true, noPrompt: true, exit: constants.ExitUnsafeRefused,
+			change: func(*App, string) map[string]any { return map[string]any{"theme": "light"} },
+			fields: func(workspace string) map[string]string {
+				return map[string]string{"/theme": `"light"`, claudeRunTrustPointer(workspace): ""}
+			},
+		},
+		{
+			name: "shared item the directory lacks",
+			change: func(app *App, _ string) map[string]any {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", "rules", "style.md"), "rule")
+				writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
+				return nil
+			},
+		},
+		{
+			name: "shared item withdrawn", exit: constants.ExitLockBusy, stderr: "CLAUDE.md",
+			change: func(app *App, _ string) map[string]any {
+				if err := os.Remove(filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
+					t.Fatal(err)
+				}
+				return nil
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shortClaudeConfigLockWait(t)
+			app := testApp(t, nil)
+			ctx := t.Context()
+			opts := commonOpts{Format: formatText}
+			seedClaude(t, app, sideToken, "side")
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(sideToken, app.Now().Add(12*time.Hour)))
+			mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
+			seedClaude(t, app, mainToken, "main")
+			if err := os.Remove(filepath.Join(app.Env.Home, ".claude", "settings.json")); err != nil {
+				t.Fatal(err)
+			}
+			chdirTo(t, t.TempDir())
+			workspace := claudeRunWorkspaces(ctx)[0]
+			writeFile(t, filepath.Join(app.Env.Home, ".claude", "CLAUDE.md"), "shared")
+			setRealClaudeConfig(t, app, map[string]any{
+				"hasCompletedOnboarding": true, "theme": "dark", "mcpServers": map[string]any{"mcp-one": server("one")},
+			})
+			if !tc.untrust {
+				setRealClaudeConfig(t, app, map[string]any{"projects": trusted(workspace, map[string]any{})})
+			}
+			home := app.Paths.ClaudeSharedRunDir("side")
+			private := filepath.Join(home, claudeRunConfigName)
+			starts := 0
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				if starts++; starts > 1 {
+					return constants.ExitOK, nil
+				}
+				if members := tc.change(app, workspace); members != nil {
+					setRealClaudeConfig(t, app, members)
+				}
+				if tc.lockHeld {
+					if err := os.Mkdir(private+claudeConfigLockSuffix, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				second := opts
+				second.RunNoPrompt = tc.noPrompt
+				code, out, stderr := captureBoth(t, func() int {
+					return runRun(ctx, app, second, runModeDefault, "claude", "side", nil)
+				})
+				mustExit(t, tc.exit, code, out+stderr)
+				if !strings.Contains(stderr, tc.stderr) || tc.exit == constants.ExitOK && (tc.stderr == "") != (stderr == "") {
+					t.Errorf("stderr = %q, want it to name %q", stderr, tc.stderr)
+				}
+				for _, secret := range []string{"mcp-one", "mcp-two", workspace} {
+					if strings.Contains(stderr, secret) {
+						t.Errorf("stderr names %s: %s", secret, stderr)
+					}
+				}
+				if tc.fields != nil {
+					assertClaudeRunFields(t, readFile(t, private), tc.fields(workspace))
+				}
+				return constants.ExitOK, nil
+			})
+			code, out, _ := captureBoth(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+			mustExit(t, constants.ExitOK, code, out)
+			wantStarts := 2
+			if tc.exit != constants.ExitOK {
+				wantStarts = 1
+			}
+			if starts != wantStarts {
+				t.Errorf("started %d children, want %d", starts, wantStarts)
+			}
+			if tc.name == "shared item the directory lacks" {
+				for _, name := range []string{"rules", "settings.json"} {
+					shared, err := filepath.EvalSymlinks(filepath.Join(app.Env.Home, ".claude", name))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if target, err := os.Readlink(filepath.Join(home, name)); err != nil || target != shared {
+						t.Errorf("link %s = %q, %v", name, target, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Launches that start together beside a running Claude all go on, and leave the values
+// and the inheritance records a single launch would.
+func TestClaudeSharedConfigLaunchesUpdateSettingsTogether(t *testing.T) {
+	app := testApp(t, nil)
+	source := filepath.Join(app.Env.Home, claudeRunConfigName)
+	home := app.Paths.ClaudeSharedRunDir("side")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "CLAUDE.md"), "shared")
+	writeFile(t, source, `{"theme":"dark"}`)
+	if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.inheritClaudeRunSettings(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	const changed = `{"theme":"light","mcpServers":{"mcp-one":{"command":"one"}}}`
+	writeFile(t, source, changed)
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", "rules", "style.md"), "rule")
+
+	errs := make(chan error, 8)
+	for range cap(errs) {
+		go func() {
+			_, err := app.prepareClaudeSharedSettings(home, "", checkClaudeLinks)
+			if err == nil {
+				err = app.carryClaudeRunSettings(context.Background(), "side", home)
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	assertClaudeRunFields(t, readFile(t, filepath.Join(home, claudeRunConfigName)), map[string]string{
+		"/theme": `"light"`, "/mcpServers/mcp-one/command": `"one"`,
+	})
+	journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pointer, value := range claudeRunSettings([]byte(changed), nil, nil) {
+		if !slices.Equal(journal[pointer], []string{claudeRunValueDigest(value)}) {
+			t.Errorf("record of %s = %v", pointer, journal[pointer])
 		}
 	}
 }

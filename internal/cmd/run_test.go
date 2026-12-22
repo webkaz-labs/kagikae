@@ -632,17 +632,15 @@ func TestRunClaudeSharesPreparedLoginWithoutOverwritingRefresh(t *testing.T) {
 			writeFile(t, private, identity)
 			writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"theme":"dark"}`)
 			code, report = captureStdout(t, run)
-			mustExit(t, constants.ExitLockBusy, code, report)
-			if !strings.Contains(report, "shared settings need an update") {
-				t.Fatalf("expected read-only settings refusal, got %s", report)
-			}
+			mustExit(t, constants.ExitOK, code, report)
+			assertClaudeRunFields(t, readFile(t, private), map[string]string{"/theme": `"dark"`})
 			code, report = captureStdout(t, func() int {
 				return runRun(ctx, app, opts, runModeRelink, "claude", "main", nil)
 			})
 			mustExit(t, constants.ExitLockBusy, code, report)
-		case 2:
+		case 2, 3:
 			if !strings.Contains(readFile(t, credentialFile), refreshedToken) {
-				t.Fatal("second launch did not see the running account's rotated credential")
+				t.Fatal("a later launch did not see the running account's rotated credential")
 			}
 		default:
 			t.Fatal("a launch requiring preparation unexpectedly started")
@@ -650,8 +648,8 @@ func TestRunClaudeSharesPreparedLoginWithoutOverwritingRefresh(t *testing.T) {
 		return constants.ExitOK, nil
 	})
 	mustExit(t, constants.ExitOK, run(), "")
-	if starts != 2 {
-		t.Fatalf("started %d children, want 2", starts)
+	if starts != 3 {
+		t.Fatalf("started %d children, want 3", starts)
 	}
 }
 

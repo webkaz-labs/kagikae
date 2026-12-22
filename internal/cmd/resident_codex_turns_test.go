@@ -195,17 +195,20 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 		profile            bool
 		lateStatusFailure  bool
 		lateDeadline       bool
+		unreadableFor      time.Duration
 		socketChange       string
 		wantScans          int32
 		wantStatusQueries  int
 	}{
 		{name: "unmanaged", reason: constants.CodexTurnStatusUnavailable, unknownOwner: true},
 		{name: "unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`},
-		{name: "truncated", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"result":{"data":[],"nextCursor":"repeated"}}`},
+		// A list that never ends stays unreadable, so the check repeats it until its limit.
+		{name: "truncated", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"result":{"data":[],"nextCursor":"repeated"}}`, unreadableFor: 250 * time.Millisecond},
 		{name: "deadline", reason: constants.CodexTurnWaitTimeout, list: `{"id":2,"result":{"data":["fixture-thread"]}}`},
 		{name: "canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true},
 		{name: "late active", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late active profile", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["fixture-thread"]}}`, profile: true, wantScans: 2, wantStatusQueries: 2},
+		{name: "late active among unreadable", reason: constants.CodexTurnStarted, list: `{"id":2,"result":{"data":["bad/id","fixture-thread"]}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unreadable", reason: constants.CodexTurnStatusUnavailable, list: `{"id":2,"error":{"code":-32601,"message":"CONTENT-CANARY"}}`, wantScans: 2, wantStatusQueries: 2},
 		{name: "late unmanaged", reason: constants.CodexTurnStatusUnavailable, lateStatusFailure: true, wantScans: 1, wantStatusQueries: 2},
 		{name: "late canceled", reason: constants.CodexTurnWaitCanceled, cancelOnRead: true, wantScans: 2, wantStatusQueries: 2},
@@ -225,6 +228,13 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			defer cancel()
 			if test.reason == constants.CodexTurnWaitTimeout {
 				f.app.codexTurnWaitTimeout = 250 * time.Millisecond
+			}
+			if test.unreadableFor > 0 {
+				f.app.codexTurnUnreadableTimeout = test.unreadableFor
+				f.app.codexTurnPollInterval = time.Nanosecond
+			}
+			if test.lateDeadline {
+				f.app.codexTurnFinalTimeout = 500 * time.Millisecond
 			}
 			d := f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
 				if strings.Contains(msg, `"method":"thread/loaded/list"`) {
@@ -264,21 +274,13 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				if statusCalls == 2 && !lock.ExistingBusy(f.app.Paths.LocksDir(), constants.ToolCodex) {
 					t.Error("late status query ran without the tool lock")
 				}
-				if test.lateDeadline && statusCalls == 2 {
-					var ok bool
-					finalDeadline, ok = ctx.Deadline()
-					if !ok || time.Until(finalDeadline) > 5*time.Second {
-						t.Fatal("final status query did not receive the five-second deadline")
-					}
-					// Consume enough of the shared budget that the observer's own
-					// two-second timeout cannot be the one that expires.
-					timer := time.NewTimer(time.Until(finalDeadline.Add(-1500 * time.Millisecond)))
-					defer timer.Stop()
-					select {
-					case <-timer.C:
-					case <-ctx.Done():
-						t.Fatal("shared deadline expired within the status query")
-					}
+				deadline, ok := ctx.Deadline()
+				if !ok || time.Until(deadline) > 5*time.Second {
+					t.Error("status query did not receive its five-second deadline")
+				}
+				if statusCalls == 2 {
+					// With lateDeadline the final check's own limit is the shorter one.
+					finalDeadline = deadline
 				}
 				if test.unknownOwner || (test.lateStatusFailure && statusCalls == 2) {
 					return `{"status":"running","backend":null,"socketPath":"/fixture"}`, 0
@@ -369,6 +371,10 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			if test.unknownOwner && d.accepted.Load() != 0 {
 				t.Fatal("unmanaged socket was contacted")
 			}
+			// One observation of the endless list asks for two pages.
+			if test.unreadableFor > 0 && scans.Load() <= 2 {
+				t.Fatalf("listed threads %d times, want the unreadable observation repeated", scans.Load())
+			}
 			if late && scans.Load() != test.wantScans {
 				t.Fatalf("observed %d turn scans, want %d", scans.Load(), test.wantScans)
 			}
@@ -380,6 +386,92 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			}
 			if test.socketChange == "transient" && transientDials != 1 {
 				t.Fatalf("dialed during the transient swap %d times, want 1", transientDials)
+			}
+		})
+	}
+}
+
+// An observation that could not be read is made again as a whole, in the wait and
+// in the final check. Meanwhile nothing says that a turn is running.
+func TestUseCodexRepeatsUnreadableTurnObservation(t *testing.T) {
+	const (
+		dropped = "dropped"
+		idle    = "idle"
+		active  = "active"
+	)
+	for _, tc := range []struct {
+		name string
+		// scans are the results in order; the last one is the final check's.
+		scans  []string
+		stages []operationStage
+	}{
+		{"first read", []string{dropped, idle, idle}, []operationStage{codexTurnChecked}},
+		{"final read", []string{idle, dropped, idle}, []operationStage{codexTurnChecked}},
+		{"verified read restarts the limit", []string{dropped, active, dropped, idle, idle}, []operationStage{codexTurnWaiting, codexTurnChecked}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newResidentFixture(t)
+			f.app.codexTurnPollInterval = time.Nanosecond
+			// Below the observer's own limit, so that a dial's deadline is the
+			// unreadable limit's.
+			f.app.codexTurnUnreadableTimeout = 2500 * time.Millisecond
+			var scans atomic.Int32
+			f.withDaemonTurns(t, residentSide, func(p *wsrpctest.Peer, msg string) bool {
+				switch {
+				case strings.Contains(msg, `"method":"thread/loaded/list"`):
+					n := int(scans.Add(1))
+					if n > len(tc.scans) {
+						t.Errorf("unexpected turn scan %d", n)
+						return false
+					}
+					switch tc.scans[n-1] {
+					case dropped:
+						_ = p.Send([]byte{0x88, 0x00}) // an unmasked close frame
+					case active:
+						_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":["fixture-thread"]}}`))
+					default:
+						_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":[]}}`))
+					}
+				case strings.Contains(msg, `"method":"thread/read"`):
+					_ = p.Send(wsrpctest.Text(`{"id":3,"result":{"thread":{"id":"fixture-thread","status":{"type":"active","activeFlags":[]}}}}`))
+				default:
+					return false
+				}
+				return true
+			})
+			f.stubRestart(t, f.restartTo(t))
+			statusQuery, statusCalls := f.app.daemonStatusQuery, 0
+			f.app.daemonStatusQuery = func(ctx context.Context, env []string, name string, args ...string) (string, int) {
+				statusCalls++
+				return statusQuery(ctx, env, name, args...)
+			}
+			// deadlines are those of the wait's own dials, one per scan.
+			var deadlines []time.Time
+			var stages []operationStage
+			f.app.dialUnix = func(ctx context.Context, network, address string) (net.Conn, error) {
+				if deadline, ok := ctx.Deadline(); ok && statusCalls == 1 && !slices.Contains(stages, codexTurnChecked) {
+					deadlines = append(deadlines, deadline)
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, address)
+			}
+			ctx := context.WithValue(t.Context(), operationStageKey{}, func(stage operationStage) {
+				stages = append(stages, stage)
+			})
+			code, stdout, stderr := captureBoth(t, func() int {
+				return runSwitch(ctx, f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
+			})
+			mustExit(t, constants.ExitOK, code, stdout+stderr)
+			if int(scans.Load()) != len(tc.scans) || f.liveAccountID(t) != residentMain {
+				t.Fatalf("switched to %s after %d scans, want %d", f.liveAccountID(t), scans.Load(), len(tc.scans))
+			}
+			if !reflect.DeepEqual(stages, tc.stages) ||
+				strings.Contains(stderr, "Waiting for active Codex turns") != slices.Contains(tc.stages, codexTurnWaiting) {
+				t.Fatalf("stages %v, want %v: %s", stages, tc.stages, stderr)
+			}
+			for i := 1; i < len(deadlines); i++ {
+				if same := deadlines[i].Equal(deadlines[i-1]); same != (tc.scans[i-1] == dropped) {
+					t.Errorf("read %d after a scan %q kept the unreadable limit: %v", i+1, tc.scans[i-1], same)
+				}
 			}
 		})
 	}

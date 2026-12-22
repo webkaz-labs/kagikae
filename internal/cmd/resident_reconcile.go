@@ -499,10 +499,17 @@ func (app *App) sleep(ctx context.Context, d time.Duration) {
 		app.sleepForTest(d)
 		return
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
+	pause(ctx, d)
+}
+
+// pause waits d; false means ctx ended first.
+func pause(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-	case <-t.C:
+		return false
+	case <-timer.C:
+		return true
 	}
 }

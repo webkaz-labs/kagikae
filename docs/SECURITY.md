@@ -1438,8 +1438,13 @@ after the management query. It checks the declared socket's identity before and
 after each observation and verifies the kernel peer PID and process generation
 on the same connection before sending any WebSocket or RPC bytes.
 
-Each observation uses the same fixed metadata-only RPC sequence and resource
-limits as § Existing Codex session observation, with no parent projection. For
+Each observation uses the same fixed metadata-only RPC sequence and 1 MiB
+message limit as § Existing Codex session observation, with no parent
+projection. Its other limits are larger, because a thread it leaves out stops
+the switch: three seconds, 8 MiB of received frame bytes, 512 threads and 16
+pages. From `thread/read` it uses only the thread ID, which must match, and the
+status type; an invalid working directory, session ID or active flag does not
+make a thread unreadable. For
 a thread whose status is `systemError`, which an error event during a running
 turn also produces, it adds one metadata-only turn listing (`itemsView`
 `notLoaded`, newest first); the thread counts as stopped only when its newest
@@ -1447,16 +1452,30 @@ turn completed, was interrupted or failed and has a completion time. Without
 one the turn can still be running: Codex 0.179.0 returns the running turn of
 such a thread as `interrupted` with no `completedAt` (upstream source,
 `normalize_thread_turns_status` and `resolve_thread_status`, read 2026-12-22).
-Only the activity and client-name verdicts leave the observer. Kae warns if
+One thread read as active settles the observation: it ends there as verified
+active work, whatever else could not be read. Without one, a thread, page or
+limit that keeps the read incomplete makes the observation unreadable.
+
+Kae repeats an unreadable observation from the start, on a new connection with
+the same socket and process checks, and combines no results across attempts. The
+initial check gives up after 30 seconds without a verified observation, at
+one-second intervals; each verified one restarts that limit. A changed socket, a
+peer whose process generation differs or cannot be read, and a method the server
+does not support are not retried.
+
+Only the activity, client-name and unsupported-method verdicts leave the observer. Kae warns if
 its observer sets the daemon's client name. No thread identifiers, response
-payloads or daemon status output are logged or persisted. New observations are
-one second apart when work is active, within a five-minute total deadline.
+payloads or daemon status output are logged or persisted. Observations of active
+work are also one second apart, and the whole initial check has a five-minute
+deadline.
 Immediately before creating a backup, while holding the per-tool transaction
-lock, Kae rechecks the original socket and repeats the official management
-query and one turn observation within a shared five-second deadline. If the
+lock, Kae rechecks the original socket, repeats the official management query
+once within five seconds and then observes turns, repeating an unreadable
+observation at half-second intervals. The whole final check has a ten-second
+deadline. If the
 socket was absent initially, Kae checks that it is still absent without
-connecting. Active work, a changed socket, or a failed or incomplete check stops
-the switch before backup or any store write.
+connecting. Active work, a changed socket or process, or a check still
+unreadable at its deadline stops the switch before backup or any store write.
 
 The credential probe's request sequence remains fixed. Each metadata connection
 can trigger the initialization effects documented for the existing reader. The

@@ -20,10 +20,12 @@ import (
 // SessionObservation is the managed server's allowlisted session metadata.
 type SessionObservation struct {
 	originated bool
-	State      string    `json:"state"`
-	ObservedAt time.Time `json:"observed_at"`
-	Truncated  bool      `json:"truncated"`
-	Sessions   []Session `json:"sessions"`
+	// unsupported is whether the server lacks a method the observation needs.
+	unsupported bool
+	State       string    `json:"state"`
+	ObservedAt  time.Time `json:"observed_at"`
+	Truncated   bool      `json:"truncated"`
+	Sessions    []Session `json:"sessions"`
 }
 
 // Session is an allowlisted metadata projection; it never holds titles or previews.
@@ -66,7 +68,35 @@ const (
 	// sessionTurnLimit is the thread/turns/list page size (docs/SECURITY.md
 	// § Existing Codex session observation).
 	sessionTurnLimit = 4
+
+	// The turn check of a shared switch reads more than kae sessions, because a
+	// thread it leaves out stops the switch (docs/SECURITY.md § Active Codex
+	// turns before a shared switch). Its page size is sessionThreadLimit.
+	turnCheckTimeout     = 3 * time.Second
+	turnCheckTotalLimit  = 8 << 20
+	turnCheckThreadLimit = 512
+	turnCheckPageLimit   = 16
 )
+
+// sessionRead is what one observation reads and how far.
+type sessionRead struct {
+	timeout                    time.Duration
+	totalLimit, threads, pages int
+	includeParents             bool
+	project                    func(raw []byte, want string) (Session, bool)
+	// turnsFor selects the threads whose recent turns are read; nil reads none.
+	turnsFor func(Session) bool
+	// stop ends the observation early once a row settles it; nil reads all.
+	stop func(Session) bool
+}
+
+// listSessions is the read of kae sessions and session adoption.
+func listSessions(includeParents bool, turnsFor func(Session) bool) sessionRead {
+	return sessionRead{
+		timeout: sessionTimeout, totalLimit: sessionTotalLimit, threads: sessionThreadLimit, pages: sessionPageLimit,
+		includeParents: includeParents, project: projectSession, turnsFor: turnsFor,
+	}
+}
 
 const sessionObserverClientName = "kagikae_session_observer"
 
@@ -79,7 +109,7 @@ var errSessionUnsupported = fmt.Errorf("%w: method not found", errSessionShape)
 // ObserveSessions only observes an already-verified socket. It never resolves a
 // credential, runs a subprocess, loads/resumes a thread, or retries a request.
 func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
-	return observeSessions(ctx, dial, socket, version, now, includeParents, nil)
+	return observeSessions(ctx, dial, socket, version, now, listSessions(includeParents, nil))
 }
 
 // ObserveSessionsWithTurns is ObserveSessions that also reads each listed
@@ -88,20 +118,20 @@ func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 // A thread whose turns cannot be read keeps TurnsRead false; that does not
 // change the observation's state.
 func ObserveSessionsWithTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
-	return observeSessions(ctx, dial, socket, version, now, includeParents, func(Session) bool { return true })
+	return observeSessions(ctx, dial, socket, version, now, listSessions(includeParents, func(Session) bool { return true }))
 }
 
-func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool, turnsFor func(Session) bool) SessionObservation {
+func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, read sessionRead) SessionObservation {
 	report := EmptySessions(now)
-	ctx, cancel := context.WithTimeout(ctx, sessionTimeout)
+	ctx, cancel := context.WithTimeout(ctx, read.timeout)
 	defer cancel()
 	unsupported := false
 	listed := false
 	var parentClaims map[string]string
-	if includeParents {
+	if read.includeParents {
 		parentClaims = make(map[string]string)
 	}
-	err := wsrpc.Sequential(ctx, dial, socket, sessionMessageLimit, sessionTotalLimit, func(ex *wsrpc.Exchange) error {
+	err := wsrpc.Sequential(ctx, dial, socket, sessionMessageLimit, read.totalLimit, func(ex *wsrpc.Exchange) error {
 		type response struct {
 			result      json.RawMessage
 			parentValid bool
@@ -141,7 +171,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 			if len(reply.Result) == 0 || string(reply.Result) == "null" {
 				return response{}, errSessionShape
 			}
-			parentValid := includeParents && method == "thread/read" && exactSessionReadReply(msg, id-1)
+			parentValid := read.includeParents && method == "thread/read" && exactSessionReadReply(msg, id-1)
 			return response{result: reply.Result, parentValid: parentValid}, nil
 		}
 		// required is call for the methods an observation needs: a server
@@ -174,7 +204,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		cursor := ""
 		cursors := map[string]bool{}
 		seen := map[string]bool{}
-		for page := 0; page < sessionPageLimit; page++ {
+		for page := 0; page < read.pages; page++ {
 			params := struct {
 				Limit  int    `json:"limit"`
 				Cursor string `json:"cursor,omitempty"`
@@ -203,7 +233,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				if seen[thread] {
 					continue
 				}
-				if len(report.Sessions) == sessionThreadLimit {
+				if len(report.Sessions) == read.threads {
 					report.Truncated = true
 					break
 				}
@@ -215,7 +245,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				}{thread, false}, nil)
 				if readErr != nil {
 					report.State = constants.SessionPartial
-				} else if projected, ok := projectSession(metadata.result, thread); ok {
+				} else if projected, ok := read.project(metadata.result, thread); ok {
 					row = projected
 					if metadata.parentValid {
 						if parent, valid := suppliedParentThreadID(metadata.result, thread); valid {
@@ -225,7 +255,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				} else {
 					report.State = constants.SessionPartial
 				}
-				if readErr == nil && turnsFor != nil && turnsFor(row) {
+				if readErr == nil && read.turnsFor != nil && read.turnsFor(row) {
 					// A turn read the server does not support or answers badly
 					// leaves this row's turns unread, not the observation.
 					raw, turnsErr := call("thread/turns/list", struct {
@@ -234,6 +264,9 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 						SortDirection string `json:"sortDirection"`
 						Limit         int    `json:"limit"`
 					}{thread, "notLoaded", "desc", sessionTurnLimit}, nil)
+					if errors.Is(turnsErr, errSessionUnsupported) {
+						report.unsupported = true
+					}
 					if turnsErr == nil {
 						row.Turns, row.TurnsRead = projectTurns(raw.result)
 					} else if ctx.Err() != nil || !errors.Is(turnsErr, errSessionShape) {
@@ -245,12 +278,15 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				if readErr != nil && (unsupported || ctx.Err() != nil || !errors.Is(readErr, errSessionShape)) {
 					return readErr
 				}
+				if read.stop != nil && read.stop(row) {
+					return nil
+				}
 			}
 			if list.Cursor == nil || *list.Cursor == "" {
 				return nil
 			}
 			cursor = *list.Cursor
-			if report.Truncated || len(report.Sessions) == sessionThreadLimit || page+1 == sessionPageLimit || len(cursor) > sessionCursorLimit || !safeSessionText(cursor) || cursors[cursor] {
+			if report.Truncated || len(report.Sessions) == read.threads || page+1 == read.pages || len(cursor) > sessionCursorLimit || !safeSessionText(cursor) || cursors[cursor] {
 				report.Truncated = true
 				return nil
 			}
@@ -258,6 +294,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		}
 		return nil
 	})
+	report.unsupported = report.unsupported || unsupported
 	if err != nil {
 		switch {
 		case unsupported && !listed:
@@ -281,31 +318,54 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 	return report
 }
 
-// ObserveRunningTurns reports whether a complete, bounded managed-session read
-// found active work. Statuses alone leave this function.
-func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string) (active, verified, originated bool) {
-	observed := observeSessions(ctx, dial, socket, version, time.Time{}, false, func(s Session) bool { return s.Status == constants.SessionSystemError })
-	if observed.State != constants.SessionAvailable || observed.Truncated {
-		return false, false, observed.originated
+// TurnObservation is the verdict of one turn check; no thread metadata leaves it.
+type TurnObservation struct {
+	// Active is whether a thread was read as active. It is Verified even when
+	// other threads could not be read.
+	Active bool
+	// Verified is false when nothing was read as active and a thread, or the end
+	// of the list, could not be read.
+	Verified bool
+	// Unsupported is whether the server lacks a method the check needs, so that
+	// another observation cannot help.
+	Unsupported bool
+	// Originated is whether the check set the server's client name.
+	Originated bool
+}
+
+// ObserveRunningTurns makes one bounded read of the managed server's threads for
+// active work. It stops at the first active thread.
+func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version string) TurnObservation {
+	active := func(s Session) bool { return s.Status == constants.SessionActive }
+	observed := observeSessions(ctx, dial, socket, version, time.Time{}, sessionRead{
+		timeout: turnCheckTimeout, totalLimit: turnCheckTotalLimit, threads: turnCheckThreadLimit, pages: turnCheckPageLimit,
+		project:  projectTurnStatus,
+		turnsFor: func(s Session) bool { return s.Status == constants.SessionSystemError },
+		stop:     active,
+	})
+	verdict := TurnObservation{Unsupported: observed.unsupported, Originated: observed.originated}
+	if slices.ContainsFunc(observed.Sessions, active) {
+		verdict.Active, verdict.Verified = true, true
+		return verdict
 	}
-	for _, session := range observed.Sessions {
-		switch session.Status {
-		case constants.SessionActive:
-			active = true
-		case constants.SessionIdle, constants.SessionNotLoaded:
-			// Upstream reports these only when no turn runs or waits.
-		case constants.SessionSystemError:
-			// An error event during a turn also sets this status, and upstream
-			// does not lift it back to active. Only a newest turn that
-			// thread/turns/list reports as finished shows that nothing runs.
-			if !latestTurnFinished(session.Turns, session.TurnsRead) {
-				return false, false, observed.originated
-			}
-		default:
-			return false, false, observed.originated
-		}
+	verdict.Verified = observed.State == constants.SessionAvailable && !slices.ContainsFunc(observed.Sessions, func(s Session) bool { return !stoppedSession(s) })
+	return verdict
+}
+
+// stoppedSession reports whether a thread's status proves that no turn of it
+// runs or waits.
+func stoppedSession(session Session) bool {
+	switch session.Status {
+	case constants.SessionIdle, constants.SessionNotLoaded:
+		// Upstream reports these only when no turn runs or waits.
+		return true
+	case constants.SessionSystemError:
+		// An error event during a turn also sets this status, and upstream
+		// does not lift it back to active. Only a newest turn that
+		// thread/turns/list reports as finished shows that nothing runs.
+		return latestTurnFinished(session.Turns, session.TurnsRead)
 	}
-	return active, true, observed.originated
+	return false
 }
 
 // latestTurnFinished reports whether a read turn list proves its newest turn
@@ -361,7 +421,7 @@ func projectSession(raw []byte, want string) (Session, bool) {
 	if t.ID != want || t.Status == nil || t.Status.Type == nil {
 		return Session{}, false
 	}
-	row := Session{ThreadID: want, Status: constants.SessionUnknown, ActiveFlags: []string{}}
+	row := Session{ThreadID: want, ActiveFlags: []string{}}
 	if t.SessionID != nil {
 		if !safeSessionID(*t.SessionID) {
 			return Session{}, false
@@ -374,18 +434,11 @@ func projectSession(raw []byte, want string) (Session, bool) {
 		}
 		row.CWD = *t.CWD
 	}
-	switch *t.Status.Type {
-	case "idle":
-		row.Status = constants.SessionIdle
-	case "notLoaded":
-		row.Status = constants.SessionNotLoaded
-	case "systemError":
-		row.Status = constants.SessionSystemError
-	case "active":
+	row.Status = sessionStatusOf(*t.Status.Type)
+	if row.Status == constants.SessionActive {
 		if t.Status.Flags == nil {
 			return Session{}, false
 		}
-		row.Status = constants.SessionActive
 		for _, flag := range *t.Status.Flags {
 			var value string
 			switch flag {
@@ -405,6 +458,43 @@ func projectSession(raw []byte, want string) (Session, bool) {
 		slices.Sort(row.ActiveFlags)
 	}
 	return row, true
+}
+
+// projectTurnStatus is the turn check's projection: the thread ID, which must be
+// want, and the status type. The other fields decide nothing there, so an
+// invalid working directory, session ID or active flag does not hide a status.
+func projectTurnStatus(raw []byte, want string) (Session, bool) {
+	var doc struct {
+		Thread *struct {
+			ID     string `json:"id"`
+			Status *struct {
+				Type *string `json:"type"`
+			} `json:"status"`
+		} `json:"thread"`
+	}
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil || doc.Thread == nil {
+		return Session{}, false
+	}
+	t := doc.Thread
+	if t.ID != want || t.Status == nil || t.Status.Type == nil {
+		return Session{}, false
+	}
+	return Session{ThreadID: want, Status: sessionStatusOf(*t.Status.Type), ActiveFlags: []string{}}, true
+}
+
+// sessionStatusOf maps an upstream thread status type to kae's token.
+func sessionStatusOf(kind string) string {
+	switch kind {
+	case "idle":
+		return constants.SessionIdle
+	case "notLoaded":
+		return constants.SessionNotLoaded
+	case "systemError":
+		return constants.SessionSystemError
+	case "active":
+		return constants.SessionActive
+	}
+	return constants.SessionUnknown
 }
 
 // projectTurns keeps status and seconds of at most sessionTurnLimit turns of a

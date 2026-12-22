@@ -513,16 +513,22 @@ the threads returned by the daemon to report no running turn: idle or not
 loaded. A system-error thread counts only when its newest turn, read with a
 metadata-only turn listing, has finished and has a completion time, because an
 error event can arrive during a running turn. An active thread keeps the wait
-going; a status or active flag kae cannot read, or a system-error thread whose
-newest turn is running, missing, unreadable or without a completion time, makes
-the check unavailable. Text mode announces verified
+going, whatever its active flags and even when other threads cannot be read.
+Otherwise a thread status kae cannot read, more than 512 loaded threads, a
+broken connection, or a system-error thread whose newest turn is running,
+missing, unreadable or without a completion time leaves the check unread. Kae
+then repeats the whole check every second and stops with
+`codex_turn_status_unavailable` after 30 seconds without a readable result; it
+does not announce that as waiting for a turn. A server that lacks a needed
+method is not asked again. Text mode announces verified
 active work on stderr and repeats with elapsed time at least 30 seconds apart
 while checks still find active turns. Native displays elapsed time during the
 verified wait and can end it with an interrupt (`codex_turn_wait_canceled`).
 An interrupt stops a switch that Native runs with its progress pipe only until
 the final check before the backup ends. The switch ignores a later interrupt,
 which therefore cannot stop it between the backup and the last write. Under the switch lock kae
-checks the same daemon and its turn status again before creating a backup. If
+checks the same daemon and its turn status again before creating a backup,
+repeating an unread check for up to ten seconds in all. If
 the socket was absent, it must still be absent. Hooks, previews, isolated
 switches and `--no-restart` skip both checks.
 
@@ -532,7 +538,7 @@ The command exits with code `10` and reports `unsafe_refused` in JSON with a rea
 
 - `codex_turn_started` if the final check finds active work.
 - `codex_turn_status_unavailable` if the socket appears or changes, or Kae
-  cannot verify the daemon or its turn status.
+  cannot verify the daemon, or its turn status within the limits above.
 - `codex_turn_wait_timeout` or `codex_turn_wait_canceled` if the wait times out
   or the check is canceled.
 

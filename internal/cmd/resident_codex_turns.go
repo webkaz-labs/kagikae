@@ -16,6 +16,21 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
+// The limits of the Codex turn check (docs/SECURITY.md § Active Codex turns
+// before a shared switch).
+const (
+	codexTurnWaitLimit = 5 * time.Minute
+	// codexTurnUnreadableLimit bounds how long the wait repeats an observation
+	// that could not be read; each verified one starts it again.
+	codexTurnUnreadableLimit = 30 * time.Second
+	codexTurnWaitInterval    = time.Second
+	// codexTurnFinalLimit bounds the whole final check, under the switch lock.
+	codexTurnFinalLimit    = 10 * time.Second
+	codexTurnFinalInterval = 500 * time.Millisecond
+	// codexTurnVersionLimit bounds the management query of either check.
+	codexTurnVersionLimit = 5 * time.Second
+)
+
 type codexTurnPeer struct {
 	spec             adapter.DaemonSpec
 	socket           string
@@ -31,11 +46,7 @@ type codexTurnPeer struct {
 func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTurnPeer, error) {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	limit := app.codexTurnWaitTimeout
-	if limit <= 0 {
-		limit = 5 * time.Minute
-	}
-	ctx, cancel := context.WithTimeout(parent, limit)
+	ctx, cancel := context.WithTimeout(parent, orDefault(app.codexTurnWaitTimeout, codexTurnWaitLimit))
 	defer cancel()
 	if err := codexTurnWaitError(ctx); err != nil {
 		return nil, err
@@ -51,7 +62,7 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 		return nil, codexTurnUnavailable()
 	}
 
-	statusCtx, cancelStatus := context.WithTimeout(ctx, 5*time.Second)
+	statusCtx, cancelStatus := context.WithTimeout(ctx, codexTurnVersionLimit)
 	peer.generation = app.codexTurnDaemonGeneration(statusCtx, peer)
 	cancelStatus()
 	if err := codexTurnWaitError(ctx); err != nil {
@@ -61,23 +72,20 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 		return nil, codexTurnUnavailable()
 	}
 
-	interval := app.codexTurnPollInterval
-	if interval <= 0 {
-		interval = time.Second
-	}
+	interval := orDefault(app.codexTurnPollInterval, codexTurnWaitInterval)
+	unreadable := orDefault(app.codexTurnUnreadableTimeout, codexTurnUnreadableLimit)
 	const noteInterval = 30 * time.Second
 	waiting := false
 	var waitStarted time.Time
 	nextNote := noteInterval
 	for {
-		if !peer.sameSocket(app.euid()) {
-			return nil, codexTurnUnavailable()
-		}
-		active, verified := app.observeCodexTurns(ctx, peer)
+		readCtx, cancelRead := context.WithTimeout(ctx, unreadable)
+		active, verified := app.readCodexTurns(readCtx, peer, interval)
+		cancelRead()
 		if err := codexTurnWaitError(ctx); err != nil {
 			return nil, err
 		}
-		if !verified || !peer.sameSocket(app.euid()) {
+		if !verified {
 			return nil, codexTurnUnavailable()
 		}
 		if !active {
@@ -97,12 +105,36 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 				nextNote = elapsed + noteInterval
 			}
 		}
-		timer := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !pause(ctx, interval) {
 			return nil, codexTurnWaitError(ctx)
-		case <-timer.C:
+		}
+	}
+}
+
+func orDefault(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+// readCodexTurns repeats a whole observation of peer until one is verified or
+// ctx ends; no result carries over to the next. It gives up at once when the
+// socket or the process behind it is not peer's, or the server lacks a method.
+func (app *App) readCodexTurns(ctx context.Context, peer *codexTurnPeer, interval time.Duration) (active, verified bool) {
+	for {
+		if !peer.sameSocket(app.euid()) {
+			return false, false
+		}
+		observed, samePeer := app.observeCodexTurns(ctx, peer)
+		if !samePeer || !peer.sameSocket(app.euid()) {
+			return false, false
+		}
+		if observed.Verified {
+			return observed.Active, true
+		}
+		if observed.Unsupported || !pause(ctx, interval) {
+			return false, false
 		}
 	}
 }
@@ -143,7 +175,10 @@ func (app *App) codexTurnDaemonGeneration(ctx context.Context, peer *codexTurnPe
 	return before
 }
 
-func (app *App) observeCodexTurns(ctx context.Context, peer *codexTurnPeer) (active, verified bool) {
+// observeCodexTurns makes one observation. samePeer is false when a connection
+// reached a process other than peer's; nothing was sent to it.
+func (app *App) observeCodexTurns(ctx context.Context, peer *codexTurnPeer) (observed codex.TurnObservation, samePeer bool) {
+	samePeer = true
 	dial := app.unixDialer()
 	verifiedDial := func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
@@ -152,22 +187,23 @@ func (app *App) observeCodexTurns(ctx context.Context, peer *codexTurnPeer) (act
 		}
 		if runner.CodexAppServerPeerGeneration(address, conn) != peer.generation {
 			_ = conn.Close()
+			samePeer = false
 			return nil, codexTurnUnavailable()
 		}
 		return conn, nil
 	}
-	active, verified, originated := codex.ObserveRunningTurns(ctx, verifiedDial, peer.socket, toolVersion)
-	if originated && !peer.warnedOriginator {
+	observed = codex.ObserveRunningTurns(ctx, verifiedDial, peer.socket, toolVersion)
+	if observed.Originated && !peer.warnedOriginator {
 		warnf("Codex: the turn check set the managed daemon's client name until its next restart.")
 		peer.warnedOriginator = true
 	}
-	return active, verified
+	return observed, samePeer
 }
 
 func (app *App) recheckCodexTurns(parent context.Context, peer *codexTurnPeer) error {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	ctx, cancel := context.WithTimeout(parent, orDefault(app.codexTurnFinalTimeout, codexTurnFinalLimit))
 	defer cancel()
 	if err := codexTurnWaitError(parent); err != nil {
 		return err
@@ -185,23 +221,26 @@ func (app *App) recheckCodexTurns(parent context.Context, peer *codexTurnPeer) e
 		}
 		return nil
 	}
-	generation := app.codexTurnDaemonGeneration(ctx, peer)
+	versionCtx, cancelVersion := context.WithTimeout(ctx, codexTurnVersionLimit)
+	generation := app.codexTurnDaemonGeneration(versionCtx, peer)
+	cancelVersion()
 	if err := codexTurnWaitError(parent); err != nil {
 		return err
 	}
-	if generation != peer.generation || !peer.sameSocket(app.euid()) {
+	if generation != peer.generation {
 		return codexTurnUnavailable()
 	}
-	active, verified := app.observeCodexTurns(ctx, peer)
-	unchanged := peer.sameSocket(app.euid())
+	active, verified := app.readCodexTurns(ctx, peer, orDefault(app.codexTurnPollInterval, codexTurnFinalInterval))
 	if err := codexTurnWaitError(parent); err != nil {
 		return err
 	}
-	if ctx.Err() != nil || !verified || !unchanged {
+	switch {
+	case !verified:
 		return codexTurnUnavailable()
-	}
-	if active {
+	case active:
 		return codexTurnStartedError()
+	case ctx.Err() != nil:
+		return codexTurnUnavailable()
 	}
 	return nil
 }

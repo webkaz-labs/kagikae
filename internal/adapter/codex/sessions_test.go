@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,12 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 		"systemError": `{"type":"systemError"}`,
 		"notLoaded":   `{"type":"notLoaded"}`,
 		"active":      `{"type":"active","activeFlags":[]}`,
+		"new flag":    `{"type":"active","activeFlags":["future"]}`,
+		"bad flags":   `{"type":"active","activeFlags":7}`,
 		"unknown":     `{"type":"future"}`,
+		// Invalid or large metadata beside a readable status.
+		"bad fields": `{"type":"idle"},"cwd":"relative/../path","sessionId":"bad/id"`,
+		"large":      `{"type":"idle"},"preview":"` + strings.Repeat("x", 900<<10) + `"`,
 	}
 	// A system error also marks a turn that is still running, so it counts as
 	// stopped only when the newest turn is reported as finished.
@@ -176,17 +182,51 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 		{"system error with unreadable turns", []string{"systemError"}, "!", false, false},
 		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true},
 		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false},
+		{"active after an unreadable thread", []string{"unknown", "active"}, "", true, true},
+		{"active with a new flag", []string{"new flag"}, "", true, true},
+		{"active with malformed flags", []string{"bad flags"}, "", true, true},
+		{"idle with invalid metadata", []string{"bad fields"}, "", false, true},
+		{"more than two MiB", []string{"large", "large", "large"}, "", false, true},
+		{"more threads than kae sessions lists", slices.Repeat([]string{"idle"}, 33), "", false, true},
+		{"thread limit", slices.Repeat([]string{"idle"}, 512), "", false, true},
+		{"over the thread limit", slices.Repeat([]string{"idle"}, 513), "", false, false},
+		{"active before the thread limit", append([]string{"active"}, slices.Repeat([]string{"idle"}, 512)...), "", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The peer lists 32 threads a page. The check reads 16 pages at most
+			// and nothing after an active thread.
+			const pageSize, pageLimit = 32, 16
 			want := append([]string{}, sessionInitialRequests...)
 			ids := make([]string, len(tc.threads))
-			replies := []string{`{"id":1,"result":{}}`, "", ""}
+			for i := range ids {
+				ids[i] = fmt.Sprintf("thread-%d", i)
+			}
+			listReply := func(id, start int) string {
+				end := min(start+pageSize, len(ids))
+				list, _ := json.Marshal(ids[start:end])
+				next := "null"
+				if end < len(ids) {
+					next = fmt.Sprintf(`"page-%d"`, end)
+				}
+				return fmt.Sprintf(`{"id":%d,"result":{"data":%s,"nextCursor":%s}}`, id, list, next)
+			}
+			replies := []string{`{"id":1,"result":{}}`, "", listReply(2, 0)}
 			id := 3
 			for i, kind := range tc.threads {
-				ids[i] = fmt.Sprintf("thread-%d", i)
+				if i == pageSize*pageLimit {
+					break
+				}
+				if i > 0 && i%pageSize == 0 {
+					want = append(want, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"thread/loaded/list","params":{"limit":32,"cursor":"page-%d"}}`, id, i))
+					replies = append(replies, listReply(id, i))
+					id++
+				}
 				want = append(want, readRequest(id, ids[i]))
 				replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{"id":%q,"status":%s}}}`, id, ids[i], statuses[kind]))
 				id++
+				if strings.HasPrefix(statuses[kind], `{"type":"active"`) {
+					break
+				}
 				if kind != "systemError" {
 					continue
 				}
@@ -198,15 +238,13 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 				}
 				id++
 			}
-			list, _ := json.Marshal(ids)
-			replies[2] = `{"id":2,"result":{"data":` + string(list) + `}}`
-			var active, verified bool
+			var observed TurnObservation
 			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
-				active, verified, _ = ObserveRunningTurns(context.Background(), dial, socket, "test")
+				observed = ObserveRunningTurns(context.Background(), dial, socket, "test")
 				return SessionObservation{}
 			})
-			if active != tc.wantActive || verified != tc.wantVerify {
-				t.Fatalf("active=%v verified=%v, want %v %v", active, verified, tc.wantActive, tc.wantVerify)
+			if observed.Active != tc.wantActive || observed.Verified != tc.wantVerify || observed.Unsupported != (tc.turns == "!") {
+				t.Fatalf("observed %+v, want active=%v verified=%v", observed, tc.wantActive, tc.wantVerify)
 			}
 		})
 	}

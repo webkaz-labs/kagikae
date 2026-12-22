@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,7 +96,6 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		conflicts                   []reloginSettingsConflict // Path is checked apart
 		hidden                      []string                  // must not appear in any output
 		text                        []string                  // lines the text preview prints
-		fix                         func(*testing.T, *App)    // the documented step; the preview must then pass
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
@@ -157,41 +157,13 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		{name: "selected login with private trust outside the current project", selected: true, supported: true, change: func(t *testing.T, app *App) {
 			writeReloginPrivateTrustFixture(t, app, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName))
 		}},
-		{
-			name: "workspace settings that cannot carry are counted, not named", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
-			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "mcp_server"}, {Kind: constants.ReloginConflictPrivateSetting, Item: "workspace_disabled_mcp_servers", Count: 2}}, hidden: []string{"secret-workspace", "secret-server", "other-workspace"},
-			text: []string{"Blocking item: private_setting mcp_server", "Blocking item: private_setting workspace_disabled_mcp_servers (2)", "remove the item from"},
-			change: func(t *testing.T, app *App) {
-				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
-					`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
-			},
-		},
-		{
-			name: "inherited theme changed by the shared source", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
-			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictInherited, Item: "theme"}},
-			text:      []string{"Blocking item: inherited_setting theme", "kae run claude main once"},
-			change: func(t *testing.T, app *App) {
-				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
-				writeFile(t, filepath.Join(store, claudeRunConfigName), `{"theme":"dark"}`)
-				writeFile(t, filepath.Join(store, claudeRunInheritanceName), `{"/theme":["`+claudeRunValueDigest(json.RawMessage(`"dark"`))+`"]}`)
-				writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"theme":"light"}`)
-			},
-			fix: func(t *testing.T, app *App) {
-				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
-				if err := app.inheritClaudeRunSettings(t.Context(), store); err != nil {
-					t.Fatal(err)
-				}
-			},
-		},
-		{
-			name: "inherited theme deleted from the outgoing store", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict,
-			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictRemovedInherited, Item: "theme"}},
-			text:      []string{"Blocking item: removed_inherited_setting theme", "no kae step releases it"},
-			change: func(t *testing.T, app *App) {
-				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
-				writeFile(t, filepath.Join(store, claudeRunInheritanceName), `{"/theme":["-"]}`)
-			},
-		},
+		{name: "selected login with its own workspace settings", selected: true, supported: true, hidden: []string{"secret-workspace", "secret-server", "other-workspace"}, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
+				`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
+		}},
+		{name: "inherited theme deleted from the outgoing store", selected: true, supported: true, change: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunInheritanceName), `{"/theme":["-"]}`)
+		}},
 		{
 			name: "outgoing projects is not an object", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, hidden: []string{`"projects"`},
 			conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName}},
@@ -200,11 +172,11 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"projects":[]}`)
 			},
 		},
-		{name: "first enrollment with private settings", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "theme"}}, hidden: []string{"light"}, change: func(t *testing.T, app *App) {
+		{name: "first enrollment with private settings", supported: true, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"theme":"light"}`)
-		}},
-		{name: "selected login with private settings", selected: true, reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "theme"}}, change: func(t *testing.T, app *App) {
-			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName), `{"theme":"light"}`)
+			if err := os.MkdirAll(app.credStoreDir(constants.ToolClaude, "main"), 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}},
 		{name: "shared source link loop", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
@@ -217,10 +189,6 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			if err := os.Symlink("missing.md", filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 				t.Fatal(err)
 			}
-		}},
-		{name: "explicit private onboarding preference", reason: constants.ReloginReasonClaudeSettingsConflict, conflicts: []reloginSettingsConflict{{Kind: constants.ReloginConflictPrivateSetting, Item: "onboarding"}}, change: func(t *testing.T, app *App) {
-			writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"hasCompletedOnboarding":true}`)
-			writeFile(t, filepath.Join(app.Paths.ClaudeSharedRunDir("main"), claudeRunConfigName), `{"hasCompletedOnboarding":false}`)
 		}},
 		{name: "environment override", selected: true, change: func(_ *testing.T, app *App) {
 			app.Env.LookupEnv = func(key string) (string, bool) { return "", key == "CLAUDE_CONFIG_DIR" }
@@ -263,6 +231,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			if tc.change != nil {
 				tc.change(t, app)
 			}
+			_, storeErr := os.Lstat(shared)
 			// Outside a bound directory the unscoped named form is the
 			// shared-config one, first enrollment included, wherever the
 			// managed relogin can run; elsewhere it keeps the earlier
@@ -336,11 +305,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 					}
 				}
 			}
-			if tc.fix != nil {
-				tc.fix(t, app)
-				preview(t, "", true, nil)
-			}
-			if !tc.selected && tc.exit == constants.ExitOK && tc.reason == "" {
+			if errors.Is(storeErr, os.ErrNotExist) && tc.exit == constants.ExitOK && tc.reason == "" {
 				if _, err := os.Lstat(shared); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("preview created a store: %v", err)
 				}
@@ -401,13 +366,13 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "canceled first login", cancel: true, virgin: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "local settings file without shared counterpart", localLinkOverride: true, reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "private trust outside the current project is carried", trust: true},
-		{name: "cleared local trust cannot be restored implicitly", trustDeclined: true, reason: constants.ReloginReasonClaudeSettingsConflict},
-		{name: "missing private config still protects removed trust", removedTrust: true, reason: constants.ReloginReasonClaudeSettingsConflict},
-		{name: "private preferences require preservation", localSettings: true, reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "cleared local trust stays cleared", trustDeclined: true},
+		{name: "removed trust stays removed without a private config", removedTrust: true},
+		{name: "private preferences are carried", localSettings: true},
 		{name: "two inherited ordinary projects survive renewal", rotate: true, inheritedTrust: true},
 		{name: "revoked shared trust is not copied", rotate: true, inheritedTrust: true, revokedTrust: true},
 		{name: "data alias changes during approval", rotate: true, lateChange: "data alias", reason: constants.ReloginReasonUnavailable},
-		{name: "private preferences appear during approval", rotate: true, lateChange: "private", reason: constants.ReloginReasonClaudeSettingsConflict},
+		{name: "private preferences that appear during approval are carried", rotate: true, lateChange: "private"},
 		{name: "shared source link loops during approval", rotate: true, lateChange: "link", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared source link dangles during approval", rotate: true, lateChange: "dangling", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared config becomes malformed during first approval", virgin: true, lateChange: "source", wantExit: constants.ExitUnsafeRefused},
@@ -1088,6 +1053,20 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 				}
 			}
+			if tc.localSettings || tc.lateChange == "private" {
+				assertClaudeRunFields(t, readFile(t, filepath.Join(home, claudeRunConfigName)), map[string]string{"/theme": `"light"`})
+			}
+			if tc.trustDeclined {
+				assertClaudeRunFields(t, readFile(t, filepath.Join(home, claudeRunConfigName)), map[string]string{
+					claudeRunTrustPointer(claudeRunWorkspaces(t.Context())[0]): "false",
+				})
+			}
+			if tc.removedTrust {
+				journal, err := readClaudeRunInheritance(filepath.Join(home, claudeRunInheritanceName))
+				if pointer := claudeRunTrustPointer("/another-project"); err != nil || !slices.Equal(journal[pointer], []string{claudeRunAbsent}) {
+					t.Fatalf("record of the removed trust = %v, %v", journal[pointer], err)
+				}
+			}
 			if tc.virgin {
 				target, err := app.reloginClaudeSharedTarget(name)
 				if err != nil || target.scope != "" {
@@ -1135,9 +1114,6 @@ func writeReloginPrivateTrustFixture(t *testing.T, app *App, outgoing string) []
 // table above pins the same output against real fixtures.
 func TestReloginConflictRefusalRendersEveryKind(t *testing.T) {
 	conflicts := []reloginSettingsConflict{
-		{Kind: constants.ReloginConflictPrivateSetting, Item: "workspace_trust", Count: 2, Path: "/data/main/.claude.json"},
-		{Kind: constants.ReloginConflictInherited, Item: "theme", Path: "/data/main/.claude.json"},
-		{Kind: constants.ReloginConflictRemovedInherited, Item: "theme", Path: "/data/main/.claude.json"},
 		{Kind: constants.ReloginConflictSharedLink, Item: "settings.json"},
 		{Kind: constants.ReloginConflictSharedSource, Item: "CLAUDE.md"},
 		{Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunInheritanceName, Path: "/data/main/" + claudeRunInheritanceName},
@@ -1149,11 +1125,6 @@ func TestReloginConflictRefusalRendersEveryKind(t *testing.T) {
 		t.Fatalf("text refusal: code %d stdout %q", code, stdout)
 	}
 	for _, want := range []string{
-		"Blocking item: private_setting workspace_trust (2)",
-		"remove the item from /data/main/.claude.json, then retry",
-		"Blocking item: inherited_setting theme",
-		"run kae run claude main once",
-		"no kae step releases it",
 		"Blocking item: shared_link settings.json",
 		"kae run --relink-shared-config claude main",
 		"Repair the shared source CLAUDE.md under the real home",
@@ -1171,27 +1142,129 @@ func TestReloginConflictRefusalRendersEveryKind(t *testing.T) {
 	}
 }
 
-func TestClaudeRunCarriedTrustKeepsWhatTheNewStoreHolds(t *testing.T) {
-	const pointer = "/projects/~1work/hasTrustDialogAccepted"
-	carried := claudeRunCarriedTrust{pointer}
-	for _, tc := range []struct{ name, doc, want string }{
-		{"absent", `{}`, `true`},
-		{"declined in the new store", `{"projects":{"/work":{"hasTrustDialogAccepted":false}}}`, `false`},
-		{"already accepted", `{"projects":{"/work":{"hasTrustDialogAccepted":true}}}`, `true`},
+// A relogin carries what the outgoing store set itself, over what the official login
+// wrote; leaves an inherited value to the shared source; keeps a deletion; and names
+// only the kinds of what it cannot carry (docs/CLI.md § Claude shared-config relogin).
+func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
+	const work, server = "/projects/~1work", "/mcpServers/private-mcp"
+	record := func(pointer, value string) string {
+		return fmt.Sprintf(`%q:[%q]`, pointer, claudeRunValueDigest(json.RawMessage(value)))
+	}
+	const shared = `"theme":"dark","hasCompletedOnboarding":true,"mcpServers":{"private-mcp":{"command":"shared"}}`
+	const accepted = `"projects":{"/work":{"hasTrustDialogAccepted":true}}`
+	const move = "/approvedAccountMoves/login:11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222>login:33333333-3333-3333-3333-333333333333:44444444-4444-4444-4444-444444444444"
+	for _, tc := range []struct {
+		name                         string
+		source, old, records, signed string // signed is what the official login wrote
+		want                         map[string]string
+		deleted                      []string // recorded as deleted in the new store
+		warns                        string   // the kinds a warning names; empty for none
+		stops                        bool
+	}{
+		{
+			name: "own theme, onboarding and MCP server", source: `{` + shared + `}`, signed: `{"theme":"dark"}`,
+			old:  `{"theme":"light","hasCompletedOnboarding":false,"lastOnboardingVersion":"2.1.0","mcpServers":{"private-mcp":{"command":"own"}}}`,
+			want: map[string]string{"/theme": `"light"`, "/hasCompletedOnboarding": "false", "/lastOnboardingVersion": `"2.1.0"`, server + "/command": `"own"`},
+		},
+		{
+			name: "own workspace settings over the login's", source: `{}`, signed: `{"projects":{"/work":{"hasTrustDialogAccepted":false}}}`,
+			old:  `{"projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]}}}`,
+			want: map[string]string{work + "/hasTrustDialogAccepted": "true", work + "/disabledMcpServers": `["a"]`},
+		},
+		{
+			name: "own refusal of trust", source: `{` + accepted + `}`, records: record(work+"/hasTrustDialogAccepted", "true"),
+			old:  `{"projects":{"/work":{"hasTrustDialogAccepted":false}}}`,
+			want: map[string]string{work + "/hasTrustDialogAccepted": "false"},
+		},
+		{
+			name: "deleted inherited values", source: `{` + shared + `,` + accepted + `}`, old: `{}`, signed: `{"theme":"dark"}`,
+			records: record("/theme", `"dark"`) + "," + record(server, `{"command":"shared"}`) + `,"` + work + `/hasTrustDialogAccepted":["-"]`,
+			want:    map[string]string{"/theme": "", server: "", work + "/hasTrustDialogAccepted": "", "/hasCompletedOnboarding": "true"},
+			deleted: []string{"/theme", server, work + "/hasTrustDialogAccepted"},
+		},
+		{
+			name: "trust the shared source withdrew", source: `{}`, old: `{` + accepted + `}`, signed: `{` + accepted + `}`,
+			records: record(work+"/hasTrustDialogAccepted", "true"),
+			want:    map[string]string{work + "/hasTrustDialogAccepted": ""},
+		},
+		{
+			name: "inherited theme changed by the shared source", source: `{"theme":"light"}`, old: `{"theme":"dark"}`, signed: `{"theme":"dark"}`,
+			records: record("/theme", `"dark"`),
+			want:    map[string]string{"/theme": `"light"`},
+		},
+		{
+			name: "unfinished inheritance is not a deletion", source: `{"theme":"light"}`, old: `{}`,
+			records: `"/theme":["-","` + claudeRunValueDigest(json.RawMessage(`"light"`)) + `"]`,
+			want:    map[string]string{"/theme": `"light"`},
+		},
+		{
+			name: "MCP servers in an unknown form", source: `{` + shared + `}`, old: `{"theme":"light","mcpServers":["private-mcp"]}`,
+			records: record(server, `{"command":"shared"}`),
+			want:    map[string]string{"/theme": `"light"`, server: ""}, deleted: []string{server}, warns: "(mcp_server)",
+		},
+		{
+			name: "no place for workspace settings", source: `{}`, signed: `{"projects":{"/work":[]}}`,
+			old:   `{"theme":"light","projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]}}}`,
+			want:  map[string]string{"/theme": `"light"`},
+			warns: "(workspace_disabled_mcp_servers, workspace_trust)",
+		},
+		{
+			name: "changed inherited approval", source: `{"approvedAccountMoves":{"` + strings.TrimPrefix(move, "/approvedAccountMoves/") + `":true}}`,
+			old: `{"approvedAccountMoves":{"` + strings.TrimPrefix(move, "/approvedAccountMoves/") + `":false}}`, records: record(move, "true"),
+			want: map[string]string{move: ""}, deleted: []string{move}, warns: "(account_move_approval)",
+		},
+		{name: "unreadable outgoing config", source: `{}`, old: `{"theme":`, stops: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			next, err := carried.applyTo([]byte(tc.doc))
+			home, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}
-			value, _, err := patch.GetPointer(next, pointer)
-			if err != nil || string(value) != tc.want {
-				t.Fatalf("value = %s, %v; want %s", value, err, tc.want)
+			app := testAppAtHome(home, nil)
+			t.Chdir(t.TempDir())
+			runDir := app.Paths.ClaudeSharedRunDir("main")
+			next := filepath.Join(home, "next")
+			writeFile(t, filepath.Join(home, claudeRunConfigName), tc.source)
+			writeFile(t, filepath.Join(runDir, claudeRunConfigName), tc.old)
+			writeFile(t, filepath.Join(runDir, claudeRunInheritanceName), `{`+tc.records+`}`)
+			signed := tc.signed
+			if signed == "" {
+				signed = "{}"
 			}
-			// A differing value is a loss the relogin reports, not overwrites.
-			losses, err := claudeReloginLostSettings([]byte(`{"projects":{"/work":{"hasTrustDialogAccepted":true}}}`), next, nil, nil, nil)
-			if err != nil || (tc.want == "false") != (len(losses) == 1 && losses[0].Pointer == pointer && !losses[0].Inherited) {
-				t.Fatalf("losses = %+v, %v", losses, err)
+			writeFile(t, filepath.Join(next, claudeRunConfigName), signed)
+			_, _, stderr := captureBoth(t, func() int {
+				err = app.checkClaudeReloginSettings(t.Context(), runDir, "", next)
+				return 0
+			})
+			if tc.stops {
+				if exitOf(err) != constants.ExitUnsafeRefused {
+					t.Fatalf("err = %v, want a refusal", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := readFile(t, filepath.Join(next, claudeRunConfigName))
+			assertClaudeRunFields(t, doc, tc.want)
+			journal, err := readClaudeRunInheritance(filepath.Join(next, claudeRunInheritanceName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, pointer := range tc.deleted {
+				if !slices.Equal(journal[pointer], []string{claudeRunAbsent}) {
+					t.Errorf("record of %s = %v, want a deletion", pointer, journal[pointer])
+				}
+			}
+			if (stderr == "") != (tc.warns == "") || !strings.Contains(stderr, tc.warns) || strings.Contains(stderr, "private-mcp") || strings.Contains(stderr, "/work") {
+				t.Errorf("stderr = %q, want the kinds %q alone", stderr, tc.warns)
+			}
+			// The next exclusive launch keeps what the relogin settled.
+			if err := app.inheritClaudeRunSettings(t.Context(), next); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, filepath.Join(next, claudeRunConfigName)); got != doc {
+				t.Errorf("the next launch changed the carried settings:\n%s\nwant\n%s", got, doc)
 			}
 		})
 	}

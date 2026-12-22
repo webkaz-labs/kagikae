@@ -1,23 +1,20 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"golang.org/x/sys/unix"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
@@ -226,7 +223,7 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 			Kind: constants.ReloginConflictUnreadableConfig, Item: claudeRunConfigName, Path: path,
 		})
 	}
-	carried, err := claudeRunCarryTrust(oldDoc, oldJournal)
+	carried, err := claudeRunCarrySettings(oldDoc, oldJournal)
 	if err != nil {
 		return unreadable(outgoingConfig)
 	}
@@ -245,25 +242,25 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	}
 	// The new store is discarded on failure, so a fault found while changing it
 	// names no path.
-	seeded, err := carried.applyTo(local)
+	seeded, seededJournal, uncopied, err := carried.applyTo(local, journal)
 	if err != nil {
 		return unreadable("")
 	}
-	updated, pending, final, err := mergeClaudeRunSettings(seeded, desired, journal)
+	updated, pending, final, err := mergeClaudeRunSettings(seeded, desired, seededJournal)
 	if err != nil {
 		return unreadable("")
-	}
-	lost, err := claudeReloginLostSettings(oldDoc, updated, oldJournal, final, desired)
-	if err != nil {
-		return unreadable(outgoingConfig)
-	}
-	if len(lost) != 0 {
-		return claudeReloginSettingsConflict(claudeReloginLossConflicts(lost, outgoingConfig)...)
 	}
 	if home == "" {
 		return nil
 	}
-	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+	if err := saveClaudeRunSettings(home, local, updated, journal, pending, final); err != nil {
+		return err
+	}
+	if len(uncopied) > 0 {
+		warnf("kae could not carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them",
+			claudeSharedRunAccount(app.Paths, shared), l10n.List(claudeRunSettingKinds(uncopied)))
+	}
+	return nil
 }
 
 // readClaudeReloginSettings reads a store's configuration and inheritance
@@ -289,71 +286,6 @@ func readClaudeReloginSettings(home string, outgoing bool) ([]byte, claudeRunInh
 		return nil, nil, unreadable(claudeRunInheritanceName)
 	}
 	return local, journal, nil
-}
-
-// claudeReloginLostSettings returns the outgoing settings the new store would
-// not hold. An error means a document could not be read.
-func claudeReloginLostSettings(oldDoc, nextDoc []byte, oldJournal, nextJournal claudeRunInheritance, desired map[string]json.RawMessage) ([]claudeReloginLoss, error) {
-	before, err := patch.ParseJSONPointerDocument(oldDoc)
-	if err != nil {
-		return nil, err
-	}
-	after, err := patch.ParseJSONPointerDocument(nextDoc)
-	if err != nil {
-		return nil, err
-	}
-	var old struct {
-		MCPServers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(oldDoc, &old); err != nil {
-		return nil, err
-	}
-	workspaces, err := claudeRunDocWorkspaces(oldDoc)
-	if err != nil {
-		return nil, err
-	}
-	pointers := map[string]struct{}{
-		"/hasCompletedOnboarding": {},
-		"/lastOnboardingVersion":  {},
-		"/theme":                  {},
-	}
-	for name := range old.MCPServers {
-		if name != "" {
-			pointers["/mcpServers/"+claudeRunPointerEscape.Replace(name)] = struct{}{}
-		}
-	}
-	for _, workspace := range workspaces {
-		prefix := "/projects/" + claudeRunPointerEscape.Replace(workspace)
-		pointers[prefix+"/disabledMcpServers"] = struct{}{}
-		pointers[claudeRunTrustPointer(workspace)] = struct{}{}
-	}
-	for pointer := range oldJournal {
-		pointers[pointer] = struct{}{}
-	}
-	var lost []claudeReloginLoss
-	for _, pointer := range slices.Sorted(maps.Keys(pointers)) {
-		value, exists, err := before.Get(pointer)
-		next, retained, nextErr := after.Get(pointer)
-		inherited := exists && slices.Contains(oldJournal[pointer], claudeRunValueDigest(value))
-		if err != nil {
-			return nil, err
-		}
-		if nextErr != nil {
-			return nil, nextErr
-		}
-		if !exists && len(oldJournal[pointer]) != 0 {
-			lost = append(lost, claudeReloginLoss{Pointer: pointer, Inherited: true, Removed: true})
-			continue
-		}
-		// A previously inherited acceptance can be withdrawn by the shared source.
-		if inherited && string(value) == "true" && strings.HasPrefix(pointer, "/projects/") && !retained && desired[pointer] == nil {
-			continue
-		}
-		if exists && (!bytes.Equal(value, next) || inherited != slices.Contains(nextJournal[pointer], claudeRunValueDigest(next))) {
-			lost = append(lost, claudeReloginLoss{Pointer: pointer, Inherited: inherited})
-		}
-	}
-	return lost, nil
 }
 
 // Publish relative to the verified directory, after rechecking its binding.

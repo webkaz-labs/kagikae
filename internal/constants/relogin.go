@@ -200,7 +200,9 @@ const (
 	ClaudeOrdinaryReloginWithGeneration    = "3"
 )
 
-// ReloginConflictKind is the kind of a Claude relogin settings conflict.
+// ReloginConflictKind is the kind of a Claude relogin settings conflict. kae carries
+// settings into the new store and no longer reports private_setting,
+// inherited_setting and removed_inherited_setting; schema kae-1 keeps the tokens.
 type ReloginConflictKind string
 
 const (

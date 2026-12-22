@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"io"
-	"maps"
 	"slices"
 	"strings"
 
@@ -22,45 +21,7 @@ type reloginSettingsConflict struct {
 	Path  string                        `json:"path,omitempty"`
 }
 
-// claudeReloginLoss is an outgoing setting the new store would not hold.
-// Inherited marks a value kae inherited (an inheritance record covers it);
-// Removed marks one the outgoing store deleted after that.
-type claudeReloginLoss struct {
-	Pointer            string
-	Inherited, Removed bool
-}
-
-// claudeReloginLossConflicts groups losses by kind and setting class.
-func claudeReloginLossConflicts(losses []claudeReloginLoss, configPath string) []reloginSettingsConflict {
-	type key struct {
-		kind constants.ReloginConflictKind
-		item string
-	}
-	counts := make(map[key]int)
-	for _, loss := range losses {
-		kind := constants.ReloginConflictPrivateSetting
-		switch {
-		case loss.Removed:
-			kind = constants.ReloginConflictRemovedInherited
-		case loss.Inherited:
-			kind = constants.ReloginConflictInherited
-		}
-		counts[key{kind, claudeReloginSettingClass(loss.Pointer)}]++
-	}
-	keys := slices.SortedFunc(maps.Keys(counts), func(a, b key) int {
-		return strings.Compare(string(a.kind)+" "+a.item, string(b.kind)+" "+b.item)
-	})
-	conflicts := make([]reloginSettingsConflict, 0, len(keys))
-	for _, k := range keys {
-		conflict := reloginSettingsConflict{Kind: k.kind, Item: k.item, Path: configPath}
-		if counts[k] > 1 {
-			conflict.Count = counts[k]
-		}
-		conflicts = append(conflicts, conflict)
-	}
-	return conflicts
-}
-
+// claudeReloginSettingClass names the class of an inherited or carried setting.
 func claudeReloginSettingClass(pointer string) string {
 	switch {
 	case pointer == "/theme":
@@ -95,12 +56,6 @@ func printReloginConflictHints(w io.Writer, account string, conflicts []reloginS
 			step = l10n.Sprintf("Back up the local change and relink it with: kae run --relink-shared-config claude %s", account)
 		case constants.ReloginConflictSharedSource:
 			step = l10n.Sprintf("Repair the shared source %s under the real home, then retry", c.Item)
-		case constants.ReloginConflictPrivateSetting:
-			step = l10n.Sprintf("The new store would not hold it; remove the item from %s, then retry", c.Path)
-		case constants.ReloginConflictInherited:
-			step = l10n.Sprintf("The shared source changed it; run kae run claude %s once so the previous store takes the shared value, then retry", account)
-		case constants.ReloginConflictRemovedInherited:
-			step = l10n.Sprintf("A setting kae inherited was deleted from the previous store; no kae step releases it, so the previous login stays selected")
 		case constants.ReloginConflictUnreadableConfig:
 			if c.Path != "" {
 				step = l10n.Sprintf("Repair %s so that kae can read it, then retry", c.Path)

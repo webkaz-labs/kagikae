@@ -497,6 +497,13 @@ lock (held for the entire child run) -> backup (reason "run") -> apply
 -> restore the backup -> prune -> unlock
 ```
 
+From the backup to the end of the restore `runner.SignalHold` keeps SIGINT, SIGTERM,
+SIGHUP and a write to a closed output from ending kae, when the run has something to
+put back. `runner.RunInteractive` passes on to the child what the terminal did not
+send it, or does not start it. The programs kae itself runs in that time (`security`)
+get process groups of their own, so a Ctrl-C does not end the one that writes the
+login back. What the user sees is in [CLI.md](CLI.md) § kae run Semantics.
+
 The re-resolution step is not bookkeeping: a child can move the credential to the
 tool's *other* store (codex under `cli_auth_credentials_store = "auto"` creates its
 keychain item and deletes `auth.json` on its first save), and every read or write

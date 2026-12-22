@@ -209,3 +209,19 @@ func TestUseCodexKeepsTheTargetsLaterLiveLogin(t *testing.T) {
 		})
 	}
 }
+
+// kae records side as active while main's own login is live: the run put main there for
+// its child alone, so the recorded login comes back.
+func TestRunSharedCodexRestoresUnderAnotherSelection(t *testing.T) {
+	app := laterLoginApp(t, "side")
+	writeFile(t, codexAuthFile(app), loginOf(app, "main", "old", time.Hour))
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		writeFile(t, codexAuthFile(app), loginOf(app, "main", "new", 2*time.Hour))
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", []string{"codex"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	wantLogins(t, app, "rt-main-old", "rt-main-new", "rt-side-old")
+}

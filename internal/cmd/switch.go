@@ -376,7 +376,6 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	if turns != nil {
 		// The restart a switch owes was planned against the daemon the wait ended on.
 		replan := func(ctx context.Context) {
-			ctx = keychain.WithReadCache(ctx)
 			for i, plan := range plans {
 				if plan.Tool == constants.ToolCodex {
 					app.replanResidentDaemon(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)

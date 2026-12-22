@@ -156,7 +156,7 @@ type daemonPlan struct {
 	op      residentOp
 	probe   daemonProbe
 	changes bool // whether the command changes the tool's account
-	outcome string
+	entry   residentEntry
 	owed    bool // whether a restart is owed
 }
 
@@ -193,18 +193,18 @@ func (app *App) planDaemon(ctx context.Context, tool string, target, previous cr
 		plan.probe.observed = app.residentSocket(plan.spec)
 	}
 	plan.changes = accountChanges(ctx, holder, readOnce(previous), target, mode.compareCodexUser)
-	plan.outcome, plan.owed = daemonOutcomeBefore(plan.probe.observed, plan.changes, mode)
+	outcome, owed := daemonOutcomeBefore(plan.probe.observed, plan.changes, mode)
+	plan.entry, plan.owed = residentEntry{Kind: constants.ResidentKindDaemon, Observed: plan.probe.observed, Outcome: outcome}, owed
 	return plan, true
 }
 
 // record puts the daemon's entry first in slot's residents, which must be complete
 // because the restart owed points into them.
 func (p daemonPlan) record(slot *residentSlot) {
-	entry := &slot.Residents[0]
-	*entry = residentEntry{Kind: constants.ResidentKindDaemon, Observed: p.probe.observed, Outcome: p.outcome}
+	slot.Residents[0] = p.entry
 	slot.restart = nil
 	if p.owed {
-		slot.restart = &pendingRestart{entry: entry, op: p.op, holder: p.holder, spec: p.spec}
+		slot.restart = &pendingRestart{entry: &slot.Residents[0], op: p.op, holder: p.holder, spec: p.spec}
 	}
 }
 
@@ -248,8 +248,7 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 		return
 	}
 	holder, spec, observed := plan.holder, plan.spec, plan.probe.observed
-	// The daemon's entry is first; record fills it.
-	residents := []residentEntry{{}}
+	residents := []residentEntry{plan.entry}
 	// The desktop apps matter only to a command that changes the account: one
 	// that does not leaves them on the account they hold, so they are not asked
 	// about and get no entry.

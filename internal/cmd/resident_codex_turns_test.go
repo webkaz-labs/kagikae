@@ -234,6 +234,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 				t.Skip("requires Unix peer PID support")
 			}
 			f := newResidentFixture(t)
+			f.app.codexTurnPollInterval = time.Nanosecond
 			late := strings.HasPrefix(test.name, "late ")
 			var scans atomic.Int32
 			ctx, cancel := context.WithCancel(context.Background())
@@ -243,10 +244,6 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			}
 			if test.unreadableFor > 0 {
 				f.app.codexTurnUnreadableTimeout = test.unreadableFor
-				f.app.codexTurnPollInterval = time.Nanosecond
-			}
-			if test.repeats || test.unknownOwner || test.lateStatusFailure || test.otherProcess {
-				f.app.codexTurnPollInterval = time.Nanosecond
 			}
 			if test.lateDeadline || test.repeats {
 				f.app.codexTurnFinalTimeout = 500 * time.Millisecond

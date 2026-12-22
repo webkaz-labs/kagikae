@@ -82,7 +82,8 @@ type claudeRecapture struct {
 }
 
 // claudeRecaptureRemedy is the login that saves claude/account again with its
-// identity, for a capture that records none, as the report's fields and as the
+// identity, for a capture that records none or a login whose credential and
+// identity record name different accounts, as the report's fields and as the
 // clause that names it. The managed relogin compares with that identity and would
 // stop too, so unlike accountLoginRemedy it is never named. Under a managed login
 // reference kae add captures and puts the previous login back, but refuses the

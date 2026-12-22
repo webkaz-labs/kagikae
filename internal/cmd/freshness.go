@@ -825,7 +825,9 @@ func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 // says whether plan.Account is the tool's active account. Both `kae add` forms ask
 // it under the tool lock, before captureSnapshot.
 //
-// It asks the switch-away recapture's questions, through the same guards:
+// It first refuses a claude login whose credential and identity record name
+// different accounts (liveClaudeRecordOfAnother), then asks the switch-away
+// recapture's questions, through the same guards:
 //   - **another login**: recordedIdentityDiffers for an identity record beside the
 //     credential, liveOwnerDiffers for the owner the credential names. An account
 //     never captured, a recorded identity that is absent or not a record and an
@@ -852,8 +854,8 @@ func (app *App) captureIntoExistingRefusal(ctx context.Context, be secret.Backen
 }
 
 // captureValuesRefusal is captureIntoExistingRefusal for values already read.
-// ownerCheckedAgainstProfile skips liveOwnerDiffers. The named global claude
-// re-login sets it only when claudeReloginProfile confirmed the credential's owner
+// ownerCheckedAgainstProfile skips liveClaudeRecordOfAnother, liveOwnerDiffers and
+// recordedElsewhereDiffers. The named global claude re-login sets it only when claudeReloginProfile confirmed the credential's owner
 // against the registered profile; that confirmation may replace a saved credential
 // that names another account (docs/CLI.md § Named Claude relogin).
 func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, plan toolPlan, active bool,

@@ -324,6 +324,15 @@ matches.
   § Harvesting before a write or a delete), and the snapshot stays the copy that
   recovery restores.
 
+  **Codex says when only its runs hold the newer login.** `kae run codex <account>`
+  renews a login of its own (§ Codex shared-config relogin), and nothing copies it back.
+  When a codex switch applies a snapshot whose access token has expired, or has reached the
+  time at which login maintenance would renew it, and the account's shared-config login is
+  the later one of the same owner ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering
+  two copies of one credential), the switch adds a warning that names `kae relogin codex`,
+  the re-login of the now active account. It copies neither login and still exits `0`. With
+  time left on the snapshot, and when kae cannot compare the two, it says nothing.
+
   **Codex refuses a login that holds more than one.** A codex login whose `auth.json`
   (or keychain item) carries `other_sessions`, the second saved login of codex's
   `chatgpt_account_switching` feature, is not one account's login, and a whole-file
@@ -8326,6 +8335,14 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   frames and comparing them would warn on every bound directory whose binding is
   not also the global selection, which is the normal case. (kae does write the
   identity there; that frame is a separate check, below.)
+
+  **Codex has no such artifact**: its credential names its owner. For it the check
+  compares the live login of the active account with the snapshot through
+  `CompareOwner` ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution) and reports only
+  another owner, under the same skips. An owner kae cannot read on either side is silent.
+  The message names `kae use codex <account>`, whose backup keeps the other login, and
+  `kae add --no-login codex <account>` to register it. `kae status` adds the same message
+  to the `warnings` of the codex row.
 
   **The bound-directory frame** of the same code, reported unfiltered with the rest
   of the bound-directory checks: a bound directory whose *own store* holds an

@@ -327,7 +327,8 @@ records contain no prompts, credentials, environment values or socket paths.
   transmitted. Neither value reaches the output: an identity is PII (an email
   address), so a finding names only the tool, the account, and the artifact or the
   bound directory it is about. The check has two frames and both obey that rule:
-  the active account's live state, and a bound directory's own store.
+  the active account's live state, and a bound directory's own store. For codex it
+  compares the owner the two credentials name, and `kae status` shows that finding too.
 - The `resident_drift` doctor check is a **local probe** of codex's managed daemon
   under the rules of § Resident processes: under `--yes` only, it connects to the
   daemon's Unix socket, and by default it

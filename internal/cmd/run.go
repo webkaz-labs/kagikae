@@ -1013,25 +1013,30 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 	// A claude child in its login's directory takes the leases of a shared-config
 	// launch, whose isolation lifecycle reader comes before the tool locks in the
 	// global order (docs/ARCHITECTURE.md § Locking).
+	var lifecycle []string
 	if claudeReference && private {
-		lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
-		if err != nil {
-			return 0, err
-		}
-		defer releaseLocks(lifecycle)
+		lifecycle = append(lifecycle, constants.ToolClaude)
 	}
 	// The lock is held for the entire child run: shared mode mutates the live
 	// credential store, so a concurrent switch would corrupt the restore.
-	locks, err := app.acquireLocks(tools)
+	stopWaiting := app.waitForLocks()
+	defer stopWaiting()
+	locks, _, err := app.acquireLocksWaiting(ctx, tools, lifecycle...)
 	if err != nil {
 		return 0, err
 	}
 	defer releaseLocks(locks)
-
-	st, err := app.loadState()
+	// Another process may have changed the accounts before the locks were held.
+	if plans, err = app.loadPlansWithSnapshots(ctx, targets); err != nil {
+		return 0, err
+	}
+	st, err := app.loadStateBeforeWrites()
 	if err != nil {
 		return 0, err
 	}
+	// Nothing from here on may wait: a signal does not end kae while it has something
+	// to put back.
+	stopWaiting()
 	// On macOS a claude child runs on the account's managed login, held under its lease
 	// for the child run, and the claude plan keeps only the identity artifacts the
 	// backup holds.

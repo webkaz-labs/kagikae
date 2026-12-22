@@ -122,6 +122,7 @@ func parseRollbackFlags(flags []string) (opts commonOpts, toID string, ok bool) 
 }
 
 func runRollback(ctx context.Context, app *App, opts commonOpts, toID string) int {
+	defer app.waitForLocks()()
 	report, err := buildRollback(ctx, app, opts, toID)
 	if err != nil {
 		return finish(opts, err)
@@ -167,29 +168,11 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// copy. Hide the kae-managed isolation env first, as use/add already do.
 	// applyGlobalScope, not pinnedGlobalScope: rollback keeps its output unchanged.
 	app.applyGlobalScope()
-	var meta backup.Meta
-	if toID == "" {
-		latest, found, err := latestRestorable(app.Paths.BackupsDir())
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, errf(constants.ExitNotFound,
-				"no backup kae can roll back to (a %s backup is a preserved copy, not an undo target); "+
-					"run: kae backup list, then kae rollback --to <id>", constants.BackupReasonRunUnattributable)
-		}
-		meta = latest
-	} else {
-		loaded, err := backup.Get(app.Paths.BackupsDir(), toID)
-		if os.IsNotExist(err) {
-			return nil, errf(constants.ExitNotFound, "backup %q not found; run: kae backup list", toID)
-		}
-		if err != nil {
-			return nil, err
-		}
-		meta = loaded
+	target, err := app.rollbackTarget(toID)
+	if err != nil {
+		return nil, err
 	}
-	meta, err := app.backupWithoutRefused(meta)
+	meta, err := app.backupWithoutRefused(target)
 	if err != nil {
 		return nil, err
 	}
@@ -242,11 +225,22 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 		return report, nil
 	}
 
-	locks, err := app.acquireLocks(meta.Tools)
+	locks, waited, err := app.acquireLocksWaiting(ctx, meta.Tools)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseLocks(locks)
+	if waited {
+		// The process that held the lock may have made a newer backup, which a bare
+		// rollback would undo, or pruned this one.
+		now, err := app.rollbackTarget(toID)
+		if err != nil {
+			return nil, err
+		}
+		if now.ID != target.ID {
+			return nil, errf(constants.ExitLockBusy, "another kae process made backup %s while this rollback waited, so nothing was rolled back; to undo that newer change, run: kae rollback; to go back to the earlier state, run: kae rollback --to %s", now.ID, target.ID)
+		}
+	}
 
 	// The pre-rollback backup and the superseded-credential warning read the same live
 	// credential and identity, which on darwin is a `security` subprocess each. The cache
@@ -256,7 +250,7 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// they touch — the same idiom as the switch (docs/ARCHITECTURE.md § Caching).
 	ctx = keychain.WithReadCache(ctx)
 
-	st, err := app.loadState()
+	st, err := app.loadStateBeforeWrites()
 	if err != nil {
 		return nil, err
 	}
@@ -350,6 +344,27 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	}
 	app.pruneBackups(ctx, be)
 	return report, nil
+}
+
+// rollbackTarget is the backup toID names, or the one a bare rollback undoes.
+func (app *App) rollbackTarget(toID string) (backup.Meta, error) {
+	if toID == "" {
+		latest, found, err := latestRestorable(app.Paths.BackupsDir())
+		if err != nil {
+			return backup.Meta{}, err
+		}
+		if !found {
+			return backup.Meta{}, errf(constants.ExitNotFound,
+				"no backup kae can roll back to (a %s backup is a preserved copy, not an undo target); "+
+					"run: kae backup list, then kae rollback --to <id>", constants.BackupReasonRunUnattributable)
+		}
+		return latest, nil
+	}
+	loaded, err := backup.Get(app.Paths.BackupsDir(), toID)
+	if os.IsNotExist(err) {
+		return backup.Meta{}, errf(constants.ExitNotFound, "backup %q not found; run: kae backup list", toID)
+	}
+	return loaded, err
 }
 
 // latestRestorable is the newest backup a bare `kae rollback` may target: the newest one

@@ -135,6 +135,7 @@ func runSwitch(ctx context.Context, app *App, opts commonOpts, target, name stri
 		}
 	}
 	opts.CheckConversations = true
+	defer app.waitForLocks()()
 	report, err := buildSwitch(ctx, app, opts, target, name)
 	if err != nil {
 		return finish(opts, err)
@@ -227,23 +228,18 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// account-agnostic keychain service: Detect, the backup, and the switch-away
 	// recapture all read it, so without a cache the recapture would multiply the
 	// keychain invocations (and auth prompts). Writes below invalidate the
-	// entry. The final Codex turn check starts it anew: a daemon can refresh its
-	// login meanwhile.
+	// entry. Both caches start anew under the locks, and this one again after the
+	// final Codex turn check: a daemon can refresh its login meanwhile.
 	ctx = keychain.WithReadCache(ctx)
 	// Coalesce kae's own secret-store reads too: each target snapshot payload is
 	// read for the stale warning (accountFreshness), the transaction preflight,
 	// and applySnapshot. secret.Cached + this cache collapse them to one backend
 	// hit. Like the keychain cache, it never spans a child run.
 	ctx = secret.WithReadCache(ctx)
-	// Plans include each captured snapshot; uncaptured targets fail before
-	// anything is written.
-	plans, err := app.loadPlansWithSnapshots(ctx, targets)
+	// Before anything is locked or written, so a target that cannot be applied fails
+	// here; planned again under the locks.
+	plans, applied, err := app.planSwitch(ctx, targets)
 	if err != nil {
-		return nil, err
-	}
-	// A claude plan applies by reference; one that cannot fails before anything is
-	// locked or written.
-	if err := app.planClaudeReferences(ctx, plans); err != nil {
 		return nil, err
 	}
 
@@ -269,32 +265,13 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// snapshot; a dry-run, which runs neither, computes it here.
 	snapFresh := make([]switchFreshness, len(plans))
 	active := app.activeAccounts()
-	// applied is what each plan writes, backs up and needs from its snapshot: a
-	// reference plan only its identity artifacts.
-	applied := make([]toolPlan, len(plans))
 	for i, plan := range plans {
-		applied[i] = referenceApplyPlan(plan)
-	}
-	for i, plan := range plans {
-		res := switchResult{
-			Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
-			Applied: !opts.DryRun, Actions: app.actionsOf(applied[i].Specs),
-			Warnings: plan.Warnings,
-		}
-		if plan.Reference != "" {
-			res.Actions = append(res.Actions, app.claudeReferenceAction())
-		}
-		res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
-		if plan.Tool == constants.ToolClaude {
-			res.AccountChoice = choice
-			res.Warnings = append(res.Warnings, choice.warnings()...)
-		}
 		// A reference plan does not apply its snapshot, so the snapshot's freshness
 		// says nothing about what goes live.
 		if opts.DryRun && beErr == nil && plan.Reference == "" {
 			snapFresh[i] = app.switchFreshnessOf(ctx, be, plan.Meta, isActive(active, plan.Meta))
 		}
-		report.Results = append(report.Results, res)
+		report.Results = append(report.Results, app.plannedSwitchResult(plan, applied[i], opts, choice))
 	}
 	if opts.DryRun {
 		// A dry-run validates the snapshot whenever the backend is available: it
@@ -336,11 +313,27 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	for i, plan := range plans {
 		tools[i] = plan.Tool
 	}
-	locks, err := app.acquireLocks(tools)
+	locks, waited, err := app.acquireLocksWaiting(ctx, tools)
 	if err != nil {
 		return nil, err
 	}
 	defer releaseLocks(locks)
+	// Another process may have changed any of what was read before the locks.
+	ctx = secret.WithReadCache(keychain.WithReadCache(ctx))
+	if waited {
+		// The account that is live too, so the conversations a switch may stop.
+		if choice, err = app.checkClaudeAccountChoice(ctx, opts, targets, false); err != nil {
+			return nil, err
+		}
+	}
+	if plans, applied, err = app.planSwitch(ctx, targets); err != nil {
+		return nil, err
+	}
+	for i, plan := range plans {
+		residents := report.Results[i].residentSlot
+		report.Results[i] = app.plannedSwitchResult(plan, applied[i], opts, choice)
+		report.Results[i].residentSlot = residents
+	}
 	releaseLeases, err := app.adoptClaudeReferences(ctx, plans)
 	if err != nil {
 		return nil, err
@@ -364,7 +357,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 
-	st, err := app.loadState()
+	st, err := app.loadStateBeforeWrites()
 	if err != nil {
 		return nil, err
 	}
@@ -452,6 +445,42 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	adoptionAfterApply(report.Results, adoption)
 	app.pruneBackups(ctx, be)
 	return report, nil
+}
+
+// planSwitch plans targets with their captured snapshots: plans as the switch records
+// and reports them, a claude plan with its reference, and applied as what each plan
+// writes, backs up and needs from its snapshot, a reference plan only its identity
+// artifacts.
+func (app *App) planSwitch(ctx context.Context, targets []runTarget) (plans, applied []toolPlan, err error) {
+	if plans, err = app.loadPlansWithSnapshots(ctx, targets); err != nil {
+		return nil, nil, err
+	}
+	if err := app.planClaudeReferences(ctx, plans); err != nil {
+		return nil, nil, err
+	}
+	applied = make([]toolPlan, len(plans))
+	for i, plan := range plans {
+		applied[i] = referenceApplyPlan(plan)
+	}
+	return plans, applied, nil
+}
+
+// plannedSwitchResult is the report's row of plan before the switch adds to it.
+func (app *App) plannedSwitchResult(plan, applied toolPlan, opts commonOpts, choice *claudeAccountChoice) switchResult {
+	res := switchResult{
+		Tool: plan.Tool, Account: plan.Account, Driver: plan.Driver,
+		Applied: !opts.DryRun, Actions: app.actionsOf(applied.Specs),
+		Warnings: plan.Warnings,
+	}
+	if plan.Reference != "" {
+		res.Actions = append(res.Actions, app.claudeReferenceAction())
+	}
+	res.Warnings = append(res.Warnings, app.claudePlaintextSwitchWarnings(plan.Tool, plan.Account)...)
+	if plan.Tool == constants.ToolClaude {
+		res.AccountChoice = choice
+		res.Warnings = append(res.Warnings, choice.warnings()...)
+	}
+	return res
 }
 
 // switchPreconditionKey carries a check a caller of buildSwitch needs to hold

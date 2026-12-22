@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -58,7 +59,8 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 	for _, tc := range []struct {
 		name, terminal string
 		// moment is when the launcher signals itself: "early" just before the child
-		// starts, "late" as it has ended. The test signals it otherwise.
+		// starts, "late" as it has ended. The test signals it otherwise, with "wait"
+		// while it waits for a busy lock.
 		moment string
 		// child is what the child does: "stay" until SIGTERM, "apart" the same in a
 		// process group of its own, "end" on any signal,
@@ -81,6 +83,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		{name: "ignored hangup", child: "end", nohup: true, send: []string{"hangup", "terminated"}, want: []string{"terminated"}, exit: childExit},
 		{name: "before the child", moment: "early", child: "exit", exit: 128 + int(syscall.SIGINT)},
 		{name: "after the child", moment: "late", child: "exit", exit: childExit},
+		{name: "waiting for a lock", moment: "wait", child: "exit", send: []string{"interrupt"}, exit: -1},
 		{name: "Ctrl-C", terminal: leader, child: "stay", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},
 		{name: "Ctrl-C with the child in its own group", terminal: leader, child: "apart", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: childExit},
 		{name: "terminal closed with the child in its own group", terminal: job, child: "apart", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
@@ -152,7 +155,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = syscall.Kill(kae, syscall.SIGKILL) })
 			var saw []string
-			if tc.moment == "" {
+			if tc.moment == "" || tc.moment == "wait" {
 				if line := next(); line != "ready" {
 					t.Fatalf("the child did not start: %q", line)
 				}
@@ -179,6 +182,9 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 				saw = append(saw, line)
 			}
 			_ = cmd.Wait()
+			if status := cmd.ProcessState.Sys().(syscall.WaitStatus); tc.moment == "wait" && (!status.Signaled() || status.Signal() != syscall.SIGINT) {
+				t.Errorf("kae ended with %v, want the interrupt", cmd.ProcessState)
+			}
 			if !slices.Equal(saw, tc.want) {
 				t.Errorf("the child saw %q, want %q", saw, tc.want)
 			}
@@ -238,6 +244,15 @@ func runSignalsLauncher(t *testing.T, moment, child string) int {
 	}
 	reports := os.NewFile(3, "reports")
 	defer runtime.KeepAlive(reports) // open until kae is done, for the test to see its end
+	if moment == "wait" {
+		if _, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex); err != nil {
+			t.Fatal(err)
+		}
+		app.sleepForTest = func(time.Duration) {
+			fmt.Fprintln(reports, "ready")
+			time.Sleep(runSignalsHang)
+		}
+	}
 	fmt.Fprintln(reports, os.Getpid())
 	return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main",
 		[]string{os.Args[0], "-test.run=^TestRunSharedRestoresAfterASignal$", "--", "child", child, codexAuthFile(app)})

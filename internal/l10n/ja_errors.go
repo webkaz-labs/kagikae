@@ -661,6 +661,7 @@ var jaErrors = map[string]string{
 	"the %s login flow left this directory's credential unchanged, so there is nothing to capture back":                                                           "%s のログイン手順でこのディレクトリの認証情報が変わらなかったため、取り込み直すものはありません",
 	"could not verify a relogin candidate":                                     "再ログインの候補を確認できませんでした",
 	"relogin cancelled":                                                        "再ログインをキャンセルしました",
+	"kae was interrupted before %s started, so it did not run":                 "%s を起動する前に中断されたため、起動しませんでした",
 	"could not verify the selected relogin account":                            "選んだ再ログイン先を確認できませんでした",
 	"this directory binds %s; name the one to log in; run: kae relogin <tool>": "このディレクトリは %s を固定しています。再ログイン: kae relogin <tool>（ツールを指定します）",
 	"this directory does not bind %s; it binds %s; to log in the active global %s account again, run kae relogin %s outside a bound directory": "このディレクトリは %s を固定していません（固定しているツール: %s）。再ログイン（グローバルで有効な %s のアカウント）: kae relogin %s（固定したディレクトリの外で実行します）",

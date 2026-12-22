@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+// Under a signal hold the programs kae runs for itself are out of the terminal's
+// foreground group, so a Ctrl-C there does not end them.
+func TestSignalHoldPutsOwnProgramsInTheirOwnGroup(t *testing.T) {
+	hold := HoldSignals()
+	defer hold.Release()
+	ctx := WithSignalHold(t.Context(), hold)
+	// Signal 0 finds the group only when the shell leads one.
+	req := Command(SystemDir, "/bin/sh", "-c", "kill -0 -$$ && echo leads")
+	proc := ProcLocal{}.Run(ctx, ProcCommand(req.Dir, req.Name, req.Args...))
+	for name, out := range map[string]string{"Local": Local{}.Run(ctx, req).Stdout, "ProcLocal": proc.Stdout} {
+		if out != "leads\n" {
+			t.Errorf("%s: the program is not in a process group of its own", name)
+		}
+	}
+}
+
 // With WithProcessGroup, a run that outlives its context ends together with the
 // programs it started, also one that holds its output open.
 func TestLocalRunEndsTheProcessGroup(t *testing.T) {

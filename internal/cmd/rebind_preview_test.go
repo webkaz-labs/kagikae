@@ -131,7 +131,7 @@ GH_TOKEN = ""
 			},
 			{
 				name: "missing capture", argv: []string{"pin", "--dry-run", "--json", "claude", "beta"}, exit: constants.ExitNotFound,
-				message: "is not captured",
+				message: "is not registered",
 			},
 			{
 				name: "directory reference", argv: []string{"pin", "--dry-run", "--json", "claude", ".."}, exit: constants.ExitUsage,

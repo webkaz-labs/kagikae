@@ -496,7 +496,7 @@ func (app *App) snapshotCredentialMetadata(tool, accountName, artName string) (a
 		return account.Account{}, account.Artifact{}, err
 	}
 	if !found {
-		return account.Account{}, account.Artifact{}, errUncapturedWithRemedy(tool, accountName)
+		return account.Account{}, account.Artifact{}, app.errNoSnapshot(tool, accountName)
 	}
 	metaArt, ok := acc.Artifacts[artName]
 	if !ok || !metaArt.Present {

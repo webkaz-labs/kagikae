@@ -306,7 +306,7 @@ func (app *App) readCodexAppOpening(ctx context.Context, name string) (codexAppO
 	}
 	// A case-insensitive volume finds main under Main too.
 	if !found || capture.Name != name {
-		return codexAppOpening{}, errUncapturedWithRemedy(constants.ToolCodex, name)
+		return codexAppOpening{}, app.errNoSnapshot(constants.ToolCodex, name)
 	}
 	var opening codexAppOpening
 	if opening.source, err = app.codexAppLoginSource(ctx, name); err != nil {

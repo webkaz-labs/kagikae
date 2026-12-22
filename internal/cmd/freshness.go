@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"os"
 	"sync"
 	"time"
 
@@ -1043,11 +1044,31 @@ func verifiedCaptureRemedy(tool, accountName string) message {
 	return msgf("first verify the live %s login belongs to account %s and uses the intended global store; only then, to re-capture, run: kae add --no-login %s %s; if logged out or uncertain, see docs/CLI.md Recovery guidance before capture", tool, accountName, tool, accountName)
 }
 
-// errUncapturedWithRemedy is the not-found error for an account kae cannot read a
-// snapshot of, ending in the verified-capture remedy.
-func errUncapturedWithRemedy(tool, accountName string) *cmdError {
-	return errf(constants.ExitNotFound, "account %s/%s is not captured; %s",
-		tool, accountName, verifiedCaptureRemedy(tool, accountName))
+// errNoSnapshot is the not-found error for an account kae cannot read a snapshot
+// of. Only an account kae has a record of gets the re-capture remedy: for a name it
+// never registered, a mistyped one above all, that remedy would save the current
+// login under the wrong name.
+func (app *App) errNoSnapshot(tool, accountName string) *cmdError {
+	if app.accountOnRecord(tool, accountName) {
+		return errf(constants.ExitNotFound, "account %s/%s is registered, but its snapshot is missing; %s",
+			tool, accountName, verifiedCaptureRemedy(tool, accountName))
+	}
+	if adapter.SwitchingStopped(tool) {
+		return errAccountNotRegistered(tool, accountName)
+	}
+	return errf(constants.ExitNotFound, "account %s/%s is not registered; %s; to register a new one, run: kae add %s <account>",
+		tool, accountName, listAccountsRemedy(), tool)
+}
+
+// accountOnRecord reports whether something of kae's names the account although
+// its snapshot does not load: its directory is still there, or state.json has it as
+// the active or global isolated account. An unreadable state names nothing.
+func (app *App) accountOnRecord(tool, accountName string) bool {
+	if _, err := os.Lstat(app.Paths.AccountDir(tool, accountName)); err == nil {
+		return true
+	}
+	st, err := app.loadState()
+	return err == nil && (st.Active[tool] == accountName || st.Synced[tool] == accountName)
 }
 
 // isActive reports whether acc is its tool's active account in active (a state's

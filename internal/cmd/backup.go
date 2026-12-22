@@ -305,7 +305,7 @@ func buildRollback(ctx context.Context, app *App, opts commonOpts, toID string) 
 	// `active_before` keeps the name it had at capture time, so rolling back across
 	// an `account rm`/`rename` used to record an account that no longer exists —
 	// state naming a snapshot nothing can load (doctor's active_orphan) and the next
-	// `kae use <tool>` failing with "is not captured". Dropping the entry is the
+	// `kae use <tool>` failing for want of that snapshot. Dropping the entry is the
 	// established way to say "no active account for this tool", the same thing an
 	// unrecorded tool here and `kae account rm` do. An *empty* recorded value lands in
 	// the same branch, where the old code wrote `st.Active[tool] = ""`: a change in

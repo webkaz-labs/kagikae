@@ -307,7 +307,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))
 		}
 		if !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
-			return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", explicitTool, expectedAccount))
+			return finish(opts, errAccountNotRegistered(explicitTool, expectedAccount))
 		}
 		fragment, exists, err = readReloginBinding(ctx, absDir)
 		if err != nil {

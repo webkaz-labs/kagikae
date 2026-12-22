@@ -210,7 +210,7 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 	tool := child[0]
 	registered, err := app.readAccountMetadata(ctx, tool, name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+		return finish(opts, errAccountNotRegistered(tool, name))
 	}
 	if err != nil || registered.Tool != tool || registered.Name != name {
 		return finish(opts, errf(constants.ExitUnsafeRefused, "cannot verify the registered account"))

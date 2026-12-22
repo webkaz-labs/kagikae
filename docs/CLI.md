@@ -6599,7 +6599,12 @@ suggestion never drifts from the real surface. To avoid noise a hint appears onl
 when the best edit distance is both `<= 2` and `<= len(input)/3 + 1`; a tie for
 the best distance, an exact match, or a wildly different token (`kae zzzzz`)
 appends nothing. Account names and flags are not suggested, and only one
-best-match candidate is named (no multi-candidate list).
+best-match candidate is named (no multi-candidate list). An account name kae has not
+registered gets the command that lists the registered ones, `kae accounts`, instead.
+Only an account whose record kae still has (its directory, or `state.json` naming it
+active or isolated) and whose snapshot is gone gets the re-capture steps of
+[Recovery guidance](#recovery-guidance): under a mistyped name they would save the
+current login as another account.
 
 Two other usage mistakes get the command that works, with the same exit codes.
 
@@ -8748,7 +8753,7 @@ The **active-account pointer** is restored only when its snapshot is still
 captured. A backup's `active_before` keeps the name it had at capture time, so a
 rollback across a `kae account rm`/`rename` would otherwise record an account that
 no longer exists — `kae status` naming a phantom and the next `kae use <tool>`
-failing with `account <tool>/<name> is not captured`. kae drops the entry for
+failing for want of that snapshot. kae drops the entry for
 that tool instead (the same "no active account" state `kae account rm` leaves) and
 warns on stderr, naming the account it could not restore. Never fatal and never a
 non-zero exit: the credentials are already rolled back, and what was lost is a

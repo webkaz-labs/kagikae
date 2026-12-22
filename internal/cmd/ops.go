@@ -765,7 +765,7 @@ func (app *App) loadPlansWithSnapshots(ctx context.Context, targets []runTarget)
 			return nil, err
 		}
 		if !found {
-			return nil, errUncapturedWithRemedy(tgt.Tool, tgt.Account)
+			return nil, app.errNoSnapshot(tgt.Tool, tgt.Account)
 		}
 		plan.Meta = acc
 		plans = append(plans, plan)

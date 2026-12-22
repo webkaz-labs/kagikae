@@ -51,7 +51,7 @@ func (app *App) savedAccountQuota(ctx context.Context, tool, name string) (quota
 		return report, l10n.Errorf("cannot read quota accounts")
 	}
 	if !found || capture.Name != name {
-		return report, errf(constants.ExitNotFound, "account %s/%s is not captured", tool, name)
+		return report, errAccountNotRegistered(tool, name)
 	}
 	// The aggregate usage cache writer has no per-file size limit. The
 	// reader still stops at the size of the file it verified at open time.

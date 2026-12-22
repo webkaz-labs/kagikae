@@ -92,7 +92,7 @@ func (app *App) quotaAccountHistory(tool, name string) (quotaAccountHistory, err
 		return report, err
 	}
 	if !found || acc.Tool != tool || acc.Name != name {
-		return report, errf(constants.ExitNotFound, "account %s/%s is not captured", tool, name)
+		return report, errAccountNotRegistered(tool, name)
 	}
 	history, err := loadQuotaHistory(app.quotaHistoryFile())
 	if err != nil {

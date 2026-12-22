@@ -198,7 +198,7 @@ func buildSwitchResolved(ctx context.Context, app *App, opts commonOpts, targets
 				return nil, err
 			}
 			if !found {
-				return nil, errUncapturedWithRemedy(target.Tool, target.Account)
+				return nil, app.errNoSnapshot(target.Tool, target.Account)
 			}
 		}
 		turns, err = app.waitForCodexTurns(ctx, opts.Format != formatJSON)

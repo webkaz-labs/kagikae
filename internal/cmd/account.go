@@ -40,7 +40,7 @@ func cmdAccount(ctx context.Context, args []string, newApp func(string) *App) in
 	case "add", "new", "create":
 		return noSubcommand("account", args[0], "rm, rename, set-identity", msgf("to register an account, run: kae add <tool> <account>"))
 	case "list", "ls":
-		return noSubcommand("account", args[0], "rm, rename, set-identity", msgf("to list accounts, run: kae accounts"))
+		return noSubcommand("account", args[0], "rm, rename, set-identity", listAccountsRemedy())
 	default:
 		return usageError("unknown account subcommand %q (rm, rename, set-identity)", args[0])
 	}
@@ -94,7 +94,7 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		return nil, err
 	}
 	if !found {
-		return nil, errAccountNotCaptured(tool, accountName)
+		return nil, errAccountNotRegistered(tool, accountName)
 	}
 	if err := validateAccountSecretRefs(acc, tool, accountName); err != nil {
 		return nil, err
@@ -165,7 +165,7 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		return nil, err
 	}
 	if !found {
-		return nil, errAccountNotCaptured(tool, accountName)
+		return nil, errAccountNotRegistered(tool, accountName)
 	}
 	acc = lockedAcc
 	if err := validateAccountSecretRefs(acc, tool, accountName); err != nil {
@@ -287,11 +287,15 @@ func errAccountExists(tool, accountName string) *cmdError {
 	return errf(constants.ExitUnsafeRefused, "account %s/%s already exists", tool, accountName)
 }
 
-// errAccountNotCaptured is the not-found error for an account command naming an
-// account kae holds no snapshot of.
-func errAccountNotCaptured(tool, accountName string) *cmdError {
-	return errf(constants.ExitNotFound, "account %s/%s is not captured", tool, accountName)
+// errAccountNotRegistered is the not-found error for a name kae has no account
+// under. It names the command that lists the registered names and never a
+// candidate: account names are not suggested (docs/CLI.md § Did-you-mean hints).
+func errAccountNotRegistered(tool, accountName string) *cmdError {
+	return errf(constants.ExitNotFound, "account %s/%s is not registered; %s", tool, accountName, listAccountsRemedy())
 }
+
+// listAccountsRemedy names the command that shows every registered account.
+func listAccountsRemedy() message { return msgf("to list accounts, run: kae accounts") }
 
 func (app *App) accountRmIsolationPreflight(st *state.State, tool, accountName string) error {
 	consistent, fragmentErr := app.globalFragmentConsistent(st)
@@ -417,7 +421,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		return nil, err
 	}
 	if !found {
-		return nil, errAccountNotCaptured(tool, oldName)
+		return nil, errAccountNotRegistered(tool, oldName)
 	}
 	if err := validateAccountSecretRefs(acc, tool, oldName); err != nil {
 		return nil, err
@@ -520,7 +524,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		return nil, err
 	}
 	if !found {
-		return nil, errAccountNotCaptured(tool, oldName)
+		return nil, errAccountNotRegistered(tool, oldName)
 	}
 	if _, exists, err := account.Load(app.Paths.AccountDir(tool, newName)); err != nil {
 		return nil, err
@@ -586,7 +590,7 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 		return nil, err
 	}
 	if !stillThere {
-		return nil, errAccountNotCaptured(tool, oldName)
+		return nil, errAccountNotRegistered(tool, oldName)
 	}
 	acc = reloaded
 
@@ -804,7 +808,7 @@ func buildAccountSetIdentity(app *App, opts commonOpts, tool, accountName, value
 		if _, found, err := account.Load(dir); err != nil {
 			return nil, err
 		} else if !found {
-			return nil, errAccountNotCaptured(tool, accountName)
+			return nil, errAccountNotRegistered(tool, accountName)
 		}
 		return report, nil
 	}
@@ -824,7 +828,7 @@ func buildAccountSetIdentity(app *App, opts commonOpts, tool, accountName, value
 		return nil, err
 	}
 	if !found {
-		return nil, errAccountNotCaptured(tool, accountName)
+		return nil, errAccountNotRegistered(tool, accountName)
 	}
 	acc.Identity = identity
 	if err := account.Save(dir, acc); err != nil {

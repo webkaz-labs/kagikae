@@ -209,7 +209,7 @@ func runReloginBrowserSetup(ctx context.Context, app *App, opts commonOpts, tool
 		withReason(constants.ReloginReasonBrowserProfileUnavailable)
 	owner, err := dedicatedChromeOwner(ctx, app.Paths, tool, name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return finish(opts, errf(constants.ExitNotFound, "account %s/%s is not registered", tool, name))
+		return finish(opts, errAccountNotRegistered(tool, name))
 	}
 	if err != nil {
 		return finish(opts, unavailable)

@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 )
 
@@ -170,6 +171,43 @@ func TestVerifiedCaptureRemedyAsksBeforeCapturing(t *testing.T) {
 				t.Fatalf("remedy %q lacks %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// A name kae never registered gets the command that lists the registered ones and
+// no capture command under that name, from every command that takes an account; an
+// account kae has a record of keeps the re-capture steps.
+func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
+	app := testApp(t, nil)
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	typed := func(argv ...string) string {
+		t.Helper()
+		code, stderr := captureStderr(t, func() int { return root(argv, func(string) *App { return app }) })
+		if code != constants.ExitNotFound {
+			t.Fatalf("kae %v = %d: %s", argv, code, stderr)
+		}
+		return stderr
+	}
+	for _, argv := range [][]string{
+		{"use", "codex", "mian"},
+		{"use", "-i", "codex", "mian"},
+		{"run", "claude", "mian"},
+		{"relogin", "claude", "mian", "--scope", "global"},
+		{"account", "rm", "codex", "mian"},
+		{"account", "rename", "codex", "mian", "side"},
+		{"profile", "set", "work", "codex", "mian"},
+	} {
+		got := typed(argv...)
+		if !strings.Contains(got, "/mian is not registered") || !strings.Contains(got, "run: kae accounts") ||
+			strings.Contains(got, "--no-login") || strings.Contains(got, "kae add codex mian") {
+			t.Errorf("kae %v: %s", argv, got)
+		}
+	}
+	if _, err := app.mutateState(func(st *state.State) { st.Active[constants.ToolCodex] = "main" }); err != nil {
+		t.Fatal(err)
+	}
+	if got := typed("use", "codex", "main"); !strings.Contains(got, "kae add --no-login codex main") {
+		t.Errorf("an account state.json names must keep the re-capture steps: %s", got)
 	}
 }
 

@@ -328,8 +328,7 @@ func buildProfileSet(_ context.Context, app *App, opts commonOpts, name, tool, a
 	if _, found, err := account.Load(app.Paths.AccountDir(tool, accountName)); err != nil {
 		return nil, err
 	} else if !found {
-		return nil, errf(constants.ExitNotFound,
-			"account %s/%s is not captured; run: kae add %s %s", tool, accountName, tool, accountName)
+		return nil, app.errNoSnapshot(tool, accountName)
 	}
 	report := &profileReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,

@@ -150,8 +150,10 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 	a.quickSwitchAuto = false
 	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
 	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
+	// The CLI's plan does not report whether the current selection is shared or
+	// isolated, so only a list known to be current confirms the mode.
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
-		!desktopRunning && !result.stopsConversations() && a.quickSwitchDisabledReason() == "" {
+		a.switchOlderList() == "" && !desktopRunning && !result.stopsConversations() && a.quickSwitchDisabledReason() == "" {
 		a.quickSwitchFromManagement = false
 		a.applySwitchPlan(true)
 		return
@@ -231,6 +233,19 @@ func (a *App) quickSwitchDisabledReason() string {
 	default:
 		return ""
 	}
+}
+
+// switchOlderList says why the shown list may be older than the CLI's state: a
+// read of it is in flight or the last one failed. It is "" for a current list.
+func (a *App) switchOlderList() string {
+	read := &a.accountInventory
+	switch {
+	case a.loading || read.cancel != nil:
+		return "quickSwitchRefreshingList"
+	case a.failed || read.status != "" && !read.attemptedAt.Before(a.accountObservedAt):
+		return "quickSwitchPreviousList"
+	}
+	return ""
 }
 
 // switchConflictReason names the state of the read that settles a disagreement

@@ -104,9 +104,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 				}
 				return
 			}
-			if a.failed {
-				ui.Text(c, a.text("quickSwitchPreviousList")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-			}
+			a.switchOlderListLine(c)
 			// Keep the keyboard position when Preview becomes a status, then Plan details.
 			if a.switchPreviewing {
 				ui.Text(c.Key(quickSwitchPreviewKey), a.text("switchPreviewing")).FillWidth().Role(ui.RoleStatus).
@@ -258,6 +256,13 @@ func (a *App) switchStopLine(c *ui.Context) {
 	if text := a.switchStopText(); text != "" {
 		ui.Text(c.Key("switch-stop-reason"), text).FillWidth().FontSize(c.Theme().Rem(.8)).
 			TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	}
+}
+
+// switchOlderListLine says in a review that its list may be older.
+func (a *App) switchOlderListLine(c *ui.Context) {
+	if key := a.switchOlderList(); key != "" {
+		ui.Text(c, a.text(key)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 	}
 }
 

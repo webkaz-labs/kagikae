@@ -86,6 +86,7 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				ui.Column(c.Key("switch-conversations")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBand(c, notices) })
 				a.switchConversationCommand(c, plan)
 			}
+			a.switchOlderListLine(c)
 			ui.Text(c, a.text("quickSwitchAdvisory")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			a.switchResidentView(c, plan, false)
 			a.sessionDisclosure(c, switchPreviewKey, a.text("quickSwitchDetails"), &a.managementPlanDetails)

@@ -304,6 +304,7 @@ var messages = map[string][2]string{
 	"quickSwitchBlockedDemo":             {"The overview is changing to the demo.", "デモに切り替え中です。"},
 	"quickSwitchBlockedSelection":        {"Confirming the current selection.", "現在の選択を確認中です。"},
 	"quickSwitchStopped":                 {"Switching is paused. %s", "切替は一時的に止めています。%s"},
+	"quickSwitchRefreshingList":          {"The account list is still refreshing. This uses the previous list; the CLI checks the target again.", "アカウントの一覧を更新中です。以前の一覧を使いますが、切替先は CLI が改めて確認します。"},
 	"quickSwitchPreviousList":            {"The last refresh failed. This uses the previous list; the CLI checks the target again.", "前回の更新に失敗しました。以前の一覧を使いますが、切替先は CLI が改めて確認します。"},
 	"quickSwitchTitle":                   {"Switch account", "アカウント切替"},
 	"quickSwitchBack":                    {"Accounts", "一覧に戻る"},

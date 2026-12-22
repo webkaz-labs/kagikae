@@ -88,24 +88,53 @@ func (s *refreshSwitch) clickSide() {
 	}
 }
 
-func refreshInventory(selected string) string {
-	return fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"alt"},{"tool":"codex","account":"main"},{"tool":"codex","account":"side"}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":%q}]}`, selected)
+func refreshInventory(mode, selected string) string {
+	isolated := ""
+	if mode == "isolated" {
+		isolated = fmt.Sprintf(`{"tool":"codex","account":%q,"home":"/tmp/isolated"}`, selected)
+	}
+	return fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"alt"},{"tool":"codex","account":"main"},{"tool":"codex","account":"side"}],"global_isolated":[%s],"global_selection":[{"tool":"codex","mode":%q,"account":%q}]}`, isolated, mode, selected)
 }
 
-// 前回の一覧があれば、更新中も更新に失敗した後も切り替えられる。
+// 前回の一覧があれば、更新中も更新に失敗した後も切り替えられる。CLI の計画は今の選択が
+// 共有か独立かを示さないので、一覧が最新でない間は、自動で実行せずに確認画面を開く。
 func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// before runs before the press, after between the press and the plan.
 		before, after func(*refreshSwitch)
+		// review is what the review says about the list, "" when the plan applies at once.
+		review string
 	}{
-		{name: "refresh in flight", after: func(*refreshSwitch) {}},
-		{name: "refresh failed", before: func(s *refreshSwitch) { s.reply(s.reads, "") }},
-		{name: "refresh kept the selection", after: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("main")) }},
-		{name: "refresh failed during the preview", after: func(s *refreshSwitch) { s.reply(s.reads, "") }},
+		{name: "refresh in flight", review: "quickSwitchRefreshingList"},
+		{name: "refresh failed", before: func(s *refreshSwitch) { s.reply(s.reads, "") }, review: "quickSwitchPreviousList"},
+		{name: "refresh kept the selection", after: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("shared", "main")) }},
+		{name: "refresh failed during the preview", after: func(s *refreshSwitch) { s.reply(s.reads, "") }, review: "quickSwitchPreviousList"},
 		{
-			name: "another refresh started during the preview", before: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("main")) },
-			after: func(s *refreshSwitch) { s.readForeground(true) },
+			name: "another refresh started during the preview", before: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("shared", "main")) },
+			after: func(s *refreshSwitch) { s.readForeground(true) }, review: "quickSwitchRefreshingList",
+		},
+		{
+			name: "account list read in flight", before: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("shared", "main")) },
+			after: func(s *refreshSwitch) { s.readAccountInventory(true) }, review: "quickSwitchRefreshingList",
+		},
+		{
+			name: "account list read failed", before: func(s *refreshSwitch) {
+				s.reply(s.reads, refreshInventory("shared", "main"))
+				s.readAccountInventory(true)
+				s.reply(s.reads, "")
+			}, review: "quickSwitchPreviousList",
+		},
+		{
+			name: "refresh succeeded after a failed account list read", before: func(s *refreshSwitch) {
+				s.reply(s.reads, "")
+				now := s.Now()
+				s.readAccountInventory(true)
+				s.reply(s.reads, "")
+				s.Now = func() time.Time { return now.Add(time.Minute) }
+				s.readForeground(true)
+				s.reply(s.reads, refreshInventory("shared", "main"))
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,6 +151,14 @@ func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 				tc.after(s)
 			}
 			s.reply(s.previews, switchJSON(true, false))
+			if tc.review != "" {
+				if s.switchApplying || len(s.applied) != 0 || !s.quickSwitchOpen || !s.view.HasText(s.text(tc.review)) {
+					t.Fatal("a plan from an older list applied without a review that says so", s.view.Texts())
+				}
+				if err := s.view.Click(s.text("quickSwitchApply")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if !s.switchApplying {
 				t.Fatal("the plan did not apply", s.view.Texts())
 			}
@@ -132,26 +169,41 @@ func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
 	}
 }
 
-// 計画の取得中に更新が別の選択を見つけたら、実行せずに計画の作り直しを求める。
+// 更新が別の選択を見つけたら、計画の取得中でも後でも、実行せずに計画の作り直しを求める。
 func TestSwitchPlanFromAnOlderListIsRemade(t *testing.T) {
-	s := newRefreshSwitch(t)
-	s.readForeground(true)
-	s.clickSide()
-	s.reply(s.reads, refreshInventory("alt"))
-	if s.switchPreviewing || s.switchPlan != nil || !s.quickSwitchOpen || !s.view.HasText(s.text("quickSwitchReviewStale")) || len(s.applied) != 0 {
-		t.Fatal("a changed selection kept the older plan", s.view.Texts())
-	}
-	if err := s.view.Click(s.text("switchPreview")); err != nil {
-		t.Fatal(err)
-	}
-	s.reply(s.previews, switchJSON(true, false))
-	// The cancelled preview publishes too, before or after the fresh one.
-	for s.switchPreviewing {
-		receiveUpdate(t, s.updates)()
-	}
-	s.view.Frame()
-	if apply, ok := s.view.Access(s.text("quickSwitchApply")); !ok || apply.Disabled {
-		t.Fatal("the fresh plan did not enable Apply", s.view.Texts())
+	for _, tc := range []struct {
+		name, mode, selected string
+		planned              bool
+	}{
+		{"another account during the preview", "shared", "alt", false},
+		{"another account after the plan", "shared", "alt", true},
+		{"isolated during the preview", "isolated", "main", false},
+		{"isolated after the plan", "isolated", "main", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRefreshSwitch(t)
+			s.readForeground(true)
+			s.clickSide()
+			if tc.planned {
+				s.reply(s.previews, switchJSON(true, false))
+			}
+			s.reply(s.reads, refreshInventory(tc.mode, tc.selected))
+			if s.switchPreviewing || s.switchPlan != nil || !s.quickSwitchOpen || !s.view.HasText(s.text("quickSwitchReviewStale")) || len(s.applied) != 0 {
+				t.Fatal("a changed selection kept the older plan", s.view.Texts())
+			}
+			if err := s.view.Click(s.text("switchPreview")); err != nil {
+				t.Fatal(err)
+			}
+			s.reply(s.previews, switchJSON(true, false))
+			// The cancelled preview publishes too, before or after the fresh one.
+			for s.switchPreviewing {
+				receiveUpdate(t, s.updates)()
+			}
+			s.view.Frame()
+			if apply, ok := s.view.Access(s.text("quickSwitchApply")); !ok || apply.Disabled {
+				t.Fatal("the fresh plan did not enable Apply", s.view.Texts())
+			}
+		})
 	}
 }
 
@@ -167,6 +219,19 @@ func TestSwitchReviewAfterAFailedRefresh(t *testing.T) {
 	}
 	if _, ok := s.view.Access(s.text("quickSwitchReadState")); !ok {
 		t.Fatal("the review lost its read action")
+	}
+
+	s = newRefreshSwitch(t)
+	s.failed = true
+	s.ManagementAccount, s.managementSection = "codex/side", managementAccount
+	management := ui.NewTester(s.ManagementView, 960, 900)
+	if err := management.Click(s.text("switchPreview")); err != nil {
+		t.Fatal(err, management.Texts())
+	}
+	s.reply(s.previews, switchJSON(true, false))
+	management.Frame()
+	if apply, ok := management.Access(s.text("switchConfirm")); !ok || apply.Disabled || !management.HasText(s.text("quickSwitchPreviousList")) {
+		t.Fatal("Management's review hides that its list is older", management.Texts())
 	}
 }
 

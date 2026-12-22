@@ -2205,6 +2205,11 @@ snapshot (§ Named Claude relogin). Not refused: an account never captured, and,
 against a snapshot that records an identity, a live login whose identity record is
 absent, unless the owner comparison finds its credential to be another account's.
 
+First, for every existing claude account, kae compares the ids that the live credential
+carries with the live identity record. When they name different users, one of the two is
+older than the other, and kae refuses whatever the snapshot says, because the capture
+would save the login of one account with the record of another.
+
 A snapshot that records no identity, or whose recorded identity is not a record (which
 the `identity_record_invalid` remedy `kae add --no-login` repairs), is compared through
 kae's other records that are no secrets, unless the owner comparison finds the saved
@@ -2216,32 +2221,34 @@ credential to be the same account's. The first that decides counts:
 2. claude: the account that the identity file of the account's managed login names, by
    user id and organization id and not by address. Another organization is another
    account, as in the identity record. A managed login of another user does not count
-   when the address recorded for the account, or the one `--identity` gives, is the live
+   when the address recorded for the account or the one `--identity` gives is the live
    login's: a `/login` inside the managed login can have changed it.
 3. Every tool that reports an email: the `identity` in the snapshot's metadata, when it
    and the live login's are both email addresses, letter case aside. A label or a login
    handle is not compared, so kae cannot tell two copilot accounts apart here, and
    neither is an older address when the command gives `--identity`.
 
-The live claude login is the one whose ids its credential carries. A live identity record
-that names another user is older than the credential: its address and digest do not count
-for the login. If the managed login does not decide then, and the snapshot's metadata
-holds a digest or an address to compare, kae refuses, because the capture would save the
-two together.
+Each refusal has the same exit code and consequences as above, and the message says
+which record it is. What it names next depends on that record:
 
-When one of them names another account, kae refuses with the same exit code and
-consequences, and the message says which record it is. An address can change, so when
-the address of the live login settles it (3, and 2 for another user whose live identity
-record is that user's) the message also names `kae account set-identity <tool> <account>
-<its address>`, after which that login is accepted. Otherwise no address settles it, and
-the way to give the name to that login is `kae account rm` or `kae account rename`;
-after a rename the account's managed Claude login still holds the name, and the next
-`kae add` names the command that frees it. When none of them decides, the
-capture proceeds. The comparison reads no further credential; with no live identity
+- **An address settles it**: 3, and 2 for another user whose live identity record has an
+  address. An address can change, so the message also names
+  `kae account set-identity <tool> <account> <its address>`, after which that login is
+  accepted.
+- **No address settles it**: 1, and 2 otherwise. The message names only the steps above:
+  another name for the login, or `kae account rename` or `kae account rm` to give this
+  name to it. After a rename, the managed Claude login of the renamed account still holds
+  the name, and the next `kae add` names the command that frees it.
+- **The credential and the identity record differ**: the message names only the login that
+  captures the account again, which writes both. `kae account rm` and a capture without a
+  login would delete the saved login and then save the two together under the name.
+
+When none of them decides, the capture proceeds. The comparison reads no further credential; with no live identity
 record it reads the saved one, once, to see that the snapshot records none.
 
 An auto-detected name takes the email's local part, so two accounts can land on one name;
-the second is refused by these checks. With no live credential at all, the capture fails `auth_missing` (exit `3`) as for a new name.
+the second is refused by these checks. With no live credential at all, the capture fails
+`auth_missing` (exit `3`) as for a new name.
 
 **Nor a copy worse than the one it holds.** In the same place and with the same
 consequences (exit `10`, no snapshot written, the login form restoring its backup), kae

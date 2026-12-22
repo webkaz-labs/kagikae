@@ -206,6 +206,32 @@ func TestRunSharedClaudeNeedsAManagedLogin(t *testing.T) {
 	})
 }
 
+// A run stops before its backup and its child when the account's managed login holds
+// another account's credential, whichever configuration directory the child would get.
+func TestRunSharedClaudeRefusesALoginOfAnotherAccount(t *testing.T) {
+	for _, tc := range []struct{ name, userConfig string }{{name: "in the login's directory"}, {name: "in the user's own directory", userConfig: "own"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, false, func(env targetRecaptureEnv) {
+				f := newRunClaudeFixture(t, env, "main", "side")
+				if tc.userConfig != "" {
+					withUserClaudeConfig(f.app, filepath.Join(f.app.Env.Home, tc.userConfig))
+				}
+				writeFile(t, filepath.Join(claudeNativeStoreRoot(f.app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst, ".credentials.json"),
+					attributedClaudeCredential(refreshedToken, "side-uuid", f.app.Now().Add(time.Hour)))
+				backups := backupCount(t, f.app)
+				code, out, stderr, got := f.run(t, commonOpts{Format: formatJSON}, []string{"claude"}, nil)
+				mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+				if got.started || backupCount(t, f.app) != backups {
+					t.Fatalf("started=%v with %d backups, was %d", got.started, backupCount(t, f.app), backups)
+				}
+				if reason := jsonReason(t, out); reason != constants.ReloginReasonOwnershipMismatch {
+					t.Errorf("reason %q, want %s", reason, constants.ReloginReasonOwnershipMismatch)
+				}
+			})
+		})
+	}
+}
+
 // withUserClaudeConfig gives app's environment CLAUDE_CONFIG_DIR=dir: the user's own,
 // or a kae home a bound directory exported.
 func withUserClaudeConfig(app *App, dir string) {

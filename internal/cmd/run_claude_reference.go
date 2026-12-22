@@ -54,7 +54,18 @@ func (app *App) adoptRunClaudeReference(ctx context.Context, opts commonOpts, pl
 // selected managed login, checked as a switch checks it; the release ends the lease.
 func (app *App) adoptRunClaudeLogin(ctx context.Context, account string) (string, func(), error) {
 	entry, release, err := app.claudeManagedAdoption(ctx, account)
-	return entry.dir, release, err
+	if err != nil {
+		return "", nil, err
+	}
+	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, account, entry.dir)
+	if err != nil {
+		release()
+		return "", nil, err
+	}
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
+	}
+	return entry.dir, release, nil
 }
 
 // prepareRunClaudeHome takes the leases of a shared-config launch of account,
@@ -79,9 +90,16 @@ func (app *App) prepareRunClaudeHome(ctx context.Context, opts commonOpts, accou
 	if err == nil {
 		err = native.prepareClaudeNativeHome(ctx, opts, account, sharedHome, home, launch.leases, launch.prepare, launch.parallel)
 	}
+	var unconfirmed message
+	if err == nil {
+		unconfirmed, err = native.confirmClaudeLoginOwner(ctx, account, home)
+	}
 	if err != nil {
 		launch.release()
 		return "", nil, err
+	}
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
 	}
 	return home, launch.release, nil
 }

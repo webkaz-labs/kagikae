@@ -41,7 +41,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		if selected != "" {
 			home = selected
 		}
-		return app.runClaudeRelink(opts, target.Account, home)
+		return app.runClaudeRelink(ctx, opts, target.Account, home)
 	}
 	if warnings := (claudeadapter.Claude{}).CredentialOverrideWarnings(app.Env); !relink && len(warnings) > 0 {
 		for _, warning := range warnings {
@@ -77,7 +77,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	if selected != "" {
 		if relink {
-			return nativeApp.runClaudeRelink(opts, target.Account, selected)
+			return nativeApp.runClaudeRelink(ctx, opts, target.Account, selected)
 		}
 		return nativeApp.runClaudeNativeConfig(ctx, opts, target, child, app.Paths.DataDir, nativeShared, selected, lifecycle, runLeases, prepare, parallel)
 	}
@@ -85,7 +85,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 		return finish(opts, err)
 	}
 	if relink {
-		return app.runClaudeRelink(opts, target.Account, home)
+		return app.runClaudeRelink(ctx, opts, target.Account, home)
 	}
 	entry := app.isolationEntryFor(target, home)
 	be, err := app.secretBackend()
@@ -111,7 +111,7 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	// Conversion can momentarily release the flock. Validate under the shared
 	// lock we will keep, including if another writer finished during conversion.
-	result, err := app.prepareClaudeSharedSettings(home, entry.CredDir, checkClaudeLinks)
+	result, err := app.prepareClaudeSharedSettings(ctx, home, entry.CredDir, checkClaudeLinks)
 	if err != nil {
 		return finish(opts, err)
 	}
@@ -129,10 +129,9 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if err := app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, ownerCheck); err != nil {
 		return finish(opts, err)
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
+	if err := app.carryClaudeRunSettings(ctx, target.Account, home); err != nil {
 		return finish(opts, err)
 	}
-	app.carryClaudeAcknowledgementsForLaunch(ctx, target.Account, home)
 	if opts.RunNoPrompt {
 		if err := verifyClaudeRunTrust(ctx, home); err != nil {
 			return finish(opts, err)
@@ -404,7 +403,7 @@ func readClaudeSettingsFile(path string, limit int64) ([]byte, error) {
 }
 
 func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, entry isolationEntry, strict bool) error {
-	if _, err := app.prepareClaudeSharedSettings(entry.Dir, entry.CredDir, prepareClaudeLinks); err != nil {
+	if _, err := app.prepareClaudeSharedSettings(ctx, entry.Dir, entry.CredDir, prepareClaudeLinks); err != nil {
 		return err
 	}
 	if err := validateClaudeSharedSettings(ctx, entry.Dir, app.Env.Home); err != nil {
@@ -419,13 +418,15 @@ func (app *App) prepareClaudeSharedRun(ctx context.Context, be secret.Backend, e
 	if err := app.checkClaudeRunLogin(ctx, be, entry, strict, claudeSkipOwner); err != nil {
 		return err
 	}
-	return app.inheritClaudeRunSettings(ctx, entry.Dir, true)
+	return app.inheritClaudeRunSettings(ctx, entry.Dir)
 }
 
 const (
 	claudePreparationBusy = "Claude credential store preparation is busy for %s; retry shortly"
-	claudeSettingsBusy    = "Claude shared settings need an update; retry after the other runs exit"
-	claudeStoreNeedsPrep  = "Claude's credential store or home for %s needs preparation; retry after the other runs exit"
+	claudeLinksBusy       = "the links to Claude's shared items (%s) are missing or out of date, and kae does not change them while another Claude conversation of this account runs; close this account's other Claude conversations, then run this again"
+	// claudeSettingsWithdrawn names kinds of settings (claudeRunSettingKinds).
+	claudeSettingsWithdrawn = "settings removed or turned off in your ordinary Claude (%s) stay in use while another Claude conversation of this account runs; close this account's other Claude conversations, then run this again"
+	claudeStoreNeedsPrep    = "Claude's credential store or home for %s needs preparation; retry after the other runs exit"
 )
 
 func claudeSharedRunLockName(account string) string { return "claude-shared-run-" + account }
@@ -662,7 +663,7 @@ type claudeRelinkReport struct {
 	BackupDir     string                    `json:"backup_dir,omitempty"`
 }
 
-func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
+func (app *App) runClaudeRelink(ctx context.Context, opts commonOpts, accountName, home string) int {
 	if !dirExists(home) {
 		return finish(opts, errf(constants.ExitNotFound, "no Claude shared-config directory for %s; run: kae run claude %s", accountName, accountName))
 	}
@@ -670,7 +671,7 @@ func (app *App) runClaudeRelink(opts commonOpts, accountName, home string) int {
 	if opts.DryRun {
 		action = previewClaudeRelink
 	}
-	result, err := app.prepareClaudeSharedSettings(home, "", action)
+	result, err := app.prepareClaudeSharedSettings(ctx, home, "", action)
 	if err != nil {
 		if result.BackupDir != "" {
 			err = l10n.Errorf("Claude shared-config backups at %s: %w", result.BackupDir, err)
@@ -859,7 +860,7 @@ func ownedClaudeSettingsRoot(root string) bool {
 	return true
 }
 
-func (app *App) prepareClaudeSharedSettings(home, credentialDir string, action claudeLinkAction) (claudeRelinkReport, error) {
+func (app *App) prepareClaudeSharedSettings(ctx context.Context, home, credentialDir string, action claudeLinkAction) (claudeRelinkReport, error) {
 	if action == prepareClaudeLinks {
 		if err := os.MkdirAll(app.Paths.DataDir, 0o700); err != nil {
 			return claudeRelinkReport{}, l10n.Errorf("create shared-config store: %w", err)
@@ -872,7 +873,7 @@ func (app *App) prepareClaudeSharedSettings(home, credentialDir string, action c
 	if err := app.prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot, action == prepareClaudeLinks); err != nil {
 		return claudeRelinkReport{}, err
 	}
-	return app.syncClaudeSharedLinks(home, realHome, dataRoot, action)
+	return app.syncClaudeSharedLinks(ctx, home, realHome, dataRoot, action)
 }
 
 func (app *App) claudeSharedRoots() (string, string, error) {
@@ -943,7 +944,7 @@ func (app *App) prepareClaudeSharedDirs(home, credentialDir, realHome, dataRoot 
 // process records.
 var claudeSharedSettingNames = []string{"settings.json", "settings.local.json", "CLAUDE.md", "keybindings.json", claudeadapter.HistoryItem, claudeadapter.SessionRegistryItem, "commands", "agents", "skills", "plugins", "rules"}
 
-func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
+func (app *App) syncClaudeSharedLinks(ctx context.Context, home, realHome, dataRoot string, action claudeLinkAction) (claudeRelinkReport, error) {
 	denied := app.bondDenylistItems(constants.ToolClaude)
 	intended := map[string]bool{}
 	result := claudeRelinkReport{Items: []string{}}
@@ -960,7 +961,7 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 			sourceState, err = claudeSharedSourceState(source, dataRoot)
 		}
 		if err == nil && sourceState == sharedSourceMissing && name == claudeadapter.HistoryItem && action == checkClaudeLinks {
-			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+			return result, errf(constants.ExitLockBusy, claudeLinksBusy, name)
 		}
 		if err != nil {
 			return result, err
@@ -980,8 +981,16 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 		if err != nil {
 			return result, err
 		}
+		if action == checkClaudeLinks && !exists {
+			if err := app.addClaudeSharedLink(ctx, source, destination); err != nil {
+				return result, err
+			}
+			if exists, override, staleLink, err = claudeSharedEntry(source, destination); err != nil {
+				return result, err
+			}
+		}
 		if action == checkClaudeLinks && (!exists || staleLink) {
-			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+			return result, errf(constants.ExitLockBusy, claudeLinksBusy, name)
 		}
 		dest := sharedDestMissing
 		if exists {
@@ -1024,12 +1033,44 @@ func (app *App) syncClaudeSharedLinks(home, realHome, dataRoot string, action cl
 		return result, err
 	}
 	if action == checkClaudeLinks {
-		if slices.ContainsFunc(stale, func(name string) bool { return !claudeSettingsLinkTemp(name) }) {
-			return result, errf(constants.ExitLockBusy, claudeSettingsBusy)
+		if stale = slices.DeleteFunc(stale, claudeSettingsLinkTemp); len(stale) > 0 {
+			return result, errf(constants.ExitLockBusy, claudeLinksBusy, l10n.List(stale))
 		}
 		return result, nil
 	}
 	return result, retractLinks(home, stale)
+}
+
+// addClaudeSharedLink creates the entry of a shared item the config directory lacks,
+// beside a Claude that may run from it. It replaces nothing: an entry another launch or
+// that Claude made meanwhile stays for the caller to judge. The user settings are
+// placed under their writers' lock, as they may need kae's copy instead of a link.
+func (app *App) addClaudeSharedLink(ctx context.Context, source, destination string) error {
+	if filepath.Base(destination) != claudeUserSettingsName {
+		if err := os.Symlink(source, destination); err != nil && !os.IsExist(err) {
+			return l10n.Errorf("link item %s: %w", destination, err)
+		}
+		return nil
+	}
+	wait, cancel := context.WithTimeout(ctx, claudeConfigLockWait)
+	defer cancel()
+	var held *lock.Lock
+	if err := retryWhile(wait, lock.ErrBusy, func() (err error) {
+		held, err = lock.Acquire(app.Paths.LocksDir(), lockNameClaudeUserSettings)
+		return err
+	}); errors.Is(err, lock.ErrBusy) {
+		return ctx.Err()
+	} else if err != nil {
+		return err
+	}
+	defer held.Close()
+	if current, err := inspectClaudeSettingsPlace(destination); err != nil || current.kind != claudeSettingsMissing {
+		return err
+	}
+	if err := placeClaudeSettings(source, destination); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 func claudeSharedEntry(source, destination string) (exists, override, staleLink bool, err error) {

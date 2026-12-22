@@ -864,7 +864,7 @@ func TestResidentLinesFold(t *testing.T) {
 				if slices.Contains(lines, switchedLine) {
 					lines = append(slices.Clone(lines), adoption)
 				}
-				if want := strings.Join(lines, "\n") + "\n"; withoutBackupLine(got) != want {
+				if want := strings.Join(lines, "\n") + "\n"; withoutBackupLine(withoutUnconfirmedOwner(got, "main", "side")) != want {
 					t.Errorf("output =\n%s\nwant\n%s", got, want)
 				}
 			})

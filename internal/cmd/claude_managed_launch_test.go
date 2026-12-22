@@ -159,6 +159,7 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		owner         string
+		credentialOf  string
 		provider      string
 		override      map[string]string
 		localSettings string
@@ -172,6 +173,9 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 		{name: "user settings reference", owner: "main", provider: "firstParty", userRef: true, wantCode: constants.ExitOK},
 		{name: "implicit shared-config launch", owner: "main", provider: "firstParty", mode: runModeDefault, wantCode: constants.ExitOK},
 		{name: "different owner", owner: "side", provider: "firstParty", wantCode: constants.ExitUnsafeRefused},
+		// A /login in a session can leave the directory's record naming the account.
+		{name: "credential of the account", owner: "main", credentialOf: "main", provider: "firstParty", wantCode: constants.ExitOK},
+		{name: "credential of another account", owner: "main", credentialOf: "side", provider: "firstParty", wantCode: constants.ExitUnsafeRefused},
 		{name: "different provider", owner: "main", provider: "other", wantCode: constants.ExitAuthMissing},
 		{name: "shadowed security command", owner: "main", provider: "firstParty", securityShim: true, wantCode: constants.ExitUnsafeRefused},
 		{
@@ -250,6 +254,9 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			rawHome := filepath.Join(shared, ".native-login", fixtureClaudeNativeStoreName)
 			generationCredential := filepath.Join(rawHome, ".credentials.json")
 			nativePayload := claudeOAuthPayload(refreshedToken, expiresAt)
+			if tc.credentialOf != "" {
+				nativePayload = attributedClaudeCredential(refreshedToken, tc.credentialOf, expiresAt)
+			}
 			writeFile(t, generationCredential, nativePayload)
 			writeFile(t, filepath.Join(rawHome, ".claude.json"), claudeIdentityFile(tc.owner))
 			writeFile(t, filepath.Join(filepath.Dir(rawHome), "active"), fixtureClaudeNativeStoreName+"\n")
@@ -278,9 +285,11 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			binary := filepath.Join(t.TempDir(), "claude")
 			previous := runner.RunLeasedStdioToCompletion
 			t.Cleanup(func() { runner.RunLeasedStdioToCompletion = previous })
+			statusReads := 0
 			runner.RunLeasedStdioToCompletion = claudeGuardedFake(t, func(_ context.Context, name, dir string, env, args []string,
 				exchange func(io.WriteCloser, io.Reader) error,
 			) error {
+				statusReads++
 				if name != binary || dir != nativeHome || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
 					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+nativeHome) ||
 					slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, claude.EnvSecureStorageDir+"=") }) {
@@ -386,6 +395,10 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 			mustExit(t, tc.wantCode, code, out)
 			if started != (tc.wantCode == constants.ExitOK) {
 				t.Fatalf("launched = %t, response = %q", started, out)
+			}
+			// The sign-in check records another account's deadline as this one's.
+			if tc.credentialOf == "side" && statusReads != 0 {
+				t.Fatalf("read the sign-in status of another account's login %d times", statusReads)
 			}
 			if readFile(t, generationCredential) != nativePayload || readFile(t, legacy) != "legacy credential was kept" ||
 				snapshotPayload(t, app, be, "claude", "main") != snapshot {

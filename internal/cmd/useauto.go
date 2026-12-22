@@ -130,7 +130,7 @@ func buildUseAuto(ctx context.Context, app *App, opts commonOpts, profile string
 	if err != nil {
 		return nil, err
 	}
-	sw, err := buildSwitchTargets(ctx, app, opts, selected, appliedProfile, nil, choice)
+	sw, err := buildSwitchTargets(withClaudeOwnerUnchecked(ctx), app, opts, selected, appliedProfile, nil, choice)
 	if err != nil {
 		return nil, err
 	}

@@ -191,7 +191,11 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
-			_, err := app.checkManagedClaudeRelogin(ctx, name, true)
+			_, warnings, err := app.checkManagedClaudeRelogin(ctx, name, true)
+			// The Desktop app takes any stderr of a JSON preview for a failed one.
+			if opts.Format != formatJSON {
+				warnMessages(warnings)
+			}
 			if err == nil {
 				_, err = app.claudeNativeRunBinary(ctx, toolBinary(constants.ToolClaude))
 			}

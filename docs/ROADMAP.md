@@ -356,6 +356,8 @@ scopes. Retain saved captures for recovery.
 
 **承認（2026-12-13）:** 管理ログインの更新判定で行う、選んだ管理ログインの項目の読み取り（持ち主の確認、置き換えの確認、認証が空になったかの判定、更新されなかったかの判定）は、すべて `/usr/bin/security` の時間上限つき読み取りを使ってよい。条件は 2026-12-11 の承認と同じ。
 
+**承認（2026-12-22）:** 上の時間上限つき読み取りによる持ち主の確認を、共有の `kae use` でも使ってよい。切り替えを止めるのは別人のログインと確定したときだけで、読めない・時間切れ・ダイアログのときは「別人」と言わず、警告 1 回で続ける。復元と rollback は止めない。この承認が足すのは共有の `kae use` だけで、`kae run` の起動と `kae doctor` の同じ確認は、人が起動するときの読み取りとして 2026-12-11 の承認による。人の操作なしに走る `kae use --auto` は読まず、持ち主を未確認として扱う。
+
 **承認（2026-12-13）:** 既存の per-account store を export するピンの移行は、`use -i`・`run -i` は次の準備で自動、Pin は `kae pin` の再実行で移り、加えて dry-run つきの一括移行コマンドを用意する。旧 store は復旧用に残し、`unpin --purge` だけが消す。
 
 **承認（2026-12-13）:** 移植する `kae run -i --managed-login` は opt-in として docs に書き、Pin・`use -i`・`run -i` が既定で管理ログインを参照する段（S3）で取り除く。
@@ -1507,8 +1509,18 @@ the real home is `true`, only while the private configuration lacks the member
 **Approved (2026-12-18):** a missing acknowledgement does not make a new launch,
 unattended or interactive, refuse because another Claude of the same account is
 running; kae adds the acknowledgements while that Claude runs when it can do so safely,
-so the notice is not shown. Workspace trust and the other inherited settings still
-return `lock_busy` while that Claude runs, as before.
+so the notice is not shown.
+
+**Approved (2026-12-22):** workspace trust and the other inherited settings that the
+real home adds, or whose value it changes while they are still inherited, also reach the
+private configuration while another Claude of the account runs, under Claude Code's own
+save lock; when that lock stays held for a second, kae warns and launches. Settings the
+real home removed or turned off still return `lock_busy` while that Claude runs, and the
+message names their kind.
+
+**Approved (2026-12-22):** a shared-config relogin carries the account's own theme,
+onboarding and MCP settings into the new store instead of stopping, keeps inherited
+values it deleted deleted, and warns with kinds and counts of what it cannot carry.
 
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 
@@ -2423,6 +2435,17 @@ Alongside the slices:
 **承認（2026-12-13）:** スキーマはリポジトリに置き、新しいコマンド `kae schema --json` が binary に埋め込んだものを出力する。新コマンドなので補完・help の golden・CLI.md・l10n を同じコミットで更新する。
 
 ## Hardening backlog — daily-use robustness
+
+- **A launch from a workspace that turns an MCP server off can stop beside one that
+  uses it** (recorded 2026-12-22). A shared-config configuration serves every
+  workspace, so a server added from one workspace makes a launch from another that
+  turns it off return `lock_busy` ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config
+  launch). Copying each workspace's list of disabled servers would end that, but needs
+  its own design: older kae versions refuse an unknown kind of inheritance record, and
+  without records a server turned on again would stay off. The lists must also merge
+  by name with the private ones, and which workspace's list Claude reads in a worktree
+  is unverified. Done when both launches start and the server stays off where it is
+  turned off.
 
 - **A disputed target window that resets after the switch drops out of the Claude
   adoption match** (recorded 2026-12-21). `claudeTargetWindows` takes a disputed

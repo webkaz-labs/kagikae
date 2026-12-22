@@ -464,7 +464,9 @@ On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semanti
 elsewhere it copies its snapshot as any other plan does. After
 step 2 it takes the target account's shared native lease and resolves and checks the
 selected managed login generation, so a selection change cannot re-render the real-home
-reference between the check and the write; a refusal comes before step 4. Its
+reference between the check and the write; a refusal comes before step 4. The switch,
+not the shared resolution, then checks who owns the credential, so the restores that
+use the same resolution are never stopped by it. Its
 artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
 records the user settings reference. Step 6 writes the identity, then the reference
 through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
@@ -729,8 +731,9 @@ runs the client in a private directory it creates and removes itself.
 Inside a shared-config or managed launch's account leases, kae may take two
 more locks, both without waiting on the account: a try of the global
 `claude-user-settings` lock to render a lagging copy of the user settings (busy
-leaves the copy), and Claude Code's own `.claude.json.lock` directory beside the
-private configuration, retried for up to one second, to add notice
+leaves the copy) or, retried for up to one second, to place a missing one, and
+Claude Code's own `.claude.json.lock` directory beside the private configuration,
+retried for up to one second, to add inherited settings and notice
 acknowledgements ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)). The
 user settings writers take `claude-user-settings` without an account lease, so
 the order cannot cross.
@@ -973,8 +976,8 @@ source and backend-read error policy.
   read earlier in the process. A tree store's `.claude.json` is the same case,
   written by every claude in the bound tree, and its lock is the pin lock. A
   shared-config home's `.claude.json` is written by the account's running
-  Claude while a launch under the shared lease adds notice acknowledgements, so
-  that write takes Claude Code's own save lock, the `.claude.json.lock`
+  Claude while a launch under the shared lease adds inherited settings and notice
+  acknowledgements, so that write takes Claude Code's own save lock, the `.claude.json.lock`
   directory, and re-reads under it
   ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
 - macOS `security add-generic-password -U` updates in place but requires the

@@ -421,8 +421,16 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 			return finish(opts, err)
 		}
 	}
+	// The owner first: the sign-in check records the deadline it reads as the account's.
+	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, target.Account, home)
+	if err != nil {
+		return finish(opts, err)
+	}
 	if err := app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary); err != nil {
 		return finish(opts, err)
+	}
+	if !unconfirmed.Empty() {
+		warnMessage(unconfirmed)
 	}
 
 	env := []string{
@@ -448,7 +456,7 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 // the leases are exclusive, keeps their shared side after that when parallel, and
 // then checks home's links, authentication settings and inherited settings under
 // the leases it keeps, rendering a lagging copy of the user settings and adding
-// the real home's notice acknowledgements on the way. A local override of a
+// what the real home gained on the way. A local override of a
 // linked item is reported unless the output is JSON. kae run -s prepares its
 // claude child's directory with it too (docs/ADAPTERS.md § Claude shared-config
 // launch).
@@ -459,13 +467,13 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 		if err := app.verifyClaudeNativeOwner(ctx, account, home); err != nil {
 			return err
 		}
-		if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+		if _, err := app.prepareClaudeSharedSettings(ctx, home, "", prepareClaudeLinks); err != nil {
 			return err
 		}
 		if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 			return err
 		}
-		if err := app.inheritClaudeRunSettings(ctx, home, true); err != nil {
+		if err := app.inheritClaudeRunSettings(ctx, home); err != nil {
 			return err
 		}
 	}
@@ -482,7 +490,7 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 		}
 	}
 
-	result, err := app.prepareClaudeSharedSettings(home, "", checkClaudeLinks)
+	result, err := app.prepareClaudeSharedSettings(ctx, home, "", checkClaudeLinks)
 	if err != nil {
 		return err
 	}
@@ -493,11 +501,7 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 	if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return err
 	}
-	if err := app.inheritClaudeRunSettings(ctx, home, false); err != nil {
-		return err
-	}
-	app.carryClaudeAcknowledgementsForLaunch(ctx, account, home)
-	return nil
+	return app.carryClaudeRunSettings(ctx, account, home)
 }
 
 func claudeNativeForegroundArgs(args []string) bool {

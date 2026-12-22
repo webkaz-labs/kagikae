@@ -36,7 +36,7 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 		writeFile(t, realConfig, approvals(`"`+mainToAlt+`":true`))
 		path := private(t, app, "alt")
 		mkdirs(t, filepath.Dir(path))
-		if err := app.inheritClaudeRunSettings(t.Context(), filepath.Dir(path), true); err != nil {
+		if err := app.inheritClaudeRunSettings(t.Context(), filepath.Dir(path)); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(readFile(t, path), mainToAlt) {
@@ -61,7 +61,7 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 			before := readFile(t, realConfig)
 			writeFile(t, realConfig, approvals(`"`+mainToAlt+`":true`))
 			mkdirs(t, filepath.Dir(private(t, app, "alt")))
-			if err := app.inheritClaudeRunSettings(t.Context(), filepath.Dir(private(t, app, "alt")), true); err != nil {
+			if err := app.inheritClaudeRunSettings(t.Context(), filepath.Dir(private(t, app, "alt"))); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(readFile(t, private(t, app, "alt")), mainToAlt) {

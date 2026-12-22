@@ -8837,11 +8837,12 @@ still depends on the host, terminal, installed Codex, configuration and account.
   no account is registered, selected or globally isolated, and kae found no login it
   can use, which includes a tool whose switching is stopped (§ Exit Codes). One line
   names them and the command that shows them, `kae status --full` or
-  `kae doctor <tool>`. Left out are the tool's row and warnings, and doctor's findings
-  about its binary, login, driver and verified version. An `error` finding, a login
-  that could not be read, and doctor's findings about kae's own data always show.
-  JSON always carries every enabled tool.
-- While no account is registered, `kae` / `kae status` end with the first step:
+  `kae doctor <tool>`. Left out are the tool's row and warnings, and doctor's
+  `binary_present`, `auth_present`, `driver`, `credential_store`, `unsupported` and
+  `upstream_version` findings. Every other finding shows, `env_conflict` and
+  `file_mode` among them, and a tool with an `error` finding or a login that could not
+  be read is not left out. JSON always carries every enabled tool.
+- While no enabled tool has an account, `kae` / `kae status` end with the first step:
   `kae init` and then `kae add <tool>`, or `kae add <tool>` alone once the config
   exists.
 - `use --dry-run` prints a `Would switch` plan grouped per tool with the

@@ -575,7 +575,9 @@ store is the codex-shaped version of the macOS pin defect: kae writes
 With `auto` and neither store populated, "not logged in" is indistinguishable
 from "not yet captured", so `capture` fails with `auth_missing` (exit 3) while
 `switch` proceeds — switching to a captured account legitimately creates the live
-state. `doctor` and `status` carry the same hint as a warning.
+state. `doctor` and `status` carry the same hint as a warning. A keychain item or an
+`auth.json` that cannot be read is neither: `doctor` reports `auth_present` as an
+`error` with the cause (exit `1`), as for the other tools, and `status` warns.
 
 The [quota watch file trial](SECURITY.md#quota-collection) uses the file driver
 and has its own eligibility checks. The initial watch baseline checks whether

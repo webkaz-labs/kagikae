@@ -342,7 +342,7 @@ func TestJapaneseStatusPrintsBoundDirectoryHomesAndWarningCount(t *testing.T) {
 		}},
 	}
 	_, out := captureStdout(t, func() int {
-		printStatusReport(t.Context(), app, report, commonOpts{NoColor: true})
+		printStatusReport(t.Context(), app, report, nil, commonOpts{NoColor: true})
 		return 0
 	})
 	for _, want := range []string{

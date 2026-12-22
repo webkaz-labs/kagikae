@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // A lone name is always read as a profile, so `kae use main` and `kae use claude`
@@ -303,7 +304,7 @@ func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
 		return out
 	}
 	const stopped = "opencode credential switching is stopped for now"
-	const unused = "Not shown (no account and no login kae can use): agy, opencode, copilot; "
+	const unused = "Tools not in use: agy, opencode, copilot; "
 
 	status := run(func() int { return runStatus(ctx, app, text) })
 	// cursor is refused on this platform, which is an error to show in doctor and a
@@ -317,7 +318,7 @@ func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
 		}
 	}
 	full := run(func() int { return runStatus(ctx, app, commonOpts{Format: formatText, Full: true}) })
-	if !strings.Contains(full, stopped) || strings.Contains(full, "Not shown") {
+	if !strings.Contains(full, stopped) || strings.Contains(full, "Tools not in use") {
 		t.Errorf("status --full must show every tool:\n%s", full)
 	}
 	doctor := run(func() int { return runDoctor(ctx, app, text, "") })
@@ -338,6 +339,37 @@ func TestReportsLeaveOutToolsNotInUse(t *testing.T) {
 	}
 }
 
+// A finding that does not depend on the tool being used, and a login that could not
+// be read, show for a tool without an account.
+func TestReportsKeepWhatAnUnusedToolStillHasToSay(t *testing.T) {
+	ctx, text := t.Context(), commonOpts{Format: formatText}
+	app := testApp(t, map[string]string{"ANTHROPIC_API_KEY": "sk-test"})
+	writeFile(t, app.ConfigPath, "version = 1\n")
+	credentials := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+	writeFile(t, credentials, "{}")
+	if err := os.Chmod(credentials, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, out := captureStdout(t, func() int { return runDoctor(ctx, app, text, "") })
+	if !strings.Contains(out, "Tools not in use: claude, codex, ") || strings.Contains(out, "claude not found") ||
+		!strings.Contains(out, "] claude: ANTHROPIC_API_KEY") || !strings.Contains(out, "] claude: "+credentials) {
+		t.Errorf("doctor must keep claude's environment and file mode findings alone:\n%s", out)
+	}
+
+	writeFile(t, filepath.Join(app.Env.Home, ".codex", "config.toml"), "cli_auth_credentials_store = \"keyring\"\n")
+	app.Env.GOOS = "darwin"
+	app.Env.Proc = &runnertest.SecurityFake{Stderr: "unreadable", Code: 1}
+	for name, run := range map[string]func() int{
+		"status": func() int { return runStatus(ctx, app, text) },
+		"doctor": func() int { return runDoctor(ctx, app, text, "") },
+	} {
+		_, out := captureStdout(t, run)
+		if _, unused, _ := strings.Cut(out, "Tools not in use: "); strings.Contains(unused, "codex") || !strings.Contains(out, "codex: ") || strings.Contains(out, "no Codex Auth keychain item") {
+			t.Errorf("%s must show a codex login it could not read, and not as absent:\n%s", name, out)
+		}
+	}
+}
+
 // With no account registered, kae names the command that starts using it.
 func TestStatusNamesTheFirstStep(t *testing.T) {
 	app := testApp(t, nil)
@@ -350,11 +382,11 @@ func TestStatusNamesTheFirstStep(t *testing.T) {
 		t.Errorf("without a config:\n%s", out)
 	}
 	writeFile(t, app.ConfigPath, "version = 1\n")
-	if out := show(); !strings.HasSuffix(out, "No account is registered yet; to register one, run: kae add <tool>\n") {
+	if out := show(); !strings.HasSuffix(out, "No enabled tool has an account yet; to register one, run: kae add <tool>\n") {
 		t.Errorf("with a config:\n%s", out)
 	}
 	captureClaudeAt(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
-	if out := show(); strings.Contains(out, "No account is registered") {
+	if out := show(); strings.Contains(out, "to register one") {
 		t.Errorf("with an account:\n%s", out)
 	}
 }

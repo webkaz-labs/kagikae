@@ -25,11 +25,6 @@ type doctorReport struct {
 	Platform      string                           `json:"platform"`
 	SecretBackend string                           `json:"secret_backend"`
 	Checks        reportschema.List[adapter.Check] `json:"checks"`
-	// probed is how many of Checks[probedFrom:] are about a tool itself (its
-	// binary, login, driver and verified version). The unfiltered text report
-	// leaves those of unused out: tools with no account and no login found.
-	probedFrom, probed int
-	unused             []string
 }
 
 func cmdDoctor(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -83,7 +78,11 @@ func runDoctor(ctx context.Context, app *App, opts commonOpts, toolFilter string
 		}
 		return exit
 	}
-	printDoctorReport(report, opts)
+	var unused []string
+	if toolFilter == "" {
+		unused = app.unusedTools(report.Checks)
+	}
+	printDoctorReport(report, unused, opts)
 	return exit
 }
 
@@ -206,7 +205,6 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// names the bound store, so for claude, which has no conflict read, the real home's
 	// item is one more `security` call (docs/CLI.md § Credential freshness in listings).
 	liveCtx := keychain.WithReadCache(ctx)
-	report.probedFrom = len(report.Checks)
 	for _, tool := range app.enabledTools() {
 		if toolFilter != "" && tool != toolFilter {
 			continue
@@ -233,10 +231,6 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// ...and the assumptions nobody has re-checked in six months, which the
 	// version comparison cannot see because it needs the tool to have moved.
 	report.Checks = append(report.Checks, app.assumptionAgeChecks(toolFilter)...)
-	report.probed = len(report.Checks) - report.probedFrom
-	if toolFilter == "" {
-		report.unused = app.unusedTools(report.Checks[report.probedFrom:])
-	}
 	// A managed daemon holding another account than the live credential, or none: a
 	// local probe of its socket (no subprocess of the tool, no network), opt-in
 	// because connecting has side effects on the daemon; like the version checks
@@ -669,10 +663,23 @@ func (app *App) secretMissingChecks(ctx context.Context, be secret.Backend, tool
 	return checks
 }
 
-// unusedTools names the enabled tools with no registered or selected account whose
-// checks found no login kae can use. A tool with an error, or an account kae cannot rule out,
-// is not among them.
+// unusedTools is toolsNotInUse as checks show it. An error keeps its tool in the
+// report: a login that could not be read is one.
 func (app *App) unusedTools(checks []adapter.Check) []string {
+	keep := map[string]bool{}
+	for _, check := range checks {
+		if check.Status == constants.StatusError || check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
+			keep[check.Tool] = true
+		}
+	}
+	return app.toolsNotInUse(keep)
+}
+
+// toolsNotInUse names the enabled tools the everyday text reports leave out
+// (docs/CLI.md § Human Text): no account of the tool is registered, selected or
+// globally isolated, and keep, the caller's evidence of a login, does not hold it.
+// Unreadable accounts or state leave none out.
+func (app *App) toolsNotInUse(keep map[string]bool) []string {
 	accounts, err := account.List(app.Paths.AccountsDir())
 	if err != nil {
 		return nil
@@ -681,30 +688,29 @@ func (app *App) unusedTools(checks []adapter.Check) []string {
 	if err != nil {
 		return nil
 	}
-	used := map[string]bool{}
-	for _, acc := range accounts {
-		used[acc.Tool] = true
-	}
-	for _, check := range checks {
-		if check.Status == constants.StatusError || check.Code == constants.CheckAuthPresent && check.Status == constants.StatusOK {
-			used[check.Tool] = true
-		}
-	}
-	var unused []string
-	for _, tool := range app.enabledTools() {
-		if !used[tool] && st.Active[tool] == "" && st.Synced[tool] == "" {
-			unused = append(unused, tool)
-		}
-	}
-	return unused
+	return slices.DeleteFunc(app.enabledTools(), func(tool string) bool {
+		return keep[tool] || st.Active[tool] != "" || st.Synced[tool] != "" ||
+			slices.ContainsFunc(accounts, func(acc account.Account) bool { return acc.Tool == tool })
+	})
 }
 
-func printDoctorReport(report *doctorReport, opts commonOpts) {
+// unusedToolCheck reports whether a finding of code says nothing about a tool not
+// in use. Any other finding, such as env_conflict or file_mode, shows for every tool.
+func unusedToolCheck(code constants.CheckCode) bool {
+	switch code {
+	case constants.CheckBinaryPresent, constants.CheckAuthPresent, constants.CheckDriver,
+		constants.CheckCredentialStore, constants.CheckUnsupported, constants.CheckUpstreamVersion:
+		return true
+	}
+	return false
+}
+
+func printDoctorReport(report *doctorReport, unused []string, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	reportf("platform: %s, secret backend: %s", report.Platform, report.SecretBackend)
 	fmt.Println()
-	for i, check := range report.Checks {
-		if i >= report.probedFrom && i < report.probedFrom+report.probed && slices.Contains(report.unused, check.Tool) {
+	for _, check := range report.Checks {
+		if unusedToolCheck(check.Code) && slices.Contains(unused, check.Tool) {
 			continue
 		}
 		label := paint(string(check.Status), fmt.Sprintf("[%s]", check.Status), color)
@@ -714,9 +720,9 @@ func printDoctorReport(report *doctorReport, opts commonOpts) {
 			fmt.Printf("%s %s\n", label, l10n.Render(check.Message))
 		}
 	}
-	if len(report.unused) > 0 {
+	if len(unused) > 0 {
 		fmt.Println()
-		reportf("Not shown (no account and no login kae can use): %s; to check one, run: kae doctor <tool>", l10n.List(report.unused))
+		reportf("Tools not in use: %s; to check one, run: kae doctor <tool>", l10n.List(unused))
 	}
 	fmt.Println()
 	if report.OK {

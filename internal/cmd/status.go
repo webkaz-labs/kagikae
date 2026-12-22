@@ -53,13 +53,6 @@ type toolStatus struct {
 	detectFailed bool
 }
 
-// inUse reports whether the text report shows the tool without --full: an account
-// of it is registered or selected, or a login of it was found or could not be ruled
-// out (docs/CLI.md § Human Text).
-func (ts toolStatus) inUse() bool {
-	return len(ts.Accounts) > 0 || ts.Account != nil || ts.AuthPresent || ts.detectFailed
-}
-
 // toolAccount is a (tool, account) map key for the captured-identity lookup.
 type toolAccount struct{ tool, account string }
 
@@ -130,7 +123,16 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	printStatusReport(ctx, app, report, opts)
+	var unused []string
+	if !opts.Full {
+		keep := map[string]bool{}
+		for _, ts := range report.Tools {
+			// ts.Account can be the account of the directory's binding.
+			keep[ts.Tool] = ts.AuthPresent || ts.detectFailed || ts.Account != nil
+		}
+		unused = app.toolsNotInUse(keep)
+	}
+	printStatusReport(ctx, app, report, unused, opts)
 	report.ClaudeLoginMismatch.warn()
 	return constants.ExitOK
 }
@@ -401,7 +403,7 @@ func globalIsolatedStatuses(app *App, synced map[string]string) []globalIsolated
 	return out
 }
 
-func printStatusReport(ctx context.Context, app *App, report *statusReport, opts commonOpts) {
+func printStatusReport(ctx context.Context, app *App, report *statusReport, unused []string, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	if report.Pinned != nil {
 		reportf("This directory: profile %s (bound, %s)", report.Pinned.Profile, report.Pinned.Mode)
@@ -423,22 +425,8 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 	now := app.Now()
 	rows := [][]string{}
 	usageItems := []accountItem{}
-	tools := report.Tools
-	var hidden []string
-	registered := false
-	for _, ts := range tools {
-		registered = registered || len(ts.Accounts) > 0
-	}
-	if !opts.Full {
-		tools = nil
-		for _, ts := range report.Tools {
-			if ts.inUse() || slices.ContainsFunc(report.GlobalIsolated, func(gi globalIsolatedStatus) bool { return string(gi.Tool) == ts.Tool }) {
-				tools = append(tools, ts)
-			} else {
-				hidden = append(hidden, ts.Tool)
-			}
-		}
-	}
+	registered := slices.ContainsFunc(report.Tools, func(ts toolStatus) bool { return len(ts.Accounts) > 0 })
+	tools := slices.DeleteFunc(slices.Clone(report.Tools), func(ts toolStatus) bool { return slices.Contains(unused, ts.Tool) })
 	for _, ts := range tools {
 		accountName := "-"
 		if ts.Account != nil {
@@ -487,14 +475,14 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 			needLogin = app.claudeAccountsWithoutManagedLogin(ctx, ts.Accounts)
 		}
 	}
-	if len(needLogin) > 0 || len(hidden) > 0 && len(rows) > 0 {
+	if len(needLogin) > 0 || len(unused) > 0 && len(rows) > 0 {
 		fmt.Println()
 	}
 	for _, account := range needLogin {
 		reportMessage(claudeManagedLoginNote(account))
 	}
-	if len(hidden) > 0 {
-		reportf("Not shown (no account and no login kae can use): %s; to show them, run: kae status --full", l10n.List(hidden))
+	if len(unused) > 0 {
+		reportf("Tools not in use: %s; to show them, run: kae status --full", l10n.List(unused))
 	}
 	fmt.Println()
 	if registered || len(report.Profiles) > 0 {
@@ -504,7 +492,7 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, opts
 		if app.requireConfigFile() != nil {
 			reportf("No account is registered yet; to start, run: kae init, then: kae add <tool>")
 		} else {
-			reportf("No account is registered yet; to register one, run: kae add <tool>")
+			reportf("No enabled tool has an account yet; to register one, run: kae add <tool>")
 		}
 	}
 }

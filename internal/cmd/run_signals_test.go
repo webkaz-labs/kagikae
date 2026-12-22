@@ -196,16 +196,19 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 	}
 }
 
-// stopIgnoringSignals gives what t starts the default action of the signals that a test
-// run in the background or under nohup ignores: a signal t reads is back to it there.
+// ignoredSignals are the signals this process was started with ignored, as in the
+// background or under nohup. signal.Ignored forgets one that any test has read since,
+// although it is ignored again.
+var ignoredSignals = slices.DeleteFunc([]os.Signal{syscall.SIGINT, syscall.SIGHUP},
+	func(sig os.Signal) bool { return !signal.Ignored(sig) })
+
+// stopIgnoringSignals gives what t starts the default action of ignoredSignals: a signal
+// that t reads is back to it there.
 func stopIgnoringSignals(t *testing.T) {
 	t.Helper()
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGHUP} {
-		if signal.Ignored(sig) {
-			read := make(chan os.Signal, 1)
-			signal.Notify(read, sig)
-			t.Cleanup(func() { signal.Ignore(sig) })
-		}
+	for _, sig := range ignoredSignals {
+		signal.Notify(make(chan os.Signal, 1), sig)
+		t.Cleanup(func() { signal.Ignore(sig) })
 	}
 }
 

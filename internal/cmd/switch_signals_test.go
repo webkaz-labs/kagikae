@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -43,14 +44,14 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 	stopIgnoringSignals(t)
 	for _, tc := range []struct {
 		command, moment string
-		want            string // what the launcher reports, "" when the interrupt ends it
+		left            string // the account that is live and recorded afterwards
 	}{
-		{"use", "lock", ""},
-		{"use", "record", "live main, active main, exit 0"},
-		{"use", "restart", ""},
-		{"rollback", "lock", ""},
-		{"rollback", "record", "live side, active side, exit 0"},
-		{"rollback", "restart", ""},
+		{"use", "lock", "side"},
+		{"use", "record", "main"},
+		{"use", "restart", "main"},
+		{"rollback", "lock", "main"},
+		{"rollback", "record", "side"},
+		{"rollback", "restart", "side"},
 	} {
 		t.Run(tc.command+"/"+tc.moment, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), runSignalsHang)
@@ -72,16 +73,23 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = cmd.Wait()
-			want := tc.moment + "\n"
-			if tc.want != "" {
-				want += tc.want + "\n"
+			home, moment, _ := strings.Cut(strings.TrimSpace(string(said)), "\n")
+			if moment != tc.moment {
+				t.Fatalf("reported %q; %v:\n%s", said, cmd.ProcessState, output.String())
 			}
-			if string(said) != want {
-				t.Errorf("reported %q, want %q; %v:\n%s", said, want, cmd.ProcessState, output.String())
-			}
+			// A signal can arrive after the hold has ended, and then it ends kae.
 			status := cmd.ProcessState.Sys().(syscall.WaitStatus)
-			if interrupted := status.Signaled() && status.Signal() == syscall.SIGINT; interrupted != (tc.want == "") {
-				t.Errorf("kae ended with %v", cmd.ProcessState)
+			if tc.moment != "record" && (!status.Signaled() || status.Signal() != syscall.SIGINT) {
+				t.Errorf("kae ended with %v, want the interrupt", cmd.ProcessState)
+			}
+			app := testAppAtHome(home, nil)
+			st, err := app.loadState()
+			if err != nil {
+				t.Fatal(err)
+			}
+			live := (&residentFixture{app: app}).liveAccountID(t)
+			if want := map[string]string{"main": residentMain, "side": residentSide}[tc.left]; live != want || st.Active[constants.ToolCodex] != tc.left {
+				t.Errorf("live %s, recorded %s, want %s; %v:\n%s", live, st.Active[constants.ToolCodex], tc.left, cmd.ProcessState, output.String())
 			}
 		})
 	}
@@ -92,6 +100,7 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 func switchSignalsLauncher(t *testing.T, command, moment string) int {
 	reports := os.NewFile(3, "reports")
 	f := newResidentFixture(t)
+	fmt.Fprintln(reports, f.app.Env.Home)
 	run, holder := func() int {
 		return runSwitch(context.Background(), f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
 	}, residentSide
@@ -147,12 +156,6 @@ func switchSignalsLauncher(t *testing.T, command, moment string) int {
 			return 1
 		})
 	}
-	code := run()
-	st, err := f.app.loadState()
-	if err != nil {
-		t.Fatal(err)
-	}
-	live := map[string]string{residentMain: "main", residentSide: "side"}[f.liveAccountID(t)]
-	fmt.Fprintf(reports, "live %s, active %s, exit %d\n", live, st.Active[constants.ToolCodex], code)
-	return code
+	defer runtime.KeepAlive(reports)
+	return run()
 }

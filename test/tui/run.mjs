@@ -76,7 +76,7 @@ const scenarios = [
         await s.snapshot("picker-120x36");
         await s.key("Escape");
         await s.expectNoText(FOOTER);
-        await s.run("clear");
+        await s.clear();
         await chooseRepositoryRoot(s, "s2");
       }),
   },
@@ -90,7 +90,7 @@ const scenarios = [
         await s.expectText("s3-rc:130");
         await s.expectNoText(FOOTER);
         await s.expectPwd(s.fx.sub, "s3-pwd");
-        await s.run("clear");
+        await s.clear();
         // The entry point the function wraps: stdout captured, stderr to a file.
         await s.run(
           'out=$(command kae __cd 2>"$HOME/s3.err"); rc=$?; [ -z "$out" ] && [ ! -s "$HOME/s3.err" ]; echo "s3-out:$rc:$?"',

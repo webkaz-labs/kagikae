@@ -198,7 +198,7 @@ async function openShell({ name, cols, rows, repoName = "repo" }) {
   await s.expectText(PROMPT);
   await s.run(`eval "$(kae completion zsh)"`);
   await s.run(`cd '${fx.sub}'`);
-  await s.run("clear");
+  await s.clear();
   s.forgetTyped(); // setup lines are not part of any scenario's expectations
   return s;
 }
@@ -224,6 +224,15 @@ function makeHandle(t, fx) {
       typed.push(line);
       await t.submit(line);
       await t.waitIdle({ timeout: TIMEOUT_MS });
+    },
+    // clear returns at the new prompt. The terminal can go quiet between the wipe
+    // and the prompt, and a line typed then is echoed above the prompt as well as
+    // after it. The echoed "clear" leaves the screen with the wipe, so the prompt
+    // seen after that is the new one.
+    clear: async () => {
+      await s.run("clear");
+      await s.expectNoText("clear");
+      await s.expectText(PROMPT);
     },
     type: (text) => {
       typed.push(text);

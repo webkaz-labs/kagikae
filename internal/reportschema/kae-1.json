@@ -746,6 +746,7 @@
         "credential_expiring",
         "credential_superseded",
         "secret_orphan",
+        "account_unreadable",
         "secret_missing",
         "companion_missing",
         "companion_binary",

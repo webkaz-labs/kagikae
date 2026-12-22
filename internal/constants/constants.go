@@ -292,6 +292,7 @@ var checkCodes = []CheckCode{
 	CheckCredentialExpiring,
 	CheckCredentialSuperseded,
 	CheckSecretOrphan,
+	CheckAccountUnreadable,
 	CheckSecretMissing,
 	CheckCompanionMissing,
 	CheckCompanionBinary,
@@ -343,6 +344,9 @@ const (
 	// is exactly what invalidation does not move.
 	CheckCredentialSuperseded CheckCode = "credential_superseded"
 	CheckSecretOrphan         CheckCode = "secret_orphan"
+	// CheckAccountUnreadable: a stored secret item belongs to an account whose
+	// account.toml cannot be read, so whether it is an orphan is not known.
+	CheckAccountUnreadable CheckCode = "account_unreadable"
 	// CheckSecretMissing: the mirror of secret_orphan — a snapshot declares a
 	// stored payload the secret backend does not have, so applying that account
 	// cannot restore the artifact. Its own code because it needs no enumeration:

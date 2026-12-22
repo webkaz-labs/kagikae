@@ -8003,7 +8003,7 @@ Check `status` vocabulary: `ok`, `warn`, `error`, `skipped`.
 Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `env_conflict`, `credential_store`, `secret_backend`, `config_valid`,
 `unsupported`, `file_mode`, `credential_stale`, `credential_expiring`,
-`credential_superseded`, `secret_orphan`, `secret_missing`,
+`credential_superseded`, `secret_orphan`, `account_unreadable`, `secret_missing`,
 `companion_missing`, `companion_binary`, `companion_drift`,
 `companion_token_drift`, `identity_drift`, `upstream_version`, `pin_stale`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
@@ -8209,6 +8209,10 @@ Credential-health checks (warn-level):
   by design and are never reported. Detected only where the backend can enumerate (file
   `readdir`, Linux `libsecret`); the darwin keychain cannot list by service, so
   the check is silently skipped there (documented gap; docs/SECURITY.md).
+- `account_unreadable`: the account a stored secret item belongs to has an
+  `account.toml` that kae cannot read, so the item is not called an orphan. Warn;
+  names the file and the cause, to correct by hand, and never `kae account rm`.
+  Reported where `secret_orphan` is.
 - `secret_missing`: the mirror of `secret_orphan` — a snapshot declares a stored
   payload (an artifact recorded `present`) that the secret backend does not have,
   so applying that account cannot restore the artifact. Names the snapshot, the

@@ -423,7 +423,8 @@ is then probed once without a lock before step 2, so the advance notice reaches
 stderr before anything is written. When step 2 waited for a lock, the probe runs once
 more under the locks and its plan replaces the first: the process that held the lock can
 have changed the live account or restarted the daemon. A notice already given is not
-repeated. Only a run
+repeated. The keychain cache opens after that probe, so that the backup reads the login
+that is live then. Only a run
 that may restart the daemon connects to it; `--dry-run`, `--no-restart` and the
 hook shape only check that its socket exists ([CLI.md](CLI.md) § kae use
 Semantics). `--dry-run` gives the same notice and adds the `planned` outcomes to
@@ -903,8 +904,8 @@ Commands are short-lived. Credential read caches opt in through the context:
   share it instead of reading twice; what was read before the locks is not reused; `Set`/`Delete` invalidate the key. `kae rollback` uses it
   from its lock-free resident probe through the restore: a backup's payload does
   not change, so the probe's read stays valid under the locks. `kae status`, `kae ls`
-  and `kae accounts` share snapshot reads between usage, freshness and the owner
-  comparison of `identity_drift`. The
+  and `kae accounts` share snapshot reads between usage and freshness; `kae status`
+  also compares the live login's owner with the same read. The
   canonical Claude listing request reads the saved credential under the tool
   lock before freshness reuses the command cache. A Codex listing GET reads its
   capture under the tool lock in a fresh read context. The `Cached` wrapper omits `Enumerator`, so `doctor`

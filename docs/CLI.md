@@ -1330,7 +1330,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   backup: there is nothing there to keep. An older codex login of the same owner gets it:
   whether it still refreshes is unmeasured ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
   § Ordering two copies of one credential). For it the warning names the `kae rollback
-  --to <id>` that goes back to it and no `kae add`, which would refuse it. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
+  --to <id>` that goes back to it and no `kae add`, which would refuse it. When kae records
+  another account of the tool as active, the warning adds that the rollback leaves that
+  record, which then does not match the live login. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
   lets an undated copy lose to anything, which is right for deciding an overwrite and
   wrong for telling the user the copy is finished, so that refusal says only that kae
   cannot tell which of the two can still refresh.
@@ -2332,7 +2334,7 @@ name its login and `~/.claude.json` records another account leaves that record a
 it is, since it is the only trace of the `/login`, and its `actions` do not list
 that file. `kae use --auto`, which no
 person starts, does not read the credential: it neither stops nor warns for the
-owner, and leaves that same record out of its `actions` too. The switch `kae relogin claude <account>` makes
+owner, and leaves that same record as it is, and out of its `actions`. The switch `kae relogin claude <account>` makes
 for an ordinary terminal does not read it either, since the re-login just verified
 the account. `--dry-run` does not read the
 credential and predicts neither the refusal nor a record left as it is. `kae rollback` and the restore of a
@@ -8412,7 +8414,9 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   `CompareOwner` ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution) and reports only
   another owner, under the same skips. An owner kae cannot read on either side is silent,
   and so is a difference seen while a kae process holds codex's lock: an open
-  `kae run -s` keeps another account's login live until its restore.
+  `kae run -s` keeps another account's login live until its restore. A difference seen while
+  the lock is free is reported only when a second read of `state.json` and the live login
+  still shows it, since such a command can end between the reads.
   The message names `kae use codex <account>`, whose backup keeps the other login, and
   `kae add --no-login codex <account>` to register it. `kae status` adds the same message
   to the `warnings` of the codex row.

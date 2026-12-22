@@ -261,7 +261,7 @@ var positionalCommands = map[string]bool{
 	"completion":   true,  // <bash|zsh|fish>
 	"schema":       false,
 	"version":      false,
-	"help":         false,
+	"help":         true, // [<command>]
 }
 
 // TestEveryPositionalCommandCompletes: every command that takes a positional has

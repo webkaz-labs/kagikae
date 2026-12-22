@@ -134,7 +134,8 @@ kae completion <bash|zsh|fish> [--install|--refresh|--no-function]
                                      #   printed, it also defines the kae shell function
 kae schema --json                    # print the JSON Schema of the --json reports
 kae version | --version | -v
-kae help | --help | -h
+kae help [<command> [<subcommand>]] | --help | -h
+                                     # every command, or one command's lines, examples and flags
 ```
 
 Tool names: `claude`, `codex`, `agy`, `opencode`, `cursor`, `copilot`.
@@ -157,6 +158,17 @@ Removed commands print their replacement and exit `64`:
 `use` has no `--global` flag; it is always global. `sync` is an unknown command.
 
 Aliases: `u`=`use`, `p`=`pin`, `r`=`run`, `d`=`doctor`, `s`=`status`.
+
+## Help
+
+`kae help`, `kae --help` and `kae -h` print every command. `kae help <command>` and
+`kae <command> --help` (or `-h`) print one command, on stdout with exit `0`: its
+lines of the full help, examples and the flags its parser takes. A subcommand
+(`kae quota watch --help`) narrows the lines and examples to it where the full help
+lists it on its own. The help flag counts anywhere among kae's own arguments: before
+`--`, and not as another flag's value. Nothing else runs. `kae help` with an unknown
+command exits `64` with a suggestion, a wrong flag or argument stays `64` on stderr,
+and a group without a subcommand (`kae env`) prints its usage line and exits `64`.
 
 ## Global Flags
 
@@ -190,7 +202,7 @@ directory for everything it does in "the current directory": the binding it
 resolves, the programs it runs there (git, mise, `kae run` children and login
 flows) and the paths it derives. When the directory no longer exists (it was
 deleted, or deleted and made again at the same path, after the shell entered
-it), every command except `--help` and `--version` refuses before it reads or
+it), every command except `--help` (`kae <command> --help` too) and `--version` refuses before it reads or
 changes anything, with `the current directory no longer exists; change to an
 existing directory and run the command again` (in JSON mode, as the `message`
 of the error report). Change to an existing directory and run it again. Any
@@ -6460,6 +6472,7 @@ accounts.
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a
 tool and that tool's accounts, since `env list` takes no arguments and offering
 one would suggest a word the command rejects. `kae backup <TAB>` → `list`.
+`kae help <TAB>` → the commands.
 `kae quota list --account <TAB>` and `kae quota history --account <TAB>`
 → captured Claude and Codex accounts as
 `<tool>/<account>` (`kae __complete quota-accounts`).

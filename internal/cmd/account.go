@@ -27,7 +27,7 @@ import (
 //
 // (kae accounts, plural, lists them.)
 func cmdAccount(ctx context.Context, args []string, newApp func(string) *App) int {
-	if asksForUsage(args) {
+	if len(args) == 0 {
 		return usageLine("account rm|rename|set-identity ...")
 	}
 	switch args[0] {

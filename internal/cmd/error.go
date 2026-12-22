@@ -26,12 +26,6 @@ func usageLine(synopsis string) int {
 	return usageError("usage: %s", toolName+" "+synopsis)
 }
 
-// asksForUsage reports whether a noun group was typed without a subcommand or with a
-// help flag, which it answers with its usage line.
-func asksForUsage(args []string) bool {
-	return len(args) == 0 || args[0] == "--help" || args[0] == "-h"
-}
-
 // noSubcommand is the usage error for a subcommand a noun group does not have but
 // users expect: the group, the word they typed, the subcommands it does have and
 // the remedy naming the command that exists.

@@ -188,6 +188,11 @@ func reportParseError(fs *flag.FlagSet, args []string, err error, failed *setFai
 // package's default usage prints (`Usage of <name>:` and PrintDefaults).
 func printFlagUsage(name string, help []flagHelp) {
 	stderrf("Usage of %s:", name)
+	printFlagList(os.Stderr, help)
+}
+
+// printFlagList writes each flag with its description, as PrintDefaults does.
+func printFlagList(w io.Writer, help []flagHelp) {
 	for _, h := range help {
 		var b strings.Builder
 		b.WriteString("  -" + h.flag.Name)
@@ -214,6 +219,6 @@ func printFlagUsage(name string, help []flagHelp) {
 			}
 			b.WriteString(suffix)
 		}
-		fmt.Fprint(os.Stderr, b.String(), "\n")
+		fmt.Fprint(w, b.String(), "\n")
 	}
 }

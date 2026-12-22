@@ -466,6 +466,11 @@ _kae() {
         COMPREPLY=( $(compgen -W "list" -- "$cur") )
       fi
       ;;
+    help)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "$(kae __complete commands)" -- "$cur") )
+      fi
+      ;;
     completion)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "bash zsh fish" -- "$cur") )
@@ -707,6 +712,11 @@ _kae() {
     backup)
       if (( np == 0 )); then
         compadd -- list
+      fi
+      ;;
+    help)
+      if (( np == 0 )); then
+        compadd -- ${(f)"$(kae __complete commands)"}
       fi
       ;;
     completion)
@@ -966,6 +976,10 @@ function __kae_complete
         case backup
             if test $np -eq 0
                 printf '%s\n' list
+            end
+        case help
+            if test $np -eq 0
+                kae __complete commands
             end
         case completion
             if test $np -eq 0

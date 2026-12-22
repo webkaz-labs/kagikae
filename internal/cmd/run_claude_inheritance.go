@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/unicode/norm"
@@ -27,9 +28,15 @@ import (
 const (
 	claudeRunConfigName      = ".claude.json"
 	claudeRunInheritanceName = ".kae-inherited-settings.json"
+
+	claudeRunServerPrefix   = "/mcpServers/"
+	claudeRunApprovalPrefix = "/approvedAccountMoves/"
 )
 
-func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write bool) error {
+// inheritClaudeRunSettings makes home's private configuration hold what it inherits
+// from the shared one, withdrawals included. The caller holds the exclusive side of
+// the account's leases, so no Claude runs from home.
+func (app *App) inheritClaudeRunSettings(ctx context.Context, home string) error {
 	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
 	if err != nil {
 		return err
@@ -37,15 +44,252 @@ func (app *App) inheritClaudeRunSettings(ctx context.Context, home string, write
 	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
 	updated, pending, final, err := mergeClaudeRunSettings(local, desired, journal)
 	if err != nil {
-		return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
-	}
-	if !write {
-		if !bytes.Equal(updated, local) {
-			return errf(constants.ExitLockBusy, claudeSettingsBusy)
-		}
-		return nil
+		return errClaudeRunInheritance()
 	}
 	return saveClaudeRunSettings(home, local, updated, journal, pending, final)
+}
+
+func errClaudeRunInheritance() error {
+	return errf(constants.ExitUnsafeRefused, "cannot inherit settings into the private Claude configuration")
+}
+
+// claudeRunUpdate is what a launch beside a running Claude changes in the private
+// configuration: the inherited settings it adds or replaces and the notice
+// acknowledgements it adds (added, their kinds). withheld are the kinds of the
+// settings it leaves out.
+type claudeRunUpdate struct {
+	local, updated          []byte
+	journal, pending, final claudeRunInheritance
+	added, withheld         message
+}
+
+// writes reports whether the update changes the private configuration or closes a record,
+// one of two digests, that an earlier launch left open: until then a value removed from
+// the configuration counts as never delivered. Other records alone are not worth a write,
+// and writing one for a value changed here would let a later removal of it come back.
+func (u claudeRunUpdate) writes() bool {
+	if !bytes.Equal(u.updated, u.local) {
+		return true
+	}
+	for pointer, digests := range u.journal {
+		if len(digests) > 1 && !slices.Equal(digests, u.final[pointer]) {
+			return true
+		}
+	}
+	return false
+}
+
+// planClaudeRunUpdate reads the shared source, home's private configuration and its
+// inheritance records, and refuses with lock_busy an update that takes a value back:
+// a running Claude may still act on it. It runs under Claude's save lock, so it only
+// reads files.
+func (app *App) planClaudeRunUpdate(ctx context.Context, home string, workspaces []string) (claudeRunUpdate, error) {
+	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
+	if err != nil {
+		return claudeRunUpdate{}, err
+	}
+	desired := claudeRunSettings(source, workspaces, journal)
+	withheld, err := withholdClaudeRunServers(source, local, desired, journal)
+	if err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	update := claudeRunUpdate{local: local, journal: journal, withheld: claudeRunSettingKinds(withheld, 0)}
+	if update.updated, update.pending, update.final, err = mergeClaudeRunSettings(local, desired, journal); err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	changed, removed, err := claudeRunSettingChanges(local, update.updated, desired, journal)
+	if err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	if len(removed) > 0 {
+		return claudeRunUpdate{}, errf(constants.ExitLockBusy, claudeSettingsWithdrawn, claudeRunSettingKinds(removed, 0))
+	}
+	acknowledgements, _, err := claudeAcknowledgementGaps(source, local)
+	if err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	update.added = claudeRunSettingKinds(changed, len(acknowledgements))
+	if update.updated, err = addClaudeAcknowledgements(update.updated, acknowledgements); err != nil {
+		return claudeRunUpdate{}, errClaudeRunInheritance()
+	}
+	return update, nil
+}
+
+// withholdClaudeRunServers takes out of desired, and returns, the MCP servers that the
+// merge would add while some workspace turns them off in the shared source. The private
+// configuration serves every workspace, and once a running Claude has such a server, a
+// launch from that workspace cannot take it back.
+func withholdClaudeRunServers(source, local []byte, desired map[string]json.RawMessage, journal claudeRunInheritance) ([]string, error) {
+	doc, err := patch.ParseJSONPointerDocument(local)
+	if err != nil {
+		return nil, err
+	}
+	var withheld []string
+	for name := range claudeRunDisabledServers(source, func(string) bool { return true }) {
+		pointer := claudeRunServerPrefix + claudeRunPointerEscape.Replace(name)
+		if _, wanted := desired[pointer]; !wanted || claudeRunDeletedHere(journal[pointer]) {
+			continue
+		}
+		if _, held, err := doc.Get(pointer); err != nil {
+			return nil, err
+		} else if held {
+			continue
+		}
+		delete(desired, pointer)
+		withheld = append(withheld, pointer)
+	}
+	return withheld, nil
+}
+
+// carryClaudeRunSettings brings home's private configuration up to the shared one
+// for a launch of account under the shared side of its lease, while another Claude of
+// the account may run and save the same file (docs/ADAPTERS.md § Claude shared-config
+// launch). It writes under Claude Code's own save lock and plans again under it, so
+// neither that Claude's save nor another launch's is lost. An error stops the launch;
+// what could not be written is a warning, and the launch goes on.
+func (app *App) carryClaudeRunSettings(ctx context.Context, account, home string) error {
+	workspaces := claudeRunWorkspaces(ctx) // runs git, so before the lock
+	update, err := app.planClaudeRunUpdate(ctx, home, workspaces)
+	if err != nil {
+		return err
+	}
+	if update.writes() {
+		if update, err = app.writeClaudeRunUpdate(ctx, account, home, workspaces, update); err != nil {
+			return err
+		}
+	}
+	if !update.withheld.Empty() {
+		warnf("kae did not add settings the real home turns off in another workspace (%s) to claude/%s; to add them, close this account's other Claude conversations, then start Claude again", update.withheld, account)
+	}
+	return nil
+}
+
+// writeClaudeRunUpdate plans planned again under Claude's save lock, writes it and
+// returns it; when it cannot take the lock it warns and returns planned.
+func (app *App) writeClaudeRunUpdate(ctx context.Context, account, home string, workspaces []string, planned claudeRunUpdate) (claudeRunUpdate, error) {
+	target := filepath.Join(home, claudeRunConfigName)
+	release, held, err := acquireClaudeConfigLock(ctx, target)
+	if err != nil {
+		planned.warnUnwritten(account, fileFailureReason(err))
+		return planned, nil
+	}
+	if !held {
+		planned.warnUnwritten(account, msgf("Claude's save lock stayed held, by a save in progress or a lock left behind"))
+		return planned, nil
+	}
+	defer release()
+	claudeConfigLockHeld(target)
+	update, err := app.planClaudeRunUpdate(ctx, home, workspaces)
+	if err != nil || !update.writes() {
+		return update, err
+	}
+	if err := saveClaudeRunSettings(home, update.local, update.updated, update.journal, update.pending, update.final); err != nil {
+		// With the settings in place only the closing record failed; the next launch
+		// closes it.
+		if got, readErr := readClaudeRunConfig(target); readErr != nil || !bytes.Equal(got, update.updated) {
+			update.warnUnwritten(account, fileFailureReason(err))
+		}
+	}
+	return update, nil
+}
+
+// fileFailureReason is the system's reason for the failed file operation err; the rest
+// of err names paths.
+func fileFailureReason(err error) message {
+	if errno := syscall.Errno(0); errors.As(err, &errno) {
+		return l10n.Of(errno)
+	}
+	return msgf("the write failed")
+}
+
+// warnUnwritten warns that Claude starts without what the update adds, if anything.
+func (u claudeRunUpdate) warnUnwritten(account string, reason message) {
+	if u.added.Empty() {
+		return
+	}
+	warnf("kae could not add what changed in the real home's Claude configuration (%s) to claude/%s: %s; Claude starts without it, and the next kae run claude %s tries again", u.added, account, reason, account)
+}
+
+// claudeRunSettingChanges compares the settings kae inherits in local with updated,
+// the merge of desired and journal into it.
+func claudeRunSettingChanges(local, updated []byte, desired map[string]json.RawMessage, journal claudeRunInheritance) (changed, removed []string, err error) {
+	before, err := patch.ParseJSONPointerDocument(local)
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err := patch.ParseJSONPointerDocument(updated)
+	if err != nil {
+		return nil, nil, err
+	}
+	pointers := make(map[string]struct{}, len(desired)+len(journal))
+	for pointer := range desired {
+		pointers[pointer] = struct{}{}
+	}
+	for pointer := range journal {
+		pointers[pointer] = struct{}{}
+	}
+	for _, pointer := range slices.Sorted(maps.Keys(pointers)) {
+		old, held, err := before.Get(pointer)
+		if err != nil {
+			return nil, nil, err
+		}
+		value, holds, err := after.Get(pointer)
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case held && !holds:
+			removed = append(removed, pointer)
+		case held != holds || !bytes.Equal(old, value):
+			changed = append(changed, pointer)
+		}
+	}
+	return changed, removed, nil
+}
+
+// claudeRunKindNames name the kinds of inherited and carried settings by their
+// pointers' prefix and suffix, in the order a message lists them.
+var claudeRunKindNames = []struct {
+	prefix, suffix string
+	name           message
+}{
+	{"/theme", "", msgf("theme")},
+	{"/hasCompletedOnboarding", "", msgf("onboarding")},
+	{"/lastOnboardingVersion", "", msgf("onboarding version")},
+	{claudeRunServerPrefix, "", msgf("MCP servers")},
+	{"/projects/", "/disabledMcpServers", msgf("MCP servers turned off in a workspace")},
+	{"/projects/", "/hasTrustDialogAccepted", msgf("workspace trust")},
+	{claudeRunApprovalPrefix, "", msgf("account-move approvals")},
+}
+
+// claudeRunSettingKinds names the kinds of pointers and of a number of notice
+// acknowledgements for a message, with a count when several share one: a pointer embeds
+// a workspace path or an MCP server name. Empty without any.
+func claudeRunSettingKinds(pointers []string, acknowledgements int) message {
+	var kinds message
+	add := func(name message, count int) {
+		if count == 0 {
+			return
+		}
+		if count > 1 {
+			name = msgf("%s (%d)", name, count)
+		}
+		if !kinds.Empty() {
+			name = msgf("%s, %s", kinds, name)
+		}
+		kinds = name
+	}
+	for _, kind := range claudeRunKindNames {
+		count := 0
+		for _, pointer := range pointers {
+			if strings.HasPrefix(pointer, kind.prefix) && strings.HasSuffix(pointer, kind.suffix) {
+				count++
+			}
+		}
+		add(kind.name, count)
+	}
+	add(msgf("notice acknowledgements"), acknowledgements)
+	return kinds
 }
 
 func (app *App) readClaudeRunInheritanceInputs(ctx context.Context, home string) (source, local []byte, journal claudeRunInheritance, err error) {
@@ -87,7 +331,7 @@ func (app *App) claudeRunApprovals(ctx context.Context, home string, added ...cl
 
 func claudeRunApprovalPointer(move claudeadapter.AccountMove) (string, bool) {
 	key, ok := move.Key()
-	return "/approvedAccountMoves/" + claudeRunPointerEscape.Replace(key), ok
+	return claudeRunApprovalPrefix + claudeRunPointerEscape.Replace(key), ok
 }
 
 // claudeRunApprovalHelps is whether kae approve claude can write move and a
@@ -230,7 +474,6 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 	}
 	var projects map[string]json.RawMessage
 	_ = json.Unmarshal(fields["projects"], &projects)
-	disabledServers := make(map[string]bool)
 	for workspace, raw := range projects {
 		pointer := claudeRunTrustPointer(workspace)
 		current := slices.Contains(workspaces, workspace)
@@ -244,14 +487,6 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 		if string(project["hasTrustDialogAccepted"]) == "true" {
 			settings[pointer] = project["hasTrustDialogAccepted"]
 		}
-		if !current {
-			continue
-		}
-		var disabled []string
-		_ = json.Unmarshal(project["disabledMcpServers"], &disabled)
-		for _, name := range disabled {
-			disabledServers[name] = true
-		}
 	}
 	// Account-move approvals are inherited member by member, and only from a
 	// reading in the observed form (docs/SECURITY.md § Claude conversation
@@ -264,14 +499,36 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 			}
 		}
 	}
+	disabledServers := claudeRunDisabledServers(source, func(workspace string) bool { return slices.Contains(workspaces, workspace) })
 	var servers map[string]json.RawMessage
 	_ = json.Unmarshal(fields["mcpServers"], &servers)
 	for name, server := range servers {
 		if name != "" && !disabledServers[name] && server[0] == '{' {
-			settings["/mcpServers/"+claudeRunPointerEscape.Replace(name)] = server
+			settings[claudeRunServerPrefix+claudeRunPointerEscape.Replace(name)] = server
 		}
 	}
 	return settings
+}
+
+// claudeRunDisabledServers are the MCP servers that a workspace of source for which in
+// holds turns off.
+func claudeRunDisabledServers(source []byte, in func(workspace string) bool) map[string]bool {
+	var fields, projects map[string]json.RawMessage
+	_ = json.Unmarshal(source, &fields)
+	_ = json.Unmarshal(fields["projects"], &projects)
+	servers := make(map[string]bool)
+	for workspace, raw := range projects {
+		var project map[string]json.RawMessage
+		if !in(workspace) || json.Unmarshal(raw, &project) != nil {
+			continue
+		}
+		var disabled []string
+		_ = json.Unmarshal(project["disabledMcpServers"], &disabled)
+		for _, name := range disabled {
+			servers[name] = true
+		}
+	}
+	return servers
 }
 
 // The pending record retains the old and proposed digests until the atomic
@@ -280,6 +537,13 @@ func claudeRunSettings(source []byte, workspaces []string, inherited claudeRunIn
 type claudeRunInheritance map[string][]string
 
 const claudeRunAbsent = "-"
+
+// claudeRunDeletedHere reports whether digests, the record of a value the private
+// configuration lacks, tell of a deletion made there: the value is missing after a
+// completed inheritance, not in the middle of one.
+func claudeRunDeletedHere(digests []string) bool {
+	return len(digests) == 1 || len(digests) != 0 && !slices.Contains(digests, claudeRunAbsent)
+}
 
 func readClaudeRunInheritance(path string) (claudeRunInheritance, error) {
 	doc, err := readClaudeRunConfig(path)
@@ -320,8 +584,13 @@ func isClaudeRunInheritancePointer(pointer string) bool {
 				strings.HasPrefix(parts[2], "~1") && parts[3] == "hasTrustDialogAccepted"))
 }
 
-func writeClaudeRunInheritance(path string, previous, next claudeRunInheritance) error {
-	if maps.EqualFunc(previous, next, slices.Equal[[]string]) {
+func sameClaudeRunRecords(a, b claudeRunInheritance) bool {
+	return maps.EqualFunc(a, b, slices.Equal[[]string])
+}
+
+// writeClaudeRunInheritance is a variable so tests can fail one of its writes.
+var writeClaudeRunInheritance = func(path string, previous, next claudeRunInheritance) error {
+	if sameClaudeRunRecords(previous, next) {
 		return nil
 	}
 	doc, err := patch.EncodeJSON(next)
@@ -360,8 +629,7 @@ func mergeClaudeRunSettings(local []byte, desired map[string]json.RawMessage, jo
 			pending[pointer] = []string{digest}
 		}
 		value, inherit := desired[pointer]
-		if !exists && len(previous) != 0 && (len(previous) == 1 || !slices.Contains(previous, claudeRunAbsent)) {
-			// A missing value after a completed inheritance is a local deletion.
+		if !exists && claudeRunDeletedHere(previous) {
 			final[pointer] = []string{claudeRunAbsent}
 			pending[pointer] = final[pointer]
 			continue
@@ -408,7 +676,7 @@ func holdClaudeRunApprovals(local []byte, desired map[string]json.RawMessage, jo
 	if claudeadapter.ParseAccountMoveApprovals(local).Known {
 		return desired, journal, nil
 	}
-	approval := func(pointer string) bool { return strings.HasPrefix(pointer, "/approvedAccountMoves/") }
+	approval := func(pointer string) bool { return strings.HasPrefix(pointer, claudeRunApprovalPrefix) }
 	kept := make(map[string]json.RawMessage, len(desired))
 	for pointer, value := range desired {
 		if !approval(pointer) {
@@ -508,54 +776,129 @@ func claudeRunDocWorkspaces(doc []byte) ([]string, error) {
 	return slices.Sorted(maps.Keys(fields.Projects)), nil
 }
 
-// claudeRunCarriedTrust holds the trust pointers a relogin copies from the
-// outgoing store into the new one.
-type claudeRunCarriedTrust []string
-
-// claudeRunCarryTrust collects every accepted workspace trust in the outgoing
-// document that no inheritance record covers. The workspace need not exist or
-// appear in the shared source.
-func claudeRunCarryTrust(oldDoc []byte, oldJournal claudeRunInheritance) (claudeRunCarriedTrust, error) {
-	workspaces, err := claudeRunDocWorkspaces(oldDoc)
-	if err != nil {
-		return nil, err
-	}
-	before, err := patch.ParseJSONPointerDocument(oldDoc)
-	if err != nil {
-		return nil, err
-	}
-	var carried claudeRunCarriedTrust
-	for _, workspace := range workspaces {
-		pointer := claudeRunTrustPointer(workspace)
-		value, exists, err := before.Get(pointer)
-		if err != nil {
-			return nil, err
-		}
-		if exists && string(value) == "true" && !slices.Contains(oldJournal[pointer], claudeRunValueDigest(value)) {
-			carried = append(carried, pointer)
-		}
-	}
-	return carried, nil
+// claudeRunCarry is what a relogin carries from the outgoing store into the new one,
+// by pointer (docs/CLI.md § Claude shared-config relogin).
+type claudeRunCarry struct {
+	own       map[string]json.RawMessage // set in the outgoing store itself; copied
+	inherited []string                   // still the inherited value; the shared source decides
+	deleted   []string                   // inherited, then deleted there; stays deleted
+	uncopied  []string                   // unreadable, or an approval, which is never carried
+	lost      []string                   // recorded, while the document that held them is gone
 }
 
-// applyTo writes the carried acceptances into doc, keeping any value doc holds.
-func (c claudeRunCarriedTrust) applyTo(doc []byte) ([]byte, error) {
-	if len(c) == 0 {
-		return doc, nil
+// claudeRunCarryRecords is claudeRunCarrySettings for an outgoing store whose document is
+// gone, with only its inheritance records left. A missing file is not a deletion of each
+// setting, so the shared source decides them, except workspace trust and account-move
+// approvals: one taken back there must not return.
+func claudeRunCarryRecords(oldJournal claudeRunInheritance) claudeRunCarry {
+	carry := claudeRunCarry{lost: slices.Sorted(maps.Keys(oldJournal))}
+	for _, pointer := range carry.lost {
+		consent := strings.HasPrefix(pointer, "/projects/") || strings.HasPrefix(pointer, claudeRunApprovalPrefix)
+		if consent && claudeRunDeletedHere(oldJournal[pointer]) {
+			carry.deleted = append(carry.deleted, pointer)
+		} else {
+			carry.inherited = append(carry.inherited, pointer)
+		}
 	}
+	return carry
+}
+
+// claudeRunCarrySettings sorts the settings of the outgoing document by its
+// inheritance records. A workspace need not exist or appear in the shared source. An
+// error means the document itself cannot be read.
+func claudeRunCarrySettings(oldDoc []byte, oldJournal claudeRunInheritance) (claudeRunCarry, error) {
+	carry := claudeRunCarry{own: make(map[string]json.RawMessage)}
+	editor, err := patch.ParseJSONPointerDocument(oldDoc)
+	if err != nil {
+		return carry, err
+	}
+	workspaces, err := claudeRunDocWorkspaces(oldDoc)
+	if err != nil {
+		return carry, err
+	}
+	var fields struct {
+		MCPServers json.RawMessage `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(oldDoc, &fields); err != nil {
+		return carry, err
+	}
+	pointers := []string{"/theme", "/hasCompletedOnboarding", "/lastOnboardingVersion"}
+	var servers map[string]json.RawMessage
+	serversUnreadable := len(fields.MCPServers) != 0 && json.Unmarshal(fields.MCPServers, &servers) != nil
+	if serversUnreadable {
+		carry.uncopied = append(carry.uncopied, claudeRunServerPrefix)
+	}
+	for name := range servers {
+		pointers = append(pointers, claudeRunServerPrefix+claudeRunPointerEscape.Replace(name))
+	}
+	for _, workspace := range workspaces {
+		pointers = append(pointers, "/projects/"+claudeRunPointerEscape.Replace(workspace)+"/disabledMcpServers", claudeRunTrustPointer(workspace))
+	}
+	pointers = slices.AppendSeq(pointers, maps.Keys(oldJournal))
+	slices.Sort(pointers)
+	for _, pointer := range slices.Compact(pointers) {
+		digests := oldJournal[pointer]
+		value, exists, err := editor.Get(pointer)
+		switch {
+		case err != nil:
+			if !serversUnreadable || !strings.HasPrefix(pointer, claudeRunServerPrefix) {
+				carry.uncopied = append(carry.uncopied, pointer)
+			}
+			if len(digests) != 0 {
+				carry.deleted = append(carry.deleted, pointer)
+			}
+		case !exists:
+			if claudeRunDeletedHere(digests) {
+				carry.deleted = append(carry.deleted, pointer)
+			}
+		case slices.Contains(digests, claudeRunValueDigest(value)):
+			carry.inherited = append(carry.inherited, pointer)
+		case strings.HasPrefix(pointer, claudeRunApprovalPrefix):
+			// The store changed an approval it inherited: neither its value nor the
+			// shared one goes into the new store.
+			carry.uncopied = append(carry.uncopied, pointer)
+			carry.deleted = append(carry.deleted, pointer)
+		default:
+			carry.own[pointer] = value
+		}
+	}
+	return carry, nil
+}
+
+// applyTo prepares doc, the new store's document, and journal, its inheritance
+// records, for the merge of the shared settings. What the official login wrote there
+// gives way: to the outgoing store's own value, and, unless a record already covers
+// it, to the shared source's word on an inherited one. uncopied are the pointers doc
+// has no place for, beside c.uncopied.
+func (c claudeRunCarry) applyTo(doc []byte, journal claudeRunInheritance) (seeded []byte, records claudeRunInheritance, uncopied []string, err error) {
 	editor, err := patch.ParseJSONPointerDocument(doc)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	for _, pointer := range c {
-		if _, exists, err := editor.Get(pointer); err != nil {
-			return nil, err
-		} else if exists {
+	records = make(claudeRunInheritance, len(journal)+len(c.deleted))
+	maps.Copy(records, journal)
+	for _, pointer := range c.inherited {
+		value, exists, err := editor.Get(pointer)
+		if err != nil || !exists || slices.Contains(journal[pointer], claudeRunValueDigest(value)) {
 			continue
 		}
-		if err := editor.Edit(pointer, json.RawMessage("true")); err != nil {
-			return nil, err
+		if err := editor.Edit(pointer, nil); err != nil {
+			return nil, nil, nil, err
 		}
 	}
-	return editor.Bytes()
+	for _, pointer := range c.deleted {
+		if _, exists, err := editor.Get(pointer); err == nil && exists {
+			if err := editor.Edit(pointer, nil); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		records[pointer] = []string{claudeRunAbsent}
+	}
+	for _, pointer := range slices.Sorted(maps.Keys(c.own)) {
+		if err := editor.Edit(pointer, c.own[pointer]); err != nil {
+			uncopied = append(uncopied, pointer)
+		}
+	}
+	seeded, err = editor.Bytes()
+	return seeded, records, uncopied, err
 }

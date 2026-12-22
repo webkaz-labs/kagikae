@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // Acceptance rows, verbatim: Code Mode's two caveats are the names of the
@@ -173,7 +175,7 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 		setRealClaudeConfig(t, app, map[string]any{"hasSeenTasksHint": true})
 		code, out, stderr = run()
 		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(stderr, "(1 left for a later launch)") {
+		if !strings.Contains(stderr, "(notice acknowledgements) to claude/side: Claude's save lock stayed held") {
 			t.Fatalf("stderr = %q, want the warning", stderr)
 		}
 		assertClaudeRunFields(t, readFile(t, private), map[string]string{"/hasSeenTasksHint": ""})
@@ -256,9 +258,8 @@ func TestClaudeAcknowledgementsRereadUnderLock(t *testing.T) {
 		}
 		writeFile(t, target, `{"theme":"dark","claudeWrote":true}`)
 	}
-	pending, err := app.carryClaudeAcknowledgements(context.Background(), home)
-	if err != nil || len(pending) != 0 {
-		t.Fatalf("carry = %q, %v", pending, err)
+	if err := app.carryClaudeRunSettings(context.Background(), "main", home); err != nil {
+		t.Fatal(err)
 	}
 	assertClaudeRunFields(t, readFile(t, target), map[string]string{
 		"/claudeWrote": "true", "/codeModeCaveatsAcceptedV1": "true", "/theme": `"dark"`,
@@ -266,6 +267,33 @@ func TestClaudeAcknowledgementsRereadUnderLock(t *testing.T) {
 	if _, err := os.Lstat(target + claudeConfigLockSuffix); !os.IsNotExist(err) {
 		t.Fatalf("lock left behind: %v", err)
 	}
+}
+
+// Claude saves without its lock when another holder keeps it too long, so kae asks Git
+// for the workspaces before it takes the lock.
+func TestClaudeRunSettingsStartNoProcessUnderLock(t *testing.T) {
+	shared := t.TempDir()
+	app := testApp(t, map[string]string{"CLAUDE_CONFIG_DIR": shared})
+	home := t.TempDir()
+	workspace := chdirTo(t, t.TempDir())
+	writeFile(t, filepath.Join(workspace, ".git"), "gitdir: /fixture/worktree")
+	writeFile(t, filepath.Join(shared, ".claude.json"), `{"theme":"dark"}`)
+	target := filepath.Join(home, ".claude.json")
+	writeFile(t, target, `{}`)
+	git := &runnertest.Fake{Code: 1}
+	before := ""
+	previous := claudeConfigLockHeld
+	t.Cleanup(func() { claudeConfigLockHeld = previous })
+	claudeConfigLockHeld = func(string) { before, git.Name = git.Name, "" }
+	runner.With(git, func() {
+		if err := app.carryClaudeRunSettings(t.Context(), "main", home); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if before != "git" || git.Name != "" {
+		t.Fatalf("ran %q before the lock and %q under it", before, git.Name)
+	}
+	assertClaudeRunFields(t, readFile(t, target), map[string]string{"/theme": `"dark"`})
 }
 
 // kae removes Claude's save lock only while it is the directory kae made: one a
@@ -288,7 +316,7 @@ func TestClaudeAcknowledgementsKeepAnotherHoldersLock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := app.carryClaudeAcknowledgements(context.Background(), home); err != nil {
+	if err := app.carryClaudeRunSettings(context.Background(), "main", home); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(lockDir); err != nil || !info.IsDir() {

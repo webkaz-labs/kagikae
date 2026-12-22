@@ -36,6 +36,7 @@ func referenceApplyPlan(plan toolPlan) toolPlan {
 // planClaudeReferences resolves, on a platform with managed logins, the selected
 // managed login of every claude plan and checks that it signs in as the account
 // and that kae may write the user settings, before anything is locked or written.
+// A selected login kae recorded as rejected is a warning of the plan.
 // A capture that records no identity digest is left to the check under the lease,
 // so a preview never opens the secret backend.
 func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) error {
@@ -54,6 +55,9 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 			return err
 		}
 		plans[i].Reference = entry.dir
+		if app.selectedClaudeLoginRejected(ctx, plan.Meta) {
+			plans[i].Warnings = append(plans[i].Warnings, claudeLoginRejectedMessage(plan.Account))
+		}
 	}
 	return nil
 }
@@ -61,7 +65,9 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 // adoptClaudeReferences takes each reference plan's shared native lease, which a
 // selection change holds exclusively, and resolves and checks the generation
 // again under it, so the re-render of a selection change cannot run between this
-// check and the write. The returned release ends the leases.
+// check and the write. It then checks whose credential the generation holds
+// (confirmClaudeLoginOwner), unless ctx says not to (withClaudeOwnerUnchecked). The
+// returned release ends the leases.
 func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (func(), error) {
 	var releases []func()
 	release := func() {
@@ -80,6 +86,20 @@ func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (fu
 		}
 		releases = append(releases, done)
 		plans[i].Reference = entry.dir
+		// Here and not in claudeManagedAdoption, which restores use too: a restore
+		// goes back to the recorded login whoever it belongs to.
+		confirmed := false
+		if !claudeOwnerUnchecked(ctx) {
+			unconfirmed, err := app.confirmClaudeLoginOwner(ctx, plan.Account, entry.dir)
+			if err != nil {
+				release()
+				return nil, err
+			}
+			if confirmed = unconfirmed.Empty(); !confirmed {
+				warnMessage(unconfirmed)
+			}
+		}
+		plans[i].KeepIdentity = !confirmed && app.onlyTraceOfAnotherClaudeLogin(plan.Account)
 	}
 	return release, nil
 }
@@ -99,11 +119,13 @@ func (app *App) globalLoginUnread(plan toolPlan) bool {
 	return err != nil || ref.Value != ""
 }
 
-// applyPlan writes plan's artifacts and, for a reference plan, then points the user
-// settings at its generation.
+// applyPlan writes plan's artifacts, unless it keeps the live identity, and, for a
+// reference plan, then points the user settings at its generation.
 func (app *App) applyPlan(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	if err := app.applySnapshot(ctx, be, plan); err != nil {
-		return err
+	if !plan.KeepIdentity {
+		if err := app.applySnapshot(ctx, be, plan); err != nil {
+			return err
+		}
 	}
 	if plan.Reference == "" {
 		return nil

@@ -262,7 +262,9 @@ matches.
   naming `kae relogin claude <account>` (also as `relogin_command`); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
   sign in as the account; exit `4` (`lock_busy`) while a selection change
-  holds the lease. A settings file the writer refuses stops the switch the same
+  holds the lease. Under the same lease it then reads once who owns the credential
+  the generation holds, except under `--auto` (§ Claude login of another account, **Who owns the
+  credential**). A settings file the writer refuses stops the switch the same
   way. `--dry-run` makes these checks without the lease and lists the settings
   entry in `actions`. The backup records the reference, its value or its
   absence, beside the identity; so does every other backup that covers claude, such
@@ -282,7 +284,12 @@ matches.
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
   longer decides what goes live, so a claude switch gives no stale-snapshot
-  warning. The check of the selected generation resolves its directory as
+  warning. It warns instead when kae has recorded that the selected login was
+  rejected and the login has not changed since, the state `kae ls` shows as
+  `No longer valid`: the text is that of `kae ls`, naming
+  `kae relogin claude <account>`, it rides in the claude result's `warnings`, a
+  `--dry-run` included, and the switch goes on with its exit code. Only with such a
+  record does kae look the item up here, by its modification time and never its secret. The check of the selected generation resolves its directory as
   `kae use -i` does, so when kae's isolation root is a symbolic link to another
   place the switch stops with exit `10` and `cannot verify the selected Claude
   login directory`, as `kae use -i` does.
@@ -1140,8 +1147,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   projects and sessions are linked from the normal Claude home, and approvals,
   trust, user-scope MCP definitions and notice acknowledgements are inherited
   ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). A preparation that
-  fails stops the run with that launch's exit, such as `4` (`lock_busy`) while
-  the workspace still needs trust inheritance and other launches of the account run.
+  fails stops the run with that launch's exit, such as `4` (`lock_busy`) when the
+  real home withdrew an inherited setting and other launches of the account run.
   Under the explicit macOS file driver the run holds the account's native lease
   exclusively until the child exits, so a quota read of the managed store or the
   maintenance job's deadline check returns `lock_busy` meanwhile.
@@ -1238,7 +1245,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   An account with no selected managed login stops with exit `10` and
   reason `managed_login_required`, naming
   `kae relogin claude <account>`, as a switch does. kae checks
-  that the managed login signs in as the account, holds its native lease shared for the
+  that the managed login signs in as the account and holds that account's credential
+  (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
   --scope shared-config`, the desktop app's login update) stops with exit `4`
   (`lock_busy`) until the child exits, and holds the claude lock
@@ -1371,14 +1379,20 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   provider-owned login, the launcher verifies and uses that store. This
   route requires a foreground Claude Code process.
   Runs can overlap for the same account. Kae waits briefly for initial
-  preparation. While other runs are active, a new run checks the prepared
-  settings and login without rewriting them. A workspace that still needs trust
-  inheritance or another settings update returns `lock_busy` until the account's
-  other shared-config runs exit. The real home's notice acknowledgements and a
-  lagging copy of the user settings are applied without that wait; Claude's save
-  lock held by a save in progress or left behind leaves the acknowledgements to
-  a later run with a warning, and `kae doctor` names them
-  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the
+  preparation. While other runs are active, a new run checks the prepared login
+  without rewriting it, and applies what the real home added: workspace trust,
+  MCP servers and other inherited settings, changed values of settings still
+  inherited, links of shared items the account lacks, notice acknowledgements
+  and a lagging copy of the user settings. Claude's save lock held for over a
+  second, by a save in progress or left behind, or a failed write leaves the
+  settings and acknowledgements to a later run with one warning that names the
+  cause and the kinds; `kae doctor` names the acknowledgements. An MCP server
+  the real home turns off in any workspace is not added while other runs are
+  active; a warning names the kind and the step. A setting the real home removed
+  or turned off, or a stale shared link, returns `lock_busy` with its kind, the
+  cause and the step until the account's other conversations close
+  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+  On macOS, the
   explicit file driver still allows one run per account. Use the default
   Keychain driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that
@@ -2267,6 +2281,26 @@ Claude rewrites `oauthAccount` when its `/login` writes the managed login
 the user settings name has not been measured; the comparison sees only what
 the file records.
 
+**Who owns the credential.** On macOS, a shared `kae use`, `kae run -s` and
+`kae run claude <account>` also read the credential in the managed login they are
+about to use and compare the user and organization stored beside it with the
+account's ([SECURITY.md](SECURITY.md#unattended-keychain-reads) owns the read and
+its three-second limit). Another account's credential stops them with exit `10`
+and `ownership_mismatch`, naming `kae relogin claude <account>`, before a backup
+and before the child starts, so the notices below stay until that re-login. A
+credential kae cannot read, or one without those ids, is not called another
+account's: one warning on stderr, and the command goes on with its exit code. A
+switch to the current account that got that warning while the user settings already
+name its login and `~/.claude.json` records another account leaves that record as
+it is, since it is the only trace of the `/login`. `kae use --auto`, which no
+person starts, does not read the credential: it neither stops nor warns for the
+owner, and leaves that same record. The switch `kae relogin claude <account>` makes
+for an ordinary terminal does not read it either, since the re-login just verified
+the account. `--dry-run` does not read the
+credential and does not predict the refusal. `kae rollback` and the restore of a
+failed switch do not check it. `kae run -i --managed-login` checks more strictly
+([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+
 When the two differ, kae names the registered account that matches the
 recorded one, or says "another account" for an account kae has not
 registered, and ends with the one re-login for the current account
@@ -2284,7 +2318,8 @@ The finding appears in:
   `claude_login_mismatch`: `tool`, `account` (kae's current account),
   `signed_in_as` (only for a registered account) and `relogin_command`.
   The desktop app reads it from its account listing.
-- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`).
+- `kae doctor` as `current_login_other_account` (§ `kae doctor --json`), also when
+  only the credential in the current account's managed login is another account's.
 - The Claude statusline of an ordinary real-home session
   (§ Claude statusline input).
 
@@ -4432,7 +4467,7 @@ Stop running shared-config sessions before relogin. Current kae binaries
 share a lease for the account across runtime roots when they use the same
 data directory. Stop sessions launched by older kae binaries using other
 runtime roots before operating on that store. A busy account lease, a
-changed selection, or settings that cannot be preserved stop publication.
+changed selection, or a shared link or settings file kae cannot read stops publication.
 Kae retains the previous login and discards an unsuccessful candidate when
 cleanup can be confirmed. If cleanup cannot be confirmed, kae reports a
 failure and retains the candidate directory. Previous selected directories
@@ -4442,15 +4477,40 @@ the same user and workspace to use the retained login. Run scoped relogin
 under a new name to select its own provider login.
 
 Apply checks settings before opening Chrome and rechecks them under the
-publication lease. Private workspace trust in the outgoing store carries to the
-new store and never blocks renewal. Other conflicting private settings give exit
+publication lease. The account's settings in the outgoing store do not block
+renewal; kae settles each in the new store:
+
+| Setting in the outgoing store | In the new store |
+|---|---|
+| Set there: theme, onboarding, user-scope MCP servers, a workspace's disabled MCP servers and its accepted or declined trust | The same value, over anything the official login wrote |
+| Inherited from the shared source and unchanged | The shared source's current value; absent when the source withdrew it |
+| Inherited, then deleted there | Absent, and recorded as deleted so no later launch inherits it again |
+| An account-move approval the store made or changed itself | Not carried |
+
+When the outgoing store's `.claude.json` itself is missing, a value it had
+inherited does not count as deleted: the shared source decides theme, onboarding
+and MCP servers. Inherited workspace trust and account-move approvals stay
+absent and are recorded as deleted. A warning names the kinds the store had
+inherited.
+
+When kae cannot copy a setting, such as one in an unknown form, or an inherited
+approval the store changed, the relogin goes on and a warning names the kinds in
+words with their counts: theme, onboarding, onboarding version, MCP servers, MCP
+servers turned off in a workspace, workspace trust and account-move approvals.
+The previous store keeps them. Both warnings come before Chrome opens and in the
+text `--dry-run` preview; the `--json` preview does not carry them. Only a
+setting that the new store turns out to have no place for is named after the
+approval.
+
+Shared links and files kae cannot read still stop the relogin with exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output
 and the JSON `conflicts` array (error report and preview) list each blocking
-item with `kind`, `item`, and `count` when more than one matches. A
-`private_setting`, `inherited_setting`, `removed_inherited_setting`, or
-`unreadable_config` entry about the outgoing store also carries `path`, that
-store's `.claude.json` or inheritance record; the new store is discarded on
-failure, so it is never named. Workspace paths and MCP server names are not
+item with `kind` and `item`. An `unreadable_config` entry about the outgoing
+store also carries `path`, that store's `.claude.json` or inheritance record;
+the new store is discarded on failure, so it is never named. The schema keeps
+`count` and the kinds `private_setting`, `inherited_setting` and
+`removed_inherited_setting` of earlier versions, which kae no longer reports.
+Workspace paths and MCP server names are not
 printed. Every refusal lists at least one entry. The text output ends with the
 step that clears each kind, with the account name filled in:
 
@@ -4458,15 +4518,7 @@ step that clears each kind, with the account name filled in:
 |---|---|---|
 | `shared_link` | shared setting name | A local override or stale link. Run `kae run --relink-shared-config claude <account>` (preview with `--dry-run`) |
 | `shared_source` | shared setting name | The shared source under the real home cannot be resolved. Repair that link, then retry |
-| `private_setting` | `theme`, `onboarding`, `onboarding_version`, `mcp_server`, `workspace_disabled_mcp_servers`, `workspace_trust` | The new store would not hold it, and no kae command moves it. Remove the item from `path`, then retry |
-| `inherited_setting` | same classes | The shared source changed a value kae had inherited into the outgoing store. Run `kae run claude <account>` once so that store takes the shared value, then retry |
-| `removed_inherited_setting` | same classes | The outgoing store deleted a value kae had inherited. No kae step releases it, so the previous login stays selected |
 | `unreadable_config` | `.claude.json`, the inheritance record, or a shared setting name | Repair the file at `path` so that kae can read it, then retry. An entry with no `path` concerns the new store, which kae discards |
-
-`workspace_trust` appears for a trust record that cannot carry, such as an
-explicit `false` that the shared source would override, and for a trust value
-the new store already holds with a different value; kae keeps the value the new
-store holds and does not overwrite it.
 
 To apply, run the same scoped command with `--json` and without `--dry-run`.
 The command needs no terminal input. Approve the login in Chrome.
@@ -8160,8 +8212,10 @@ Credential-health checks (warn-level):
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,
-  with `relogin_command`; honor the tool filter. Offline; it reads no credential
-  and needs no secret backend.
+  with `relogin_command`; honor the tool filter. Offline; needs no secret backend.
+  When the record names the current account and the user settings name its managed
+  login, doctor reads that login's credential once and reports another account's the
+  same way, naming no account; one it cannot read is no finding.
 - `credential_owner_mismatch`: a claude snapshot's saved credential names another
   account than the snapshot's own identity record: its account id differs, or its
   organization id differs from the one the record holds. The state arises when a

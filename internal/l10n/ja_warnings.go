@@ -444,11 +444,12 @@ var jaWarnings = map[string]string{
 
 	"%s refreshed its credential during the run and %s/%s was already the active account, so restoring backup %s would put back a copy %s can no longer refresh; leaving the live %s credential as the child left it": "実行中に %[1]s が認証情報をリフレッシュし、%[2]s/%[3]s はすでに有効なアカウントでした。バックアップ %[4]s を復元すると、%[5]s がもうリフレッシュできないコピーを戻してしまうため、現在の %[6]s の認証情報は子プロセスが残したままにします。",
 
-	"could not back up the live state kae declined to adopt: %v":                                                                            "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
-	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                        "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
-	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s": "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",
-	"kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, %s":   "Claude の終了後、%s の管理ログインがこのアカウントのものか確認できません。%s（ほかのセッションで使う前に実行します）",
-	"run -i: claude uses the managed login of %s from %s":                                                                                   "run -i: claude は %s の管理対象のログインを %s から使います",
+	"could not back up the live state kae declined to adopt: %v":                                                                               "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",
+	"run -i: %s runs in %s\n  (shared with `kae use -i %s`; concurrent `kae use -s` in other shells is not blocked)":                           "run -i: %s は %s で実行します。\n  （kae use -i %s と共有します。ほかのシェルで同時に実行する kae use -s はブロックされません）",
+	"Claude account %s has local shared-settings overrides (%s); to back them up and relink, run: kae run --relink-shared-config claude %s":    "Claude アカウント %s にローカル設定（%s）があります。退避して共有に戻すには kae run --relink-shared-config claude %s を実行してください",
+	"kae cannot confirm that the managed login of %s still belongs to that account after Claude exited; before other sessions use it, %s":      "Claude の終了後、%s の管理ログインがこのアカウントのものか確認できません。%s（ほかのセッションで使う前に実行します）",
+	"kae could not confirm that the managed login of claude/%s belongs to that account, and goes on; if Claude shows another account, run: %s": "claude/%s の管理ログインがこのアカウントのものか確認できないまま続けます。再ログイン（Claude が別のアカウントを表示する場合）: %s",
+	"run -i: claude uses the managed login of %s from %s":                                                                                      "run -i: claude は %s の管理対象のログインを %s から使います",
 	"Claude shared-config backups: %s":                         "Claude の共有設定の退避先: %s",
 	"Claude account %s has no local shared-settings overrides": "Claude アカウント %s に退避対象のローカル設定はありません",
 	"Would restore shared links for Claude account %s: %s":     "Claude アカウント %s で共有リンクに戻す項目: %s",
@@ -490,7 +491,24 @@ var jaWarnings = map[string]string{
 	"could not check whether this conversation stops at Claude's account choice; launching it": "この会話が Claude のアカウント選択で止まるかどうか確認できませんでした。起動します",
 	"this conversation may stop at Claude's account choice under claude/%s":                    "この会話は claude/%s では Claude のアカウント選択で止まる可能性があります",
 
-	// Notice acknowledgements a Claude shared-config launch carries (internal/cmd/claude_acknowledgements.go).
-	"kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them":                                                                                                              "実ホームの Claude の案内への同意を claude/%s に追加できませんでした。Claude がその案内を出すことがあります。kae doctor が名前を示します",
-	"Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them": "claude/%s の設定の保存のロックが外れなかった（保存中か、残ったロック）ため、今回は案内への同意を追加しませんでした（%d 件は後の起動に回します）。Claude がその案内を出すことがあります。kae doctor が名前を示します",
+	// What a Claude relogin could not carry (internal/cmd/claude_managed_activation.go).
+	"kae cannot carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them, so set them again in Claude after the re-login":                                                                                        "claude/%s だけの Claude の設定の一部（%s）は、新しいログインの保存先に引き継げません。前の保存先には残るので、再ログインの後に Claude でもう一度設定してください。",
+	"the Claude configuration in the previous store of claude/%s is missing; the settings it had inherited (%s) follow the real home":                                                                                                                                "claude/%s の前の保存先に Claude の設定ファイルがありません。継承していた設定（%s）は実ホームの設定に従います。",
+	"the Claude configuration in the previous store of claude/%s is missing; of the settings it had inherited (%s), workspace trust and account-move approvals are not inherited again and the others follow the real home, so accept again in Claude what you need": "claude/%s の前の保存先に Claude の設定ファイルがありません。継承していた設定（%s）のうち、作業先の信頼とアカウント移動の許可は引き継がず、ほかは実ホームの設定に従います。必要な許可は Claude でもう一度与えてください。",
+
+	// What a Claude shared-config launch beside a running Claude could not add (internal/cmd/run_claude_inheritance.go).
+	"kae could not add what changed in the real home's Claude configuration (%s) to claude/%s: %s; Claude starts without it, and the next kae run claude %s tries again": "実ホームの Claude の設定で変わったもの（%s）を claude/%s に追加できませんでした: %s。Claude は反映しないまま起動します。次の kae run claude %s でもう一度追加します。",
+	"Claude's save lock stayed held, by a save in progress or a lock left behind":                                                                                        "Claude の保存のロックが外れません（保存中か、残ったロック）",
+	"the write failed": "書き込みに失敗しました",
+	"kae did not add settings the real home turns off in another workspace (%s) to claude/%s; to add them, close this account's other Claude conversations, then start Claude again": "実ホームの別の作業先で無効にしている設定（%s）は claude/%s に追加しませんでした。追加するには、このアカウントのほかの Claude の会話を閉じてから、もう一度起動してください。",
+	"theme":                                 "テーマ",
+	"onboarding":                            "初期設定",
+	"onboarding version":                    "初期設定の版",
+	"MCP servers":                           "MCP サーバー",
+	"MCP servers turned off in a workspace": "作業先で無効にした MCP サーバー",
+	"workspace trust":                       "作業先の信頼",
+	"account-move approvals":                "アカウント移動の許可",
+	"notice acknowledgements":               "案内への同意",
+	"%s (%d)":                               "%s %d 件",
+	"%s, %s":                                "%s、%s",
 }

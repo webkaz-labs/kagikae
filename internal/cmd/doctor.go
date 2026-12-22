@@ -271,6 +271,8 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	if toolFilter == "" || toolFilter == constants.ToolClaude {
 		if m := app.claudeLoginMismatchReport(); m != nil {
 			report.Checks = append(report.Checks, m.check())
+		} else if check, ok := app.currentClaudeLoginCheck(ctx); ok {
+			report.Checks = append(report.Checks, check)
 		}
 	}
 

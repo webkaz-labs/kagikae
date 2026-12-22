@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
 // enrollClaudeManagedLogin selects a managed login generation for claude/account,
@@ -135,6 +137,18 @@ func enrollClaudeManagedLogins(t *testing.T, app *App, names ...string) map[stri
 		generations[name] = enrollClaudeManagedLogin(t, app, name)
 	}
 	return generations
+}
+
+// withoutUnconfirmedOwner drops from out the warning about whose managed login a
+// switch selects (confirmClaudeLoginOwner): a fixture generation that holds no
+// credential, or one without account ids, gives it, and the caller checks other output.
+func withoutUnconfirmedOwner(out string, accounts ...string) string {
+	for _, account := range accounts {
+		warning := msgf("kae could not confirm that the managed login of claude/%s belongs to that account, and goes on; if Claude shows another account, run: %s",
+			account, claudeReloginCommand(account))
+		out = strings.ReplaceAll(out, "kae: warning: "+l10n.Render(warning)+"\n", "")
+	}
+	return out
 }
 
 // claudeSettingsRef is the credential directory entry of the real Claude user

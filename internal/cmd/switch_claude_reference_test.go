@@ -9,8 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/backup"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
 // Once the user settings name a managed login, ordinary claude no longer reads the
@@ -151,6 +155,156 @@ func TestUseClaudeRefusesWithoutAManagedLogin(t *testing.T) {
 	}
 }
 
+// A switch reads who owns the credential the target's managed login holds, once and
+// under its lease (docs/CLI.md § kae use Semantics). Another account's stops it before
+// the backup, and what cannot be read is one warning. After a /login as side wrote
+// main's login, the record in ~/.claude.json is the only trace kae ls can report, so a
+// switch back to main that could not confirm the owner leaves it. No person started an
+// --auto switch, so it neither reads nor warns, and leaves that record too.
+func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
+	const unconfirmed = "could not confirm that the managed login of claude/main"
+	for _, tc := range []struct {
+		name    string
+		user    string // of the credential in main's login; "" for no item
+		readErr error
+		dryRun  bool
+		auto    bool // kae use --auto, whose profile also moves codex
+		reads   int
+		refused bool
+		warned  bool
+		// traced is whether ~/.claude.json still names side afterwards.
+		traced bool
+	}{
+		{name: "the account's own", user: "main-uuid", reads: 1},
+		{name: "another account's", user: "side-uuid", reads: 1, refused: true, traced: true},
+		{name: "a read past its limit", user: "side-uuid", readErr: context.DeadlineExceeded, reads: 1, warned: true, traced: true},
+		{name: "no item", reads: 1, warned: true, traced: true},
+		{name: "--dry-run reads nothing", user: "side-uuid", dryRun: true, traced: true},
+		{name: "--auto reads nothing", user: "side-uuid", auto: true, traced: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				app, ctx := newRunClaudeFixture(t, env, "main", "side").app, context.Background()
+				stubManagedKeychain(t, true)
+				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main") })
+				mustExit(t, constants.ExitOK, code, out)
+				signInRealHome(t, app, fixtureClaudeOAuth("side"))
+				var item []byte
+				if tc.user != "" {
+					item = []byte(attributedClaudeCredential(refreshedToken, tc.user, app.Now().Add(time.Hour)))
+				}
+				reads := withKeychainDriver(app, item, tc.readErr)
+				if tc.auto {
+					captureCodexAuth(t, app, "main", `{"tokens":{"access_token":"codex-main"}}`)
+					if _, err := app.mutateState(func(st *state.State) { delete(st.Active, constants.ToolCodex) }); err != nil {
+						t.Fatal(err)
+					}
+					app.Config.Profiles = map[string]config.Profile{
+						"main": {Accounts: map[string]string{constants.ToolClaude: "main", constants.ToolCodex: "main"}},
+					}
+				}
+				before, backups := claudeSettingsRef(t, app), backupCount(t, app)
+
+				code, out, stderr := captureBoth(t, func() int {
+					if tc.auto {
+						return runUseAuto(ctx, app, commonOpts{Format: formatJSON}, "main", true)
+					}
+					return runSwitch(ctx, app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
+				})
+				if tc.refused {
+					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+					if got := jsonReason(t, out); got != constants.ReloginReasonOwnershipMismatch || !strings.Contains(out, claudeReloginCommand("main")) {
+						t.Errorf("the refusal must carry %s and the relogin: %s", constants.ReloginReasonOwnershipMismatch, out)
+					}
+					if got := backupCount(t, app); got != backups {
+						t.Errorf("a refused switch took a backup: %d backups, was %d", got, backups)
+					}
+				} else {
+					mustExit(t, constants.ExitOK, code, out+stderr)
+				}
+				if tc.auto && !strings.Contains(out, `"tool": "claude"`) {
+					t.Fatalf("--auto did not switch claude: %s", out)
+				}
+				wantClaudeSettingsRef(t, app, before, "a switch to the current account")
+				if len(*reads) != tc.reads {
+					t.Errorf("read the login %d times, want %d", len(*reads), tc.reads)
+				}
+				want := 0
+				if tc.warned {
+					want = 1
+				}
+				if got := strings.Count(stderr, unconfirmed); got != want {
+					t.Errorf("warned %d times, want %d: %s", got, want, stderr)
+				}
+				if traced := app.claudeLoginMismatchReport() != nil; traced != tc.traced {
+					t.Errorf("kae ls reports the /login as side: %v, want %v", traced, tc.traced)
+				}
+			})
+		})
+	}
+}
+
+// A switch to an account whose managed login kae recorded as rejected goes on and says
+// so, a dry-run too, until a new sign-in rewrites the item (docs/CLI.md § kae use
+// Semantics). Without a record it asks the Keychain nothing before the switch.
+func TestUseClaudeWarnsOfARejectedLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name                               string
+		recorded, rewritten, dryRun, warns bool
+	}{
+		{name: "rejected", recorded: true, warns: true},
+		{name: "rejected, --dry-run", recorded: true, dryRun: true, warns: true},
+		{name: "signed in again since", recorded: true, rewritten: true},
+		{name: "no record", dryRun: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				app := newRunClaudeFixture(t, env, "main", "side").app
+				app.Env.LookPath = managedClaudeFixtureLookPath
+				revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: app.Now().Add(-time.Hour).Truncate(time.Second)}
+				probes := 0
+				probeClaudeLoginRevision = func(*App, context.Context, string, string, string) (keychain.LoginItemRevision, error) {
+					probes++
+					return revision, nil
+				}
+				if tc.recorded {
+					pinned, err := app.withCanonicalClaudeData(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					capture, _, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, home, err := pinned.selectedClaudeLoginHome("main")
+					if err != nil {
+						t.Fatal(err)
+					}
+					owner := pinned.claudeDeadlineOwner(t.Context(), capture, home)
+					if owner == "" {
+						t.Fatal("fixture has no selected login owner")
+					}
+					recordClaudeLoginRejection(t, app, "main", owner, revision)
+				}
+				if tc.rewritten {
+					revision.Modified = revision.Modified.Add(time.Second)
+				}
+				code, out, stderr := captureBoth(t, func() int {
+					return runSwitch(t.Context(), app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
+				})
+				mustExit(t, constants.ExitOK, code, out+stderr)
+				warning := claudeLoginRejectedMessage("main").Error()
+				if got := strings.Contains(out, warning); got != tc.warns {
+					t.Errorf("the report warns = %v, want %v: %s", got, tc.warns, out)
+				}
+				if !tc.recorded && probes != 0 {
+					t.Errorf("a preview without a recorded rejection looked the item up %d times", probes)
+				}
+			})
+		})
+	}
+}
+
 // A restore that puts back a recorded managed login points the reference at the
 // generation the account selects now: a relogin since the backup moved the selection,
 // often because the recorded generation expired. An account with no selection left
@@ -172,6 +326,15 @@ func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 			name: "a later selection",
 			reselect: func(t *testing.T, app *App) string {
 				return seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+			},
+		},
+		// A restore is never stopped by whose login the generation holds.
+		{
+			name: "a login of another account",
+			reselect: func(t *testing.T, app *App) string {
+				dir := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
+				writeFile(t, filepath.Join(dir, ".credentials.json"), attributedClaudeCredential(refreshedToken, "side-uuid", app.Now().Add(time.Hour)))
+				return dir
 			},
 		},
 		{

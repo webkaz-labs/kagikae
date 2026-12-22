@@ -1964,9 +1964,10 @@ private to that directory. After [shared-config relogin](CLI.md#claude-shared-co
 selects a provider-owned login, the configuration and credential namespace
 both come from that selected private directory. Kae uses the exact selected
 `CLAUDE_CONFIG_DIR`, with no secure-storage override, and checks the
-registered user and workspace, the scoped Keychain item or private file, and
-Claude's sign-in status. An invalid selection or failed verification stops the
-launch. Claude owns credential writes in this directory, and kae leaves the
+registered user and workspace, the scoped Keychain item or private file,
+Claude's sign-in status, and who owns the credential itself. An invalid selection
+or failed verification stops the launch, except that an owner kae cannot read is a
+warning ([CLI.md](CLI.md#claude-login-of-another-account)). Claude owns credential writes in this directory, and kae leaves the
 saved snapshot and the account credential store used by other modes intact.
 The account lease coordinates selection with foreground launches. These
 checks establish local routing and sign-in evidence. Attribution of a live
@@ -1974,8 +1975,8 @@ model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 A claude `kae run -s` names the same selected directory as its child's
 `CLAUDE_CONFIG_DIR` unless the user's own value is set, and prepares it before the
 child starts under the same leases with the same preparation (links, authentication
-settings, inherited approvals and trust, the recheck of the selection), without
-the sign-in status check or the refusal of authentication overrides in the
+settings, inherited approvals and trust, the recheck of the selection) and the same
+owner check, without the sign-in status check or the refusal of authentication overrides in the
 environment, so the child's account record stays in that directory's
 `.claude.json` (§ kae run Semantics in
 [CLI.md](CLI.md)).
@@ -2151,22 +2152,49 @@ account-move approvals (`/approvedAccountMoves` members in the observed form).
 An approval the shared source withdraws, or whose record there becomes unknown,
 is removed from the private configuration at the next launch; private approvals
 not in the observed form receive none and keep their value. Inherited approvals
-are inheritance records, so a relogin before the next launch that finds one
-withdrawn stops with `claude_settings_conflict` like any other setting; an
-approval the store made itself is not carried into the new store.
+are inheritance records, so a relogin takes them from the shared source again and
+a withdrawn one stays out of the new store; an approval the store made itself is
+not carried into it.
 Kae copies those fields into the private configuration while preserving local
 values. Launch and relogin retain previously inherited workspace trust while
 the shared source still confirms it. Relogin uses the outgoing store's
 inheritance records to revalidate trust for workspaces beyond the current one.
-Relogin also carries the outgoing store's private workspace trust
-(`hasTrustDialogAccepted: true` with no inheritance record, for any workspace)
-into the new store. It moves whether or not the workspace directory still
-exists or the shared source has the record, and kae does not prune it. Any other
-private setting that the new store would not hold stops relogin with
-`claude_settings_conflict`.
-Per-workspace disabled MCP servers are omitted. If a shared
-value is withdrawn while an account is active, a new launch returns
-`lock_busy` until it can apply the change exclusively.
+Relogin also carries the outgoing store's own values, those no inheritance
+record covers, into the new store: theme, onboarding, user-scope MCP servers, and
+for any workspace its disabled MCP servers and its accepted or declined trust. A
+workspace's record moves whether or not its directory still exists or the shared
+source has it, and kae does not prune it. A value the outgoing store deleted after
+inheriting it is recorded in the new store's inheritance records as deleted, so the
+shared source does not bring it back. When the outgoing `.claude.json` itself is
+missing, only inherited workspace trust and account-move approvals count as
+deleted; the shared source decides the rest. What cannot be copied is a warning
+([Claude shared-config relogin](CLI.md#claude-shared-config-relogin)).
+A launch does not inherit which MCP servers a workspace turns off: the servers
+the current workspace turns off in the shared source are left out of what it
+inherits.
+
+A launch while another Claude of the account runs adds the settings the shared
+source gained, and replaces the values it changed that are still the inherited
+ones, under Claude Code's save lock described below: it reads the shared source,
+the private configuration and the inheritance records again under the lock, and
+the lock also serializes the records between launches. When the lock stays held
+for a second, or the write fails, one warning gives the cause and the kinds left
+out, acknowledgements included, and the launch goes on; `--no-prompt` still
+checks the workspace trust the private configuration then holds. The private
+configuration serves every workspace, so an MCP server that any workspace turns
+off in the shared source is not added beside a running Claude: a warning names
+the kind, and a launch with no other Claude of the account running adds it. Once
+such a launch from one workspace has added a server that another workspace turns
+off, a launch from that other workspace returns `lock_busy` until no other Claude
+of the account runs; starting from the workspace that turns it off first avoids that. A launch
+also closes inheritance records an earlier one left open, under the same lock,
+so a value removed afterwards stays removed. A value the shared source withdrew
+or turned off is not taken back from a running Claude: the launch returns
+`lock_busy`, names the kinds and changes no setting. Names, values and paths are
+in none of these messages. Before it judges the settings, the same launch
+creates the links of shared items the directory lacks, and they stay when it
+then stops. A link to another target or of an item no longer shared still
+returns `lock_busy` with the item's name.
 
 Each launch also gives the private configuration the real home's
 acknowledgements of Claude's screen notices, such as Code Mode's
@@ -2191,14 +2219,19 @@ acknowledgement never makes a launch return `lock_busy`. The launch adds them
 under the shared side of the lease too, while another Claude of the account may
 run and save the same file, so kae writes it under Claude Code's own save lock:
 the directory `.claude.json.lock` beside the file in its resolved directory,
-made with `mkdir`. Claude Code 2.1.346 takes that lock for each save of the
-file, re-reads the file under it, and skips its save while another holder has it
-(observed 2026-12-18 in an isolated home). kae waits up to
-one second while the lock is held, reads the file again under the lock and
+made with `mkdir`. Claude Code takes that lock for its saves of the file and
+re-reads the file under it. While another holder keeps it, Claude waits; once
+that lasts about 1.5 seconds, some saves, such as those at the start of an
+interactive session, go ahead without the lock and others are skipped (observed
+2026-12-22 with 2.1.353 to 2.1.355 in an isolated home; 12 of 12 holds of up to
+1.5 seconds saw no write). So kae holds the lock only while it re-reads the
+files, computes the change, replaces the file and writes its records: it starts
+no process, reads no Keychain item and waits for no other lock meanwhile. kae
+waits up to one second while the lock is held, reads the files again under the lock and
 replaces it atomically, then removes the lock only while it is still the
 directory kae made. When the lock stays held, by a save in progress or a lock a
-stopped Claude left behind, or the write fails, kae adds nothing, warns (the
-exit code is unchanged), leaves the lock as it is and launches. `kae doctor`
+stopped Claude left behind, or the write fails, kae adds nothing, warns in the
+same line as for the settings (the exit code is unchanged), leaves the lock as it is and launches. `kae doctor`
 names, per account, the acknowledgements still missing from the private
 configuration (`claude_acknowledgement`, warn), and the other `true` members of
 the shared source that kae does not carry (`claude_acknowledgement`, ok: with

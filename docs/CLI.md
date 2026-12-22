@@ -540,10 +540,11 @@ matches.
   `kae add --restore claude <account>`, which keeps the active account's
   login live, or `kae relogin claude` for the active account.
 
-  Re-running `kae pin` over an opted-in directory refuses the same way. Its `--dry-run` reads no secret backend and leaves a capture without a
-  recorded identity digest to the apply; `kae pin --expect-plan` checks it
-  under the pin lock before the pin record is written, so that refusal leaves
-  the binding unchanged.
+  Re-running `kae pin` over an opted-in directory refuses the same way. Its
+  `--dry-run` reads no secret backend and leaves a capture without a recorded
+  identity digest to the apply; `kae pin --expect-plan` checks it under the pin
+  lock before the pin record is written, so that refusal leaves the binding
+  unchanged.
 
 **Resident processes (codex).** codex's managed daemon, the ChatGPT desktop app and
 long-running codex sessions may keep using their previous account after kae rewrites
@@ -4547,9 +4548,8 @@ approval the store changed, the relogin goes on and a warning names the kinds in
 words with their counts: theme, onboarding, onboarding version, MCP servers, MCP
 servers turned off in a workspace, workspace trust and account-move approvals.
 The previous store keeps them. Both warnings come before Chrome opens and in the
-text `--dry-run` preview. Only a
-setting that the new store turns out to have no place for is named after the
-approval.
+text `--dry-run` preview. Only a setting that the new store turns out to have no
+place for is named after the approval.
 
 The `--json` preview writes neither warning to stderr. It gives the same settings
 in the optional array `uncarried_settings`, present only when there are some. Each
@@ -6778,18 +6778,18 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   of the login that captures the account again, and `switch_first: true` when
   the account is active and `command` needs a switch to another account first.
   A reader runs that command and does not compose its own: another login can
-  replace the active account's live one.
-  An error of a shared switch
-  (`kae use` with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows what it
-  left: `unchanged` when it failed before the first write to a current login, and
-  `restored` when it had written one and put every one of them back from the backup.
-  The field covers the current login of each tool and the selection `state.json`
-  records; a backup, a refreshed snapshot and, after `restored`, the record of an
-  intended Claude user settings write in `state.json` can remain. It is absent when kae cannot
-  tell: the restore failed or could not resolve where a tool keeps its login, the
-  Claude user settings could not be read for the backup, or the switch itself
-  succeeded and removing the global isolated selection failed. A reader treats an
-  absent or unknown value as "check with `kae status`".
+  replace the active account's live one. An error of a shared switch (`kae use`
+  with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows
+  what it left: `unchanged` when it failed before the first write to a current
+  login, and `restored` when it had written one and put every one of them back
+  from the backup. The field covers the current login of each tool and the
+  selection `state.json` records; a backup, a refreshed snapshot and, after
+  `restored`, the record of an intended Claude user settings write in
+  `state.json` can remain. It is absent when kae cannot tell: the restore failed
+  or could not resolve where a tool keeps its login, the Claude user settings
+  could not be read for the backup, or the switch itself succeeded and removing
+  the global isolated selection failed. A reader treats an absent or unknown
+  value as "check with `kae status`".
 
 ## Account operation progress
 

@@ -2574,7 +2574,8 @@ Alongside the slices:
   log that home's account in again itself (exporting the variable as the bound form
   does) and capture it back, or name a supported way out of the isolation first; and
   whether `kae use -s` followed by `kae relogin` re-logs the intended store, which has
-  not been verified.
+  not been verified. The `recapture` command of an error report ([CLI.md](CLI.md)
+  § Output Rules) runs `kae add` or `kae relogin`, so it refuses in such a shell too.
 
 - **Every credential copy kae keeps can be killed by another copy refreshing, and
   four kae commands do the killing** (measured 2026-08-04; the write and restore paths

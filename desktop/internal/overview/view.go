@@ -220,6 +220,7 @@ func (a *App) View(c *ui.Context) {
 			ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				a.virtualAccounts(c, now, shared)
 			})
+			a.overviewSwitchStop(c)
 			if a.detailOpen {
 				a.accountDrawer(c, background, now)
 			}
@@ -1215,6 +1216,7 @@ func (a *App) summary(row Account, now time.Time) string {
 
 func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 	t := c.Theme()
+	_, switchable := a.switchTargetForAccount(*row, false)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(1.5)).Children(func() {
 		heading := a.text("details") + ": " + row.key()
 		title := heading
@@ -1230,7 +1232,7 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 		if compact {
 			name.MaxLines(2).TabStop(false).FocusBind(&a.focusTarget, accountDrawerHeadingKey)
 		}
-		if _, ok := a.switchTargetForAccount(*row, false); ok {
+		if switchable {
 			managementIconAction(c.Key("detail-switch-options"), "mark", a.text("quickSwitchOptions")).
 				Disabled(a.quickSwitchDisabledReason() != "" || a.switchPreviewing).
 				FocusBind(&a.focusTarget, "detail-switch-options").OnClick(func() {
@@ -1246,6 +1248,9 @@ func (a *App) accountDetailHeading(c *ui.Context, row *Account, compact bool) {
 				OnClick(func() { a.requestManagementFor(managementAccount, row.key(), "detail-manage") })
 		}
 	})
+	if switchable {
+		a.switchStopLine(c)
+	}
 }
 
 func (a *App) detail(c *ui.Context, row *Account, now time.Time, showHeading bool) {

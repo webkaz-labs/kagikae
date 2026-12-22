@@ -1029,12 +1029,19 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 	})
 }
 
+// ordinaryCodexReloginCommand logs the active global Codex account in again,
+// outside a bound directory (docs/CLI.md § kae relogin). It takes no account:
+// naming one selects the managed shared-config login instead.
+const ordinaryCodexReloginCommand = "kae relogin codex"
+
+const ordinaryCodexCopyFocus = "copy-ordinary-codex-relogin"
+
 func ordinaryCodexDiscardCommand(row Account) string {
 	return "kae relogin codex " + row.Name + " --scope global --browser-login discard"
 }
 
-// ordinaryCodexApprovalView shows a saved ordinary Codex approval. Its
-// application is pending, so the only action is an explicit discard of this
+// ordinaryCodexApprovalView shows a saved ordinary Codex approval, which this
+// version cannot apply, so its only action is an explicit discard of this
 // approval's ID; focus stays on the status so a key press cannot discard it.
 func (a *App) ordinaryCodexApprovalView(c *ui.Context, row Account, action *browserRelogin, focus *string) {
 	t := c.Theme()
@@ -1094,6 +1101,17 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		action = nil
 	}
 	applyMode := a.browserReloginApplyMode(row, inline)
+	ordinaryCodex := row.Tool == "codex" && scope == browserGlobalScope
+	if ordinaryCodex && (action == nil || action.cancel == nil || action.mode == "preview") {
+		a.commandCardView(c.Key("ordinary-codex-terminal"), commandCard{
+			heading: a.text("reloginOrdinaryCodexTerminal"), hint: a.text("reloginOrdinaryCodexTerminalHint"),
+			command: ordinaryCodexReloginCommand, primary: true, focus: focus, focusKey: ordinaryCodexCopyFocus,
+		})
+		if applyMode == "" {
+			// Before any approval: the reviewed and saved states say it themselves.
+			ui.Text(c, a.text("reloginOrdinaryCodexSaveOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+	}
 	label, mode := "reloginBrowserReview", "preview"
 	needsSetup := false
 	if action != nil {
@@ -1177,7 +1195,14 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		label, mode = "reloginOrdinaryCodexSave", applyMode
 	}
 	busy := a.collectionBusy || a.mutationRunning()
-	ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label)).AlignSelf(ui.Start).
+	var button ui.Element
+	if ordinaryCodex {
+		// The terminal command above is what renews this login now.
+		button = actionButton(c.Key(browserPrimaryFocus), "key", a.text(label), true)
+	} else {
+		button = ui.PrimaryButton(c.Key(browserPrimaryFocus), a.text(label))
+	}
+	button.AlignSelf(ui.Start).
 		FocusBind(focus, browserPrimaryFocus).
 		HandleInput(ignoreRepeatedActivation).Disabled(busy).
 		OnClick(func() { a.runBrowserRelogin(row, mode, scope, false, inline) })

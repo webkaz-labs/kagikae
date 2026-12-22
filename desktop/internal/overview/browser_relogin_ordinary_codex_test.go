@@ -61,7 +61,7 @@ func newOrdinaryCodexJourney(t *testing.T) *globalClaudeJourney {
 
 func (j *globalClaudeJourney) openCodex() {
 	j.t.Helper()
-	if err := j.view.Click(j.a.text("reloginGuide") + " · codex / main"); err != nil {
+	if err := j.view.Click(j.a.text("reloginGuide") + testSeparator(j.a.Japanese) + "codex / main"); err != nil {
 		j.t.Fatal(err, j.view.Texts())
 	}
 	j.view.Frame()
@@ -71,10 +71,14 @@ func (j *globalClaudeJourney) openCodex() {
 func (j *globalClaudeJourney) reviewCodex(preview string) {
 	j.t.Helper()
 	j.openCodex()
-	if !j.view.Focused(j.a.text("reloginBrowserReview")) || len(j.requests) != 0 {
-		j.t.Fatal("opening the panel started work or skipped the explicit review", j.view.Texts())
+	if !j.view.Focused(j.a.text("reloginCommandCopy")) || len(j.requests) != 0 {
+		j.t.Fatal("opening the panel started work or did not lead with the terminal command", j.view.Texts())
 	}
 	j.previews <- preview
+	j.view.Key(0, ui.KeyTab)
+	if !j.view.Focused(j.a.text("reloginBrowserReview")) {
+		j.t.Fatal("the review does not follow the terminal command", j.view.Texts())
+	}
 	j.view.Key(0, ui.KeyEnter)
 	j.expect(false, "", append(slices.Clone(ordinaryCodexArgs), "--dry-run")...)
 	j.publish()
@@ -130,6 +134,45 @@ func (j *globalClaudeJourney) discardCodex() {
 		j.t.Fatal(err, j.view.Texts())
 	}
 	j.expect(true, "", append(slices.Clone(ordinaryCodexArgs), "--browser-login", "discard:"+ordinaryCodexPrepared)...)
+}
+
+// Contract: before any approval the panel leads with the terminal command that
+// renews this login now and says that this version cannot apply an approval; the
+// saved state repeats the limit instead of claiming a pending application.
+func TestOrdinaryCodexLeadsWithTheTerminalCommand(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		t.Run(fmt.Sprintf("Japanese=%t", japanese), func(t *testing.T) {
+			limit, saved := "An approval in Chrome can only be saved. This version cannot apply it to this login yet.",
+				"Approval saved. This version cannot apply it to the ordinary Codex login yet."
+			if japanese {
+				limit, saved = "Chrome での承認は保存だけできます。この版ではまだこの認証に反映できません。",
+					"承認を保存しました。この版ではまだ通常起動の Codex 認証に反映できません。"
+			}
+			j := newOrdinaryCodexJourney(t)
+			j.a.Japanese = japanese
+			j.view.Frame()
+			j.openCodex()
+			command, found := j.view.Find("kae relogin codex")
+			note, noted := j.view.Find(limit)
+			review, _ := j.view.Access(j.a.text("reloginBrowserReview"))
+			if !found || !noted || command.Y >= note.Y || note.Y >= review.Bounds.Y {
+				t.Fatal("the panel does not lead with the terminal command and the limit", j.view.Texts())
+			}
+			if !j.view.Focused(j.a.text("reloginCommandCopy")) {
+				t.Fatal("the terminal command is not the first action", j.view.Texts())
+			}
+			j.view.Key(0, ui.KeyEnter)
+			j.view.Frame()
+			if j.view.Clipboard() != "kae relogin codex" || !j.view.HasText(j.a.text("commandCopied")) || len(j.requests) != 0 {
+				t.Fatal("the main action did not copy the command alone", j.view.Clipboard(), j.view.Texts())
+			}
+			j.view.Key(0, ui.KeyEscape)
+			j.saveCodex()
+			if !j.view.HasText(saved) || !j.view.HasText("kae relogin codex") {
+				t.Fatal("the saved approval hides that it cannot be applied", j.view.Texts())
+			}
+		})
+	}
 }
 
 // Contract: the selected global Codex account previews the ordinary route,
@@ -358,6 +401,7 @@ func TestOrdinaryCodexReviewScope(t *testing.T) {
 		t.Fatal("the scope check invoked the CLI")
 		return runner.ReadResult{}, errRead
 	})
+	a.Publish = func(fn func()) { fn() }
 	a.Accounts = []Account{
 		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared", QuotaGeneration: quotaRecordTime{Time: testNow}},
 		{Tool: "codex", Name: "side", GlobalMode: "shared"},
@@ -370,6 +414,11 @@ func TestOrdinaryCodexReviewScope(t *testing.T) {
 		a.browserReloginScope(a.Accounts[1], true) != browserSharedScope {
 		t.Fatal("only the Overview panel of the selected global Codex account reviews the ordinary login")
 	}
+	a.failed = true
+	if a.browserReloginScope(main, true) != browserGlobalScope {
+		t.Fatal("a failed refresh hid the ordinary login of the selected account")
+	}
+	a.failed = false
 	a.automaticRenewal.report.pendingBrowserAccounts = []string{"main"}
 	if a.browserReloginScope(main, true) != browserSharedScope {
 		t.Fatal("the ordinary review took over a pending managed approval")

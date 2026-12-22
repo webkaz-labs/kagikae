@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -149,8 +150,10 @@ func (a *App) finishQuickSwitchPreview(target switchTarget, result switchOutcome
 	a.quickSwitchAuto = false
 	selection, known := recordedSwitchSelection(a.Accounts, target.Tool)
 	desktopRunning := target.KeepDesktop && switchPreviewHasChatGPT(result)
+	// The CLI's plan does not report whether the current selection is shared or
+	// isolated, so only a list known to be current confirms the mode.
 	if result.Confirmed && known && selection.Mode == target.Mode && selection.Account != target.Account &&
-		!desktopRunning && !result.stopsConversations() && a.quickSwitchDisabledReason() == "" {
+		a.switchOlderList() == "" && !desktopRunning && !result.stopsConversations() && a.quickSwitchDisabledReason() == "" {
 		a.quickSwitchFromManagement = false
 		a.applySwitchPlan(true)
 		return
@@ -222,13 +225,56 @@ func (a *App) quickSwitchDisabledReason() string {
 		return a.text("quickSwitchBlockedOperation")
 	case a.collectionBusy:
 		return a.text("quickSwitchBlockedCollection")
-	case a.accountInventory.watchConflict || a.loading && !a.trayQuotaPending:
-		return a.text("quickSwitchBlockedRefresh")
-	case a.failed:
-		return a.text("quickSwitchBlockedRefreshFailed")
+	case a.accountInventory.watchConflict:
+		reason, _ := a.switchConflictReason()
+		return a.text(reason)
+	case a.live && !a.switchListUsable():
+		return a.text("quickSwitchBlockedDemo")
 	default:
 		return ""
 	}
+}
+
+// switchOlderList says why the shown list may be older than the CLI's state: a
+// read of it is in flight, the last one failed, or an account-only read ended with
+// CLI warnings and left the previous rows in place. It is "" for a current list.
+func (a *App) switchOlderList() string {
+	read := &a.accountInventory
+	switch {
+	case a.loading || read.cancel != nil:
+		return "quickSwitchRefreshingList"
+	case a.failed || a.trayReadFailed:
+		return "quickSwitchPreviousList"
+	case read.status == "" || read.attemptedAt.Before(a.accountObservedAt):
+		return ""
+	case read.status == "partial":
+		return "quickSwitchWarnedList"
+	}
+	return "quickSwitchPreviousList"
+}
+
+// switchConflictReason names the state of the read that settles a disagreement
+// about the current selection, and whether that read ended without settling it.
+func (a *App) switchConflictReason() (key string, failed bool) {
+	if a.accountInventory.cancel == nil {
+		switch a.accountInventory.status {
+		case "unavailable":
+			return "quickSwitchReadFailure", true
+		case "partial":
+			return "partial", true
+		}
+	}
+	return "quickSwitchBlockedSelection", false
+}
+
+// switchStopText is the visible line for a stopped switch action, "" while
+// switching is available or a switch shows its own progress.
+func (a *App) switchStopText() string {
+	reason := a.quickSwitchDisabledReason()
+	if reason == "" || a.switchApplying {
+		return ""
+	}
+	return fmt.Sprintf(a.text("quickSwitchStopped"), reason)
 }
 
 func (a *App) cancelQuickSwitchRead() {

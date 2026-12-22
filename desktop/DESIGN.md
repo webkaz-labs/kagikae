@@ -802,13 +802,21 @@ Acceptance checks:
   The Overview panel of the selected global shared Codex account reviews the
   ordinary login the same way, with the same precedence of a managed approval
   and the same binding to the registration and the Codex selection. It omits
-  the managed login status line. A matching global preview with a Chrome
+  the managed login status line. After a failed refresh the previous list still
+  selects this panel, because the CLI checks the selection again. It leads with what works now: `kae relogin codex`
+  with **Copy command** as the primary action and first focus, for a terminal outside bound
+  directories after stopping the sessions that use the login. That form logs
+  the active global account in again and keeps the new login live
+  ([CLI.md](../docs/CLI.md#outside-a-bound-directory)). Before the review starts, the panel says
+  that a Chrome approval can only be saved and that this version cannot apply
+  it, so the review and the save are secondary actions.
+  A matching global preview with a Chrome
   review identifier and a present profile, or `prepare_on_relogin: true`,
   offers **Save approval in Chrome**. That action runs
   `--scope global --browser-login prepare` with the reviewed profile and shows
   the Chrome handoff. A matching `status: "prepared"` with a `prepared_id`
-  reports the approval as saved with application to the ordinary login
-  pending. A repeated prepare after a restart can return the approval saved
+  reports the approval as saved and says that this version cannot apply it to
+  the ordinary login yet. A repeated prepare after a restart can return the approval saved
   earlier without opening Chrome. The panel then shows the CLI's `expires_at`
   as the deadline. Without that field it says the approval expires 30 minutes
   after it was saved. An unreadable deadline makes the result unusable.
@@ -1986,7 +1994,8 @@ Use existing quota history and keep the Overview row layout.
 
 With `--kae-binary`, the switch action at the start of an eligible live
 Claude or Codex row previews and applies the target in the current recorded
-global environment. It uses one click when that environment is known.
+global environment. It uses one click when that environment is known from a
+current account list; an older list opens the review.
 A shared Codex switch uses the CLI's managed turn wait and handoff so open
 managed terminals can reconnect to the same conversation.
 The inline request uses `--json` without `--no-restart` or `--yes`.
@@ -2005,7 +2014,12 @@ label. Isolated mode also excludes `.` and `..`, which are not per-account path
 segments. Safety flags precede the validated tool/account positionals. Plans identify
 the tool, target account, global scope, selected mode and applicable restart policy. Shared use
 replaces real-home credentials and removes that tool's global isolation setting;
-directory bindings stay unchanged and running sessions may retain another account.
+directory bindings stay unchanged and running Codex sessions may retain another account.
+On macOS a shared Claude switch is described on its own: ordinary Claude uses the
+account's managed login, open conversations move to the target account at their
+next turn, and conversations in bound directories, in an isolated environment or
+started with `kae run` do not change ([CLI.md](../docs/CLI.md#kae-use-semantics)).
+Elsewhere Claude keeps the shared wording, because the CLI copies the saved login there.
 The operation runs from the selected CLI binary's directory with its existing
 environment, not from the inspected project. The native module delegates to the
 CLI without reading or writing credential stores itself; the CLI owns validation,
@@ -2061,6 +2075,32 @@ beside the same line on a switch without the restart. Both apply without a new
 preview, because the refusal came before any write.
 See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
+
+A Claude switch that stops with `managed_login_required` offers **Open re-login
+steps** and the CLI's `relogin_command` with a copy action, in the failed preview
+and in the result. The first opens the account's re-login panel in Overview, or
+its guide in Management.
+
+A refresh does not hold back a switch while the app has a previous list: neither a
+read in flight nor a failed one disables the action, because the CLI resolves and
+checks the target again. The CLI's plan does not report whether the current
+selection is shared or isolated, so an older list cannot confirm the mode of a
+one-click switch: while a read is in flight, after the last one failed, or after an
+account-only read ended with CLI warnings and left the previous rows in place, the
+plan opens the review instead of applying. A failed menu bar read counts too,
+although its failure shows nowhere else. A full read that ended with warnings
+replaces the list, so the list counts as current. The review in Overview and the
+one in Management then say why the list may be older and that the current mode
+comes from it, and the Overview review offers to read the CLI state again. A plan is
+compared with the new list when it arrives, and a changed selection or target asks
+for a fresh plan; a failed read keeps the plan. The action stays disabled before the
+first list, while a disagreement about the selection is being confirmed, while collection settings change, while the source
+moves to the demo and while another change runs. The reason is then text on the
+screen, in addition to the tooltip: in Overview below the account list and in the
+open account card, in Management in the selected account's switch panel, or below
+the account table when no such panel is shown. A long table would push a line
+below it out of sight of the panel. Placing it below the list keeps the rows
+still. A running switch has its own status instead.
 
 A shared Claude switch can stop open conversations at Claude's account choice.
 The preview carries the CLI's count of those that may stop

@@ -1492,9 +1492,11 @@ a selected generation that does not sign in as the account captured under the
 name: a name freed after a rename can still hold the earlier account's
 generations. A generation that signs in as another account
 (`ownership_mismatch`) or names no account (`ownership_unverified`) points to
-`kae relogin claude <account> --scope shared-config`; a capture that records
-no identity, in its metadata or its snapshot, points to capturing the account
-again (`ownership_unverified`), since a relogin would stop at the same check.
+`kae relogin claude <account> --scope shared-config`; a capture whose metadata
+records no identity points to capturing the account again
+(`ownership_unverified`), since a relogin would stop at the same check. A
+recorded identity that kae cannot read now points to running the command again
+first, then to that capture (`login_unverified`).
 A preview reads no secret backend, so for a capture that records no identity
 digest it leaves that comparison to the apply, which makes it before it
 writes anything. Which commands offer the opt-in is tracked in

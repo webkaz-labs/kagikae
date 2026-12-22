@@ -582,16 +582,19 @@ func TestClaudeManagedRerenderKeepsTheConfiguredDataSpelling(t *testing.T) {
 // account: a name freed after a rename can still hold the generations the
 // earlier account made there. A generation without an identity, or another
 // account's, takes the account's own login; a capture without one takes a new
-// capture. A preview reads no secret backend, so it leaves a capture without
+// capture. An identity kae cannot read now is not called missing: the refusal
+// names another try first and carries no command. A preview reads no secret backend, so it leaves a capture without
 // a recorded digest to the apply, but refuses a generation with no identity.
 func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
 	const relogin = "kae relogin claude side"
-	const recapture = "capture the account again"
+	const recapture = "; capture the account again: "
+	const retry = "run the command again, and if it still fails, capture the account again: "
 	for _, tc := range []struct {
 		name string
 		// capture is how claude/side is saved: "digest" records the identity
 		// digest, "undated" records it without a capture time, "bare" records
-		// none and has no snapshot, "" saves nothing.
+		// none and has no snapshot, "unread" records one from before the digest
+		// whose snapshot the secret backend fails to read, "" saves nothing.
 		capture string
 		// signsInAs is the account the generation signs in as; "" writes a
 		// generation without an identity.
@@ -604,12 +607,26 @@ func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
 		{name: "another account", capture: "digest", signsInAs: "main", wantRemedy: relogin, wantReason: constants.ReloginReasonOwnershipMismatch},
 		{name: "generation without an identity", capture: "digest", wantRemedy: relogin, wantReason: constants.ReloginReasonOwnershipUnverified},
 		{name: "capture without a digest or snapshot", capture: "bare", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified, previewPass: true},
-		{name: "no capture metadata", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified},
-		{name: "capture without a capture time", capture: "undated", signsInAs: "side", wantRemedy: recapture, wantReason: constants.ReloginReasonOwnershipUnverified},
+		{name: "recorded identity the backend cannot read", capture: "unread", signsInAs: "side", wantRemedy: retry, wantReason: constants.RunAuthUnverified, previewPass: true},
+		{name: "no capture metadata", signsInAs: "side", wantRemedy: retry, wantReason: constants.RunAuthUnverified},
+		{name: "capture without a capture time", capture: "undated", signsInAs: "side", wantRemedy: retry, wantReason: constants.RunAuthUnverified},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := managedSourceApp(t)
+			gets := 0
+			app.backendForTest = countingGetBackend{failingGetBackend{testBackend(t, app)}, &gets}
+			wantGets := 0
 			switch tc.capture {
+			case "unread":
+				wantGets = 1
+				if err := accountpkg.Save(app.Paths.AccountDir(constants.ToolClaude, "side"), accountpkg.Account{
+					Tool: constants.ToolClaude, Name: "side", CapturedAt: app.Now(),
+					Artifacts: map[string]accountpkg.Artifact{claudeadapter.OAuthIdentityArtifact: {
+						Present: true, SecretRef: accountpkg.SecretRef(constants.ToolClaude, "side", claudeadapter.OAuthIdentityArtifact),
+					}},
+				}); err != nil {
+					t.Fatal(err)
+				}
 			case "digest":
 				registerClaudeIdentity(t, app, "side")
 			case "undated":
@@ -639,9 +656,13 @@ func TestManagedAdoptionChecksTheIdentity(t *testing.T) {
 			} else {
 				var refused *cmdError
 				if exitOf(err) != constants.ExitUnsafeRefused || !errors.As(err, &refused) || refused.reason != tc.wantReason ||
-					!strings.Contains(err.Error(), tc.wantRemedy) {
+					!strings.Contains(err.Error(), tc.wantRemedy) ||
+					(refused.recapture != nil) != (tc.wantRemedy == recapture) || (len(refused.relogin) != 0) != (tc.wantRemedy == relogin) {
 					t.Fatalf("adoption: %v", err)
 				}
+			}
+			if gets != wantGets {
+				t.Fatalf("adoption read the secret backend %d times, want %d", gets, wantGets)
 			}
 			if _, err := app.resolveClaudeAdoption(t.Context(), "side", claudeIdentityRecorded); (err == nil) != tc.previewPass {
 				t.Fatalf("preview: %v", err)

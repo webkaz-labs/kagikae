@@ -296,7 +296,8 @@ matches.
   login that captures the account again when its capture records no identity
   (`recapture`, § Output Rules); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
-  sign in as the account; exit `4` (`lock_busy`) while a selection change
+  sign in as the account, or `login_unverified` when kae cannot read the identity
+  the account's capture saved (§ Output Rules); exit `4` (`lock_busy`) while a selection change
   holds the lease. Under the same lease it then reads once who owns the credential
   the generation holds, except under `--auto` (§ Claude login of another account, **Who owns the
   credential**). A settings file the writer refuses stops the switch the same
@@ -546,7 +547,8 @@ matches.
   records no identity (`ownership_unverified`, naming the login that captures
   the account again and never the managed relogin, which stops at the same
   check, so the report has `recapture` (§ Output Rules) and no
-  `relogin_command`), and with exit `4` (`lock_busy`) while a selection
+  `relogin_command`) or saved one that kae cannot read now (`login_unverified`,
+  § Output Rules), and with exit `4` (`lock_busy`) while a selection
   change holds the lease. While the user settings name a managed login, that
   login is `kae add claude <account>`. It refuses the active account, so that
   one needs another account with a managed login to switch to first; if there
@@ -1304,7 +1306,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `kae relogin claude <account>`, as a switch does. When the account's capture
   records no identity, that error, or `ownership_unverified` when there is a
   managed login to compare, carries `recapture` instead of `relogin_command`
-  (§ Output Rules). kae checks
+  (§ Output Rules); a saved identity that kae cannot read now stops it with
+  `login_unverified`. kae checks
   that the managed login signs in as the account and holds that account's credential
   (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
@@ -6830,7 +6833,10 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   the account is active and `command` needs a switch to another account first.
   Without a managed login, the message also names the
   `kae relogin claude <account>` that has to follow, which the next try reports
-  as `relogin_command`.
+  as `relogin_command`. An identity kae cannot read now, as while the secret
+  backend does not answer, is not reported as missing: a command that compares
+  with it says to run it again first, with reason `login_unverified`; a switch,
+  a bind and `kae run -s` add neither field then.
   A reader runs that command and does not compose its own: another login can
   replace the active account's live one. An error of a shared switch (`kae use`
   with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows

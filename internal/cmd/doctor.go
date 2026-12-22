@@ -569,9 +569,10 @@ func (app *App) activeOrphanChecks(toolFilter string) []adapter.Check {
 // orphanChecks warns when a stored secret item has no matching snapshot dir (a
 // leftover from manual cleanup), and says so instead when the account's record is
 // there but cannot be read, or its directory is there without one: removing that
-// account is no remedy. It runs only where the backend can enumerate
-// (file readdir, Linux libsecret); the darwin keychain cannot list by service,
-// so the check is silently skipped there (documented gap; docs/SECURITY.md).
+// account is no remedy. For a store outside the data directory it names no removal:
+// the item can be another data directory's account. It runs only where the backend can
+// enumerate; the darwin keychain cannot list by service, so the check is silently
+// skipped there (documented gap; docs/SECURITY.md).
 func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter string) []adapter.Check {
 	enum, ok := be.(secret.Enumerator)
 	if !ok {
@@ -605,6 +606,15 @@ func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter 
 			continue
 		}
 		if found {
+			continue
+		}
+		if !app.storeInDataDir(be) {
+			checks = append(checks, adapter.Check{
+				Tool: tool, Code: constants.CheckSecretOrphan,
+				Status: constants.StatusWarn,
+				Message: msgf("the secret store has an item for %s/%s, but this data directory (%s) has no record of that account; another data directory may be using it, so kae does not remove it",
+					tool, acct, app.displayPath(app.Paths.DataDir)),
+			})
 			continue
 		}
 		if kept := app.accountDirKept(tool, acct); kept != nil {

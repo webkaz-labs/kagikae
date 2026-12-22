@@ -23,6 +23,9 @@ type fileBackend struct {
 
 func (fileBackend) Name() string { return BackendFile }
 
+// StoreDir is the directory that holds every item.
+func (b fileBackend) StoreDir() string { return b.dir }
+
 func (b fileBackend) path(key string) string {
 	return filepath.Join(b.dir, filepath.FromSlash(key)+".secret")
 }

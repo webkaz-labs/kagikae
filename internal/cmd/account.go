@@ -58,6 +58,16 @@ type accountRmReport struct {
 	ActiveCleared   bool                      `json:"active_cleared"`
 	// OrphanKeys names the secret items removed for an account that has no record.
 	OrphanKeys []string `json:"orphan_keys,omitempty"`
+	// orphanDir is the snapshot directory, for display, that was confirmed gone.
+	orphanDir string
+}
+
+// setKeys records the secret items the removal deletes.
+func (r *accountRmReport) setKeys(keys []string, orphan bool) {
+	r.SecretsRemoved = len(keys)
+	if orphan {
+		r.OrphanKeys = keys
+	}
 }
 
 func cmdAccountRm(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -98,13 +108,13 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	}
 	// Without a record, only the leftover secret items of that name can be removed.
 	orphan := !found
-	var orphanKeys []string
+	keys := snapshotSecretKeys(acc)
 	if orphan {
 		be, err := app.secretBackend()
 		if err != nil {
 			return nil, errAccountNotRegistered(tool, accountName)
 		}
-		if orphanKeys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
+		if keys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
 			return nil, err
 		}
 	}
@@ -122,9 +132,10 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	report := &accountRmReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Tool: tool, Account: accountName,
-		SecretsRemoved: len(acc.ArtifactNames()) + len(orphanKeys), ProfilesUpdated: profiles,
-		ActiveCleared: active, OrphanKeys: orphanKeys,
+		ProfilesUpdated: profiles, ActiveCleared: active,
+		orphanDir: app.displayPath(app.Paths.AccountDir(tool, accountName)),
 	}
+	report.setKeys(keys, orphan)
 	if err := app.codexAppAccountPreflight(ctx, tool, accountName); err != nil {
 		return nil, err
 	}
@@ -188,7 +199,6 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	if err := validateAccountSecretRefs(acc, tool, accountName); err != nil {
 		return nil, err
 	}
-	report.SecretsRemoved = len(acc.ArtifactNames())
 
 	lockedConfig, _, err := config.Load(app.ConfigPath)
 	if err != nil {
@@ -226,12 +236,13 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		if err != nil {
 			return err
 		}
+		keys = snapshotSecretKeys(acc)
 		if orphan {
-			if orphanKeys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
+			if keys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
 				return err
 			}
-			report.OrphanKeys, report.SecretsRemoved = orphanKeys, len(orphanKeys)
 		}
+		report.setKeys(keys, orphan)
 		if len(profiles) > 0 {
 			if err := app.editConfig(func(e *config.Editor) {
 				for _, name := range profiles {
@@ -261,16 +272,6 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		return nil, err
 	}
 
-	if orphan {
-		for _, key := range orphanKeys {
-			if err := be.Delete(ctx, key); err != nil {
-				return nil, l10n.Errorf("delete secret %s: %w", key, err)
-			}
-		}
-		app.warnPinnedAccountGone(tool, accountName, "")
-		return report, nil
-	}
-
 	// Logical removal above precedes physical cleanup (snapshot secrets, dir).
 	// Secret refs go before the dir so a partial backend failure leaves the
 	// metadata needed to retry; missing ref deletion is idempotent.
@@ -282,24 +283,36 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 			return nil, l10n.Errorf("remove the login copy of codex/%s: %w", accountName, err)
 		}
 	}
-	for _, name := range acc.ArtifactNames() {
-		if err := be.Delete(ctx, acc.Artifacts[name].SecretRef); err != nil {
-			return nil, l10n.Errorf("delete secret %s: %w", acc.Artifacts[name].SecretRef, err)
+	for _, key := range keys {
+		if err := be.Delete(ctx, key); err != nil {
+			return nil, l10n.Errorf("delete secret %s: %w", key, err)
 		}
 	}
-	if err := os.RemoveAll(app.Paths.AccountDir(tool, accountName)); err != nil {
-		return nil, l10n.Errorf("remove snapshot dir: %w", err)
+	if !orphan {
+		if err := os.RemoveAll(app.Paths.AccountDir(tool, accountName)); err != nil {
+			return nil, l10n.Errorf("remove snapshot dir: %w", err)
+		}
 	}
 	app.warnPinnedAccountGone(tool, accountName, "")
 	return report, nil
 }
 
-// orphanSecretKeys lists the account keys be stores for tool/name, an account whose
-// record did not load as one. It answers "not registered" when there are none or be
-// cannot list them, and refuses while the account's directory is not confirmed gone.
+// snapshotSecretKeys lists the secret items acc's record names.
+func snapshotSecretKeys(acc account.Account) []string {
+	keys := make([]string, 0, len(acc.Artifacts))
+	for _, name := range acc.ArtifactNames() {
+		keys = append(keys, acc.Artifacts[name].SecretRef)
+	}
+	return keys
+}
+
+// orphanSecretKeys lists the account keys be stores for tool/name, an account that has
+// no record. It answers "not registered" when there are none, or when be cannot list
+// them or keeps them outside the data directory, and refuses while the account's
+// directory is not confirmed gone.
 func (app *App) orphanSecretKeys(ctx context.Context, be secret.Backend, tool, name string) ([]string, error) {
 	enum, ok := be.(secret.Enumerator)
-	if !ok {
+	if !ok || !app.storeInDataDir(be) {
 		return nil, errAccountNotRegistered(tool, name)
 	}
 	keys, err := enum.Keys(ctx)
@@ -322,38 +335,51 @@ func (app *App) orphanSecretKeys(ctx context.Context, be secret.Backend, tool, n
 	return slices.Compact(keys), nil
 }
 
-// accountDirKept is the refusal to treat the secret items of tool/name as an orphan's
+// storeInDataDir reports whether be keeps its items inside this data directory. Only
+// then do the account records here speak for every item in it.
+func (app *App) storeInDataDir(be secret.Backend) bool {
+	store, ok := be.(secret.DirStore)
+	if !ok {
+		return false
+	}
+	rel, err := filepath.Rel(app.Paths.DataDir, store.StoreDir())
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// accountDirKept is the refusal to treat the secret items of tool/name as leftovers
 // while its snapshot directory is there or cannot be told gone, and nil once it is
-// confirmed gone. A directory behind a dead link is not: its target can come back.
+// confirmed gone: accounts/ can be read, and the tool's directory is missing or can be
+// read without the account's in it.
 func (app *App) accountDirKept(tool, name string) *cmdError {
 	dir := app.Paths.AccountDir(tool, name)
-	_, err := os.Lstat(dir)
-	if err == nil {
+	unclear := func(path string, err error) *cmdError {
+		var cause *fs.PathError
+		if errors.As(err, &cause) {
+			err = cause.Err
+		}
 		return errf(constants.ExitUnsafeRefused,
-			"kae keeps the secret items of %s/%s: its snapshot directory %s is still there without an account.toml; restore that file to keep the account, or to remove the items, delete that directory, then run: kae account rm %s %s",
-			tool, name, app.displayPath(dir), tool, name)
+			"kae keeps the secret items of %s/%s: it cannot tell whether the snapshot directory is gone, because %s cannot be checked: %w; correct that path, then run: kae doctor",
+			tool, name, app.displayPath(path), err)
 	}
-	checked := dir
-	for errors.Is(err, fs.ErrNotExist) {
-		parent := filepath.Dir(checked)
-		if parent == checked {
-			return nil
-		}
-		checked = parent
-		if _, err = os.Stat(checked); err == nil {
-			return nil
-		}
-		if _, linkErr := os.Lstat(checked); linkErr == nil {
-			break
-		}
+	if _, err := os.ReadDir(app.Paths.AccountsDir()); err != nil {
+		return unclear(app.Paths.AccountsDir(), err)
 	}
-	var cause *fs.PathError
-	if errors.As(err, &cause) {
-		err = cause.Err
+	toolDir := filepath.Dir(dir)
+	if _, err := os.Lstat(toolDir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if _, err := os.ReadDir(toolDir); err != nil {
+		return unclear(toolDir, err)
+	}
+	switch _, err := os.Lstat(dir); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return unclear(dir, err)
 	}
 	return errf(constants.ExitUnsafeRefused,
-		"kae keeps the secret items of %s/%s: it cannot tell whether the snapshot directory is gone, because %s cannot be checked: %w; correct that path, then run: kae doctor",
-		tool, name, app.displayPath(checked), err)
+		"kae keeps the secret items of %s/%s: its snapshot directory %s is still there without an account.toml; restore that file to keep the account, or to remove the items, delete that directory, then run: kae account rm %s %s",
+		tool, name, app.displayPath(dir), tool, name)
 }
 
 func accountRmActiveError(tool, accountName string) error {
@@ -477,7 +503,7 @@ func printAccountRm(r *accountRmReport) {
 		reportf("Removed %s/%s (%d secret item(s))", r.Tool, r.Account, r.SecretsRemoved)
 	}
 	if len(r.OrphanKeys) > 0 {
-		reportf("  not a registered account; leftover secret item(s): %s", l10n.List(r.OrphanKeys))
+		reportf("  not a registered account (no record at %s); leftover secret item(s): %s", r.orphanDir, l10n.List(r.OrphanKeys))
 	}
 	if len(r.ProfilesUpdated) > 0 {
 		reportf("  dropped the %s reference from profile(s): %s", r.Tool, l10n.List(r.ProfilesUpdated))

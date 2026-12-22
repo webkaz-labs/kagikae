@@ -175,10 +175,21 @@ func TestAccountRmUnknownExitsNotFound(t *testing.T) {
 	}
 }
 
-// listingBackend is a MemBackend that lists its keys, or fails to with keysErr.
+// listingBackend is a MemBackend that lists its keys, or fails to with keysErr, keeps
+// them in dir and fails to delete failDelete.
 type listingBackend struct {
 	*secrettest.MemBackend
-	keysErr error
+	dir, failDelete string
+	keysErr         error
+}
+
+func (b listingBackend) StoreDir() string { return b.dir }
+
+func (b listingBackend) Delete(ctx context.Context, key string) error {
+	if key == b.failDelete {
+		return secrettest.ErrBackendDown
+	}
+	return b.MemBackend.Delete(ctx, key)
 }
 
 func (b listingBackend) Keys(context.Context) ([]string, error) {
@@ -186,8 +197,8 @@ func (b listingBackend) Keys(context.Context) ([]string, error) {
 }
 
 // Secret items no account record stands behind are removed by name, and only those: the
-// record has to be confirmed gone and the backend has to list the keys. Everything else
-// under a similar name stays.
+// record has to be confirmed gone and the backend has to keep the items in the data
+// directory and list them. Everything else under a similar name stays.
 func TestAccountRmRemovesOrphanedSecretItems(t *testing.T) {
 	const payload = "orphaned-payload"
 	orphans := []string{"claude/ghost/claude_ai_oauth", "claude/ghost/oauth_account"}
@@ -201,25 +212,32 @@ func TestAccountRmRemovesOrphanedSecretItems(t *testing.T) {
 		name    string
 		args    []string
 		arrange func(*testing.T, *App)
-		// keysErr fails the listing; unlisted is a backend that cannot list.
-		keysErr         error
-		unlisted, empty bool
-		exit            int
-		wantMessage     string
-		removed         bool
+		// keysErr fails the listing; unlisted is a backend that cannot list, and shared
+		// one that keeps its items outside the data directory.
+		keysErr          error
+		unlisted, shared bool
+		exit             int
+		wantMessage      string
+		removed          bool
 	}{
 		{name: "orphan", removed: true},
 		{name: "dry run", args: []string{"--dry-run"}},
-		{name: "no secret item", empty: true, exit: constants.ExitNotFound, wantMessage: "is not registered"},
 		{name: "backend that cannot list", unlisted: true, exit: constants.ExitNotFound, wantMessage: "is not registered"},
-		{name: "listing that fails", keysErr: errors.New("backend down"), exit: constants.ExitSecretStore, wantMessage: "nothing was removed"},
+		{name: "store outside the data directory", shared: true, exit: constants.ExitNotFound, wantMessage: "is not registered"},
+		{name: "store outside the data directory that fails to list", shared: true, keysErr: secrettest.ErrBackendDown, exit: constants.ExitNotFound, wantMessage: "is not registered"},
+		{name: "listing that fails", keysErr: secrettest.ErrBackendDown, exit: constants.ExitSecretStore, wantMessage: "nothing was removed"},
 		{name: "directory without a record", exit: constants.ExitUnsafeRefused, wantMessage: "delete that directory, then run: kae account rm claude ghost", arrange: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(ghostDir(app), "note"), "x")
 		}},
 		{name: "record that does not parse", exit: constants.ExitError, wantMessage: "account.toml", arrange: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(ghostDir(app), "account.toml"), "x\n")
 		}},
-		{name: "accounts directory behind a dead link", exit: constants.ExitUnsafeRefused, wantMessage: "kae doctor", arrange: func(t *testing.T, app *App) {
+		{name: "no accounts directory", exit: constants.ExitUnsafeRefused, wantMessage: "kae doctor", arrange: func(t *testing.T, app *App) {
+			if err := os.Remove(app.Paths.AccountsDir()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "tool directory behind a dead link", exit: constants.ExitUnsafeRefused, wantMessage: "kae doctor", arrange: func(t *testing.T, app *App) {
 			if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Dir(ghostDir(app))); err != nil {
 				t.Fatal(err)
 			}
@@ -243,12 +261,14 @@ func TestAccountRmRemovesOrphanedSecretItems(t *testing.T) {
 			for _, key := range kept {
 				mem.Values[key] = []byte(payload)
 			}
-			if !tc.empty {
-				for _, key := range orphans {
-					mem.Values[key] = []byte(payload)
-				}
+			for _, key := range orphans {
+				mem.Values[key] = []byte(payload)
 			}
-			app.backendForTest = listingBackend{mem, tc.keysErr}
+			backend := listingBackend{MemBackend: mem, dir: app.Paths.SecretsDir(), keysErr: tc.keysErr}
+			if tc.shared {
+				backend.dir = t.TempDir()
+			}
+			app.backendForTest = backend
 			if tc.unlisted {
 				app.backendForTest = mem
 			}
@@ -282,6 +302,32 @@ func TestAccountRmRemovesOrphanedSecretItems(t *testing.T) {
 				t.Errorf("secret keys = %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(before)))
 			}
 		})
+	}
+}
+
+// A removal that fails half-way leaves the rest an orphan, so the same command ends it.
+func TestAccountRmOfOrphanedSecretItemsEndsOnRetry(t *testing.T) {
+	app := testApp(t, nil)
+	if err := os.MkdirAll(app.Paths.AccountsDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	first, second := "claude/ghost/claude_ai_oauth", "claude/ghost/oauth_account"
+	mem := secrettest.NewMem()
+	mem.Values[first], mem.Values[second] = []byte("x"), []byte("x")
+	backend := listingBackend{MemBackend: mem, dir: app.Paths.SecretsDir(), failDelete: second}
+	app.backendForTest = backend
+	opts := commonOpts{Format: formatText}
+	if _, err := buildAccountRm(t.Context(), app, opts, "claude", "ghost", false); !errors.Is(err, secrettest.ErrBackendDown) || !strings.Contains(err.Error(), second) {
+		t.Fatalf("the failed deletion = %v", err)
+	}
+	if len(mem.Values) != 1 || mem.Values[second] == nil {
+		t.Fatalf("left %v, want only %s", slices.Collect(maps.Keys(mem.Values)), second)
+	}
+	backend.failDelete = ""
+	app.backendForTest = backend
+	report, err := buildAccountRm(t.Context(), app, opts, "claude", "ghost", false)
+	if err != nil || !slices.Equal(report.OrphanKeys, []string{second}) || len(mem.Values) != 0 {
+		t.Fatalf("the retry: %+v, %v", report, err)
 	}
 }
 

@@ -27,7 +27,7 @@ func configReportCases() []useReportCase {
 	rm := accountRmReport{Tool: "claude", Account: "side", SecretsRemoved: 2, ProfilesUpdated: []string{"main", "side"}, ActiveCleared: true}
 	dryRm := rm
 	dryRm.DryRun = true
-	orphanRm := accountRmReport{Tool: "claude", Account: "side", SecretsRemoved: 2, OrphanKeys: []string{"claude/side/a", "claude/side/b"}}
+	orphanRm := accountRmReport{Tool: "claude", Account: "side", SecretsRemoved: 2, OrphanKeys: []string{"claude/side/a", "claude/side/b"}, orphanDir: "~/data/accounts/claude/side"}
 	rename := accountRenameReport{Tool: "claude", Old: "side", New: "alt", SecretsMoved: 1, ProfilesUpdated: []string{"main"}, ActiveUpdated: true}
 	dryRename := rename
 	dryRename.DryRun = true
@@ -56,8 +56,8 @@ func configReportCases() []useReportCase {
 		{
 			name: "account rm of leftover secret items",
 			run:  stdout(func() { printAccountRm(&orphanRm) }),
-			en:   "Removed claude/side (2 secret item(s))\n  not a registered account; leftover secret item(s): claude/side/a, claude/side/b\n",
-			ja:   "claude/side を削除しました（シークレットストアの項目 2 件）\n  登録されていないアカウントです。残っていたシークレットストアの項目: claude/side/a、claude/side/b\n",
+			en:   "Removed claude/side (2 secret item(s))\n  not a registered account (no record at ~/data/accounts/claude/side); leftover secret item(s): claude/side/a, claude/side/b\n",
+			ja:   "claude/side を削除しました（シークレットストアの項目 2 件）\n  登録されていないアカウントです（~/data/accounts/claude/side に記録がありません）。残っているシークレットストアの項目: claude/side/a、claude/side/b\n",
 		},
 		{
 			name: "account rename",

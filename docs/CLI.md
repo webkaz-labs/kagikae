@@ -3056,16 +3056,22 @@ in the same run (the profiles are named in the output); `kae account rm` never
 refuses on a profile reference. Unknown account exits `7` (`not_found`).
 `--dry-run` prints the plan (including the profile edits) and writes nothing.
 
-An account that has no record but still has secret items under its exact name, which
-`kae doctor` reports as `secret_orphan`, is removed the same way, with the same locks
-and refusals: those items are deleted and named, by key and never by value, in the
-output and as `orphan_keys` in the JSON report, and `secrets_removed` counts them.
-kae deletes only keys of the account namespace that the secret backend listed for that
-tool and name, and lists them again under the locks. The snapshot directory has to be
-confirmed gone: one that is there without an `account.toml`, or that kae cannot check,
-refuses with exit `10` and removes nothing. So does an account that was registered
-before the locks were taken. A backend that fails to list exits `9`. A backend that
-cannot list, the macOS keychain, leaves such an account unknown (exit `7`).
+With the `file` secret backend, an account that has no record but still has secret
+items under its exact name (`secret_orphan` in `kae doctor`) is removed the same way,
+with the same locks, refusals and codex cleanup. Those items are deleted and named, by
+key and never by value, in the output and as `orphan_keys` in the JSON report, and
+`secrets_removed` counts them; the text output also names the directory that has no
+record. kae deletes only keys of the account namespace that the backend listed for that
+tool and name, and lists them again under the locks. `accounts/` has to be a directory
+kae can read, and the account's snapshot directory confirmed gone: one that is there
+without an `account.toml`, or that kae cannot check, refuses with exit `10` and removes
+nothing. So does a name that was registered between kae's first look and its locks. A
+listing that fails exits `9`.
+
+Only a store inside the data directory is cleaned up this way. The macOS keychain and
+libsecret hold the items of every data directory of the user, such as one under another
+`XDG_DATA_HOME`, so an item without a record here can be another data directory's
+account. There such a name stays unknown (exit `7`) and nothing is removed.
 
 Removal refuses with exit `10` when global isolated mode selects the account,
 or when the generated global fragment is unreadable or differs from
@@ -6845,7 +6851,7 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
   Without a managed login, the message also names the
   `kae relogin claude <account>` that has to follow, which the next try reports
   as `relogin_command`. An identity kae cannot read now, as while the secret
-  backend does not answer, is not reported as missing: a command that compares
+  backend does not answer or the account's record cannot be read, is not reported as missing: a command that compares
   with it says to run it again first, with reason `login_unverified`; a switch,
   a bind and `kae run -s` add neither field then.
   A reader runs that command and does not compose its own: another login can
@@ -8328,10 +8334,13 @@ Credential-health checks (warn-level):
   recorded name is bookkeeping and the live credential may well be fine.
 - `secret_orphan`: a stored secret item **of the account namespace**
   (`<tool>/<account>/<artifact>`) has no matching snapshot dir — names
-  `kae account rm`. Backup, companion, and env-profile keys have no snapshot dir
-  by design and are never reported. Detected only where the backend can enumerate (file
-  `readdir`, Linux `libsecret`); the darwin keychain cannot list by service, so
-  the check is silently skipped there (documented gap; docs/SECURITY.md).
+  `kae account rm` for the `file` backend. For a store outside the data directory
+  (libsecret) it names this data directory and no removal, since another one may use
+  the account. Backup, companion, and env-profile keys have no snapshot dir
+  by design and are never reported. Detected only where the backend lists its items:
+  `file` does; `libsecret` tries, but may list nothing (docs/SECURITY.md § Secret
+  enumeration); the darwin keychain cannot list by service, so the check is silently
+  skipped there.
 - `account_unreadable`: the account a stored secret item belongs to has an
   `account.toml` that kae cannot read, or a snapshot directory that is there
   without one or cannot be checked, so the item is not called an orphan. Warn;

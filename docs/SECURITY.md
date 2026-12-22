@@ -236,11 +236,15 @@ below — a stored key kae has no snapshot for cannot be found by asking snapsho
   silently skipped there. `security find-generic-password -s kagikae` returns
   only the **first** matching item; `security dump-keychain` dumps the entire
   login keychain, prompts per item, and is brittle — not a stable path.
-- **`file`** (`readdir` over `*.secret`) and **Linux `libsecret`**
-  (`secret-tool search --all`, parsing `attribute.key` only) implement
-  `Enumerator`, so the check runs there. The libsecret search output also
-  carries `secret = ...` lines; only `attribute.key` is read and the raw output
-  is never logged, so no secret value leaks.
+- **`file`** (`readdir` over `*.secret`) implements `Enumerator`, so the check
+  runs there.
+- **Linux `libsecret`** (`secret-tool search --all`, parsing `attribute.key` from
+  standard output) implements it too, but the check is not known to work there: by its
+  source, upstream `secret-tool` prints the attribute lines on standard error, which
+  would leave the list empty. This has not been run on a real machine
+  ([ROADMAP.md](ROADMAP.md)). The search output also carries `secret = ...` lines;
+  only `attribute.key` is read and the raw output is never logged, so no secret
+  value leaks.
 
 `kae account rm` deletes every recorded secret ref before deleting the snapshot
 directory. A backend failure therefore retains the metadata needed to retry;
@@ -248,11 +252,16 @@ successful deletion followed by a directory-removal failure is also retryable
 because deleting a missing backend ref is idempotent. The command first excludes
 isolated children/updates and refuses a target still selected by global isolation,
 including under `--force`. It does not harvest or delete retained isolation homes.
-The orphan check still catches leftovers from manual cleanup, and
-`kae account rm` removes them where the backend can enumerate: only listed
-account keys of exactly that tool and account, and only once the snapshot
-directory is confirmed gone (docs/CLI.md § kae account Semantics). The output
-names the keys, never a value.
+Where the backend lists its items, the orphan check catches leftovers from manual
+cleanup.
+
+`kae account rm` removes such leftovers only from a store inside the data directory
+(`secret.DirStore`, the `file` backend). An OS store is shared by every data
+directory of the user, so a key without a record here is not proof of an orphan:
+deleting it could lose an account registered under another `XDG_DATA_HOME`. Inside the
+data directory it removes only listed account keys of exactly that tool and account,
+once `accounts/` is readable and the snapshot directory is confirmed gone
+(docs/CLI.md § kae account Semantics). The output names the keys, never a value.
 
 The check reads **only the account namespace** (`secret.AccountKey`): a backup,
 companion, or env-profile key has no `accounts/<tool>/<account>` dir behind it by

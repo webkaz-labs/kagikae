@@ -296,7 +296,8 @@ matches.
   login that captures the account again when its capture records no identity
   (`recapture`, § Output Rules); exit `10` with
   `ownership_mismatch` or `ownership_unverified` when the generation does not
-  sign in as the account; exit `4` (`lock_busy`) while a selection change
+  sign in as the account, or `login_unverified` when kae cannot read the identity
+  the account's capture saved (§ Output Rules); exit `4` (`lock_busy`) while a selection change
   holds the lease. Under the same lease it then reads once who owns the credential
   the generation holds, except under `--auto` (§ Claude login of another account, **Who owns the
   credential**). A settings file the writer refuses stops the switch the same
@@ -546,7 +547,8 @@ matches.
   records no identity (`ownership_unverified`, naming the login that captures
   the account again and never the managed relogin, which stops at the same
   check, so the report has `recapture` (§ Output Rules) and no
-  `relogin_command`), and with exit `4` (`lock_busy`) while a selection
+  `relogin_command`) or saved one that kae cannot read now (`login_unverified`,
+  § Output Rules), and with exit `4` (`lock_busy`) while a selection
   change holds the lease. While the user settings name a managed login, that
   login is `kae add claude <account>`. It refuses the active account, so that
   one needs another account with a managed login to switch to first; if there
@@ -1304,7 +1306,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `kae relogin claude <account>`, as a switch does. When the account's capture
   records no identity, that error, or `ownership_unverified` when there is a
   managed login to compare, carries `recapture` instead of `relogin_command`
-  (§ Output Rules). kae checks
+  (§ Output Rules); a saved identity that kae cannot read now stops it with
+  `login_unverified`. kae checks
   that the managed login signs in as the account and holds that account's credential
   (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so a selection change of that account (a `kae relogin claude <account>
@@ -2259,7 +2262,10 @@ owner — the switch-away recapture's downgrade guard
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential).
 Nothing backs up a snapshot, so that overwrite could not be undone. The message carries
 the guard's reason and names `kae relogin <tool>` for the active account and
-`kae add --restore <tool> <account>` otherwise. A newer copy is captured as before.
+`kae add --restore <tool> <account>` otherwise; for a Claude account whose managed
+relogin runs here it names `kae relogin claude <account>`, or, while the snapshot
+records no identity, the login that captures the account again (`recapture`,
+§ Output Rules). A newer copy is captured as before.
 `--dry-run` runs neither check.
 
 **A global login refuses kae's isolation in the shell.** The `kae add` login flow and
@@ -3118,6 +3124,23 @@ entry that maps the tool to the account has that `accounts.<tool>` key removed
 in the same run (the profiles are named in the output); `kae account rm` never
 refuses on a profile reference. Unknown account exits `7` (`not_found`).
 `--dry-run` prints the plan (including the profile edits) and writes nothing.
+
+With the `file` secret backend, an account that has no record but still has secret
+items under its exact name (`secret_orphan` in `kae doctor`) is removed the same way,
+with the same locks, refusals and codex cleanup. Those items are deleted and named, by
+key and never by value, in the output and as `orphan_keys` in the JSON report, and
+`secrets_removed` counts them; the text output also names the directory that has no
+record. kae deletes only keys of the account namespace that the backend listed for that
+tool and name, and lists them again under the locks. `accounts/` has to be a directory
+kae can read, and the account's snapshot directory confirmed gone: one that is there
+without an `account.toml`, or that kae cannot check, refuses with exit `10` and removes
+nothing. So does a name that was registered between kae's first look and its locks. A
+listing that fails exits `9`.
+
+Only a store inside the data directory is cleaned up this way. The macOS keychain and
+libsecret hold the items of every data directory of the user, such as one under another
+`XDG_DATA_HOME`, so an item without a record here can be another data directory's
+account. There such a name stays unknown (exit `7`) and nothing is removed.
 
 Removal refuses with exit `10` when global isolated mode selects the account,
 or when the generated global fragment is unreadable or differs from
@@ -4481,6 +4504,11 @@ would exit 5. In a bound directory there it infers among the directory,
 isolated and shared-config scopes, never the global store, and the name must
 match its verified binding; if more than one distinct store qualifies, choose
 one with `--scope` (exit `64`, reason `ambiguous_scope`).
+
+The managed relogin compares the new login with the identity the account's capture
+records. When the capture records none, it stops with exit `10` and
+`ownership_unverified` before Chrome and before any write, naming the login that
+captures the account again (`recapture`, § Output Rules).
 
 Isolation and credential values that point into kae's own directories, such as
 those a bound directory's mise fragment or the global fragment of
@@ -6883,15 +6911,19 @@ that is unsupported only because of a setting (a Codex store such as `ephemeral`
 - JSON errors: `{"ok": false, "error_code": "<token>", "message": "..."}` on
   stdout with the matching exit code. An error that a Claude re-login clears
   adds `relogin_command` (§ Recovery guidance). The managed re-login refuses a
-  Claude account whose capture records no identity, so two errors add
+  Claude account whose capture records no identity, so these errors add
   `recapture` instead for such an account: one that has no identity to compare
-  its managed login with, and one that finds no managed login where kae enrolls
-  them (macOS). `recapture` holds `command`, the argument vector
+  its managed login with, the managed re-login's own refusal, one that finds no
+  managed login where kae enrolls them (macOS), and a refused capture of a worse
+  copy (§ kae add Semantics) that would name the managed re-login. `recapture` holds `command`, the argument vector
   of the login that captures the account again, and `switch_first: true` when
   the account is active and `command` needs a switch to another account first.
   Without a managed login, the message also names the
   `kae relogin claude <account>` that has to follow, which the next try reports
-  as `relogin_command`.
+  as `relogin_command`. An identity kae cannot read now, as while the secret
+  backend does not answer or the account's record cannot be read, is not reported as missing: a command that compares
+  with it says to run it again first, with reason `login_unverified`; a switch,
+  a bind and `kae run -s` add neither field then.
   A reader runs that command and does not compose its own: another login can
   replace the active account's live one. An error of a shared switch (`kae use`
   with a tool, a profile or neither, not `-i`) adds `live_state` when kae knows
@@ -8372,13 +8404,18 @@ Credential-health checks (warn-level):
   recorded name is bookkeeping and the live credential may well be fine.
 - `secret_orphan`: a stored secret item **of the account namespace**
   (`<tool>/<account>/<artifact>`) has no matching snapshot dir — names
-  `kae account rm`. Backup, companion, and env-profile keys have no snapshot dir
-  by design and are never reported. Detected only where the backend can enumerate (file
-  `readdir`, Linux `libsecret`); the darwin keychain cannot list by service, so
-  the check is silently skipped there (documented gap; docs/SECURITY.md).
+  `kae account rm` for the `file` backend. For a store outside the data directory
+  (libsecret) it names this data directory and no removal, since another one may use
+  the account. Backup, companion, and env-profile keys have no snapshot dir
+  by design and are never reported. Detected only where the backend lists its items:
+  `file` does; `libsecret` tries, but may list nothing (docs/SECURITY.md § Secret
+  enumeration); the darwin keychain cannot list by service, so the check is silently
+  skipped there.
 - `account_unreadable`: the account a stored secret item belongs to has an
-  `account.toml` that kae cannot read, so the item is not called an orphan. Warn;
-  names the file and the cause, to correct by hand, and never `kae account rm`.
+  `account.toml` that kae cannot read, or a snapshot directory that is there
+  without one or cannot be checked, so the item is not called an orphan. Warn;
+  names the path and the cause, to correct by hand; `kae account rm` only as the
+  step after deleting a directory that has no `account.toml`.
   Reported where `secret_orphan` is.
 - `secret_missing`: the mirror of `secret_orphan` — a snapshot declares a stored
   payload (an artifact recorded `present`) that the secret backend does not have,

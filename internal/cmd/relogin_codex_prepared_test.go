@@ -392,7 +392,7 @@ func (b preparedReadFailure) Get(ctx context.Context, key string) ([]byte, bool,
 }
 
 func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {
-	for _, operation := range []string{"failed rename", "rename", "remove"} {
+	for _, operation := range []string{"failed rename", "rename", "remove", "remove leftovers"} {
 		t.Run(operation, func(t *testing.T) {
 			app := testApp(t, nil)
 			ctx := t.Context()
@@ -413,9 +413,15 @@ func TestPreparedCodexReloginFollowsAccountCleanup(t *testing.T) {
 			}
 
 			opts := commonOpts{Format: formatText}
-			if operation == "remove" {
+			switch operation {
+			case "remove leftovers":
+				if err := os.RemoveAll(app.Paths.AccountDir(constants.ToolCodex, "main")); err != nil {
+					t.Fatal(err)
+				}
+				fallthrough
+			case "remove":
 				_, err = buildAccountRm(ctx, app, opts, constants.ToolCodex, "main", true)
-			} else {
+			default:
 				if operation == "failed rename" {
 					app.backendForTest = setFailBackend{Backend: backend, failFor: "/side/"}
 				}

@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,6 +172,175 @@ func TestAccountRmUnknownExitsNotFound(t *testing.T) {
 	app := testApp(t, nil)
 	if _, err := buildAccountRm(context.Background(), app, commonOpts{Format: formatText}, "claude", "ghost", false); exitOf(err) != constants.ExitNotFound {
 		t.Fatalf("expected exit %d, got %v", constants.ExitNotFound, err)
+	}
+}
+
+// listingBackend is a MemBackend that lists its keys, or fails to with keysErr, keeps
+// them in dir and fails to delete failDelete.
+type listingBackend struct {
+	*secrettest.MemBackend
+	dir, failDelete string
+	keysErr         error
+}
+
+func (b listingBackend) StoreDir() string { return b.dir }
+
+func (b listingBackend) Delete(ctx context.Context, key string) error {
+	if key == b.failDelete {
+		return secrettest.ErrBackendDown
+	}
+	return b.MemBackend.Delete(ctx, key)
+}
+
+func (b listingBackend) Keys(context.Context) ([]string, error) {
+	return slices.Collect(maps.Keys(b.Values)), b.keysErr
+}
+
+// Secret items no account record stands behind are removed by name, and only those: the
+// record has to be confirmed gone and the backend has to keep the items in the data
+// directory and list them. Everything else under a similar name stays.
+func TestAccountRmRemovesOrphanedSecretItems(t *testing.T) {
+	const payload = "orphaned-payload"
+	orphans := []string{"claude/ghost/claude_ai_oauth", "claude/ghost/oauth_account"}
+	kept := []string{
+		"claude/Ghost/claude_ai_oauth", "claude/ghost2/claude_ai_oauth", "claude/ghost/nested/claude_ai_oauth",
+		"codex/ghost/auth_json", "claude/main/other", "backup/ghost/claude_ai_oauth", "companion/claude/ghost",
+		"env/claude/ghost", "preservation/claude/ghost", "prepared-login/claude/ghost",
+	}
+	ghostDir := func(app *App) string { return app.Paths.AccountDir(constants.ToolClaude, "ghost") }
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		arrange func(*testing.T, *App)
+		// keysErr fails the listing; unlisted is a backend that cannot list, and shared
+		// one that keeps its items outside the data directory.
+		keysErr          error
+		unlisted, shared bool
+		exit             int
+		wantMessage      string
+		removed          bool
+	}{
+		{name: "orphan", removed: true},
+		{name: "dry run", args: []string{"--dry-run"}},
+		{name: "backend that cannot list", unlisted: true, exit: constants.ExitNotFound, wantMessage: "is not registered"},
+		{name: "store outside the data directory", shared: true, exit: constants.ExitNotFound, wantMessage: "is not registered"},
+		{name: "store outside the data directory that fails to list", shared: true, keysErr: secrettest.ErrBackendDown, exit: constants.ExitNotFound, wantMessage: "is not registered"},
+		{name: "listing that fails", keysErr: secrettest.ErrBackendDown, exit: constants.ExitSecretStore, wantMessage: "nothing was removed"},
+		{name: "directory without a record", exit: constants.ExitUnsafeRefused, wantMessage: "delete that directory, then run: kae account rm claude ghost", arrange: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(ghostDir(app), "note"), "x")
+		}},
+		{name: "record that does not parse", exit: constants.ExitError, wantMessage: "account.toml", arrange: func(t *testing.T, app *App) {
+			writeFile(t, filepath.Join(ghostDir(app), "account.toml"), "x\n")
+		}},
+		{name: "no accounts directory", exit: constants.ExitUnsafeRefused, wantMessage: "kae doctor", arrange: func(t *testing.T, app *App) {
+			if err := os.Remove(app.Paths.AccountsDir()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "tool directory behind a dead link", exit: constants.ExitUnsafeRefused, wantMessage: "kae doctor", arrange: func(t *testing.T, app *App) {
+			if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), filepath.Dir(ghostDir(app))); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "registered before the locks", exit: constants.ExitUnsafeRefused, wantMessage: "nothing was removed", arrange: func(t *testing.T, app *App) {
+			app.beforeAccountMutationLocksForTest = func() {
+				if err := account.Save(ghostDir(app), account.Account{Tool: constants.ToolClaude, Name: "ghost"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+		{name: "active in state", exit: constants.ExitUnsafeRefused, wantMessage: "--force", arrange: activateGhost},
+		{name: "active in state with --force", args: []string{"--force"}, removed: true, arrange: activateGhost},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			if err := os.MkdirAll(app.Paths.AccountsDir(), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			mem := secrettest.NewMem()
+			for _, key := range kept {
+				mem.Values[key] = []byte(payload)
+			}
+			for _, key := range orphans {
+				mem.Values[key] = []byte(payload)
+			}
+			backend := listingBackend{MemBackend: mem, dir: app.Paths.SecretsDir(), keysErr: tc.keysErr}
+			if tc.shared {
+				backend.dir = t.TempDir()
+			}
+			app.backendForTest = backend
+			if tc.unlisted {
+				app.backendForTest = mem
+			}
+			if tc.arrange != nil {
+				tc.arrange(t, app)
+			}
+			before := accountSecretValues(mem.Values)
+			code, out, stderr := captureBoth(t, func() int {
+				return cmdAccountRm(t.Context(), append([]string{"claude", "ghost", "--json"}, tc.args...), func(string) *App { return app })
+			})
+			mustExit(t, tc.exit, code, out+stderr)
+			if strings.Contains(out+stderr, payload) {
+				t.Fatalf("a payload reached the output: %s%s", out, stderr)
+			}
+			if tc.exit != constants.ExitOK {
+				if report := decodeReport[errorReport](t, out, "error_report"); !strings.Contains(report.Message, tc.wantMessage) {
+					t.Errorf("message = %q, want %q", report.Message, tc.wantMessage)
+				}
+			} else {
+				report := decodeReport[accountRmReport](t, out, "account_rm_report")
+				if report.SecretsRemoved != len(orphans) || !slices.Equal(report.OrphanKeys, orphans) {
+					t.Errorf("report = %s", out)
+				}
+			}
+			if tc.removed {
+				for _, key := range orphans {
+					delete(before, key)
+				}
+			}
+			if got := accountSecretValues(mem.Values); !maps.Equal(got, before) {
+				t.Errorf("secret keys = %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(before)))
+			}
+		})
+	}
+}
+
+// A removal that fails half-way leaves the rest an orphan, so the same command ends it.
+func TestAccountRmOfOrphanedSecretItemsEndsOnRetry(t *testing.T) {
+	app := testApp(t, nil)
+	if err := os.MkdirAll(app.Paths.AccountsDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	first, second := "claude/ghost/claude_ai_oauth", "claude/ghost/oauth_account"
+	mem := secrettest.NewMem()
+	mem.Values[first], mem.Values[second] = []byte("x"), []byte("x")
+	backend := listingBackend{MemBackend: mem, dir: app.Paths.SecretsDir(), failDelete: second}
+	app.backendForTest = backend
+	opts := commonOpts{Format: formatText}
+	if _, err := buildAccountRm(t.Context(), app, opts, "claude", "ghost", false); !errors.Is(err, secrettest.ErrBackendDown) || !strings.Contains(err.Error(), second) {
+		t.Fatalf("the failed deletion = %v", err)
+	}
+	if len(mem.Values) != 1 || mem.Values[second] == nil {
+		t.Fatalf("left %v, want only %s", slices.Collect(maps.Keys(mem.Values)), second)
+	}
+	backend.failDelete = ""
+	app.backendForTest = backend
+	report, err := buildAccountRm(t.Context(), app, opts, "claude", "ghost", false)
+	if err != nil || !slices.Equal(report.OrphanKeys, []string{second}) || len(mem.Values) != 0 {
+		t.Fatalf("the retry: %+v, %v", report, err)
+	}
+}
+
+// activateGhost records claude/ghost as active without registering it.
+func activateGhost(t *testing.T, app *App) {
+	t.Helper()
+	st, err := app.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Active[constants.ToolClaude] = "ghost"
+	if err := state.Save(app.Paths.StateFile(), st); err != nil {
+		t.Fatal(err)
 	}
 }
 

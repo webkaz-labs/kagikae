@@ -89,7 +89,8 @@ func (app *App) resolveClaudeAdoption(ctx context.Context, account string, read 
 // checkClaudeAdoptionIdentity compares the identity home, a generation, signs
 // in as with the one claude/account's capture records. A generation without
 // one, or another account's, takes a login of the account's own; a capture
-// without one takes a new capture.
+// known to record none takes a new capture, and one whose identity is out of
+// reach now, as with a busy secret backend, takes another try first.
 func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home string, read claudeIdentityRead) error {
 	enroll := claudeReloginCommand(account)
 	actual := claudeadapter.NativeConfigWorkspaceDigest(home)
@@ -103,7 +104,12 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 		if saved && read == claudeIdentityRecorded {
 			return nil
 		}
-		return app.claudeIdentityUnrecorded(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonOwnershipUnverified)
+		if err := app.checkClaudeIdentityRecorded(ctx, account); err != nil {
+			return err
+		}
+		_, remedy := app.claudeRecaptureRemedy(account)
+		return errf(constants.ExitUnsafeRefused, "kae could not read the account identity saved for claude/%s to compare its managed Claude login with; run the command again, and if it still fails, capture the account again: %s", account, remedy).
+			withReason(constants.RunAuthUnverified)
 	}
 	if actual != expected {
 		return claudeLoginOfAnotherAccount(account)
@@ -166,7 +172,21 @@ func (app *App) claudeManagedLoginMissingHere(ctx context.Context, exit int, acc
 // only that one was saved.
 func (app *App) claudeCaptureRecordsIdentity(ctx context.Context, account string) (bool, error) {
 	record, err := app.readAccountMetadata(ctx, constants.ToolClaude, account)
-	return err == nil && (record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present), err
+	return err == nil && claudeRecordHasIdentity(record), err
+}
+
+// claudeRecordHasIdentity is claudeCaptureRecordsIdentity for a record already read.
+func claudeRecordHasIdentity(record account.Account) bool {
+	return record.ClaudeIdentityDigest != "" || record.Artifacts[claudeadapter.OAuthIdentityArtifact].Present
+}
+
+// checkClaudeIdentityRecorded refuses to compare a managed login with an account whose
+// capture is known to record no identity. A record it cannot read is left to the caller.
+func (app *App) checkClaudeIdentityRecorded(ctx context.Context, account string) error {
+	if recorded, err := app.claudeCaptureRecordsIdentity(ctx, account); err != nil || recorded {
+		return nil
+	}
+	return app.claudeIdentityUnrecorded(constants.ExitUnsafeRefused, account).withReason(constants.ReloginReasonOwnershipUnverified)
 }
 
 // claudeSwitchNeedsManagedLogin reports whether kae use claude refuses an account

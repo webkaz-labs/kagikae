@@ -72,6 +72,7 @@ macOS では、`kae use claude <account>` は、保存済みのログインを�
 開いている会話も、次の送信からその管理ログインを使います。
 管理ログインが無いアカウントへは切り替えず、終了コード 10（`managed_login_required`）で止まり、`kae relogin claude <account>` を案内します。
 保存済みのアカウントに識別情報がないときは、再ログインも止まるので、先にアカウントを保存し直すコマンドを示し、その後の `kae relogin claude <account>` も案内します。
+識別情報がないまま `kae relogin claude <account>` を実行した場合も、Chrome を開く前に止まり、保存し直すコマンドを示します。
 `kae add` の結果、`kae ls`、`kae status`、`kae doctor`（`managed_login_missing`）、`kae init` の次の手順も、管理ログインが無いアカウントだけに同じコマンドを出します。
 切り替えの前に、その管理ログインの認証情報が誰のものかを 1 回だけ読んで確かめます（`kae run -s` と `kae run claude <account>` も同じです）。別のアカウントのものと確定したときだけ、終了コード 10（`ownership_mismatch`）で止まり、`kae relogin claude <account>` を案内します。読めないときや 3 秒で終わらないときは、警告を 1 回出して続けます（切り替えの `--json` では claude の結果の `warnings` にも入ります）。`--dry-run`、`kae rollback`、人の操作なしに走る `kae use --auto`（mise の enter フック）は確かめず、この警告も出しません。`kae relogin claude <account>` の直後に通常の端末を移すときも、確かめたばかりなので読み直しません。
 切り替え先の管理ログインがもう使えないと kae が記録しているとき（`kae ls` に「無効」と出る状態）は、切り替えは止めず、`--dry-run` でも再ログインのコマンドを警告で示します。
@@ -731,6 +732,7 @@ Claude のグローバルの専用ホームが管理ログインを参照して�
 サインインしている場合や、どのアカウントか読み取れない場合も、終了コード `10` で止まります。
 `kae relogin claude <account>` でそのアカウント自身の管理ログインを登録してください。
 保存済みのアカウントに識別情報がない場合は、表示されるコマンドでアカウントを保存し直してください。
+識別情報やアカウントの記録を読み取れないだけの場合は、先にもう一度実行するよう案内します。
 管理ログインを参照する固定ディレクトリで `kae pin` を再実行したときも同じ確認をします。`--dry-run` は
 秘密情報の保存先を読まないので、識別情報を記録していない古い保存のアカウントは適用時に確認し、止まった場合は固定の内容を変えません。
 `kae use -s -P main` は、指定プロファイルのツールを共有環境に戻します。
@@ -1331,6 +1333,9 @@ Claude Code（2.1.339 以降）が必要です。認証を上書きするロー�
 `kae run --relink-shared-config claude <account>` で退避と再リンクができます
 （`--dry-run` で対象を確認）。`unreadable_config` は、表示した `path` のファイルを読めるように直してから再試行します。
 アカウントを削除または改名しても、選択済みの認証は元の名前のストアに残ります。
+
+登録の記録がなく、シークレットストアにだけ残っている項目は、保存先がファイルの場合に限り、`kae doctor`（`secret_orphan`）が示す `kae account rm` で削除できます。
+macOS のキーチェーンと Linux の libsecret は、別のデータディレクトリ（`XDG_DATA_HOME` が違う端末など）とも共有するため、記録がなくても削除しません。
 
 初回の登録前も `kae relogin claude <account> --scope shared-config --dry-run --json`
 で確認できます。Claude の実行ファイル、`PATH` 上のシステムの `security`、起動時の設定、

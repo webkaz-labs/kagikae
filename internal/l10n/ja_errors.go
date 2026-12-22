@@ -45,6 +45,7 @@ var jaErrors = map[string]string{
 	"cannot read kae's state to resolve the managed Claude login: %v":                                                                                                                      "管理ログインの場所を確かめるための kae の状態を読めません: %v",
 	"the managed Claude login selected for claude/%s names no account kae can read; to enroll its own, run: %s":                                                                            "claude/%s に選択中の管理ログインからアカウントを読み取れません。このアカウント自身のログインを登録するには %s を実行してください",
 	"kae has no account identity for claude/%s to compare its managed Claude login with; capture the account again: %s":                                                                    "claude/%s の管理ログインと比べるアカウントの識別情報が kae にありません。アカウントを保存し直してください: %s",
+	"kae could not read the account identity saved for claude/%s to compare its managed Claude login with; run the command again, and if it still fails, capture the account again: %s":    "claude/%s の管理ログインと比べる、保存済みのアカウントの識別情報を読み取れません。もう一度コマンドを実行し、それでも読み取れない場合はアカウントを保存し直してください: %s",
 	"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s":                                                                              "claude/%s に選択中の管理ログインは別のアカウントでサインインしています。このアカウント自身のログインを登録するには %s を実行してください",
 	"claude/%s has no managed login kae can use yet; %s":                                                                                                                                   "claude/%s にはまだ kae が使える管理ログインがありません。%s",
 	"claude/%s has no managed login kae can use yet, and kae has no account identity to compare a new one with; first capture the account again: %s; after that, run: %s":                  "claude/%s には kae が使える管理ログインがまだなく、新しいログインと比べるアカウントの識別情報も kae にありません。先にアカウントを保存し直してください: %s。その後、%s を実行してください",
@@ -318,6 +319,10 @@ var jaErrors = map[string]string{
 	"to define a profile, run: kae profile set <name> <tool> <account> (or kae profile save <name> for the active accounts)": "プロファイルを定義するには kae profile set <name> <tool> <account> を実行してください（有効なアカウントから作るなら kae profile save <name>）",
 
 	// account.go: the steps of kae account rm and rename, ahead of their cause.
+	"account %s/%s is not registered, and kae could not list the secret store to look for its leftover items, so nothing was removed: %w":                                                                                         "アカウント %s/%s は登録されていません。残っているシークレットストアの項目の一覧も取得できないため、何も削除しませんでした: %w",
+	"%s/%s was registered while kae was about to remove its leftover secret items, so nothing was removed; %s":                                                                                                                    "%s/%s の残っているシークレットストアの項目を削除する直前にアカウントが登録されたため、何も削除しませんでした。%s",
+	"kae keeps the secret items of %s/%s: its snapshot directory %s is still there without an account.toml; restore that file to keep the account, or to remove the items, delete that directory, then run: kae account rm %s %s": "%s/%s のシークレットストアの項目は削除しません。スナップショットのディレクトリ %s が account.toml のないまま残っています。アカウントを残す場合は account.toml を元に戻してください。項目を削除する場合は、そのディレクトリを削除してから kae account rm %s %s を実行してください",
+	"kae keeps the secret items of %s/%s: it cannot tell whether the snapshot directory is gone, because %s cannot be checked: %w; correct that path, then run: kae doctor":                                                       "%s/%s のシークレットストアの項目は削除しません。%s を確認できず、スナップショットのディレクトリがなくなったかどうか判断できません: %w。そのパスを直してから kae doctor を実行してください",
 	"reload config before account removal: %w": "アカウントを削除する前に設定ファイルを読み込み直せません: %w",
 	"stat config before account removal: %w":   "アカウントを削除する前に設定ファイルの状態を確認できません: %w",
 	"delete secret %s: %w":                     "シークレットストアの項目 %s を削除できません: %w",

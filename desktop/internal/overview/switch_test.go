@@ -367,6 +367,28 @@ func TestSwitchShowsManagedLoginRequired(t *testing.T) {
 	}
 }
 
+// An account identity the CLI cannot read now can be read on another try, so the
+// stopped switch says so, and keeps the command that prints the CLI's own message.
+func TestSwitchShowsAnUnreadableIdentity(t *testing.T) {
+	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
+		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"login_unverified"}`)}, nil
+	})
+	for _, preview := range []bool{true, false} {
+		outcome := a.Switcher.execute(t.Context(), switchTarget{Tool: "claude", Account: "side"}, preview)
+		for japanese, want := range map[bool]string{false: "Review the switch again.", true: "もう一度確認してください。"} {
+			a.Japanese = japanese
+			view := ui.NewTester(func(c *ui.Context) {
+				a.switchReasonView(c, &outcome)
+				a.switchNextStepView(c, "next", &outcome, false)
+			}, 450, 420)
+			texts := strings.Join(view.Texts(), "\n")
+			if !strings.Contains(texts, want) || strings.Contains(texts, "kae relogin") || !strings.Contains(texts, "kae use -s --dry-run claude side") {
+				t.Errorf("preview=%t japanese=%t: %s", preview, japanese, texts)
+			}
+		}
+	}
+}
+
 func TestManagedSwitchWaitRequiresCLIObservation(t *testing.T) {
 	updates := make(chan func(), 8)
 	started := make(chan func(runner.OperationStage), 1)

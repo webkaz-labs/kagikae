@@ -488,6 +488,21 @@ func TestAddRestoreFollowsActiveness(t *testing.T) {
 	}
 }
 
+// dropSavedClaudeIdentity rewrites claude/name's capture as one that records no identity.
+func dropSavedClaudeIdentity(t *testing.T, app *App, name string) {
+	t.Helper()
+	dir := app.Paths.AccountDir(constants.ToolClaude, name)
+	saved, _, err := account.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved.ClaudeIdentityDigest = ""
+	delete(saved.Artifacts, claudeadapter.OAuthIdentityArtifact)
+	if err := account.Save(dir, saved); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A Claude switch to an account whose capture records no identity names the login that
 // repairs the capture, and after that login the same switch goes through. The managed
 // re-login compares with the missing identity, so it is not named.
@@ -516,16 +531,7 @@ func TestUseClaudeWithoutASavedIdentityNamesTheCaptureThatRepairsIt(t *testing.T
 					t.Fatal(err)
 				}
 			}
-			dir := app.Paths.AccountDir(constants.ToolClaude, tc.target)
-			saved, _, err := account.Load(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			saved.ClaudeIdentityDigest = ""
-			delete(saved.Artifacts, claudeadapter.OAuthIdentityArtifact)
-			if err := account.Save(dir, saved); err != nil {
-				t.Fatal(err)
-			}
+			dropSavedClaudeIdentity(t, app, tc.target)
 
 			// The active main renewed its login since kae saved it.
 			live := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
@@ -1102,6 +1108,51 @@ func TestAddRefusesALiveCopyWorseThanTheSnapshot(t *testing.T) {
 			}
 			if strings.Contains(stderr, mainToken) {
 				t.Fatal("a credential reached the output")
+			}
+		})
+	}
+}
+
+// When the login that captures an account again leaves a worse copy, its refusal names
+// that login once more where the capture records no identity: the managed re-login, which
+// the refusal names otherwise, stops for want of that identity.
+func TestRefusedRecaptureNamesTheCaptureNotTheManagedRelogin(t *testing.T) {
+	for _, tc := range []struct {
+		name, target       string
+		recorded           bool
+		recapture, relogin []string
+	}{
+		{name: "inactive", target: "side", recapture: []string{"kae", "add", "--restore", "claude", "side"}},
+		{name: "active", target: "main", recapture: []string{"kae", "relogin", "claude"}},
+		{name: "recorded identity", target: "side", recorded: true, relogin: claudeReloginArgv("side")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			assumeClaudeManagedLogins(app)
+			captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			if !tc.recorded {
+				dropSavedClaudeIdentity(t, app, tc.target)
+			}
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), claudeIdentityFile(tc.target+"-uuid"))
+				seedClaudeOAuth(t, app, `{"accessToken":"","refreshToken":"","expiresAt":0}`)
+				return 0, nil
+			})
+			code, out, _ := captureBoth(t, func() int {
+				return runLogin(t.Context(), app, commonOpts{Format: formatJSON}, constants.ToolClaude, tc.target, false)
+			})
+			mustExit(t, constants.ExitUnsafeRefused, code, out)
+			report := decodeReport[errorReport](t, out, "error_report")
+			var recapture []string
+			if report.Recapture != nil {
+				recapture = report.Recapture.Command
+			}
+			named := strings.Join(append(slices.Clone(tc.recapture), tc.relogin...), " ")
+			if !slices.Equal(recapture, tc.recapture) || !strings.Contains(report.Message, "still holds a usable one") ||
+				!strings.Contains(report.Message, "run: "+named) ||
+				!tc.recorded && strings.Contains(report.Message, claudeReloginCommand(tc.target)) {
+				t.Errorf("the refusal must name %q: %s", named, out)
 			}
 		})
 	}

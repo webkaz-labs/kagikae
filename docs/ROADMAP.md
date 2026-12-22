@@ -2815,6 +2815,16 @@ Alongside the slices:
   the fix belongs with whatever next audits "which keys can kae account for" — the same
   question the per-directory keychain-item entry above asks about items.
 
+- **`libsecret` may list no items, so `secret_orphan` may never fire on Linux**
+  (recorded 2026-12-23, **not fixed**). `libsecretBackend.Keys` reads the
+  `attribute.key` lines of `secret-tool search --all` from standard output, and by its
+  source upstream `secret-tool` prints them on standard error. Owed: run it on a Linux
+  machine with a Secret Service, then read the stream it uses, without keeping the
+  `secret = ...` lines. Whatever `Keys` then lists must keep the rule that a store
+  outside the data directory proves no orphan: `doctor` names no removal and
+  `kae account rm` deletes nothing there
+  ([SECURITY.md](SECURITY.md) § Secret enumeration).
+
 - **An upstream `expiresAt` format change would make every recapture decline, forever**
   (recorded 2026-08-07, **deliberately not fixed**). `orderable` requires a deadline kae can
   read, and every consumer that cannot order two copies now declines rather than guessing —

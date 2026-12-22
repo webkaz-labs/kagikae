@@ -625,9 +625,10 @@ func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutco
 				hint: a.switchRecaptureHint(outcome.Recapture), command: outcome.Recapture.Command,
 			})
 		})
-	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:
-		// The report has no reason the app has words for; the CLI's message, which
-		// the app does not show, names it. An isolated preview makes no such check.
+	case (outcome.ErrorCode == "unsafe_refused" || outcome.ErrorCode == switchLoginUnverified) && outcome.Target.Mode == switchShared:
+		// The report has no reason the app has words for, or one whose next step after
+		// another try only the CLI's message names; the app does not show that message.
+		// An isolated preview makes no such check.
 		hint := a.text("switchCheckHint")
 		if !outcome.Preview {
 			hint = a.sentences(hint, a.text("switchCheckPassed"))

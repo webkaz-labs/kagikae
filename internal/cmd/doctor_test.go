@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/secrettest"
 )
 
 // findCheck returns the first check with the given code, or false.
@@ -112,6 +114,10 @@ func TestDoctorReportsSecretOrphan(t *testing.T) {
 	if err := be.Set(ctx, "claude/ghost/claude_ai_oauth", []byte("orphaned")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(app.Paths.AccountsDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := app.Paths.AccountDir("claude", "ghost")
 	report := buildDoctor(ctx, app, "claude", doctorOptIns{})
 	msg, ok := findCheck(report, constants.CheckSecretOrphan)
 	if !ok {
@@ -119,6 +125,42 @@ func TestDoctorReportsSecretOrphan(t *testing.T) {
 	}
 	if !strings.Contains(msg, "ghost") || !strings.Contains(msg, "kae account rm") {
 		t.Fatalf("orphan message should name the account and kae account rm: %q", msg)
+	}
+
+	// A store outside the data directory can hold another data directory's account.
+	shared := secrettest.NewMem()
+	shared.Values["claude/ghost/claude_ai_oauth"] = []byte("orphaned")
+	app.backendForTest = listingBackend{MemBackend: shared, dir: t.TempDir()}
+	msg, _ = findCheck(buildDoctor(ctx, app, "claude", doctorOptIns{}), constants.CheckSecretOrphan)
+	if !strings.Contains(msg, "claude/ghost") || !strings.Contains(msg, app.displayPath(app.Paths.DataDir)) || strings.Contains(msg, "account rm") {
+		t.Fatalf("the finding must name the data directory and no removal: %q", msg)
+	}
+	app.backendForTest = nil
+
+	// The command it names removes the item, and the finding with it.
+	code, out, stderr := captureBoth(t, func() int {
+		return cmdAccountRm(ctx, []string{"claude", "ghost"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !strings.Contains(out, "claude/ghost/claude_ai_oauth") || !strings.Contains(out, app.displayPath(dir)) || strings.Contains(out, "orphaned") {
+		t.Fatalf("the removal must name the key and the missing directory, not the value: %q", out)
+	}
+	if msg, ok := findCheck(buildDoctor(ctx, app, "claude", doctorOptIns{}), constants.CheckSecretOrphan); ok {
+		t.Fatalf("the orphan is still reported after its removal: %q", msg)
+	}
+
+	// A directory that is there without a record is not a removed account: the finding
+	// names it, since kae account rm keeps the items until it is gone.
+	if err := be.Set(ctx, "claude/ghost/claude_ai_oauth", []byte("orphaned")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "note"), "x")
+	report = buildDoctor(ctx, app, "claude", doctorOptIns{})
+	if msg, ok := findCheck(report, constants.CheckSecretOrphan); ok {
+		t.Fatalf("a directory without a record must not make an orphan: %q", msg)
+	}
+	if msg, _ := findCheck(report, constants.CheckAccountUnreadable); !strings.Contains(msg, app.displayPath(dir)) {
+		t.Fatalf("the finding must name the directory: %q", msg)
 	}
 
 	// A record that cannot be read is to correct, not to remove.

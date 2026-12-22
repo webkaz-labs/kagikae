@@ -766,7 +766,8 @@ When a shared switch fails, the result says what it left: the current login was 
 changed, or it was put back from the backup. When the CLI does not say, as with an older
 CLI, a timeout or an unreadable report, the app says that it could not confirm this;
 check with `kae status` before deciding the next action. There is no automatic retry. If
-another kae operation held a lock, or an open conversation stopped the switch, the result
+another kae operation held a lock, an open conversation stopped the switch, or kae could
+not read the account's saved identity, the result
 offers **Review switch again**. It reads a new plan and opens the review in Overview;
 nothing is applied until you confirm there. For a lock this needs a CLI that says what
 the switch left.

@@ -784,11 +784,13 @@ type captureRefusal struct {
 	tool, account string
 	owner         message // why it is another account's
 	byEmail       bool    // recordedElsewhereDiffers
-	// remedy is the login that brings a credential and an identity record of different
-	// accounts together; no other step does.
+	downgrade     message
+	// remedy is the login the refusal names. A downgrade names accountLogin's, or with
+	// recapture, for a Claude capture that records no identity, claudeRecaptureRemedy's.
+	// Without a downgrade it is the one step that brings a credential and an identity
+	// record of different accounts together, and the message names no other.
 	remedy    message
-	downgrade message
-	route     loginRoute // picks the remedy
+	recapture *claudeRecapture
 }
 
 // err is the refusal as a command error. outcome says what kae did with the live
@@ -797,9 +799,11 @@ type captureRefusal struct {
 // and the commands are enough to act on.
 func (r *captureRefusal) err(outcome message, afterLogin bool) *cmdError {
 	if !r.downgrade.Empty() {
-		return errf(constants.ExitUnsafeRefused,
+		err := errf(constants.ExitUnsafeRefused,
 			"kae did not capture the %s login as %s/%s: %s; %s; check that the login you meant is in the intended global store; %s",
-			r.tool, r.tool, r.account, r.downgrade, outcome, accountLoginRemedy(r.tool, r.account, r.route))
+			r.tool, r.tool, r.account, r.downgrade, outcome, r.remedy)
+		err.recapture = r.recapture
+		return err
 	}
 	if !r.remedy.Empty() {
 		return errf(constants.ExitUnsafeRefused, "kae did not capture the %s login as %s/%s: %s; %s; %s",
@@ -859,7 +863,7 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	ctx = secret.WithReadCache(ctx)
 	be = secret.Cached(be)
 	refusal := &captureRefusal{
-		tool: plan.Tool, account: plan.Account, route: app.loginRoute(plan.Tool, active),
+		tool: plan.Tool, account: plan.Account,
 		owner: msgf("kae cannot confirm it is the account that snapshot records"),
 	}
 	if !ownerCheckedAgainstProfile && plan.Tool == constants.ToolClaude && liveClaudeRecordOfAnother(plan, values) {
@@ -879,6 +883,13 @@ func (app *App) captureValuesRefusal(ctx context.Context, be secret.Backend, pla
 	}
 	if why, _ := app.recaptureWouldDowngrade(ctx, be, plan.Tool, plan.Account, acc, values); !why.Empty() {
 		refusal.downgrade = why
+		if route := app.loginRoute(plan.Tool, active); route.managedClaude && !claudeRecordHasIdentity(acc) {
+			// The managed re-login would stop for want of that identity.
+			recapture, remedy := app.claudeRecaptureRemedy(plan.Account)
+			refusal.recapture, refusal.remedy = &recapture, remedy
+		} else {
+			refusal.remedy = accountLoginRemedy(plan.Tool, plan.Account, route)
+		}
 		return refusal
 	}
 	return nil

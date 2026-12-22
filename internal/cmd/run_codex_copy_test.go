@@ -1161,11 +1161,18 @@ func TestAccountCommandsDeleteTheLoginCopyOfTheName(t *testing.T) {
 		_, err := buildAccountRm(context.Background(), f.app, opts, constants.ToolCodex, "side", true)
 		return err
 	}
+	// Without its record the account is only its leftover secret items.
+	removeLeftovers := func(f codexCopyFixture, opts commonOpts) error {
+		if err := os.RemoveAll(f.app.Paths.AccountDir(constants.ToolCodex, "side")); err != nil {
+			return err
+		}
+		return remove(f, opts)
+	}
 	rename := func(f codexCopyFixture, opts commonOpts) error {
 		_, err := buildAccountRename(context.Background(), f.app, opts, constants.ToolCodex, "side", "alt")
 		return err
 	}
-	for name, command := range map[string]func(codexCopyFixture, commonOpts) error{"rm": remove, "rename": rename} {
+	for name, command := range map[string]func(codexCopyFixture, commonOpts) error{"rm": remove, "rm of leftovers": removeLeftovers, "rename": rename} {
 		for _, own := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, own login %v", name, own), func(t *testing.T) {
 				f := newCodexCopyFixture(t)

@@ -93,6 +93,13 @@
         },
         "active_cleared": {
           "type": "boolean"
+        },
+        "orphan_keys": {
+          "description": "The names of the removed secret items, when the account had no record and only its leftover items were removed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

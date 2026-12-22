@@ -50,6 +50,13 @@ type Enumerator interface {
 	Keys(ctx context.Context) ([]string, error)
 }
 
+// DirStore is implemented by backends that keep every item under one directory of
+// their own. An OS store has none: it holds the items of every data directory its user
+// runs kae with, so an item there without an account record here can still be in use.
+type DirStore interface {
+	StoreDir() string
+}
+
 // Reserved first segments of a stored key. Every namespace but the account one
 // prefixes its keys with one of these, so an account key is recognized by the
 // absence of a prefix. Namespace builders compose keys from these constants;

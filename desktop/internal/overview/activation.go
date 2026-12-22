@@ -166,7 +166,6 @@ func (a *App) readForeground(force bool) { a.readOverview(force, overviewReadFor
 func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 	tray := origin == overviewReadTray
 	reopen := origin == overviewReadReopen
-	keepPreview := tray || reopen && !a.quickSwitchAuto
 	if a.closed || !a.cliIntent || a.Publish == nil || a.loading || a.mutationRunning() || a.collectionBusy {
 		return
 	}
@@ -179,9 +178,6 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 	}
 	if !tray && a.watchOwnsRefresh() {
 		a.foregroundAttempt = now
-		if !keepPreview {
-			a.invalidateSwitchPreview()
-		}
 		a.requestWatchRefresh()
 		a.notifyMenuBarQuotaChanged()
 		return
@@ -190,9 +186,6 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 		return
 	}
 	a.foregroundAttempt = now
-	if !keepPreview {
-		a.invalidateSwitchPreview()
-	}
 	a.cancelOverviewRead()
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
@@ -220,9 +213,7 @@ func (a *App) readOverview(force bool, origin overviewReadOrigin) {
 			a.failed = err != nil
 			if err == nil {
 				scope := a.managementScope()
-				if tray || reopen {
-					a.revalidateSwitchPreview(result.accounts)
-				}
+				a.revalidateSwitchPreview(result.accounts)
 				if result.partial {
 					a.withdrawClaudeLoginObservations(result.accounts)
 				} else {

@@ -253,6 +253,9 @@ func (a *App) managementAccountView(c *ui.Context) {
 	}
 	list := func() {
 		a.managementAccountsTable(c, split)
+		if connected {
+			a.switchStopLine(c)
+		}
 		if !connected && a.canDemoBatchRelogin() {
 			ui.Row(c).Children(func() {
 				actionButton(c.Key(batchReloginEntryKey), "key", a.text("batchReloginDemo"), true).

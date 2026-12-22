@@ -282,8 +282,16 @@ func (a *App) switchTarget() (switchTarget, bool) {
 	return switchTarget{}, false
 }
 
+// switchListUsable reports whether the shown accounts can be switched to: a
+// CLI list, also while it is read again or after that read failed, because the
+// CLI resolves and checks the target itself. A move to the demo source is
+// about to replace the list.
+func (a *App) switchListUsable() bool {
+	return a.live && (a.cliIntent || !a.loading)
+}
+
 func (a *App) switchAccountTarget(key string, restart bool) (switchTarget, bool) {
-	if !a.live || a.Switcher == nil || (a.loading && !a.trayQuotaPending) || a.failed {
+	if !a.switchListUsable() {
 		return switchTarget{}, false
 	}
 	for _, row := range a.Accounts {

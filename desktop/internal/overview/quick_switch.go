@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -222,13 +223,38 @@ func (a *App) quickSwitchDisabledReason() string {
 		return a.text("quickSwitchBlockedOperation")
 	case a.collectionBusy:
 		return a.text("quickSwitchBlockedCollection")
-	case a.accountInventory.watchConflict || a.loading && !a.trayQuotaPending:
-		return a.text("quickSwitchBlockedRefresh")
-	case a.failed:
-		return a.text("quickSwitchBlockedRefreshFailed")
+	case a.accountInventory.watchConflict:
+		reason, _ := a.switchConflictReason()
+		return a.text(reason)
+	case a.live && !a.switchListUsable():
+		return a.text("quickSwitchBlockedDemo")
 	default:
 		return ""
 	}
+}
+
+// switchConflictReason names the state of the read that settles a disagreement
+// about the current selection, and whether that read ended without settling it.
+func (a *App) switchConflictReason() (key string, failed bool) {
+	if a.accountInventory.cancel == nil {
+		switch a.accountInventory.status {
+		case "unavailable":
+			return "quickSwitchReadFailure", true
+		case "partial":
+			return "partial", true
+		}
+	}
+	return "quickSwitchBlockedSelection", false
+}
+
+// switchStopText is the visible line for a stopped switch action, "" while
+// switching is available or a switch shows its own progress.
+func (a *App) switchStopText() string {
+	reason := a.quickSwitchDisabledReason()
+	if reason == "" || a.switchApplying {
+		return ""
+	}
+	return fmt.Sprintf(a.text("quickSwitchStopped"), reason)
 }
 
 func (a *App) cancelQuickSwitchRead() {

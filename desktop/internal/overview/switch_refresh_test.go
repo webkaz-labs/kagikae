@@ -1,0 +1,215 @@
+package overview
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
+)
+
+// refreshSwitch is a connected app whose previous list records codex/main as
+// the shared selection. Its reads and previews wait for the test, and applied
+// receives each switch that was run.
+type refreshSwitch struct {
+	*App
+	t               *testing.T
+	view            *ui.Tester
+	updates         chan func()
+	reads, previews chan string
+	applied         chan []string
+}
+
+func newRefreshSwitch(t *testing.T) *refreshSwitch {
+	t.Helper()
+	s := &refreshSwitch{t: t, updates: make(chan func(), 8), reads: make(chan string), previews: make(chan string), applied: make(chan []string, 2)}
+	wait := func(ctx context.Context, replies <-chan string) (runner.ReadResult, error) {
+		select {
+		case raw := <-replies:
+			if raw == "" {
+				return runner.ReadResult{}, errRead
+			}
+			return runner.ReadResult{Stdout: []byte(raw)}, nil
+		case <-ctx.Done():
+			return runner.ReadResult{}, ctx.Err()
+		}
+	}
+	s.App = switchApp(t, func(ctx context.Context, request runner.ReadRequest) (runner.ReadResult, error) {
+		if slices.Contains(request.Args, "--dry-run") {
+			return wait(ctx, s.previews)
+		}
+		s.applied <- request.Args
+		return runner.ReadResult{Stdout: []byte(switchJSON(false, false))}, nil
+	})
+	var err error
+	s.Reader, err = NewReader(filepath.Join(t.TempDir(), "kae"), func(ctx context.Context, _ runner.ReadRequest) (runner.ReadResult, error) {
+		return wait(ctx, s.reads)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cliIntent = true
+	s.Accounts = []Account{
+		{Tool: "codex", Name: "alt", GlobalMode: "shared"},
+		{Tool: "codex", Name: "main", Active: true, GlobalMode: "shared"},
+		{Tool: "codex", Name: "side", GlobalMode: "shared"},
+	}
+	setFixtureSwitchSelection(s.Accounts, "codex", "main", switchShared)
+	s.Publish = func(fn func()) { s.updates <- fn }
+	t.Cleanup(s.Close)
+	s.view = ui.NewTester(s.View, 450, 620)
+	return s
+}
+
+func (s *refreshSwitch) reply(replies chan<- string, raw string) {
+	s.t.Helper()
+	select {
+	case replies <- raw:
+	case <-time.After(2 * time.Second):
+		s.t.Fatal("no command is waiting for this reply", s.view.Texts())
+	}
+	receiveUpdate(s.t, s.updates)()
+	s.view.Frame()
+}
+
+func (s *refreshSwitch) clickSide() {
+	s.t.Helper()
+	s.view.Frame()
+	if err := s.view.Click(s.joinParts(s.text("quickSwitchDirect"), "codex / side")); err != nil {
+		s.t.Fatal(err, s.view.Texts())
+	}
+	if !s.switchPreviewing {
+		s.t.Fatal("the row's switch did not start its preview")
+	}
+}
+
+func refreshInventory(selected string) string {
+	return fmt.Sprintf(`{"schema_version":1,"accounts":[{"tool":"codex","account":"alt"},{"tool":"codex","account":"main"},{"tool":"codex","account":"side"}],"global_isolated":[],"global_selection":[{"tool":"codex","mode":"shared","account":%q}]}`, selected)
+}
+
+// 前回の一覧があれば、更新中も更新に失敗した後も切り替えられる。
+func TestSwitchUsesThePreviousListDuringARefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// before runs before the press, after between the press and the plan.
+		before, after func(*refreshSwitch)
+	}{
+		{name: "refresh in flight", after: func(*refreshSwitch) {}},
+		{name: "refresh failed", before: func(s *refreshSwitch) { s.reply(s.reads, "") }},
+		{name: "refresh kept the selection", after: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("main")) }},
+		{name: "refresh failed during the preview", after: func(s *refreshSwitch) { s.reply(s.reads, "") }},
+		{
+			name: "another refresh started during the preview", before: func(s *refreshSwitch) { s.reply(s.reads, refreshInventory("main")) },
+			after: func(s *refreshSwitch) { s.readForeground(true) },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRefreshSwitch(t)
+			s.readForeground(true)
+			if !s.loading {
+				t.Fatal("fixture started no refresh")
+			}
+			if tc.before != nil {
+				tc.before(s)
+			}
+			s.clickSide()
+			if tc.after != nil {
+				tc.after(s)
+			}
+			s.reply(s.previews, switchJSON(true, false))
+			if !s.switchApplying {
+				t.Fatal("the plan did not apply", s.view.Texts())
+			}
+			if args := <-s.applied; !slices.Equal(args[len(args)-2:], []string{"codex", "side"}) {
+				t.Fatal("another target was applied", args)
+			}
+		})
+	}
+}
+
+// 計画の取得中に更新が別の選択を見つけたら、実行せずに計画の作り直しを求める。
+func TestSwitchPlanFromAnOlderListIsRemade(t *testing.T) {
+	s := newRefreshSwitch(t)
+	s.readForeground(true)
+	s.clickSide()
+	s.reply(s.reads, refreshInventory("alt"))
+	if s.switchPreviewing || s.switchPlan != nil || !s.quickSwitchOpen || !s.view.HasText(s.text("quickSwitchReviewStale")) || len(s.applied) != 0 {
+		t.Fatal("a changed selection kept the older plan", s.view.Texts())
+	}
+	s.updates = make(chan func(), 8)
+	if err := s.view.Click(s.text("switchPreview")); err != nil {
+		t.Fatal(err)
+	}
+	s.reply(s.previews, switchJSON(true, false))
+	if apply, ok := s.view.Access(s.text("quickSwitchApply")); !ok || apply.Disabled {
+		t.Fatal("the fresh plan did not enable Apply", s.view.Texts())
+	}
+}
+
+// 更新の失敗は確認中の計画を消さず、前回の一覧を使うことを画面に出す。
+func TestSwitchReviewAfterAFailedRefresh(t *testing.T) {
+	s := newRefreshSwitch(t)
+	s.startQuickSwitch("codex/side")
+	s.reply(s.previews, switchJSON(true, false))
+	s.readForeground(true)
+	s.reply(s.reads, "")
+	if apply, ok := s.view.Access(s.text("quickSwitchApply")); !ok || apply.Disabled || !s.view.HasText(s.text("quickSwitchPreviousList")) {
+		t.Fatal("a failed refresh stopped the review or hid that its list is older", s.view.Texts())
+	}
+	if _, ok := s.view.Access(s.text("quickSwitchReadState")); !ok {
+		t.Fatal("the review lost its read action")
+	}
+}
+
+// 切替を止める理由は、tooltip だけでなく画面の文字にも出す。
+func TestSwitchStopReasonIsOnScreen(t *testing.T) {
+	stop := func(s *refreshSwitch, key string) string {
+		return fmt.Sprintf(s.text("quickSwitchStopped"), s.text(key))
+	}
+	for _, tc := range []struct {
+		name, reason string
+		set          func(*refreshSwitch)
+	}{
+		{"collection settings", "quickSwitchBlockedCollection", func(s *refreshSwitch) { s.collectionBusy = true }},
+		{"another change", "quickSwitchBlockedOperation", func(s *refreshSwitch) { s.pinOperation = &projectPinOperation{running: true} }},
+		{"moving to the demo", "quickSwitchBlockedDemo", func(s *refreshSwitch) { s.loading, s.cliIntent = true, false }},
+		{"selection being confirmed", "quickSwitchBlockedSelection", func(s *refreshSwitch) {
+			s.accountInventory.watchConflict, s.accountInventory.revalidate = true, true
+			s.accountInventory.attemptedAt = s.Now()
+		}},
+		{"selection not confirmed", "quickSwitchReadFailure", func(s *refreshSwitch) {
+			s.accountInventory.watchConflict, s.accountInventory.status = true, "unavailable"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newRefreshSwitch(t)
+			label := s.joinParts(s.text("quickSwitchDirect"), "codex / side")
+			free, _ := s.view.Access(label)
+			tc.set(s)
+			s.managementSection = managementAccount
+			s.view.Frame()
+			action, ok := s.view.Access(label)
+			if !ok || !action.Disabled || action.Bounds != free.Bounds || !s.view.HasText(stop(s, tc.reason)) {
+				t.Fatal("the overview does not say why switching is stopped, or moved its row", action, s.view.Texts())
+			}
+			management := ui.NewTester(s.ManagementView, 900, 900)
+			if !management.HasText(stop(s, tc.reason)) {
+				t.Fatal("Management does not say why switching is stopped", management.Texts())
+			}
+			s.selected, s.detailOpen = "codex/side", true
+			drawer := ui.NewTester(func(c *ui.Context) { s.accountDetailHeading(c, &s.Accounts[2], true) }, 450, 200)
+			if !drawer.HasText(stop(s, tc.reason)) {
+				t.Fatal("the account card does not say why switching is stopped", drawer.Texts())
+			}
+		})
+	}
+	s := newRefreshSwitch(t)
+	if s.view.HasText(fmt.Sprintf(s.text("quickSwitchStopped"), "")) {
+		t.Fatal("an available switch shows a stop line")
+	}
+}

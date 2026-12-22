@@ -418,8 +418,8 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 		return
 	}
 	defer a.notifyMenuBarQuotaChanged()
-	a.invalidateSwitchPreview()
 	if !live {
+		a.invalidateSwitchPreview()
 		a.accountInventory.reset()
 		a.automaticRenewal.reset()
 		a.claudeRenewal.reset()
@@ -514,6 +514,9 @@ func (a *App) refreshOverview(live, cachedOnly bool) {
 				a.completeQuickSwitchRead(rows, partial, err)
 			}
 			if err == nil {
+				if live {
+					a.revalidateSwitchPreview(rows)
+				}
 				restoreProjectFocus := live && a.projectPinPlanActionFocused()
 				keepReloginGuide := live && a.managementReloginGuide && strings.HasPrefix(a.managementOrigin, reloginGuidePrefix)
 				a.CloseManagement()

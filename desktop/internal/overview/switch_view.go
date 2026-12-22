@@ -60,6 +60,10 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			}
 		}
 	}
+	if ok && !a.accountInventory.watchConflict && a.managementAccountDetailReplaces(c) {
+		// Without the table beside the details, its line would be out of sight.
+		a.switchStopLine(c)
+	}
 	if a.switchPreviewing {
 		ui.Text(c.Key(switchPreviewKey), a.text("switchPreviewing")).Role(ui.RoleStatus).Focusable().
 			FocusBind(&a.managementFocusTarget, switchPreviewKey)

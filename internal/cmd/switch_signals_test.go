@@ -117,6 +117,7 @@ func switchSignalsLauncher(t *testing.T, command, moment string) int {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(held.Release) // a lock that nothing refers to is released
 		f.app.lockWaitForTest = nil
 		return held
 	}

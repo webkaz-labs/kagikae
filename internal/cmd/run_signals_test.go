@@ -251,9 +251,11 @@ func runSignalsLauncher(t *testing.T, moment, child string) int {
 	reports := os.NewFile(3, "reports")
 	defer runtime.KeepAlive(reports) // open until kae is done, for the test to see its end
 	if moment == "wait" {
-		if _, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex); err != nil {
+		held, err := lock.Acquire(app.Paths.LocksDir(), constants.ToolCodex)
+		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(held.Release) // a lock that nothing refers to is released
 		app.sleepForTest = func(time.Duration) {
 			fmt.Fprintln(reports, "ready")
 			time.Sleep(runSignalsHang)

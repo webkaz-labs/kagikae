@@ -419,6 +419,11 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 		{"caller canceled during the login", true, "", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
 		{"caller canceled after the login saved the same account", true, "main-uuid", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
 		{"caller canceled after the login saved another account", true, "side-uuid", cancelLogin, []operationStage{ordinaryClaudeLoginDispatched}},
+		// What os/exec answers when the cancellation comes as the login ends by itself.
+		{"caller canceled as the login that saved another account ended", true, "side-uuid", func(cancel context.CancelFunc) (int, error) {
+			cancel()
+			return 1, context.Canceled
+		}, []operationStage{ordinaryClaudeLoginDispatched}},
 		{"unreviewed login", false, "", func(context.CancelFunc) (int, error) { return 1, nil }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -474,6 +479,87 @@ func TestNamedGlobalClaudeReloginReviewsTheOrdinaryTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A caller that cancels after the official login has ended stops neither the capture of
+// the login nor the return of the previous one: from then on kae's store refuses a
+// canceled context, as the Keychain and Secret Service programs do.
+func TestNamedClaudeReloginFinishesAfterACancel(t *testing.T) {
+	for _, tc := range []struct {
+		name, signedIn string
+		cancelAt       string // the store call that finds the caller canceled
+		exit           int
+		live, saved    string // the token
+	}{
+		{"saving", "main-uuid", "set", constants.ExitOK, reloggedToken, reloggedToken},
+		{"refusing and restoring", "side-uuid", "get", constants.ExitUnsafeRefused, mainToken, mainToken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			isolateProcessEnv(t, app)
+			writeConfigFile(t, app, namedClaudeReloginConfig)
+			captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
+			chdirTemp(t)
+			app = testNewApp(app.ConfigPath)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			base := testBackend(t, app)
+			store := &cancelingBackend{Backend: base, cancel: cancel}
+			app.backendForTest = store
+			credFile := filepath.Join(app.Env.Home, ".claude", ".credentials.json")
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+				writeFile(t, credFile, claudeOAuthPayload(reloggedToken, app.Now().Add(8*time.Hour)))
+				claudeJSON(t, app, `{"oauthAccount":`+claudeOAuthAccount(tc.signedIn, tc.signedIn+"@example.com")+`}`)
+				store.at = tc.cancelAt
+				return 0, nil
+			})
+			dir, err := cwdAbs()
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, out, stderr := captureBoth(t, func() int {
+				return runGlobalRelogin(ctx, app, commonOpts{Format: formatText}, dir, constants.ToolClaude, "main")
+			})
+			if ctx.Err() == nil {
+				t.Fatal("the fixture did not cancel")
+			}
+			mustExit(t, tc.exit, code, out+stderr)
+			if live := readFile(t, credFile); !strings.Contains(live, tc.live) {
+				t.Errorf("the live login is not %s: %s", tc.live, out+stderr)
+			}
+			if saved := snapshotPayload(t, app, base, constants.ToolClaude, "main"); !strings.Contains(saved, tc.saved) {
+				t.Errorf("the saved login is not %s: %s", tc.saved, out+stderr)
+			}
+		})
+	}
+}
+
+// cancelingBackend cancels its caller at the first call of the kind at names, a read of
+// main's snapshot or a write, and refuses a canceled context.
+type cancelingBackend struct {
+	secret.Backend
+	at     string
+	cancel context.CancelFunc
+}
+
+func (b *cancelingBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if b.at == "get" && strings.HasPrefix(key, account.SecretRef(constants.ToolClaude, "main", "")) {
+		b.cancel()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	return b.Backend.Get(ctx, key)
+}
+
+func (b *cancelingBackend) Set(ctx context.Context, key string, value []byte) error {
+	if b.at == "set" {
+		b.cancel()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return b.Backend.Set(ctx, key, value)
 }
 
 type claudeReviewedCaptureBackend struct {

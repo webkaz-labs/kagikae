@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"os"
 	"slices"
@@ -397,19 +398,26 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if interrupted := errInterruptedBeforeStart(err, command[0]); interrupted != nil {
 		return finish(opts, interrupted), nil, message{}
 	}
-	if err != nil {
+	// os/exec also answers with the cancellation when the login ended by itself as the
+	// caller canceled, so a canceled login is compared below, not reported as one that
+	// did not start.
+	canceled := req.namedGlobalClaude && ctx.Err() != nil
+	if err != nil && !(canceled && errors.Is(err, ctx.Err())) {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
-	if reviewed && ctx.Err() == nil {
+	if reviewed && !canceled {
 		reportOperationStage(ctx, ordinaryClaudeLoginReturned)
 	}
 	namedClaudeFailed := req.namedGlobalClaude && loginExit != 0
-	if req.namedGlobalClaude && ctx.Err() != nil {
+	if canceled {
 		// The caller canceled. Compare and restore with a bounded context of their
 		// own while the locks stay held, and capture nothing.
 		cleanup, stop := namedClaudeCleanupContext(ctx)
 		defer stop()
 		ctx, namedClaudeFailed = cleanup, true
+	} else {
+		// A cancellation from here on stops neither the capture nor the restore.
+		ctx = context.WithoutCancel(ctx)
 	}
 	if loginExit != 0 && !namedClaudeFailed {
 		infof("%s exited with %d; capturing whatever auth state is live now", command[0], loginExit)

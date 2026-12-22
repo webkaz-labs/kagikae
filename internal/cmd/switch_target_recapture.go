@@ -54,8 +54,9 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 // it, or nil. activeAccount is the tool's account before the switch.
 // docs/CREDENTIAL-RULES.md § Recapturing the switch target's own live login owns
 // the conditions; in the order checked here:
-//   - **claude only**, as the harvest of a rotating credential is (rotatesSingleUse),
-//     and not the active account, which is the switch-away recapture's case.
+//   - **not the active account**, which is the switch-away recapture's case.
+//   - **claude**, whose refresh token rotates (rotatesSingleUse); laterTargetLogin
+//     answers for a tool that laterLogin orders.
 //   - **no real-home plaintext fallback**: Claude without Keychain access logs in to
 //     that file, so the identity record can name a login the Keychain item is not.
 //   - **a judgeable snapshot**: known to the parser, and a tombstone or dated. This
@@ -74,8 +75,11 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 // Read-only. The plaintext lstat and the snapshot-side checks come first, so a
 // switch that cannot recapture reads nothing live.
 func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, plan toolPlan, activeAccount string) []artifact.Value {
-	if !rotatesSingleUse(plan.Tool) || activeAccount == plan.Account || app.globalLoginUnread(plan) {
+	if activeAccount == plan.Account || app.globalLoginUnread(plan) {
 		return nil
+	}
+	if !rotatesSingleUse(plan.Tool) {
+		return app.laterTargetLogin(ctx, be, plan, activeAccount)
 	}
 	if app.claudeRealHomePlaintextExists() {
 		return nil
@@ -100,6 +104,41 @@ func (app *App) targetRecaptureValues(ctx context.Context, be secret.Backend, pl
 	live, now := liveValuesFreshness(plan.Tool, values), app.Now()
 	if needsRelogin(live, now) && !needsRelogin(stored, now) || !supersedes(live, stored) {
 		return nil
+	}
+	return values
+}
+
+// laterTargetLogin is targetRecaptureValues for a tool whose credential names its owner:
+// the live login is the target's own and later than its snapshot (laterLogin), holds no
+// other saved login, and is not the active account's too.
+func (app *App) laterTargetLogin(ctx context.Context, be secret.Backend, plan toolPlan, activeAccount string) []artifact.Value {
+	reader, ok := loginDaterFor(plan.Tool)
+	if !ok {
+		return nil
+	}
+	name := credentialArtifactName(plan.Tool)
+	saved, ok := storedPayload(ctx, be, plan.Meta, name)
+	if !ok {
+		return nil
+	}
+	values, _, err := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
+	if err != nil {
+		return nil
+	}
+	live, _ := liveValuesCredential(plan.Tool, values)
+	if !laterLogin(plan.Tool, live, saved) || holdsOtherLogins(plan.Tool, plan.Specs, values) {
+		return nil
+	}
+	if activeAccount != "" {
+		active, found, err := account.Load(app.Paths.AccountDir(plan.Tool, activeAccount))
+		if err != nil {
+			return nil
+		}
+		if found {
+			if owned, ok := storedPayload(ctx, be, active, name); ok && reader.CompareOwner(owned, live) == adapter.OwnerSame {
+				return nil
+			}
+		}
 	}
 	return values
 }

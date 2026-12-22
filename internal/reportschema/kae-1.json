@@ -1541,6 +1541,10 @@
         "resume_account_choice": {
           "description": "A refused Claude resume: the account_choice its preview reports.",
           "$ref": "#/$defs/claude_resume_choice"
+        },
+        "live_state": {
+          "description": "What a failed shared switch left of the current logins and the recorded selection; absent when kae cannot tell.",
+          "$ref": "#/$defs/live_state"
         }
       }
     },
@@ -1973,6 +1977,13 @@
           "type": "string"
         }
       }
+    },
+    "live_state": {
+      "type": "string",
+      "enum": [
+        "unchanged",
+        "restored"
+      ]
     },
     "login_observation": {
       "description": "A managed Claude login's observed deadline.",

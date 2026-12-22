@@ -63,6 +63,8 @@ func testAppAtHome(home string, envVars map[string]string) *App {
 		// No codex managed daemon runs: `daemon version` exits 1 as codex does then
 		// (codex 0.160.1, 2026-10-06). daemonVersionFixture replaces it.
 		daemonStatusQuery: func(context.Context, []string, string, ...string) (string, int) { return "", 1 },
+		// One retry, so that a test of a busy lock does not wait for the production limit.
+		lockWaitForTest: &lockWait{tools: lockRetryInterval, state: lockRetryInterval},
 	}
 }
 

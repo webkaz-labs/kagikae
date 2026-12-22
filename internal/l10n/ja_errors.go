@@ -278,6 +278,8 @@ var jaErrors = map[string]string{
 	"ChatGPT for codex/%s has its own login. kae left it unchanged. Quit that app, then run kae app rm codex %s to start over.": "codex/%s の ChatGPT アプリには、アプリ内でログインした別の認証情報があります。kae は変更していません。作り直すには、そのアプリを終了してから kae app rm codex %s を実行してください。",
 	"The login of ChatGPT for codex/%s changed while kae was replacing it, so kae left it unchanged. Retry.":                    "codex/%s の ChatGPT アプリのログインが置き換え中に変わったため、kae は変更していません。再試行してください。",
 	// Lock contention.
+	"another kae process is still using %s; a login may be in progress or a kae run -s may be open: finish it, then run the same command again":                                                           "別の kae プロセスがまだ %s を使っています。ログインの途中か、kae run -s が開いたままの可能性があります。それを終えてから、同じコマンドをもう一度実行してください",
+	"another kae process made backup %s while this rollback waited, so nothing was rolled back; to undo that newer change, run: kae rollback; to go back to the earlier state, run: kae rollback --to %s": "この復元が待っているあいだに別の kae プロセスがバックアップ %s を作ったため、何も復元していません。その新しい変更を取り消すには、次を実行してください: kae rollback。それより前の状態に戻すには、次を実行してください: kae rollback --to %s",
 	"another kae process is switching %s; retry shortly":                                                  "別の kae プロセスが %s のアカウントを切り替えています。しばらくしてから再試行してください",
 	"another kae process is changing %s isolated account paths; retry shortly":                            "別の kae プロセスが %s の独立環境のアカウントパスを変更しています。しばらくしてから再試行してください",
 	"another kae process is using or changing %s isolated account paths; stop it or retry after it exits": "別の kae プロセスが %s の独立環境のアカウントパスを使用中または変更中です。そのプロセスを止めるか、終了してから再試行してください",

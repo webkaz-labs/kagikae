@@ -20,16 +20,13 @@ func runUseAuto(ctx context.Context, app *App, opts commonOpts, profile string, 
 	// and nothing here runs the reconcile that a restart would need.
 	opts.ResidentHook = true
 	opts.CheckConversations = true
-	if err := app.requireConfig(); err != nil {
-		return finish(opts, err)
-	}
 	name, err := app.resolveBareUseProfile(profile)
 	if err != nil {
-		return finish(opts, err)
+		return finishSwitch(opts, err)
 	}
 	report, err := buildUseAuto(ctx, app, opts, name)
 	if err != nil {
-		return finish(opts, err)
+		return finishSwitch(opts, err)
 	}
 	// The hook shape connects to no daemon: the switch recorded the receipts
 	// and Codex stays unverified.

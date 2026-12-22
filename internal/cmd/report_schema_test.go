@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"maps"
 	"os"
 	"path/filepath"
@@ -124,9 +125,14 @@ func decodeReport[T any](t testing.TB, raw, def string) T {
 	t.Helper()
 	validateReport(t, raw, def)
 	var value T
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&value); err != nil {
+	err := jsonv2.Unmarshal([]byte(raw), &value, jsonv2.RejectUnknownMembers(true),
+		jsonv2.WithUnmarshalers(jsonv2.UnmarshalFunc(func(text []byte, m *message) error {
+			var printed string
+			err := jsonv2.Unmarshal(text, &printed)
+			*m = msgf("%s", printed)
+			return err
+		})))
+	if err != nil {
 		t.Fatalf("decode %T: %v\n%s", value, err, raw)
 	}
 	return value

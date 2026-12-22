@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
@@ -174,6 +175,8 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			pinnedAccounts = info.Accounts
 		}
 	}
+	// The owner comparison below reads the active snapshot that the readings read.
+	ctx = secret.EnsureReadCache(ctx)
 	readings := make(map[toolAccount]accountItem, len(captured))
 	human, _ := ctx.Value(statuslineLineageKey{}).(bool)
 	for _, item := range app.accountReadings(ctx, captured, st, human) {
@@ -232,6 +235,9 @@ func buildStatus(ctx context.Context, app *App) (*statusReport, error) {
 			if ts.Account != nil && app.statusRowIsRealHome(tool, pinnedAccounts, st) {
 				live, _ := liveStoreCredentialState(liveCtx, tool, app.Env, now, selected.ClaudeIdentityDigest)
 				ts.LiveCredential, ts.LiveReloginBy = live.State, stampOrEmpty(live.ReloginBy)
+				if app.selectedLoginOfAnotherOwner(liveCtx, *ts.Account, selected) {
+					ts.Warnings = append(ts.Warnings, otherOwnerMessage(tool, selected.Name))
+				}
 			}
 		}
 		report.Tools = append(report.Tools, ts)

@@ -362,16 +362,19 @@ then rejects the old one is unmeasured. So kae never writes the older login over
 newer one of the same owner, and it does not harvest codex stores. `laterLogin` holds
 only when every one of these does, and otherwise the caller acts as it would without it:
 
-- `CompareOwner` answers Same, so an unknown owner, an API key and a mixed login never
-  qualify;
+- `CompareOwner` answers Same and both copies name a workspace, so an unknown owner, an
+  API key and a mixed login never qualify, and neither do two copies that agree only
+  because neither names a workspace;
 - both copies are `orderable`, and `supersedes` puts the one claiming to be later after
   the other;
 - the later one has a refresh token, so a copy made without one never wins;
 - when both carry a readable `last_refresh`, the later one's is not before the other's.
 
-Its callers are the two recaptures and `kae add` (through `recaptureWouldDowngrade`),
-the target recapture, the `run -s` restore and the rollback's report. Their messages say
-that the other copy is older or later, never that the older one can no longer refresh.
+Everything that writes one codex copy over another of the same owner, or warns before
+doing so, asks it. The messages say
+that the other copy is older or later, never that the older one can no longer refresh, and
+an older login that the post-child recapture declines is kept in a backup like any other
+refusal (§ When a refusal destroys instead of preserving).
 
 ## Recapturing the switch target's own live login
 

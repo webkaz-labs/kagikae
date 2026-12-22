@@ -404,6 +404,8 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 7. on any failure: restore the backup for already-applied tools, report
 8. update state.json (under the state lock, re-reading the file); prune old
    backups
+   from step 6 until state.json is recorded or the backup is restored, SIGINT,
+   SIGTERM and SIGHUP do not end kae
 9. release locks
 10. reconcile resident processes (no lock): restart a managed daemon that holds
     an account other than the one now live and read the restart's report, then
@@ -418,7 +420,10 @@ before it writes. The transaction carries forward the observed socket identity
 or absence for the bounded recheck in step 3.
 A tool that implements `ResidentHolder`
 is then probed once without a lock before step 2, so the advance notice reaches
-stderr before anything is written. Only a run
+stderr before anything is written. When step 2 waited for a lock, the probe runs once
+more under the locks and its plan replaces the first: the process that held the lock can
+have changed the live account or restarted the daemon. A notice already given is not
+repeated. Only a run
 that may restart the daemon connects to it; `--dry-run`, `--no-restart` and the
 hook shape only check that its socket exists ([CLI.md](CLI.md) § kae use
 Semantics). `--dry-run` gives the same notice and adds the `planned` outcomes to
@@ -501,7 +506,8 @@ lock (held for the entire child run) -> backup (reason "run") -> apply
 -> restore the backup -> prune -> unlock
 ```
 
-From the backup to the end of the restore `runner.SignalHold` keeps SIGINT, SIGTERM,
+From the backup to the end of the restore `runner.SignalHold` (which a switch and a
+rollback use around their writes) keeps SIGINT, SIGTERM,
 SIGHUP and a write to a closed output from ending kae, when the run has something to
 put back. `runner.RunInteractive` passes on to the child what the terminal did not
 send it, or does not start it. The programs kae itself runs in that time (`security`)
@@ -618,7 +624,9 @@ order for five seconds in all, and each state lock for two. What they read befor
 locks may be stale by then, so they read it again under them (§ Switch Transaction).
 A bare rollback whose newest backup changed during the wait stops, because the
 undo target is no longer the one the user saw. `run -s` waits only before its
-backup: a wait inside the signal hold could not be interrupted. No other command
+backup, where an interrupt still ends it. A switch and a rollback also wait for the
+state lock when they record the result, for those two seconds at most: they have
+written the logins by then, so an interrupt does not end that wait. No other command
 waits, the hook and the status line included. Every wait has a limit and keeps the
 lock order, so two of them cannot deadlock. The holder of the state lock never
 waits for `claude-user-settings`, whose writers take the state lock inside it.
@@ -892,7 +900,8 @@ Commands are short-lived. Credential read caches opt in through the context:
   share it instead of reading twice; what was read before the locks is not reused; `Set`/`Delete` invalidate the key. `kae rollback` uses it
   from its lock-free resident probe through the restore: a backup's payload does
   not change, so the probe's read stays valid under the locks. `kae status`, `kae ls`
-  and `kae accounts` share snapshot reads between usage and freshness. The
+  and `kae accounts` share snapshot reads between usage, freshness and the owner
+  comparison of `identity_drift`. The
   canonical Claude listing request reads the saved credential under the tool
   lock before freshness reuses the command cache. A Codex listing GET reads its
   capture under the tool lock in a fresh read context. The `Cached` wrapper omits `Enumerator`, so `doctor`

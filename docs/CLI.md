@@ -225,11 +225,21 @@ isolation even when their recorded active accounts match.
 shared `kae use` (`--quiet` included, `--auto` not), `kae rollback` and
 `kae run -s` try again for up to five seconds, and for up to two when it is
 recording state. They then read the accounts and the live login again and go on.
-When the time runs out they exit `4` (`lock_busy`) having changed nothing, and the
-message says that a login may be in progress or a `kae run -s` open. A Ctrl-C ends
-the wait. A bare `kae rollback` also exits `4` when the newest backup changed while
+When the time runs out they exit `4` (`lock_busy`) before they change a login. For a
+tool, the message says that a login may be in progress or a `kae run -s` open; for the
+state, that another kae process is recording state. A Ctrl-C ends the wait. State is
+recorded once more after the logins are written: when that wait runs out, `kae use` puts
+the logins back, and `kae rollback` keeps them and names the command that undoes it. A bare `kae rollback` also exits `4` when the newest backup changed while
 it waited: run it again to undo the newer change. Every other command, `--auto`
 included, fails at once.
+
+**Interrupting a switch.** From the first write to a current login until the switch is
+recorded, or the logins are back after a failure, SIGINT, SIGTERM and SIGHUP do not end
+a shared `kae use` or a `kae rollback`, and one sent then is dropped. Before that,
+while it waits for a lock, for Codex turns or for an answer, and afterwards, while it
+waits for a daemon restart, they end it as usual. A Keychain dialog that nobody answers
+holds the switch: answer or cancel it. SIGKILL and a power loss still end it midway;
+`kae rollback --to <id>` with its backup (`kae backup list`) puts the logins back.
 
 **`kae use --auto [-P <profile>]`** uses the same profile resolution, but preserves
 the mode and account of each target recorded in `state.synced`. It accepts
@@ -609,7 +619,9 @@ the terminal session once the turn ends, then run
    transaction, under the warning rules of § Output Rules, in the lines
    **How the lines read** below sets out. `--dry-run` stops here:
    it writes nothing and reconciles nothing, its notice goes to stderr as a real
-   run's does, and its plan carries the `planned` outcome.
+   run's does, and its plan carries the `planned` outcome. A run that waited for a
+   busy lock probes again once it holds the lock, acts on that answer and says only
+   what it has not said yet.
 3. **The transaction** applies the switch ([ARCHITECTURE.md](ARCHITECTURE.md)
    § Switch Transaction), including the teardown of global isolation.
 4. **Restart, after the locks are released.** When the daemon `differs` and nothing
@@ -1306,8 +1318,11 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the warning. For an unattributable copy the warning adds the `kae rollback --to <id>`
   then `kae add --no-login` pair that turns it into an account; for a mixed codex login
   it gives no `kae add` (§ kae use Semantics).
-  A tombstone or a **provably** older copy gets no such backup: there is nothing there to
-  keep. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
+  A tombstone, or a copy that is **provably** older and can no longer refresh, gets no such
+  backup: there is nothing there to keep. An older codex login of the same owner gets it:
+  whether it still refreshes is unmeasured ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
+  § Ordering two copies of one credential). For it the warning names the `kae rollback
+  --to <id>` that goes back to it and no `kae add`, which would refuse it. A copy kae cannot *order* is a third case and takes the backup — `supersedes`
   lets an undated copy lose to anything, which is right for deciding an overwrite and
   wrong for telling the user the copy is finished, so that refusal says only that kae
   cannot tell which of the two can still refresh.
@@ -8339,7 +8354,9 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   **Codex has no such artifact**: its credential names its owner. For it the check
   compares the live login of the active account with the snapshot through
   `CompareOwner` ([ADAPTERS.md](ADAPTERS.md) § Recapture attribution) and reports only
-  another owner, under the same skips. An owner kae cannot read on either side is silent.
+  another owner, under the same skips. An owner kae cannot read on either side is silent,
+  and so is a difference seen while a kae process holds codex's lock: an open
+  `kae run -s` keeps another account's login live until its restore.
   The message names `kae use codex <account>`, whose backup keeps the other login, and
   `kae add --no-login codex <account>` to register it. `kae status` adds the same message
   to the `warnings` of the codex row.

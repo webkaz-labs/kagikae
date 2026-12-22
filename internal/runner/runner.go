@@ -69,7 +69,7 @@ type processGroupKey struct{}
 // WithProcessGroup makes Local.Run start its child in a process group of its own
 // and, when ctx ends first, kill the whole group, so the programs the child
 // started (a secret reader a mise template runs) end with it rather than
-// outliving kae. Only Local.Run reads it.
+// outliving kae. Local.Run and ProcLocal.Run read it.
 func WithProcessGroup(ctx context.Context) context.Context {
 	return context.WithValue(ctx, processGroupKey{}, true)
 }
@@ -226,7 +226,9 @@ func InteractiveOutputWithheld(ctx context.Context) bool {
 }
 
 // RunInteractive runs req with kae's stdio (req.Stdin is not used) for login
-// flows and kae run children. A refused request is 1 and the refusal.
+// flows and kae run children. A refused request is 1 and the refusal. Under
+// WithSignalHold a child that a signal ended is 128 plus the signal's number, and
+// one that a signal kept from starting a *SignaledBeforeStartError.
 // Overridable in tests.
 var RunInteractive = func(ctx context.Context, req Request) (int, error) {
 	if err := req.Check(); err != nil {
@@ -242,7 +244,10 @@ var RunInteractive = func(ctx context.Context, req Request) (int, error) {
 		cmd.Stdout, cmd.Stderr = nil, nil
 	}
 	var err error
-	if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {
+	hold, _ := ctx.Value(signalHoldKey{}).(*SignalHold)
+	if hold != nil {
+		err = hold.run(cmd)
+	} else if launch, ok := ctx.Value(codexConnectionKey{}).(codexConnectionLaunch); ok {
 		err = runGuardedInteractive(ctx, cmd, launch.locks, &launch)
 	} else if locks, _ := ctx.Value(runLocksKey{}).([]*lock.Lock); len(locks) > 0 {
 		err = runGuardedInteractive(ctx, cmd, locks, nil)
@@ -253,6 +258,10 @@ var RunInteractive = func(ctx context.Context, req Request) (int, error) {
 		return 0, nil
 	}
 	if exitErr, ok := err.(*exec.ExitError); ok {
+		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok && hold != nil && status.Signaled() {
+			// What a shell reports for a command that a signal ended.
+			return 128 + int(status.Signal()), nil
+		}
 		return exitErr.ExitCode(), nil
 	}
 	return 1, err

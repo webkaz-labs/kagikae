@@ -130,6 +130,11 @@ var errSessionShape = errors.New("invalid session metadata")
 // found".
 var errSessionUnsupported = fmt.Errorf("%w: method not found", errSessionShape)
 
+// errSessionRefused is a request the server answered with any other error than
+// "method not found" and "invalid request", which can pass: an overloaded server
+// answers -32001.
+var errSessionRefused = fmt.Errorf("%w: request refused", errSessionShape)
+
 // ObserveSessions only observes an already-verified socket. It never resolves a
 // credential, runs a subprocess, loads/resumes a thread, or retries a request.
 func ObserveSessions(ctx context.Context, dial wsrpc.Dialer, socket, version string, now time.Time, includeParents bool) SessionObservation {
@@ -185,10 +190,17 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 				var code struct {
 					Code int `json:"code"`
 				}
-				if json.Unmarshal(reply.Error, &code) == nil && code.Code == -32601 {
-					return response{}, errSessionUnsupported
+				if json.Unmarshal(reply.Error, &code) == nil {
+					switch code.Code {
+					case -32601:
+						return response{}, errSessionUnsupported
+					case -32600:
+						// Upstream's answer to a method it does not know, and to
+						// parameters it does not accept.
+						return response{}, errSessionShape
+					}
 				}
-				return response{}, errSessionShape
+				return response{}, errSessionRefused
 			}
 			if len(reply.Result) == 0 || string(reply.Result) == "null" {
 				return response{}, errSessionShape
@@ -329,9 +341,10 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		}
 		// The count is always the last thing read of a server that gives one, so that
 		// a turn that began while anything else was read counts. An answer without a
-		// usable count leaves the verdict to the threads.
+		// usable count leaves the verdict to the threads; a refusal that can pass
+		// leaves the observation unreadable, for the next one to count.
 		count, countErr := readCount()
-		if countErr != nil && !errors.Is(countErr, errSessionShape) {
+		if errors.Is(countErr, errSessionRefused) || countErr != nil && !errors.Is(countErr, errSessionShape) {
 			return countErr
 		}
 		report.activeTurns = count

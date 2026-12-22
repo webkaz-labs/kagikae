@@ -284,7 +284,12 @@ matches.
   generation's item revision with the observer `use`
   ([DATA-MODEL.md](DATA-MODEL.md) § Claude login revisions). The snapshot no
   longer decides what goes live, so a claude switch gives no stale-snapshot
-  warning. The check of the selected generation resolves its directory as
+  warning. It warns instead when kae has recorded that the selected login was
+  rejected and the login has not changed since, the state `kae ls` shows as
+  `No longer valid`: the text is that of `kae ls`, naming
+  `kae relogin claude <account>`, it rides in the claude result's `warnings`, a
+  `--dry-run` included, and the switch goes on with its exit code. Only with such a
+  record does kae look the item up here, by its modification time and never its secret. The check of the selected generation resolves its directory as
   `kae use -i` does, so when kae's isolation root is a symbolic link to another
   place the switch stops with exit `10` and `cannot verify the selected Claude
   login directory`, as `kae use -i` does.

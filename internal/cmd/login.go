@@ -402,7 +402,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	// caller canceled, so a canceled login is compared below, not reported as one that
 	// did not start.
 	canceled := req.namedGlobalClaude && ctx.Err() != nil
-	if err != nil && !(canceled && errors.Is(err, ctx.Err())) {
+	if err != nil && (!canceled || !errors.Is(err, ctx.Err())) {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
 	if reviewed && !canceled {

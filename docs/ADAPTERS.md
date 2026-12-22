@@ -2167,21 +2167,27 @@ source has it, and kae does not prune it. A value the outgoing store deleted aft
 inheriting it is recorded in the new store's inheritance records as deleted, so the
 shared source does not bring it back. What cannot be copied is a warning
 ([Claude shared-config relogin](CLI.md#claude-shared-config-relogin)).
-Per-workspace disabled MCP servers are omitted.
+A launch does not inherit which MCP servers a workspace turns off: the servers
+the current workspace turns off in the shared source are left out of what it
+inherits.
 
 A launch while another Claude of the account runs adds the settings the shared
 source gained, and replaces the values it changed that are still the inherited
 ones, under Claude Code's save lock described below: it reads the shared source,
 the private configuration and the inheritance records again under the lock, and
 the lock also serializes the records between launches. When the lock stays held
-for a second, or the write fails, kae warns with the kinds of setting left out
-and launches; `--no-prompt` still checks the workspace trust the private
-configuration then holds. A value the shared source withdrew or turned off is
-not taken back from a running Claude: the launch returns `lock_busy`, names the
-kinds and applies nothing. Names, values and paths are in neither message. The
-same launch creates the links of shared items the directory lacks. A link to
-another target or of an item no longer shared still returns `lock_busy` with
-the item's name.
+for a second, or the write fails, one warning gives the cause and the kinds left
+out, acknowledgements included, and the launch goes on; `--no-prompt` still
+checks the workspace trust the private configuration then holds. The private
+configuration serves every workspace, so an MCP server that any workspace turns
+off in the shared source is not added beside a running Claude: a warning names
+the kind, and a launch with no other Claude of the account running adds it. A
+value the shared source withdrew or turned off is not taken back from a running
+Claude: the launch returns `lock_busy`, names the kinds and changes no setting.
+Names, values and paths are in none of these messages. Before it judges the
+settings, the same launch creates the links of shared items the directory lacks,
+and they stay when it then stops. A link to another target or of an item no
+longer shared still returns `lock_busy` with the item's name.
 
 Each launch also gives the private configuration the real home's
 acknowledgements of Claude's screen notices, such as Code Mode's
@@ -2217,8 +2223,8 @@ no process, reads no Keychain item and waits for no other lock meanwhile. kae
 waits up to one second while the lock is held, reads the files again under the lock and
 replaces it atomically, then removes the lock only while it is still the
 directory kae made. When the lock stays held, by a save in progress or a lock a
-stopped Claude left behind, or the write fails, kae adds nothing, warns (the
-exit code is unchanged), leaves the lock as it is and launches. `kae doctor`
+stopped Claude left behind, or the write fails, kae adds nothing, warns in the
+same line as for the settings (the exit code is unchanged), leaves the lock as it is and launches. `kae doctor`
 names, per account, the acknowledgements still missing from the private
 configuration (`claude_acknowledgement`, warn), and the other `true` members of
 the shared source that kae does not carry (`claude_acknowledgement`, ok: with

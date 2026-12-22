@@ -1351,16 +1351,20 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   provider-owned login, the launcher verifies and uses that store. This
   route requires a foreground Claude Code process.
   Runs can overlap for the same account. Kae waits briefly for initial
-  preparation. While other runs are active, a new run checks the prepared
-  login without rewriting it, and applies what the real home added: workspace
-  trust, MCP servers and other inherited settings, changed values of settings
-  still inherited, links of shared items the account lacks, notice
-  acknowledgements and a lagging copy of the user settings. Claude's save lock
-  held for over a second, by a save in progress or left behind, leaves the
-  settings and acknowledgements to a later run with a warning; `kae doctor` names
-  the acknowledgements. A setting the real home removed or turned off, or a stale
-  shared link, returns `lock_busy` with its kind until the account's other
-  conversations close ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the
+  preparation. While other runs are active, a new run checks the prepared login
+  without rewriting it, and applies what the real home added: workspace trust,
+  MCP servers and other inherited settings, changed values of settings still
+  inherited, links of shared items the account lacks, notice acknowledgements
+  and a lagging copy of the user settings. Claude's save lock held for over a
+  second, by a save in progress or left behind, or a failed write leaves the
+  settings and acknowledgements to a later run with one warning that names the
+  cause and the kinds; `kae doctor` names the acknowledgements. An MCP server
+  the real home turns off in any workspace is not added while other runs are
+  active; a warning names the kind and the step. A setting the real home removed
+  or turned off, or a stale shared link, returns `lock_busy` with its kind, the
+  cause and the step until the account's other conversations close
+  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).
+  On macOS, the
   explicit file driver still allows one run per account. Use the default
   Keychain driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that

@@ -42,6 +42,10 @@ func isSwitchReloginRefusal(code string) bool {
 // (docs/CLI.md § kae use Semantics).
 const switchIdentityUnrecorded = "identity_unrecorded"
 
+// switchLoginUnverified is the CLI's refusal of a Claude switch before any write
+// because it could not read the account's saved identity now. Another try can pass.
+const switchLoginUnverified = "login_unverified"
+
 const (
 	switchShared   switchMode = ""
 	switchIsolated switchMode = "isolated"
@@ -271,7 +275,7 @@ func (result *switchOutcome) refuse(exit int, report switchRefusal) {
 		return
 	}
 	relogin := result.Target.Tool == "claude" && isSwitchReloginRefusal(report.Reason)
-	if relogin || report.Reason == switchClaudeAccountChoice || isCodexTurnRefusal(report.Reason) && result.Target.Restart && !result.Preview {
+	if relogin || result.Target.Tool == "claude" && report.Reason == switchLoginUnverified || report.Reason == switchClaudeAccountChoice || isCodexTurnRefusal(report.Reason) && result.Target.Restart && !result.Preview {
 		result.ErrorCode = report.Reason
 	}
 	if relogin {
@@ -316,7 +320,7 @@ func isCodexTurnRefusal(code string) bool {
 }
 
 func switchRefusalLabel(code string) string {
-	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchIdentityUnrecorded || code == switchClaudeAccountChoice {
+	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchIdentityUnrecorded || code == switchLoginUnverified || code == switchClaudeAccountChoice {
 		return "switchReason:" + code
 	}
 	return ""
@@ -736,7 +740,7 @@ func (a *App) stopSwitchWait(switchNow bool) {
 }
 
 // offersReview reports a failed switch that can pass once another kae operation or
-// a conversation has ended. A busy lock can also follow a write, so it needs the
+// a conversation has ended, or the saved identity can be read again. A busy lock can also follow a write, so it needs the
 // CLI's word on what the switch left. A turn refusal, which older CLIs give without
 // that word, always comes before any write.
 func (result *switchOutcome) offersReview() bool {
@@ -746,7 +750,7 @@ func (result *switchOutcome) offersReview() bool {
 	case isCodexTurnRefusal(result.ErrorCode):
 		return true
 	}
-	return result.LiveState != "" && (result.ErrorCode == "lock_busy" || result.ErrorCode == switchClaudeAccountChoice)
+	return result.LiveState != "" && slices.Contains([]string{"lock_busy", switchClaudeAccountChoice, switchLoginUnverified}, result.ErrorCode)
 }
 
 // switchAgainTarget is the failed switch's target while a switch can start: the

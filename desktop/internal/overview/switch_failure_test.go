@@ -19,6 +19,7 @@ func TestFailedSwitchSaysWhatItLeftAndOffersItsReview(t *testing.T) {
 	const relogin = `"error_code":"unsafe_refused","reason":"managed_login_required","relogin_command":["kae","relogin","claude","side"]`
 	const choice = `"error_code":"unsafe_refused","reason":"claude_account_choice"`
 	const turn = `"error_code":"unsafe_refused","reason":"codex_turn_started"`
+	const identity = `"error_code":"unsafe_refused","reason":"login_unverified"`
 	const unchanged, restored = `,"live_state":"unchanged"`, `,"live_state":"restored"`
 	for _, tc := range []struct {
 		name, tool, report string
@@ -37,6 +38,7 @@ func TestFailedSwitchSaysWhatItLeftAndOffersItsReview(t *testing.T) {
 		{"missing managed login", "claude", relogin + unchanged, 10, switchShared, "switchLive:unchanged", false, false},
 		{"missing managed login of an older CLI", "claude", relogin, 10, switchShared, "switchLiveUnknown", false, false},
 		{"missing managed login of an isolated switch", "claude", relogin, 10, switchIsolated, "", false, false},
+		{"unreadable identity", "claude", identity + unchanged, 10, switchShared, "switchLive:unchanged", false, true},
 		{"open conversations", "claude", choice + unchanged, 10, switchShared, "switchLive:unchanged", false, true},
 		{"open conversations of an older CLI", "claude", choice, 10, switchShared, "switchLiveUnknown", false, false},
 		{"running turn", "codex", turn + unchanged, 10, switchShared, "switchLive:unchanged", false, true},

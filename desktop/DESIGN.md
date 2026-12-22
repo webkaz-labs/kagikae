@@ -2109,6 +2109,10 @@ for a switch to another account first. After `managed_login_required` it adds th
 next review offers the re-login, which the account still needs. Without a usable command, as from a CLI
 before `recapture`, it asks to update kae and review the switch again.
 
+`login_unverified` means that the CLI could not read the account's saved identity now.
+The app says so, asks to review the switch again, and names no login. In shared mode it
+keeps the `--dry-run` command below, whose message has the CLI's step after that.
+
 A failed shared switch says in one sentence what it left of the current login, from
 the `live_state` of the CLI's error report ([CLI.md](../docs/CLI.md) § Output Rules):
 `unchanged` as not changed, `restored` as put back from the backup. A refusal adds
@@ -2118,9 +2122,10 @@ not confirm the state and never that nothing changed. A failed preview and an
 isolated switch, whose report never has the field, add no such sentence.
 
 **Review switch again** stands in the result, in Overview and in Management, only when
-the end of other work can clear the failure: a busy lock (`lock_busy`), Claude
-conversations that may stop (`claude_account_choice`) and the Codex turn refusals. The
-first two need a known `live_state`, since a busy lock can also follow a write. The
+another try can clear the failure: a busy lock (`lock_busy`), Claude
+conversations that may stop (`claude_account_choice`), a saved identity the CLI could not
+read (`login_unverified`) and the Codex turn refusals. The
+first three need a known `live_state`, since a busy lock can also follow a write. The
 Codex turn refusals keep the offer without it, for an older CLI. The action opens the
 review in Overview with the same target, its restart choice and its consent to quit
 ChatGPT, and reads a new preview; it applies nothing. If a preview of an open review

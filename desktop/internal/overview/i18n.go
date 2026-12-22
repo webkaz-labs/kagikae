@@ -746,6 +746,7 @@ var messages = map[string][2]string{
 	"switchReason:ownership_mismatch":            {"Switch stopped. This account's managed login signs in as another account.", "このアカウントの管理ログインが別のアカウントのものだったため、切替を中止しました。"},
 	"switchReason:ownership_unverified":          {"Switch stopped. The CLI could not confirm that this account's managed login is its own.", "管理ログインがこのアカウントのものか確認できなかったため、切替を中止しました。"},
 	"switchReason:identity_unrecorded":           {"Switch stopped. kae has no saved identity for this account.", "このアカウントの識別情報が kae に保存されていないため、切替を中止しました。"},
+	"switchReason:login_unverified":              {"Switch stopped. kae could not read the identity saved for this account. Review the switch again.", "このアカウントの保存済みの識別情報を読み取れなかったため、切替を中止しました。もう一度確認してください。"},
 	"switchRecaptureHint":                        {"In a terminal outside bound directories, log in as this account again. Then review the switch again.", "固定したディレクトリの外の端末で、このアカウントにもう一度ログインしてください。その後、切替をもう一度確認してください。"},
 	"switchRecaptureSwitchFirstHint":             {"Switch to another account first. Then log in as this account again in a terminal outside bound directories.", "先に別のアカウントに切り替えてください。その後、固定したディレクトリの外の端末で、このアカウントにもう一度ログインしてください。"},
 	"switchRecaptureThenReloginHint":             {"This account also has no managed login, so the next review offers its re-login.", "このアカウントには管理ログインもないため、次の確認で再ログインを案内します。"},

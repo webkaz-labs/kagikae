@@ -142,6 +142,9 @@ type toolPlan struct {
 	// settings at instead of copying the snapshot's credential; "" for a plan that
 	// copies (docs/CLI.md § kae use Semantics).
 	Reference string
+	// KeepIdentity makes a reference plan leave ~/.claude.json's account record as it
+	// is (docs/CLI.md § Claude login of another account).
+	KeepIdentity bool
 }
 
 // planTool resolves adapter, driver, and artifact specs for one tool.

@@ -150,12 +150,7 @@ func (managed *claudeManagedCredential) readProfile(ctx context.Context, account
 // identity cached in the configuration directory while the request used another
 // directory's login.
 func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, account string) error {
-	raw, err := managed.readCredential(ctx, app)
-	defer clear(raw)
-	if err != nil {
-		return claudeRunLoginError(constants.RunAuthUnverified)
-	}
-	switch claudeadapter.NativeConfigCredentialOwner(managed.dir, managed.expected, raw) {
+	switch managed.owner(ctx, app) {
 	case adapter.OwnerSame:
 		return nil
 	case adapter.OwnerDifferent:
@@ -165,8 +160,19 @@ func (managed *claudeManagedCredential) bind(ctx context.Context, app *App, acco
 	}
 }
 
-// errClaudeManagedCredentialUnreadable never reaches output: bind reports it
-// as an unverified login.
+// owner compares the account stored beside the credential Claude resolves from
+// the selected directory with the saved one; unknown when kae cannot read it.
+func (managed *claudeManagedCredential) owner(ctx context.Context, app *App) adapter.OwnerVerdict {
+	raw, err := managed.readCredential(ctx, app)
+	defer clear(raw)
+	if err != nil {
+		return adapter.OwnerUnknown
+	}
+	return claudeadapter.NativeConfigCredentialOwner(managed.dir, managed.expected, raw)
+}
+
+// errClaudeManagedCredentialUnreadable never reaches output: owner reports it
+// as an unknown owner.
 var errClaudeManagedCredentialUnreadable = errors.New("the selected Claude credential cannot be read")
 
 // readCredential reads the credential Claude resolves from the selected

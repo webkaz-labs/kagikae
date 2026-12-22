@@ -106,11 +106,15 @@ func (app *App) checkClaudeAdoptionIdentity(ctx context.Context, account, home s
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	if actual != expected {
-		return errf(constants.ExitUnsafeRefused,
-			"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s", account, enroll).
-			withReason(constants.ReloginReasonOwnershipMismatch).withClaudeRelogin(account)
+		return claudeLoginOfAnotherAccount(account)
 	}
 	return nil
+}
+
+func claudeLoginOfAnotherAccount(account string) error {
+	return errf(constants.ExitUnsafeRefused,
+		"the managed Claude login selected for claude/%s signs in as another account; to enroll its own, run: %s", account, claudeReloginCommand(account)).
+		withReason(constants.ReloginReasonOwnershipMismatch).withClaudeRelogin(account)
 }
 
 func claudeManagedLoginRequired(account string) error {

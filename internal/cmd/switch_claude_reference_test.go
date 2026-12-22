@@ -151,6 +151,77 @@ func TestUseClaudeRefusesWithoutAManagedLogin(t *testing.T) {
 	}
 }
 
+// A switch reads who owns the credential the target's managed login holds, once and
+// under its lease (docs/CLI.md § kae use Semantics). Another account's stops it before
+// the backup, and what cannot be read is one warning. After a /login as side wrote
+// main's login, the record in ~/.claude.json is the only trace kae ls can report, so a
+// switch back to main that could not confirm the owner leaves it.
+func TestUseClaudeChecksWhoOwnsTheSelectedLogin(t *testing.T) {
+	const unconfirmed = "could not confirm that the managed login of claude/main"
+	for _, tc := range []struct {
+		name    string
+		user    string // of the credential in main's login; "" for no item
+		readErr error
+		dryRun  bool
+		reads   int
+		refused bool
+		warned  bool
+		// traced is whether ~/.claude.json still names side afterwards.
+		traced bool
+	}{
+		{name: "the account's own", user: "main-uuid", reads: 1},
+		{name: "another account's", user: "side-uuid", reads: 1, refused: true, traced: true},
+		{name: "a read past its limit", user: "side-uuid", readErr: context.DeadlineExceeded, reads: 1, warned: true, traced: true},
+		{name: "no item", reads: 1, warned: true, traced: true},
+		{name: "--dry-run reads nothing", user: "side-uuid", dryRun: true, traced: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				app, ctx := newRunClaudeFixture(t, env, "main", "side").app, context.Background()
+				stubManagedKeychain(t, true)
+				code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "main") })
+				mustExit(t, constants.ExitOK, code, out)
+				signInRealHome(t, app, fixtureClaudeOAuth("side"))
+				var item []byte
+				if tc.user != "" {
+					item = []byte(attributedClaudeCredential(refreshedToken, tc.user, app.Now().Add(time.Hour)))
+				}
+				reads := withKeychainDriver(app, item, tc.readErr)
+				before, backups := claudeSettingsRef(t, app), backupCount(t, app)
+
+				code, out, stderr := captureBoth(t, func() int {
+					return runSwitch(ctx, app, commonOpts{Format: formatJSON, DryRun: tc.dryRun}, constants.ToolClaude, "main")
+				})
+				if tc.refused {
+					mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+					if got := jsonReason(t, out); got != constants.ReloginReasonOwnershipMismatch || !strings.Contains(out, claudeReloginCommand("main")) {
+						t.Errorf("the refusal must carry %s and the relogin: %s", constants.ReloginReasonOwnershipMismatch, out)
+					}
+					if got := backupCount(t, app); got != backups {
+						t.Errorf("a refused switch took a backup: %d backups, was %d", got, backups)
+					}
+				} else {
+					mustExit(t, constants.ExitOK, code, out+stderr)
+				}
+				wantClaudeSettingsRef(t, app, before, "a switch to the current account")
+				if len(*reads) != tc.reads {
+					t.Errorf("read the login %d times, want %d", len(*reads), tc.reads)
+				}
+				want := 0
+				if tc.warned {
+					want = 1
+				}
+				if got := strings.Count(stderr, unconfirmed); got != want {
+					t.Errorf("warned %d times, want %d: %s", got, want, stderr)
+				}
+				if traced := app.claudeLoginMismatchReport() != nil; traced != tc.traced {
+					t.Errorf("kae ls reports the /login as side: %v, want %v", traced, tc.traced)
+				}
+			})
+		})
+	}
+}
+
 // A restore that puts back a recorded managed login points the reference at the
 // generation the account selects now: a relogin since the backup moved the selection,
 // often because the recorded generation expired. An account with no selection left
@@ -172,6 +243,15 @@ func TestRollbackPointsTheReferenceAtTheSelectedGeneration(t *testing.T) {
 			name: "a later selection",
 			reselect: func(t *testing.T, app *App) string {
 				return seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+			},
+		},
+		// A restore is never stopped by whose login the generation holds.
+		{
+			name: "a login of another account",
+			reselect: func(t *testing.T, app *App) string {
+				dir := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), managedSourceFirst)
+				writeFile(t, filepath.Join(dir, ".credentials.json"), attributedClaudeCredential(refreshedToken, "side-uuid", app.Now().Add(time.Hour)))
+				return dir
 			},
 		},
 		{

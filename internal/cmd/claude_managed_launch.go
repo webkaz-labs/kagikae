@@ -424,6 +424,9 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	if err := app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary); err != nil {
 		return finish(opts, err)
 	}
+	if _, err := app.confirmClaudeLoginOwner(ctx, target.Account, home); err != nil {
+		return finish(opts, err)
+	}
 
 	env := []string{
 		isolationEnvVar(constants.ToolClaude) + "=" + home,

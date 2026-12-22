@@ -61,7 +61,8 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 // adoptClaudeReferences takes each reference plan's shared native lease, which a
 // selection change holds exclusively, and resolves and checks the generation
 // again under it, so the re-render of a selection change cannot run between this
-// check and the write. The returned release ends the leases.
+// check and the write. It then checks whose credential the generation holds
+// (confirmClaudeLoginOwner). The returned release ends the leases.
 func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (func(), error) {
 	var releases []func()
 	release := func() {
@@ -80,6 +81,14 @@ func (app *App) adoptClaudeReferences(ctx context.Context, plans []toolPlan) (fu
 		}
 		releases = append(releases, done)
 		plans[i].Reference = entry.dir
+		// Here and not in claudeManagedAdoption, which restores use too: a restore
+		// goes back to the recorded login whoever it belongs to.
+		confirmed, err := app.confirmClaudeLoginOwner(ctx, plan.Account, entry.dir)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		plans[i].KeepIdentity = !confirmed && app.onlyTraceOfAnotherClaudeLogin(plan.Account)
 	}
 	return release, nil
 }
@@ -99,11 +108,13 @@ func (app *App) globalLoginUnread(plan toolPlan) bool {
 	return err != nil || ref.Value != ""
 }
 
-// applyPlan writes plan's artifacts and, for a reference plan, then points the user
-// settings at its generation.
+// applyPlan writes plan's artifacts, unless it keeps the live identity, and, for a
+// reference plan, then points the user settings at its generation.
 func (app *App) applyPlan(ctx context.Context, be secret.Backend, plan toolPlan) error {
-	if err := app.applySnapshot(ctx, be, plan); err != nil {
-		return err
+	if !plan.KeepIdentity {
+		if err := app.applySnapshot(ctx, be, plan); err != nil {
+			return err
+		}
 	}
 	if plan.Reference == "" {
 		return nil

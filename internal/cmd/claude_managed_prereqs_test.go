@@ -808,6 +808,7 @@ func TestReloginPointsAbsentUserSettingsAtTheManagedLogin(t *testing.T) {
 			if backupID != "" || backupCount(t, app) != backups {
 				t.Fatalf("a re-login that must leave the settings alone switched: %q", backupID)
 			}
+			stderr = withoutUnconfirmedOwner(stderr, "main")
 			if tc.warning == "" && stderr != "" {
 				t.Fatalf("unexpected warning %q", stderr)
 			}

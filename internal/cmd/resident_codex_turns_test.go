@@ -339,6 +339,7 @@ func TestUseCodexTurnObservationRefusesWithoutMutation(t *testing.T) {
 			var result errorReport
 			if json.Unmarshal([]byte(stdout), &result) != nil || result.Reason != test.reason ||
 				result.ErrorCode != "unsafe_refused" || code != constants.ExitUnsafeRefused ||
+				!strings.Contains(result.Message, "run the same command with --no-restart") ||
 				strings.Contains(stdout+stderr, "CONTENT-CANARY") || strings.Contains(stdout+stderr, "fixture-thread") || result.OK {
 				t.Fatalf("unexpected result (exit %d) %s %s", code, stdout, stderr)
 			}

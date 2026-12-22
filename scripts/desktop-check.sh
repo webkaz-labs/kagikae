@@ -39,7 +39,11 @@ cd "$repo/desktop"
 "$go" vet ./...
 # The tests are admitted on macOS only, as in .github/workflows/platforms.yml.
 if [ "$(uname -s)" = Darwin ]; then
-  "$go" test ./...
+  # The tests read the CLI's report schema from outside their module, where Go's
+  # test cache does not look. Its checksum in an unused linker variable changes
+  # the test binaries, so a changed schema runs them again.
+  schema=$(cksum <"$repo/internal/reportschema/kae-1.json")
+  "$go" test -ldflags="-X 'main.kaeReportSchema=$schema'" ./...
 else
   printf 'desktop check: tests run on macOS only\n'
 fi

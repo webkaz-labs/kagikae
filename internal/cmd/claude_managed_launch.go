@@ -467,7 +467,7 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 		if err := app.verifyClaudeNativeOwner(ctx, account, home); err != nil {
 			return err
 		}
-		if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+		if _, err := app.prepareClaudeSharedSettings(ctx, home, "", prepareClaudeLinks); err != nil {
 			return err
 		}
 		if err := validateClaudeAuthSettings(ctx, home, app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
@@ -490,7 +490,7 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 		}
 	}
 
-	result, err := app.prepareClaudeSharedSettings(home, "", checkClaudeLinks)
+	result, err := app.prepareClaudeSharedSettings(ctx, home, "", checkClaudeLinks)
 	if err != nil {
 		return err
 	}

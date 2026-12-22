@@ -14,7 +14,6 @@ import (
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
-	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
 
@@ -258,7 +257,7 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	}
 	if len(uncopied) > 0 {
 		warnf("kae could not carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them",
-			claudeSharedRunAccount(app.Paths, shared), l10n.List(claudeRunSettingKinds(uncopied)))
+			claudeSharedRunAccount(app.Paths, shared), claudeRunSettingKinds(uncopied, 0))
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -462,7 +463,7 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 			},
 		},
 		{
-			name: "MCP server removed", exit: constants.ExitLockBusy, stderr: "mcp_server",
+			name: "MCP server removed", exit: constants.ExitLockBusy, stderr: "settings removed or turned off in your ordinary Claude (MCP servers)",
 			change: func(*App, string) map[string]any {
 				return map[string]any{"mcpServers": map[string]any{}, "theme": "light"}
 			},
@@ -471,16 +472,16 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 			},
 		},
 		{
-			name: "MCP server disabled", exit: constants.ExitLockBusy, stderr: "mcp_server",
+			name: "MCP server disabled", exit: constants.ExitLockBusy, stderr: "settings removed or turned off in your ordinary Claude (MCP servers)",
 			change: func(_ *App, workspace string) map[string]any {
 				return map[string]any{"projects": trusted(workspace, map[string]any{"disabledMcpServers": []string{"mcp-one"}})}
 			},
 			fields: func(string) map[string]string { return map[string]string{"/mcpServers/mcp-one/command": `"one"`} },
 		},
 		{
-			name: "save lock held", lockHeld: true, stderr: "changed settings (mcp_server, theme)",
+			name: "save lock held", lockHeld: true, stderr: "(theme, MCP servers (2), notice acknowledgements) to claude/side: Claude's save lock stayed held",
 			change: func(*App, string) map[string]any {
-				return map[string]any{"theme": "light", "mcpServers": map[string]any{"mcp-one": server("one"), "mcp-two": server("two")}}
+				return map[string]any{"theme": "light", "tipDismissedV3": true, "mcpServers": map[string]any{"mcp-one": server("uno"), "mcp-two": server("two")}}
 			},
 			fields: func(string) map[string]string {
 				return map[string]string{"/theme": `"dark"`, "/mcpServers/mcp-two": ""}
@@ -502,7 +503,7 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 			},
 		},
 		{
-			name: "shared item withdrawn", exit: constants.ExitLockBusy, stderr: "CLAUDE.md",
+			name: "shared item withdrawn", exit: constants.ExitLockBusy, stderr: "links to Claude's shared items (CLAUDE.md)",
 			change: func(app *App, _ string) map[string]any {
 				if err := os.Remove(filepath.Join(app.Env.Home, ".claude", "CLAUDE.md")); err != nil {
 					t.Fatal(err)
@@ -513,16 +514,8 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shortClaudeConfigLockWait(t)
-			app := testApp(t, nil)
-			ctx := t.Context()
-			opts := commonOpts{Format: formatText}
-			seedClaude(t, app, sideToken, "side")
-			writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(sideToken, app.Now().Add(12*time.Hour)))
-			mustExit(t, constants.ExitOK, runCapture(ctx, app, opts, "claude", "side"), "")
-			seedClaude(t, app, mainToken, "main")
-			if err := os.Remove(filepath.Join(app.Env.Home, ".claude", "settings.json")); err != nil {
-				t.Fatal(err)
-			}
+			ctx, opts := t.Context(), commonOpts{Format: formatText}
+			app := claudeSharedConfigRunApp(t)
 			chdirTo(t, t.TempDir())
 			workspace := claudeRunWorkspaces(ctx)[0]
 			writeFile(t, filepath.Join(app.Env.Home, ".claude", "CLAUDE.md"), "shared")
@@ -553,7 +546,7 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 					return runRun(ctx, app, second, runModeDefault, "claude", "side", nil)
 				})
 				mustExit(t, tc.exit, code, out+stderr)
-				if !strings.Contains(stderr, tc.stderr) || tc.exit == constants.ExitOK && (tc.stderr == "") != (stderr == "") {
+				if !strings.Contains(stderr, tc.stderr) || strings.Count(stderr, "warning") > 1 || tc.exit == constants.ExitOK && (tc.stderr == "") != (stderr == "") {
 					t.Errorf("stderr = %q, want it to name %q", stderr, tc.stderr)
 				}
 				for _, secret := range []string{"mcp-one", "mcp-two", workspace} {
@@ -590,6 +583,104 @@ func TestClaudeSharedConfigLaunchUpdatesSettingsBesideARunningClaude(t *testing.
 	}
 }
 
+// claudeSharedConfigRunApp is an App whose saved claude/side can run in the shared-config
+// mode, with no user settings.
+func claudeSharedConfigRunApp(t *testing.T) *App {
+	t.Helper()
+	app := testApp(t, nil)
+	seedClaude(t, app, sideToken, "side")
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(sideToken, app.Now().Add(12*time.Hour)))
+	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, "claude", "side"), "")
+	seedClaude(t, app, mainToken, "main")
+	if err := os.Remove(filepath.Join(app.Env.Home, ".claude", "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+// An MCP server one workspace turns off stays out of the configuration a running Claude
+// uses there, whichever workspace the later launches start from, and stops none of them.
+func TestClaudeSharedConfigLaunchLeavesOutAServerAnotherWorkspaceTurnsOff(t *testing.T) {
+	app := claudeSharedConfigRunApp(t)
+	first, other := t.TempDir(), t.TempDir()
+	chdirTo(t, first)
+	setRealClaudeConfig(t, app, map[string]any{
+		"theme": "dark", "mcpServers": map[string]any{"mcp-one": map[string]any{"command": "one"}},
+		"projects": map[string]any{claudeRunWorkspaces(t.Context())[0]: map[string]any{"disabledMcpServers": []string{"mcp-one"}}},
+	})
+	private := filepath.Join(app.Paths.ClaudeSharedRunDir("side"), claudeRunConfigName)
+	launch := func(workspace, warning string) {
+		t.Helper()
+		chdirTo(t, workspace)
+		code, out, stderr := captureBoth(t, func() int {
+			return runRun(t.Context(), app, commonOpts{Format: formatText}, runModeDefault, "claude", "side", nil)
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if (warning == "") != (stderr == "") || !strings.Contains(stderr, warning) || strings.Contains(stderr, "mcp-one") || strings.Contains(stderr, first) {
+			t.Errorf("stderr = %q, want %q", stderr, warning)
+		}
+		assertClaudeRunFields(t, readFile(t, private), map[string]string{"/theme": `"dark"`, "/mcpServers/mcp-one": ""})
+	}
+	starts := 0
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		if starts++; starts == 1 {
+			launch(other, "turns off in another workspace (MCP servers) to claude/side")
+			launch(first, "")
+		}
+		return constants.ExitOK, nil
+	})
+	launch(first, "")
+	if starts != 3 {
+		t.Errorf("started %d children, want 3", starts)
+	}
+}
+
+// A failed write names the system's reason and no path.
+func TestClaudeSharedConfigLaunchNamesWhyItCouldNotWrite(t *testing.T) {
+	app := testApp(t, nil)
+	writeFile(t, filepath.Join(app.Env.Home, claudeRunConfigName), `{"theme":"dark","tipDismissedV3":true}`)
+	home := filepath.Join(t.TempDir(), "missing")
+	_, stderr := captureStderr(t, func() int {
+		if err := app.carryClaudeRunSettings(t.Context(), "side", home); err != nil {
+			t.Error(err)
+		}
+		return constants.ExitOK
+	})
+	const want = "(theme, notice acknowledgements) to claude/side: no such file or directory; "
+	if !strings.Contains(stderr, want) || strings.Count(stderr, "warning") != 1 || strings.Contains(stderr, home) {
+		t.Errorf("stderr = %q, want one warning with %q", stderr, want)
+	}
+}
+
+// addClaudeSharedLink leaves an entry that another launch made first, and a canceled
+// launch stops waiting for the user settings' writers.
+func TestAddClaudeSharedLinkKeepsAnExistingEntry(t *testing.T) {
+	app := testApp(t, nil)
+	source, home := t.TempDir(), t.TempDir()
+	for _, name := range []string{"rules", claudeUserSettingsName} {
+		entry := filepath.Join(home, name)
+		if err := os.Symlink("/fixture/"+name, entry); err != nil {
+			t.Fatal(err)
+		}
+		if err := app.addClaudeSharedLink(t.Context(), filepath.Join(source, name), entry); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if target, err := os.Readlink(entry); err != nil || target != "/fixture/"+name {
+			t.Errorf("%s = %q, %v; want the entry that was there", name, target, err)
+		}
+	}
+	held, err := lock.Acquire(app.Paths.LocksDir(), lockNameClaudeUserSettings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := app.addClaudeSharedLink(ctx, source, filepath.Join(t.TempDir(), claudeUserSettingsName)); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled wait = %v", err)
+	}
+}
+
 // Launches that start together beside a running Claude all go on, and leave the values
 // and the inheritance records a single launch would.
 func TestClaudeSharedConfigLaunchesUpdateSettingsTogether(t *testing.T) {
@@ -598,7 +689,7 @@ func TestClaudeSharedConfigLaunchesUpdateSettingsTogether(t *testing.T) {
 	home := app.Paths.ClaudeSharedRunDir("side")
 	writeFile(t, filepath.Join(app.Env.Home, ".claude", "CLAUDE.md"), "shared")
 	writeFile(t, source, `{"theme":"dark"}`)
-	if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+	if _, err := app.prepareClaudeSharedSettings(t.Context(), home, "", prepareClaudeLinks); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.inheritClaudeRunSettings(t.Context(), home); err != nil {
@@ -611,7 +702,7 @@ func TestClaudeSharedConfigLaunchesUpdateSettingsTogether(t *testing.T) {
 	errs := make(chan error, 8)
 	for range cap(errs) {
 		go func() {
-			_, err := app.prepareClaudeSharedSettings(home, "", checkClaudeLinks)
+			_, err := app.prepareClaudeSharedSettings(t.Context(), home, "", checkClaudeLinks)
 			if err == nil {
 				err = app.carryClaudeRunSettings(context.Background(), "side", home)
 			}

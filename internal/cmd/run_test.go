@@ -691,7 +691,7 @@ func TestRelinkClaudeSharedConfigKeepsLocalEdits(t *testing.T) {
 	writeFile(t, private, "{}")
 	unavailable := filepath.Join(home, "CLAUDE.md")
 	writeFile(t, unavailable, "local instructions")
-	prepared, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks)
+	prepared, err := app.prepareClaudeSharedSettings(t.Context(), home, "", prepareClaudeLinks)
 	if err != nil || len(prepared.Items) != 1 || prepared.Items[0] != "settings.json" || readFile(t, local) != `{"theme":"light"}` {
 		t.Fatalf("normal startup changed a local override: %v, %v", prepared.Items, err)
 	}

@@ -175,7 +175,7 @@ func TestClaudeSharedConfigLaunchCarriesAcknowledgements(t *testing.T) {
 		setRealClaudeConfig(t, app, map[string]any{"hasSeenTasksHint": true})
 		code, out, stderr = run()
 		mustExit(t, constants.ExitOK, code, out)
-		if !strings.Contains(stderr, "(1 left for a later launch)") {
+		if !strings.Contains(stderr, "(notice acknowledgements) to claude/side: Claude's save lock stayed held") {
 			t.Fatalf("stderr = %q, want the warning", stderr)
 		}
 		assertClaudeRunFields(t, readFile(t, private), map[string]string{"/hasSeenTasksHint": ""})

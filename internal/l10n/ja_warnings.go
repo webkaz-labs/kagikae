@@ -495,8 +495,18 @@ var jaWarnings = map[string]string{
 	"kae could not carry some of claude/%s's own Claude settings into the new login's store (%s); the previous store keeps them": "claude/%s だけの Claude の設定の一部（%s）を、新しいログインの保存先に引き継げませんでした。前の保存先には残っています",
 
 	// What a Claude shared-config launch beside a running Claude could not add (internal/cmd/run_claude_inheritance.go).
-	"kae could not add the real home's changed Claude settings (%s) to claude/%s; Claude starts without them":                                                                                                                                              "実ホームで変わった Claude の設定（%s）を claude/%s に追加できませんでした。Claude は反映しないまま起動します",
-	"Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae left the real home's changed settings (%s) for a later launch; Claude starts without them":                                        "claude/%s の設定の保存のロックが外れなかった（保存中か、残ったロック）ため、実ホームで変わった設定（%s）は後の起動に回します。Claude は反映しないまま起動します",
-	"kae could not add the real home's Claude notice acknowledgements to claude/%s; Claude may show those notices, and kae doctor names them":                                                                                                              "実ホームの Claude の案内への同意を claude/%s に追加できませんでした。Claude がその案内を出すことがあります。kae doctor が名前を示します",
-	"Claude's save lock of the configuration of claude/%s stayed held (a save in progress or a lock left behind), so kae added no notice acknowledgement this time (%d left for a later launch); Claude may show those notices, and kae doctor names them": "claude/%s の設定の保存のロックが外れなかった（保存中か、残ったロック）ため、今回は案内への同意を追加しませんでした（%d 件は後の起動に回します）。Claude がその案内を出すことがあります。kae doctor が名前を示します",
+	"kae could not add what changed in the real home's Claude configuration (%s) to claude/%s: %s; Claude starts without it, and the next kae run claude %s tries again": "実ホームの Claude の設定で変わったもの（%s）を claude/%s に追加できませんでした: %s。Claude は反映しないまま起動します。次の kae run claude %s でもう一度追加します。",
+	"Claude's save lock stayed held, by a save in progress or a lock left behind":                                                                                        "Claude の保存のロックが外れません（保存中か、残ったロック）",
+	"the write failed": "書き込みに失敗しました",
+	"kae did not add settings the real home turns off in another workspace (%s) to claude/%s; to add them, close this account's other Claude conversations, then start Claude again": "実ホームの別の作業先で無効にしている設定（%s）は claude/%s に追加しませんでした。追加するには、このアカウントのほかの Claude の会話を閉じてから、もう一度起動してください。",
+	"theme":                                 "テーマ",
+	"onboarding":                            "初期設定",
+	"onboarding version":                    "初期設定の版",
+	"MCP servers":                           "MCP サーバー",
+	"MCP servers turned off in a workspace": "作業先で無効にした MCP サーバー",
+	"workspace trust":                       "作業先の信頼",
+	"account-move approvals":                "アカウント移動の許可",
+	"notice acknowledgements":               "案内への同意",
+	"%s (%d)":                               "%s %d 件",
+	"%s, %s":                                "%s、%s",
 }

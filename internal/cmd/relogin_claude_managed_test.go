@@ -1199,18 +1199,18 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 		{
 			name: "MCP servers in an unknown form", source: `{` + shared + `}`, old: `{"theme":"light","mcpServers":["private-mcp"]}`,
 			records: record(server, `{"command":"shared"}`),
-			want:    map[string]string{"/theme": `"light"`, server: ""}, deleted: []string{server}, warns: "(mcp_server)",
+			want:    map[string]string{"/theme": `"light"`, server: ""}, deleted: []string{server}, warns: "(MCP servers)",
 		},
 		{
 			name: "no place for workspace settings", source: `{}`, signed: `{"projects":{"/work":[]}}`,
 			old:   `{"theme":"light","projects":{"/work":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]}}}`,
 			want:  map[string]string{"/theme": `"light"`},
-			warns: "(workspace_disabled_mcp_servers, workspace_trust)",
+			warns: "(MCP servers turned off in a workspace, workspace trust)",
 		},
 		{
 			name: "changed inherited approval", source: `{"approvedAccountMoves":{"` + strings.TrimPrefix(move, "/approvedAccountMoves/") + `":true}}`,
 			old: `{"approvedAccountMoves":{"` + strings.TrimPrefix(move, "/approvedAccountMoves/") + `":false}}`, records: record(move, "true"),
-			want: map[string]string{move: ""}, deleted: []string{move}, warns: "(account_move_approval)",
+			want: map[string]string{move: ""}, deleted: []string{move}, warns: "(account-move approvals)",
 		},
 		{name: "unreadable outgoing config", source: `{}`, old: `{"theme":`, stops: true},
 	} {

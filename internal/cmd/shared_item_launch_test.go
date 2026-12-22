@@ -18,7 +18,7 @@ func TestClaudeSharedLaunchDoesNotLinkAPrivateSource(t *testing.T) {
 	private := filepath.Join(app.Paths.DataDir, "elsewhere", "projects")
 	mkdirs(t, private)
 	mustSymlink(t, private, filepath.Join(app.Env.Home, ".claude", "projects"))
-	if _, err := app.prepareClaudeSharedSettings(home, "", prepareClaudeLinks); err != nil {
+	if _, err := app.prepareClaudeSharedSettings(t.Context(), home, "", prepareClaudeLinks); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(filepath.Join(home, "projects")); !os.IsNotExist(err) {

@@ -64,13 +64,14 @@ type claudeRunUpdate struct {
 
 // planClaudeRunUpdate reads the shared source, home's private configuration and its
 // inheritance records, and refuses with lock_busy an update that takes a value back:
-// a running Claude may still act on it.
-func (app *App) planClaudeRunUpdate(ctx context.Context, home string) (claudeRunUpdate, error) {
+// a running Claude may still act on it. It runs under Claude's save lock, so it only
+// reads files.
+func (app *App) planClaudeRunUpdate(ctx context.Context, home string, workspaces []string) (claudeRunUpdate, error) {
 	source, local, journal, err := app.readClaudeRunInheritanceInputs(ctx, home)
 	if err != nil {
 		return claudeRunUpdate{}, err
 	}
-	desired := claudeRunSettings(source, claudeRunWorkspaces(ctx), journal)
+	desired := claudeRunSettings(source, workspaces, journal)
 	update := claudeRunUpdate{local: local, journal: journal}
 	if update.updated, update.pending, update.final, err = mergeClaudeRunSettings(local, desired, journal); err != nil {
 		return claudeRunUpdate{}, errClaudeRunInheritance()
@@ -99,7 +100,8 @@ func (app *App) planClaudeRunUpdate(ctx context.Context, home string) (claudeRun
 // neither that Claude's save nor another launch's is lost. An error stops the launch;
 // what could not be written is a warning, and the launch goes on.
 func (app *App) carryClaudeRunSettings(ctx context.Context, account, home string) error {
-	update, err := app.planClaudeRunUpdate(ctx, home)
+	workspaces := claudeRunWorkspaces(ctx) // runs git, so before the lock
+	update, err := app.planClaudeRunUpdate(ctx, home, workspaces)
 	if err != nil || bytes.Equal(update.updated, update.local) {
 		return err
 	}
@@ -115,7 +117,7 @@ func (app *App) carryClaudeRunSettings(ctx context.Context, account, home string
 	}
 	defer release()
 	claudeConfigLockHeld(target)
-	if update, err = app.planClaudeRunUpdate(ctx, home); err != nil || bytes.Equal(update.updated, update.local) {
+	if update, err = app.planClaudeRunUpdate(ctx, home, workspaces); err != nil || bytes.Equal(update.updated, update.local) {
 		return err
 	}
 	if err := saveClaudeRunSettings(home, update.local, update.updated, update.journal, update.pending, update.final); err != nil {

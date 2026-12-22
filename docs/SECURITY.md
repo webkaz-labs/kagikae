@@ -1439,7 +1439,11 @@ after each observation and verifies the kernel peer PID and process generation
 on the same connection before sending any WebSocket or RPC bytes.
 
 Each observation uses the same fixed metadata-only RPC sequence and resource
-limits as § Existing Codex session observation, with no parent projection.
+limits as § Existing Codex session observation, with no parent projection. For
+a thread whose status is `systemError`, which an error event during a running
+turn also produces, it adds one metadata-only turn listing (`itemsView`
+`notLoaded`, newest first); the thread counts as stopped only when its newest
+turn completed, was interrupted or failed.
 Only the activity and client-name verdicts leave the observer. Kae warns if
 its observer sets the daemon's client name. No thread identifiers, response
 payloads or daemon status output are logged or persisted. New observations are

@@ -142,6 +142,70 @@ func TestSessionsEmptyUnavailableUnsupportedAndPartial(t *testing.T) {
 	}
 }
 
+func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
+	statuses := map[string]string{
+		"idle":        `{"type":"idle"}`,
+		"systemError": `{"type":"systemError"}`,
+		"notLoaded":   `{"type":"notLoaded"}`,
+		"active":      `{"type":"active","activeFlags":[]}`,
+		"unknown":     `{"type":"future"}`,
+	}
+	// A system error also marks a turn that is still running, so it counts as
+	// stopped only when the newest turn is reported as finished.
+	const (
+		done    = `{"data":[{"status":"completed"},{"status":"inProgress"}]}`
+		running = `{"data":[{"status":"inProgress"},{"status":"completed"}]}`
+		empty   = `{"data":[]}`
+	)
+	for _, tc := range []struct {
+		name                   string
+		threads                []string
+		turns                  string // reply to thread/turns/list for systemError threads; "!" is an error
+		wantActive, wantVerify bool
+	}{
+		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true},
+		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true},
+		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false},
+		{"system error with no turns", []string{"systemError"}, empty, false, false},
+		{"system error with unreadable turns", []string{"systemError"}, "!", false, false},
+		{"active among stopped", []string{"idle", "systemError", "active"}, done, true, true},
+		{"unknown among stopped", []string{"idle", "systemError", "unknown"}, done, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := append([]string{}, sessionInitialRequests...)
+			ids := make([]string, len(tc.threads))
+			replies := []string{`{"id":1,"result":{}}`, "", ""}
+			id := 3
+			for i, kind := range tc.threads {
+				ids[i] = fmt.Sprintf("thread-%d", i)
+				want = append(want, readRequest(id, ids[i]))
+				replies = append(replies, fmt.Sprintf(`{"id":%d,"result":{"thread":{"id":%q,"status":%s}}}`, id, ids[i], statuses[kind]))
+				id++
+				if kind != "systemError" {
+					continue
+				}
+				want = append(want, turnsRequest(id, ids[i]))
+				if tc.turns == "!" {
+					replies = append(replies, fmt.Sprintf(`{"id":%d,"error":{"code":-32601,"message":"x"}}`, id))
+				} else {
+					replies = append(replies, fmt.Sprintf(`{"id":%d,"result":%s}`, id, tc.turns))
+				}
+				id++
+			}
+			list, _ := json.Marshal(ids)
+			replies[2] = `{"id":2,"result":{"data":` + string(list) + `}}`
+			var active, verified bool
+			sessionPeerWith(t, want, replies, func(dial wsrpc.Dialer, socket string) SessionObservation {
+				active, verified, _ = ObserveRunningTurns(context.Background(), dial, socket, "test")
+				return SessionObservation{}
+			})
+			if active != tc.wantActive || verified != tc.wantVerify {
+				t.Fatalf("active=%v verified=%v, want %v %v", active, verified, tc.wantActive, tc.wantVerify)
+			}
+		})
+	}
+}
+
 func TestSessionsMetadataValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name, metadata, status string

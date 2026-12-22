@@ -3056,6 +3056,17 @@ in the same run (the profiles are named in the output); `kae account rm` never
 refuses on a profile reference. Unknown account exits `7` (`not_found`).
 `--dry-run` prints the plan (including the profile edits) and writes nothing.
 
+An account that has no record but still has secret items under its exact name, which
+`kae doctor` reports as `secret_orphan`, is removed the same way, with the same locks
+and refusals: those items are deleted and named, by key and never by value, in the
+output and as `orphan_keys` in the JSON report, and `secrets_removed` counts them.
+kae deletes only keys of the account namespace that the secret backend listed for that
+tool and name, and lists them again under the locks. The snapshot directory has to be
+confirmed gone: one that is there without an `account.toml`, or that kae cannot check,
+refuses with exit `10` and removes nothing. So does an account that was registered
+before the locks were taken. A backend that fails to list exits `9`. A backend that
+cannot list, the macOS keychain, leaves such an account unknown (exit `7`).
+
 Removal refuses with exit `10` when global isolated mode selects the account,
 or when the generated global fragment is unreadable or differs from
 `state.json synced`. This applies to `--dry-run` and is not bypassed by
@@ -8322,8 +8333,10 @@ Credential-health checks (warn-level):
   `readdir`, Linux `libsecret`); the darwin keychain cannot list by service, so
   the check is silently skipped there (documented gap; docs/SECURITY.md).
 - `account_unreadable`: the account a stored secret item belongs to has an
-  `account.toml` that kae cannot read, so the item is not called an orphan. Warn;
-  names the file and the cause, to correct by hand, and never `kae account rm`.
+  `account.toml` that kae cannot read, or a snapshot directory that is there
+  without one or cannot be checked, so the item is not called an orphan. Warn;
+  names the path and the cause, to correct by hand; `kae account rm` only as the
+  step after deleting a directory that has no `account.toml`.
   Reported where `secret_orphan` is.
 - `secret_missing`: the mirror of `secret_orphan` — a snapshot declares a stored
   payload (an artifact recorded `present`) that the secret backend does not have,

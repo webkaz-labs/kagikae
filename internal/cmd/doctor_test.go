@@ -121,6 +121,33 @@ func TestDoctorReportsSecretOrphan(t *testing.T) {
 		t.Fatalf("orphan message should name the account and kae account rm: %q", msg)
 	}
 
+	// The command it names removes the item, and the finding with it.
+	code, out, stderr := captureBoth(t, func() int {
+		return cmdAccountRm(ctx, []string{"claude", "ghost"}, func(string) *App { return app })
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !strings.Contains(out, "claude/ghost/claude_ai_oauth") || strings.Contains(out, "orphaned") {
+		t.Fatalf("the removal must name the key and not its value: %q", out)
+	}
+	if msg, ok := findCheck(buildDoctor(ctx, app, "claude", doctorOptIns{}), constants.CheckSecretOrphan); ok {
+		t.Fatalf("the orphan is still reported after its removal: %q", msg)
+	}
+
+	// A directory that is there without a record is not a removed account: the finding
+	// names it, since kae account rm keeps the items until it is gone.
+	if err := be.Set(ctx, "claude/ghost/claude_ai_oauth", []byte("orphaned")); err != nil {
+		t.Fatal(err)
+	}
+	dir := app.Paths.AccountDir("claude", "ghost")
+	writeFile(t, filepath.Join(dir, "note"), "x")
+	report = buildDoctor(ctx, app, "claude", doctorOptIns{})
+	if msg, ok := findCheck(report, constants.CheckSecretOrphan); ok {
+		t.Fatalf("a directory without a record must not make an orphan: %q", msg)
+	}
+	if msg, _ := findCheck(report, constants.CheckAccountUnreadable); !strings.Contains(msg, app.displayPath(dir)) {
+		t.Fatalf("the finding must name the directory: %q", msg)
+	}
+
 	// A record that cannot be read is to correct, not to remove.
 	record := filepath.Join(app.Paths.AccountDir("claude", "ghost"), "account.toml")
 	writeFile(t, record, "x\n")

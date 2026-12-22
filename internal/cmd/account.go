@@ -56,6 +56,8 @@ type accountRmReport struct {
 	SecretsRemoved  int                       `json:"secrets_removed"`
 	ProfilesUpdated reportschema.List[string] `json:"profiles_updated"`
 	ActiveCleared   bool                      `json:"active_cleared"`
+	// OrphanKeys names the secret items removed for an account that has no record.
+	OrphanKeys []string `json:"orphan_keys,omitempty"`
 }
 
 func cmdAccountRm(ctx context.Context, args []string, newApp func(string) *App) int {
@@ -94,8 +96,17 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	if err != nil {
 		return nil, err
 	}
-	if !found {
-		return nil, errAccountNotRegistered(tool, accountName)
+	// Without a record, only the leftover secret items of that name can be removed.
+	orphan := !found
+	var orphanKeys []string
+	if orphan {
+		be, err := app.secretBackend()
+		if err != nil {
+			return nil, errAccountNotRegistered(tool, accountName)
+		}
+		if orphanKeys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
+			return nil, err
+		}
 	}
 	if err := validateAccountSecretRefs(acc, tool, accountName); err != nil {
 		return nil, err
@@ -111,8 +122,8 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	report := &accountRmReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, DryRun: opts.DryRun,
 		Tool: tool, Account: accountName,
-		SecretsRemoved: len(acc.ArtifactNames()), ProfilesUpdated: profiles,
-		ActiveCleared: active,
+		SecretsRemoved: len(acc.ArtifactNames()) + len(orphanKeys), ProfilesUpdated: profiles,
+		ActiveCleared: active, OrphanKeys: orphanKeys,
 	}
 	if err := app.codexAppAccountPreflight(ctx, tool, accountName); err != nil {
 		return nil, err
@@ -165,7 +176,12 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	if err != nil {
 		return nil, err
 	}
-	if !found {
+	switch {
+	case orphan && found:
+		return nil, errf(constants.ExitUnsafeRefused,
+			"%s/%s was registered while kae was about to remove its leftover secret items, so nothing was removed; %s",
+			tool, accountName, listAccountsRemedy())
+	case !orphan && !found:
 		return nil, errAccountNotRegistered(tool, accountName)
 	}
 	acc = lockedAcc
@@ -210,6 +226,12 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		if err != nil {
 			return err
 		}
+		if orphan {
+			if orphanKeys, err = app.orphanSecretKeys(ctx, be, tool, accountName); err != nil {
+				return err
+			}
+			report.OrphanKeys, report.SecretsRemoved = orphanKeys, len(orphanKeys)
+		}
 		if len(profiles) > 0 {
 			if err := app.editConfig(func(e *config.Editor) {
 				for _, name := range profiles {
@@ -239,6 +261,16 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 		return nil, err
 	}
 
+	if orphan {
+		for _, key := range orphanKeys {
+			if err := be.Delete(ctx, key); err != nil {
+				return nil, l10n.Errorf("delete secret %s: %w", key, err)
+			}
+		}
+		app.warnPinnedAccountGone(tool, accountName, "")
+		return report, nil
+	}
+
 	// Logical removal above precedes physical cleanup (snapshot secrets, dir).
 	// Secret refs go before the dir so a partial backend failure leaves the
 	// metadata needed to retry; missing ref deletion is idempotent.
@@ -260,6 +292,68 @@ func buildAccountRm(ctx context.Context, app *App, opts commonOpts, tool, accoun
 	}
 	app.warnPinnedAccountGone(tool, accountName, "")
 	return report, nil
+}
+
+// orphanSecretKeys lists the account keys be stores for tool/name, an account whose
+// record did not load as one. It answers "not registered" when there are none or be
+// cannot list them, and refuses while the account's directory is not confirmed gone.
+func (app *App) orphanSecretKeys(ctx context.Context, be secret.Backend, tool, name string) ([]string, error) {
+	enum, ok := be.(secret.Enumerator)
+	if !ok {
+		return nil, errAccountNotRegistered(tool, name)
+	}
+	keys, err := enum.Keys(ctx)
+	if err != nil {
+		return nil, errf(constants.ExitSecretStore,
+			"account %s/%s is not registered, and kae could not list the secret store to look for its leftover items, so nothing was removed: %w",
+			tool, name, err)
+	}
+	keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
+		keyTool, keyName, ok := secret.AccountKey(key)
+		return !ok || keyTool != tool || keyName != name
+	})
+	if len(keys) == 0 {
+		return nil, errAccountNotRegistered(tool, name)
+	}
+	if kept := app.accountDirKept(tool, name); kept != nil {
+		return nil, kept
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys), nil
+}
+
+// accountDirKept is the refusal to treat the secret items of tool/name as an orphan's
+// while its snapshot directory is there or cannot be told gone, and nil once it is
+// confirmed gone. A directory behind a dead link is not: its target can come back.
+func (app *App) accountDirKept(tool, name string) *cmdError {
+	dir := app.Paths.AccountDir(tool, name)
+	_, err := os.Lstat(dir)
+	if err == nil {
+		return errf(constants.ExitUnsafeRefused,
+			"kae keeps the secret items of %s/%s: its snapshot directory %s is still there without an account.toml; restore that file to keep the account, or to remove the items, delete that directory, then run: kae account rm %s %s",
+			tool, name, app.displayPath(dir), tool, name)
+	}
+	checked := dir
+	for errors.Is(err, fs.ErrNotExist) {
+		parent := filepath.Dir(checked)
+		if parent == checked {
+			return nil
+		}
+		checked = parent
+		if _, err = os.Stat(checked); err == nil {
+			return nil
+		}
+		if _, linkErr := os.Lstat(checked); linkErr == nil {
+			break
+		}
+	}
+	var cause *fs.PathError
+	if errors.As(err, &cause) {
+		err = cause.Err
+	}
+	return errf(constants.ExitUnsafeRefused,
+		"kae keeps the secret items of %s/%s: it cannot tell whether the snapshot directory is gone, because %s cannot be checked: %w; correct that path, then run: kae doctor",
+		tool, name, app.displayPath(checked), err)
 }
 
 func accountRmActiveError(tool, accountName string) error {
@@ -381,6 +475,9 @@ func printAccountRm(r *accountRmReport) {
 		reportf("Would remove %s/%s (%d secret item(s))", r.Tool, r.Account, r.SecretsRemoved)
 	} else {
 		reportf("Removed %s/%s (%d secret item(s))", r.Tool, r.Account, r.SecretsRemoved)
+	}
+	if len(r.OrphanKeys) > 0 {
+		reportf("  not a registered account; leftover secret item(s): %s", l10n.List(r.OrphanKeys))
 	}
 	if len(r.ProfilesUpdated) > 0 {
 		reportf("  dropped the %s reference from profile(s): %s", r.Tool, l10n.List(r.ProfilesUpdated))

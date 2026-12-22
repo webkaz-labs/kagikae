@@ -568,7 +568,8 @@ func (app *App) activeOrphanChecks(toolFilter string) []adapter.Check {
 
 // orphanChecks warns when a stored secret item has no matching snapshot dir (a
 // leftover from manual cleanup), and says so instead when the account's record is
-// there but cannot be read: removing that account is no remedy. It runs only where the backend can enumerate
+// there but cannot be read, or its directory is there without one: removing that
+// account is no remedy. It runs only where the backend can enumerate
 // (file readdir, Linux libsecret); the darwin keychain cannot list by service,
 // so the check is silently skipped there (documented gap; docs/SECURITY.md).
 func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter string) []adapter.Check {
@@ -604,6 +605,13 @@ func (app *App) orphanChecks(ctx context.Context, be secret.Backend, toolFilter 
 			continue
 		}
 		if found {
+			continue
+		}
+		if kept := app.accountDirKept(tool, acct); kept != nil {
+			checks = append(checks, adapter.Check{
+				Tool: tool, Code: constants.CheckAccountUnreadable,
+				Status: constants.StatusWarn, Message: l10n.Of(kept),
+			})
 			continue
 		}
 		checks = append(checks, adapter.Check{

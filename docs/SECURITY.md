@@ -248,7 +248,11 @@ successful deletion followed by a directory-removal failure is also retryable
 because deleting a missing backend ref is idempotent. The command first excludes
 isolated children/updates and refuses a target still selected by global isolation,
 including under `--force`. It does not harvest or delete retained isolation homes.
-The orphan check still catches leftovers from manual cleanup.
+The orphan check still catches leftovers from manual cleanup, and
+`kae account rm` removes them where the backend can enumerate: only listed
+account keys of exactly that tool and account, and only once the snapshot
+directory is confirmed gone (docs/CLI.md § kae account Semantics). The output
+names the keys, never a value.
 
 The check reads **only the account namespace** (`secret.AccountKey`): a backup,
 companion, or env-profile key has no `accounts/<tool>/<account>` dir behind it by

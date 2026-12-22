@@ -355,6 +355,24 @@ claude sets `Known` on the mere *presence* of `expiresAt` and parses a non-numer
 to the zero time, so an upstream type change yields a payload that is `Known`,
 un-`Revoked` and undated at once.
 
+**Codex does not join `rotatesSingleUse`, and one narrower judgement orders its
+copies.** A refresh can replace codex's refresh token (read in its source,
+[ROADMAP.md](ROADMAP.md) § Rotation is measured for claude only); whether the server
+then rejects the old one is unmeasured. So kae never writes the older login over the
+newer one of the same owner, and it does not harvest codex stores. `laterLogin` holds
+only when every one of these does, and otherwise the caller acts as it would without it:
+
+- `CompareOwner` answers Same, so an unknown owner, an API key and a mixed login never
+  qualify;
+- both copies are `orderable`, and `supersedes` puts the one claiming to be later after
+  the other;
+- the later one has a refresh token, so a copy made without one never wins;
+- when both carry a readable `last_refresh`, the later one's is not before the other's.
+
+Its callers are the two recaptures and `kae add` (through `recaptureWouldDowngrade`),
+the target recapture, the `run -s` restore and the rollback's report. Their messages say
+that the other copy is older or later, never that the older one can no longer refresh.
+
 ## Recapturing the switch target's own live login
 
 **A switch to account T refreshes T's snapshot from the live store, instead of
@@ -383,6 +401,11 @@ the recaptures' questions with T as the account, and every one must hold:
 - the live copy does not need a re-login while T's snapshot still holds a usable one,
   the switch-away recapture's first downgrade refusal;
 - `supersedes` orders the live copy after T's snapshot.
+
+For codex the credential names its own owner, so the conditions are fewer: T is not the
+active account, the live login is the later one by `laterLogin` (§ Ordering two copies
+of one credential) and does not hold other saved logins, and the active account's snapshot
+is not of the same owner.
 
 Any other case leaves the live copy to the switch's backup, taken before, and the
 switch-away recapture decides about it. A refreshed tool
@@ -442,7 +465,9 @@ home and for a further Codex of an account. The second has the rules of the firs
 into the app home with `tokens.refresh_token` emptied and every other byte as it
 was. An empty token, rather than a missing one or another `auth_mode`, is what the app
 accepts (observed 2026-12-17 with the ChatGPT app 26.1212.32238). With the token the
-app and the saved login would be two live copies of one rotating grant.
+app and the saved login would be two live copies of one grant. A refresh can replace the
+refresh token, and whether the server then rejects the old one is unmeasured
+(§ Ordering two copies of one credential).
 
 - **What can be copied.** Only a login kae can describe in full: ChatGPT mode, one
   user and workspace, a readable expiry, `last_refresh`, no API key and no
@@ -553,8 +578,11 @@ for the three wordings.
 ## A restore is not unconditional
 
 **A rollback that puts an older copy over a newer one reports it; a `run -s` restore
-skips a claude copy the child superseded.** `run -s` restores codex's recorded copy as
-it is, since its refresh token does not rotate single-use. On macOS a claude child runs
+skips a copy the child superseded.** For codex, a refresh can replace the refresh token,
+and whether the server then rejects the old one is unmeasured (§ Ordering two copies of
+one credential). So the restore leaves the live codex login as the child left it when
+the target was already the active account, the post-child recapture filed that login into
+the snapshot, and it is the later one of the recorded copy's owner by `laterLogin`. On macOS a claude child runs
 on the managed login and leaves the global login as it is (§ Checking the switch
 target's account store). Elsewhere, Linux included, `run -s` copies claude's saved login
 too, and its restore leaves the live claude login as the child left it when the target
@@ -567,7 +595,8 @@ no evidence: claude repairs it lazily, so another account's credential can sit u
 record that still names this one, and the recapture's owner comparison is what declines
 it. Any other claude copy is restored: one the recapture declined, one kae cannot order,
 a backup that recorded none, or a live login of another account.
-`kae rollback` reports a superseded or un-orderable recorded copy and restores anyway.
+`kae rollback` reports a superseded or un-orderable recorded copy and restores anyway;
+for codex it reports only a copy that `laterLogin` finds older.
 Ordering never establishes *whose* login two copies are, so the report owes an
 attribution guard: the rollback compares the live identity with the one its backup
 recorded, and deliberately does *not* require the account label to agree, because both

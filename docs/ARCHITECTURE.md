@@ -488,8 +488,8 @@ with kae's claude entry, made before the locks, first on the child's `PATH` for 
 nothing. Only under the user's own `CLAUDE_CONFIG_DIR`, which the child keeps, does
 it write the identity back after the child, when it changed, warning then
 ([CLI.md](CLI.md) § kae run Semantics). The steps below are those of every other tool,
-and of claude elsewhere, whose restore leaves a login the child refreshed for the
-already active account live ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is
+and of claude elsewhere. Their restore leaves a codex or claude login the child refreshed
+for the already active account live ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is
 not unconditional).
 `kae run claude <account>` defaults to the process-scoped launch described in
 [ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch.

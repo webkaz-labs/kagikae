@@ -394,7 +394,7 @@ matches.
   credential that needs a re-login while the snapshot still holds a usable one, a
   live credential the
   snapshot **provably supersedes** (for a tool whose refresh token rotates single-use the
-  older copy cannot refresh at all), one kae cannot **order** against the snapshot
+  older copy cannot refresh at all; for codex, an older login of the same owner), one kae cannot **order** against the snapshot
   because it carries no deadline kae can use, or a codex login that carries one
   account's tokens under another account's id (the conflict verdict of
   [ADAPTERS.md](ADAPTERS.md) § Resident processes).
@@ -433,7 +433,8 @@ matches.
   the target's stale-snapshot warning describes the refreshed snapshot, and the
   switch-away recapture skips that tool. Every form above that switches does this,
   `--auto` included; [CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Recapturing the
-  switch target's own live login owns the conditions. `--dry-run` does not simulate
+  switch target's own live login owns the conditions. A codex switch does the same for a
+  live login that names the target's owner itself. `--dry-run` does not simulate
   it, so a dry-run can show a stale-snapshot warning the real switch would not.
 
   **The target's account store.** On macOS, before its backup, a claude switch reads the
@@ -1315,8 +1316,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   (`kae rollback --to <id>`, then `kae add --no-login`) rather than leaving them to age
   out.
   The restore then puts every copied tool back as the backup recorded it, so `run -s`
-  never leaves an account applied permanently, except that off macOS a claude login the
-  child refreshed for the already active account stays live, with a warning
+  never leaves an account applied permanently, except that a codex login, and off macOS a
+  claude one, that the child refreshed for the already active account stays live, with a warning
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § A restore is not unconditional).
 - `-i`: runs the child with the per-account global isolated home
   (`isolation/global/<tool>/<account>/`) injected via the tool's home-isolation
@@ -2104,7 +2105,8 @@ live credential at all, the capture fails `auth_missing` (exit `3`) as for a new
 consequences (exit `10`, no snapshot written, the login form restoring its backup), kae
 refuses a live copy that needs a re-login while the snapshot's copy is usable, and,
 for a tool whose refresh token rotates single-use, one the snapshot's copy supersedes
-or that kae cannot order against it — the switch-away recapture's downgrade guard
+or that kae cannot order against it, and for codex an older login of the snapshot's own
+owner — the switch-away recapture's downgrade guard
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Ordering two copies of one credential).
 Nothing backs up a snapshot, so that overwrite could not be undone. The message carries
 the guard's reason and names `kae relogin <tool>` for the active account and
@@ -8704,9 +8706,11 @@ that it "cannot compare" the two and that it cannot tell which can still refresh
 remedy is the same in every case, because where the other copy is, is what a user acts on.
 A backup that recorded **no** credential is silent: removing the credential is what that
 backup says, and nothing is being handed back. Warning only —
-stderr, no change to the exit code or the JSON report — and claude only, because it is
+stderr, no change to the exit code or the JSON report. This wording is claude's, because it is
 the only tool whose rotation has been measured ([ROADMAP.md](ROADMAP.md) § Every
-credential copy). The counterpart on the other side of the same fact: a `kae use` that
+credential copy). For codex kae reports only an older login of the same owner, names the
+newer copy and its remedy the same way, and says that the restored login may be unable to
+refresh. The snapshot's copy is named unless the live one is later than it. The counterpart on the other side of the same fact: a `kae use` that
 switches away does not recapture a live credential its own snapshot supersedes, so
 the copy a rollback leaves live cannot be laundered over the newer one.
 

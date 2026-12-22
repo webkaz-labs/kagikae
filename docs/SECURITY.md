@@ -933,7 +933,7 @@ from refreshing tokens concurrently. Therefore:
   itself is skipped for a tool where putting the
   pre-child copy back would overwrite a credential the child superseded — for claude
   that is a logout rather than a regression, because its refresh token rotates
-  single-use ([CLI.md](CLI.md) § kae run Semantics).
+  single-use, and for codex it could be one ([CLI.md](CLI.md) § kae run Semantics).
 - `kae use -s` / bare `use` recapture the currently-active account before
   switching away when its live credential diverges from the snapshot, so a
   token rotated in-tool is not silently lost on the next switch back. This is

@@ -4459,11 +4459,20 @@ renewal; kae settles each in the new store:
 | Inherited, then deleted there | Absent, and recorded as deleted so no later launch inherits it again |
 | An account-move approval the store made or changed itself | Not carried |
 
+When the outgoing store's `.claude.json` itself is missing, a value it had
+inherited does not count as deleted: the shared source decides theme, onboarding
+and MCP servers. Inherited workspace trust and account-move approvals stay
+absent and are recorded as deleted. A warning names the kinds the store had
+inherited.
+
 When kae cannot copy a setting, such as one in an unknown form, or an inherited
-approval the store changed, the relogin goes on and a warning names the kinds
-with their counts (`theme`, `onboarding`, `onboarding_version`, `mcp_server`,
-`workspace_disabled_mcp_servers`, `workspace_trust`, `account_move_approval`);
-the previous store keeps them.
+approval the store changed, the relogin goes on and a warning names the kinds in
+words with their counts: theme, onboarding, onboarding version, MCP servers, MCP
+servers turned off in a workspace, workspace trust and account-move approvals.
+The previous store keeps them. Both warnings come before Chrome opens and in the
+text `--dry-run` preview; the `--json` preview does not carry them. Only a
+setting that the new store turns out to have no place for is named after the
+approval.
 
 Shared links and files kae cannot read still stop the relogin with exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output

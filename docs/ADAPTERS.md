@@ -2165,7 +2165,9 @@ for any workspace its disabled MCP servers and its accepted or declined trust. A
 workspace's record moves whether or not its directory still exists or the shared
 source has it, and kae does not prune it. A value the outgoing store deleted after
 inheriting it is recorded in the new store's inheritance records as deleted, so the
-shared source does not bring it back. What cannot be copied is a warning
+shared source does not bring it back. When the outgoing `.claude.json` itself is
+missing, only inherited workspace trust and account-move approvals count as
+deleted; the shared source decides the rest. What cannot be copied is a warning
 ([Claude shared-config relogin](CLI.md#claude-shared-config-relogin)).
 A launch does not inherit which MCP servers a workspace turns off: the servers
 the current workspace turns off in the shared source are left out of what it

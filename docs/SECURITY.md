@@ -12,6 +12,11 @@ here are part of the command contract.
   names: a top-level member with the tested shape of an acknowledgement, added as
   `true` only when the real home holds it as `true` and the private file has
   no such member ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
+  A relogin copies an account's own values of the same allowlist, and its
+  workspaces' disabled MCP servers, from its previous private store into its new
+  one, both `0600`. An MCP definition can hold a secret, so messages give only
+  kinds and counts, never a name, value or workspace path. Trust and approvals
+  that were withdrawn or deleted are not restored.
 - Never delete unknown keys; preserve everything outside the allowlist.
 - Preserve the live artifacts before a write. Global transactions use
   `kae rollback`; original-store preservation uses `kae preservation restore`

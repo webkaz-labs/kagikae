@@ -1518,6 +1518,10 @@ save lock; when that lock stays held for a second, kae warns and launches. Setti
 real home removed or turned off still return `lock_busy` while that Claude runs, and the
 message names their kind.
 
+**Approved (2026-12-22):** a shared-config relogin carries the account's own theme,
+onboarding and MCP settings into the new store instead of stopping, keeps inherited
+values it deleted deleted, and warns with kinds and counts of what it cannot carry.
+
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 
 **Approved (2026-12-16):** `kae use` and the Native global switch report how many

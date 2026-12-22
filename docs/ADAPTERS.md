@@ -2152,19 +2152,21 @@ account-move approvals (`/approvedAccountMoves` members in the observed form).
 An approval the shared source withdraws, or whose record there becomes unknown,
 is removed from the private configuration at the next launch; private approvals
 not in the observed form receive none and keep their value. Inherited approvals
-are inheritance records, so a relogin before the next launch that finds one
-withdrawn stops with `claude_settings_conflict` like any other setting; an
-approval the store made itself is not carried into the new store.
+are inheritance records, so a relogin takes them from the shared source again and
+a withdrawn one stays out of the new store; an approval the store made itself is
+not carried into it.
 Kae copies those fields into the private configuration while preserving local
 values. Launch and relogin retain previously inherited workspace trust while
 the shared source still confirms it. Relogin uses the outgoing store's
 inheritance records to revalidate trust for workspaces beyond the current one.
-Relogin also carries the outgoing store's private workspace trust
-(`hasTrustDialogAccepted: true` with no inheritance record, for any workspace)
-into the new store. It moves whether or not the workspace directory still
-exists or the shared source has the record, and kae does not prune it. Any other
-private setting that the new store would not hold stops relogin with
-`claude_settings_conflict`.
+Relogin also carries the outgoing store's own values, those no inheritance
+record covers, into the new store: theme, onboarding, user-scope MCP servers, and
+for any workspace its disabled MCP servers and its accepted or declined trust. A
+workspace's record moves whether or not its directory still exists or the shared
+source has it, and kae does not prune it. A value the outgoing store deleted after
+inheriting it is recorded in the new store's inheritance records as deleted, so the
+shared source does not bring it back. What cannot be copied is a warning
+([Claude shared-config relogin](CLI.md#claude-shared-config-relogin)).
 Per-workspace disabled MCP servers are omitted.
 
 A launch while another Claude of the account runs adds the settings the shared

@@ -1509,8 +1509,14 @@ the real home is `true`, only while the private configuration lacks the member
 **Approved (2026-12-18):** a missing acknowledgement does not make a new launch,
 unattended or interactive, refuse because another Claude of the same account is
 running; kae adds the acknowledgements while that Claude runs when it can do so safely,
-so the notice is not shown. Workspace trust and the other inherited settings still
-return `lock_busy` while that Claude runs, as before.
+so the notice is not shown.
+
+**Approved (2026-12-22):** workspace trust and the other inherited settings that the
+real home adds, or whose value it changes while they are still inherited, also reach the
+private configuration while another Claude of the account runs, under Claude Code's own
+save lock; when that lock stays held for a second, kae warns and launches. Settings the
+real home removed or turned off still return `lock_busy` while that Claude runs, and the
+message names their kind.
 
 ### Approval — Codex conversations left on the previous account (2026-12-16)
 

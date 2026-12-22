@@ -2165,9 +2165,21 @@ into the new store. It moves whether or not the workspace directory still
 exists or the shared source has the record, and kae does not prune it. Any other
 private setting that the new store would not hold stops relogin with
 `claude_settings_conflict`.
-Per-workspace disabled MCP servers are omitted. If a shared
-value is withdrawn while an account is active, a new launch returns
-`lock_busy` until it can apply the change exclusively.
+Per-workspace disabled MCP servers are omitted.
+
+A launch while another Claude of the account runs adds the settings the shared
+source gained, and replaces the values it changed that are still the inherited
+ones, under Claude Code's save lock described below: it reads the shared source,
+the private configuration and the inheritance records again under the lock, and
+the lock also serializes the records between launches. When the lock stays held
+for a second, or the write fails, kae warns with the kinds of setting left out
+and launches; `--no-prompt` still checks the workspace trust the private
+configuration then holds. A value the shared source withdrew or turned off is
+not taken back from a running Claude: the launch returns `lock_busy`, names the
+kinds and applies nothing. Names, values and paths are in neither message. The
+same launch creates the links of shared items the directory lacks. A link to
+another target or of an item no longer shared still returns `lock_busy` with
+the item's name.
 
 Each launch also gives the private configuration the real home's
 acknowledgements of Claude's screen notices, such as Code Mode's
@@ -2195,7 +2207,7 @@ the directory `.claude.json.lock` beside the file in its resolved directory,
 made with `mkdir`. Claude Code 2.1.346 takes that lock for each save of the
 file, re-reads the file under it, and skips its save while another holder has it
 (observed 2026-12-18 in an isolated home). kae waits up to
-one second while the lock is held, reads the file again under the lock and
+one second while the lock is held, reads the files again under the lock and
 replaces it atomically, then removes the lock only while it is still the
 directory kae made. When the lock stays held, by a save in progress or a lock a
 stopped Claude left behind, or the write fails, kae adds nothing, warns (the

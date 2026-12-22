@@ -696,8 +696,9 @@ runs the client in a private directory it creates and removes itself.
 Inside a shared-config or managed launch's account leases, kae may take two
 more locks, both without waiting on the account: a try of the global
 `claude-user-settings` lock to render a lagging copy of the user settings (busy
-leaves the copy), and Claude Code's own `.claude.json.lock` directory beside the
-private configuration, retried for up to one second, to add notice
+leaves the copy) or, retried for up to one second, to place a missing one, and
+Claude Code's own `.claude.json.lock` directory beside the private configuration,
+retried for up to one second, to add inherited settings and notice
 acknowledgements ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)). The
 user settings writers take `claude-user-settings` without an account lease, so
 the order cannot cross.
@@ -939,8 +940,8 @@ source and backend-read error policy.
   read earlier in the process. A tree store's `.claude.json` is the same case,
   written by every claude in the bound tree, and its lock is the pin lock. A
   shared-config home's `.claude.json` is written by the account's running
-  Claude while a launch under the shared lease adds notice acknowledgements, so
-  that write takes Claude Code's own save lock, the `.claude.json.lock`
+  Claude while a launch under the shared lease adds inherited settings and notice
+  acknowledgements, so that write takes Claude Code's own save lock, the `.claude.json.lock`
   directory, and re-reads under it
   ([ADAPTERS.md](ADAPTERS.md#claude-shared-config-launch)).
 - macOS `security add-generic-password -U` updates in place but requires the

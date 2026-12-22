@@ -1119,8 +1119,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   projects and sessions are linked from the normal Claude home, and approvals,
   trust, user-scope MCP definitions and notice acknowledgements are inherited
   ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). A preparation that
-  fails stops the run with that launch's exit, such as `4` (`lock_busy`) while
-  the workspace still needs trust inheritance and other launches of the account run.
+  fails stops the run with that launch's exit, such as `4` (`lock_busy`) when the
+  real home withdrew an inherited setting and other launches of the account run.
   Under the explicit macOS file driver the run holds the account's native lease
   exclusively until the child exits, so a quota read of the managed store or the
   maintenance job's deadline check returns `lock_busy` meanwhile.
@@ -1352,13 +1352,15 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   route requires a foreground Claude Code process.
   Runs can overlap for the same account. Kae waits briefly for initial
   preparation. While other runs are active, a new run checks the prepared
-  settings and login without rewriting them. A workspace that still needs trust
-  inheritance or another settings update returns `lock_busy` until the account's
-  other shared-config runs exit. The real home's notice acknowledgements and a
-  lagging copy of the user settings are applied without that wait; Claude's save
-  lock held by a save in progress or left behind leaves the acknowledgements to
-  a later run with a warning, and `kae doctor` names them
-  ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the
+  login without rewriting it, and applies what the real home added: workspace
+  trust, MCP servers and other inherited settings, changed values of settings
+  still inherited, links of shared items the account lacks, notice
+  acknowledgements and a lagging copy of the user settings. Claude's save lock
+  held for over a second, by a save in progress or left behind, leaves the
+  settings and acknowledgements to a later run with a warning; `kae doctor` names
+  the acknowledgements. A setting the real home removed or turned off, or a stale
+  shared link, returns `lock_busy` with its kind until the account's other
+  conversations close ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch). On macOS, the
   explicit file driver still allows one run per account. Use the default
   Keychain driver for concurrent launches.
   A same-account run requiring preparation, or another kae operation that

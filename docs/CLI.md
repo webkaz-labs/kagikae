@@ -221,6 +221,16 @@ with `--json` the report is still emitted so a script can read `changed`.
 Errors are still reported. Manual shared use clears the target tools' global
 isolation even when their recorded active accounts match.
 
+**A busy lock.** While another kae process holds a tool that the command changes,
+shared `kae use` (`--quiet` included, `--auto` not), `kae rollback` and
+`kae run -s` try again for up to five seconds, and for up to two when it is
+recording state. They then read the accounts and the live login again and go on.
+When the time runs out they exit `4` (`lock_busy`) having changed nothing, and the
+message says that a login may be in progress or a `kae run -s` open. A Ctrl-C ends
+the wait. A bare `kae rollback` also exits `4` when the newest backup changed while
+it waited: run it again to undo the newer change. Every other command, `--auto`
+included, fails at once.
+
 **`kae use --auto [-P <profile>]`** uses the same profile resolution, but preserves
 the mode and account of each target recorded in `state.synced`. It accepts
 `--quiet`, `--json` and `--dry-run`; positional arguments and explicit `-s`/`-i`
@@ -6573,7 +6583,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `1` | `error` | general/runtime error |
 | `2` | `invalid_config` | config file unreadable or invalid |
 | `3` | `auth_missing` | live auth state not found for the requested tool |
-| `4` | `lock_busy` | another kae process holds the per-tool, config, state, or per-directory pin lock |
+| `4` | `lock_busy` | another kae process holds the per-tool, config, state, or per-directory pin lock; `kae use`, `kae rollback` and `kae run -s` first wait a few seconds for it (§ kae use Semantics) |
 | `5` | `unsupported` | platform or tool operation not supported |
 | `6` | `cli_missing` | upstream CLI binary not found when required |
 | `7` | `not_found` | account / profile / backup not found, or the directory is not bound (`unpin`, `pin <tool> <account>`) |

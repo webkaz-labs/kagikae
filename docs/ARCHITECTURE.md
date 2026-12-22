@@ -386,7 +386,9 @@ rationale for the shared mechanism (including what per-dir shared does *not* sym
 1. resolve tool/account (or profile -> per-tool accounts)
    kae use, when the live claude account changes: refuse while open conversations
    may stop at Claude's account choice (checkClaudeAccountChoice), before any lock
-2. acquire per-tool locks (all requested tools; fail fast with lock_busy)
+2. acquire per-tool locks (all requested tools; lock_busy at once, or after the
+   bounded wait of § Locking), then read the accounts, the references and state
+   again under them
 3. detect live state; build artifact specs per tool
    for a manual shared switch that may restart Codex, recheck its daemon and
    turns after transaction validation and immediately before backup
@@ -433,11 +435,13 @@ invocation (the recapture in step 5 adds no extra read or auth prompt); writes
 in step 6 invalidate the cache. The cache key is service+account, matching the
 specs: every keychain artifact kae ships is identified by both, so a service
 holding more than one legitimate item — codex's per-`CODEX_HOME` `Codex Auth` —
-is never conflated. The cache opens before the locks, and a running daemon can
+is never conflated. The cache opens before the locks, and until they are held
+another kae process can replace what it holds, so every switch starts this cache and
+the secret-store cache anew under the locks and loads the target accounts, the
+managed login references and `state.json` again. A running daemon can
 refresh its login at any time, so a switch that makes the final Codex turn check
-starts the cache anew after it: the backup and the recapture read the login the
-daemon holds then. A switch without that check keeps what it read before the
-locks.
+starts the keychain cache once more after it: the backup and the recapture read the
+login the daemon holds then.
 
 `--dry-run` runs steps 1–3 and the resident socket check, and prints the plan from the
 artifact specs; it also
@@ -605,8 +609,24 @@ then the exclusive account lease before reading or removing the credential.
 
 Advisory `flock`-based locks per tool under the runtime dir. Lock acquisition
 is non-blocking; a busy lock fails with `lock_busy` (exit 4) instead of
-queueing, because a queued switch could interleave with the other process's
-restore step. The resolved configuration file has an adjacent lock,
+queueing.
+
+Three commands that a person types retry for a bounded time instead: shared
+`kae use` without `--auto`, `kae rollback` and `kae run -s` (`App.waitForLocks`).
+They try the tool locks, and `run -s` the lifecycle reader before them, in the same
+order for five seconds in all, and each state lock for two. What they read before the
+locks may be stale by then, so they read it again under them (§ Switch Transaction).
+A bare rollback whose newest backup changed during the wait stops, because the
+undo target is no longer the one the user saw. `run -s` waits only before its
+backup: a wait inside the signal hold could not be interrupted. No other command
+waits, the hook and the status line included. Every wait has a limit and keeps the
+lock order, so two of them cannot deadlock. The holder of the state lock never
+waits for `claude-user-settings`, whose writers take the state lock inside it.
+
+A switch and a `run -s` take the state lock once before their backup, so a state lock
+that stays busy stops them before anything is written.
+
+The resolved configuration file has an adjacent lock,
 `config.toml.lock` by default. CLI and app processes that share the config use
 the same lock even when their runtime directories differ. Account removal,
 rename, identity edits and Chrome profile changes take the tool lock first,
@@ -868,8 +888,8 @@ Commands are short-lived. Credential read caches opt in through the context:
   reuses what `Detect` (and in doctor `credential_account_conflict`) already read.
 - `secret.WithReadCache(ctx)` + `secret.Cached(be)` coalesce reads of **kae's
   own** secret store. The switch path uses it so each target snapshot payload is
-  read once — the switch-time stale warning and `applySnapshot` share it instead
-  of reading twice; `Set`/`Delete` invalidate the key. `kae rollback` uses it
+  read once under the locks — the switch-time stale warning and `applySnapshot`
+  share it instead of reading twice; what was read before the locks is not reused; `Set`/`Delete` invalidate the key. `kae rollback` uses it
   from its lock-free resident probe through the restore: a backup's payload does
   not change, so the probe's read stays valid under the locks. `kae status`, `kae ls`
   and `kae accounts` share snapshot reads between usage and freshness. The

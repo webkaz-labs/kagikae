@@ -743,6 +743,13 @@ Acceptance checks:
   shared link has a problem or that kae cannot read a Claude settings file. It
   offers the text `--dry-run` preview of the same scope with a copy action, which
   names each file and its fix, and leaves the review action available.
+  When the preview reports `uncarried_settings`, the review says before Chrome
+  opens which kinds of Claude settings the re-login does not carry, with their
+  counts, and what to do about them. The notice holds nothing back: the
+  one-step approval still goes on to its Apply. It stays while the Apply runs
+  and on an applied result, because the user acts on it after the re-login.
+  An outcome this version does not know is left out, and an unknown kind reads
+  "other settings".
   Apply calls the CLI with the same tool, account and scope. Confirm selection
   for subsequent managed launches only on a matching successful report with
   `status: "applied"`. Leaving the guide discards the review.

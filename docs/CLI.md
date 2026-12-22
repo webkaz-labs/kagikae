@@ -4498,9 +4498,24 @@ approval the store changed, the relogin goes on and a warning names the kinds in
 words with their counts: theme, onboarding, onboarding version, MCP servers, MCP
 servers turned off in a workspace, workspace trust and account-move approvals.
 The previous store keeps them. Both warnings come before Chrome opens and in the
-text `--dry-run` preview; the `--json` preview does not carry them. Only a
+text `--dry-run` preview. Only a
 setting that the new store turns out to have no place for is named after the
 approval.
+
+The `--json` preview writes neither warning to stderr. It gives the same settings
+in the optional array `uncarried_settings`, present only when there are some. Each
+entry has a `kind`, its `count` and an `outcome`, and never a name, a value or a
+path; an MCP server list kae cannot read counts as one:
+
+| `outcome` | Meaning |
+|---|---|
+| `left_behind` | kae cannot copy it. The previous store keeps it; set it again in Claude after the relogin |
+| `not_inherited` | The outgoing `.claude.json` is missing, and this consent is not inherited again; accept it again in Claude |
+| `follows_shared` | The outgoing `.claude.json` is missing, and the shared source decides it |
+
+`kind` is `theme`, `onboarding`, `onboarding_version`, `mcp_servers`,
+`disabled_mcp_servers`, `workspace_trust` or `account_move_approvals`.
+`apply_supported` does not depend on the array.
 
 Shared links and files kae cannot read still stop the relogin with exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output

@@ -167,10 +167,11 @@ func addClaudeAcknowledgements(doc []byte, names []string) ([]byte, error) {
 }
 
 // claudeConfigLockSuffix names the lock Claude Code takes beside its
-// configuration file for each save of it: a directory, made with mkdir, that
-// the saving process removes afterwards. Claude Code 2.1.346 re-reads the file
-// under that lock before it writes, and leaves the file alone while the lock is
-// held (docs/ADAPTERS.md § Claude shared-config launch).
+// configuration file for its saves of it: a directory, made with mkdir, that
+// the saving process removes afterwards. Claude Code re-reads the file under that
+// lock before it writes, but some of its saves stop waiting after about 1.5 seconds
+// and write without the lock, so hold it for file work only: no process, Keychain
+// read or other lock (docs/ADAPTERS.md § Claude shared-config launch).
 const claudeConfigLockSuffix = ".lock"
 
 // claudeConfigLockWait bounds how long kae waits for Claude's save lock before

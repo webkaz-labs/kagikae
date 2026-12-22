@@ -2206,10 +2206,15 @@ acknowledgement never makes a launch return `lock_busy`. The launch adds them
 under the shared side of the lease too, while another Claude of the account may
 run and save the same file, so kae writes it under Claude Code's own save lock:
 the directory `.claude.json.lock` beside the file in its resolved directory,
-made with `mkdir`. Claude Code 2.1.346 takes that lock for each save of the
-file, re-reads the file under it, and skips its save while another holder has it
-(observed 2026-12-18 in an isolated home). kae waits up to
-one second while the lock is held, reads the files again under the lock and
+made with `mkdir`. Claude Code takes that lock for its saves of the file and
+re-reads the file under it. While another holder keeps it, Claude waits; once
+that lasts about 1.5 seconds, some saves, such as those at the start of an
+interactive session, go ahead without the lock and others are skipped (observed
+2026-12-22 with 2.1.353 to 2.1.355 in an isolated home; 12 of 12 holds of up to
+1.5 seconds saw no write). So kae holds the lock only while it re-reads the
+files, computes the change, replaces the file and writes its records: it starts
+no process, reads no Keychain item and waits for no other lock meanwhile. kae
+waits up to one second while the lock is held, reads the files again under the lock and
 replaces it atomically, then removes the lock only while it is still the
 directory kae made. When the lock stays held, by a save in progress or a lock a
 stopped Claude left behind, or the write fails, kae adds nothing, warns (the

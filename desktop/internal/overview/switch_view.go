@@ -602,9 +602,13 @@ func (a *App) switchNextStepView(c *ui.Context, key string, outcome *switchOutco
 	case outcome.ErrorCode == "unsafe_refused" && outcome.Target.Mode == switchShared:
 		// The report has no reason the app has words for; the CLI's message, which
 		// the app does not show, names it. An isolated preview makes no such check.
+		hint := a.text("switchCheckHint")
+		if !outcome.Preview {
+			hint = a.sentences(hint, a.text("switchCheckPassed"))
+		}
 		ui.Column(c.Key(key)).FillWidth().Children(func() {
 			a.commandCardView(c.Key("switch-check-card"), commandCard{
-				hint: a.text("switchCheckHint"), command: "kae use -s --dry-run " + outcome.Target.Tool + " " + outcome.Target.Account,
+				hint: hint, command: "kae use -s --dry-run " + outcome.Target.Tool + " " + outcome.Target.Account,
 			})
 		})
 	}

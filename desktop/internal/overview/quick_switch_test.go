@@ -1565,7 +1565,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 		{"auth_unchanged", "CLI report: The login flow exited without changing authentication; nothing was captured.", "CLI の報告: ログイン処理は認証状態を変更せずに終了し、認証情報は保存されませんでした。"},
 		{"usage", "CLI report: A command or flag usage error occurred.", "CLI の報告: コマンドまたはオプションの指定エラーが発生しました。"},
 		{"cancelled", "CLI report: The picker was cancelled.", "CLI の報告: 選択操作がキャンセルされました。"},
-		{"lock_busy", "CLI report: Another kae operation holds a required lock. Wait for it to finish.", "CLI の報告: 別の kae 操作が必要なロックを保持しています。終わるまでお待ちください。"},
+		{"lock_busy", "CLI report: Another kae operation holds a required lock. When it finishes, review the switch again.", "CLI の報告: 別の kae 操作が必要なロックを保持しています。終わってから、切替をもう一度確認してください。"},
 		{"not_found", "CLI report: The requested target was not found.", "CLI の報告: 指定した対象が見つかりませんでした。"},
 		{"unsafe_refused", "CLI report: A write was refused as unsafe.", "CLI の報告: 安全でないと判断した書き込みが拒否されました。"},
 		{"permission", "CLI report: A file permission or access error occurred.", "CLI の報告: ファイルの権限またはアクセスのエラーが発生しました。"},
@@ -1585,7 +1585,7 @@ func TestSwitchFailureReasons(t *testing.T) {
 						a.quickSwitchOpen = true
 						target := switchTarget{Tool: "codex", Account: "side", Restart: true}
 						a.quickSwitchTarget = &target
-						a.switchPlan = &switchOutcome{Target: target, ErrorCode: test.code}
+						a.switchPlan = &switchOutcome{Target: target, Preview: true, ErrorCode: test.code}
 						view := a.View
 						switch phase {
 						case "advanced":
@@ -1621,6 +1621,9 @@ func TestSwitchFailureReasons(t *testing.T) {
 						// Only a refusal without a reason of its own needs the CLI's message.
 						if tt.HasText("kae use -s --dry-run codex side") != (test.code == "unsafe_refused" && phase != "wrong target") {
 							t.Fatal("the terminal preview does not follow the refusal", tt.Texts())
+						}
+						if strings.Contains(strings.Join(tt.Texts(), "\n"), a.text("switchCheckPassed")) != (test.code == "unsafe_refused" && phase == "result") {
+							t.Fatal("a result alone says that a passing preview clears nothing", tt.Texts())
 						}
 						if phase == "result" {
 							contextLabel := ("Global / shared" + testSeparator(a.Japanese) + "Restart allowed")

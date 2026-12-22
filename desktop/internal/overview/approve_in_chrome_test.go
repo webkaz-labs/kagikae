@@ -32,8 +32,8 @@ func TestReloginNamesUncarriedSettingsBeforeChrome(t *testing.T) {
 		},
 		{
 			"missing file", `{"kind":"workspace_trust","count":3,"outcome":"not_inherited"},{"kind":"theme","count":1,"outcome":"follows_shared"}`,
-			[]string{"not carried over: workspace trust (3).", "follow your shared Claude settings: theme."},
-			[]string{"作業先の信頼 3 件。", "テーマ。"},
+			[]string{"not carried over: workspace trust (3).", "Following your shared Claude settings: theme."},
+			[]string{"作業先の信頼 3 件。", "共有元の設定に従うもの: テーマ。"},
 		},
 		{"a kind of a later CLI", `{"kind":"CANARY","count":1,"outcome":"left_behind"}`, []string{"Not carried into the new login: other settings."}, []string{"その他の設定。"}},
 		{"nothing to say", `{"kind":"theme","count":0,"outcome":"left_behind"},{"kind":"theme","count":1,"outcome":"CANARY"}`, nil, nil},
@@ -79,6 +79,9 @@ func TestReloginNamesUncarriedSettingsBeforeChrome(t *testing.T) {
 						}
 						if strings.Contains(texts, "CANARY") || want == nil && strings.Contains(texts, a.text("reloginSetting:theme")) {
 							t.Fatalf("%s says more than the preview reported: %s", stage, texts)
+						}
+						if strings.Contains(texts, a.text("reloginUncarriedChecked")) != (stage == "the result" && want != nil) {
+							t.Fatalf("%s does not say when the settings were checked: %s", stage, texts)
 						}
 					}
 					a.runBrowserRelogin(row, "preview", browserSharedScope, false, inline)

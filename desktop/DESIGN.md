@@ -747,7 +747,10 @@ Acceptance checks:
   opens which kinds of Claude settings the re-login does not carry, with their
   counts, and what to do about them. The notice holds nothing back: the
   one-step approval still goes on to its Apply. It stays while the Apply runs
-  and on an applied result, because the user acts on it after the re-login.
+  and on an applied result, because the user acts on it after the re-login. The
+  Apply report carries no such list, so the result says that it is what the
+  preview found. It does not show a setting that changed after the preview, or one
+  that only the new store turned out to have no place for.
   An outcome this version does not know is left out, and an unknown kind reads
   "other settings".
   Apply calls the CLI with the same tool, account and scope. Confirm selection
@@ -2106,7 +2109,8 @@ do. When the CLI refuses a shared switch with `unsafe_refused` and no reason the
 app has words for, the failed preview and the result offer the text
 `kae use -s --dry-run` of the same target with a copy action. It changes nothing,
 and a refusal there prints the CLI's own message, which the app does not show. It
-does not repeat every check of the switch itself, so it can pass where that stopped.
+does not repeat every check of the switch itself, so it can pass where that stopped,
+and the result says that a pass does not clear the last switch.
 
 A refresh does not hold back a switch while the app has a previous list: neither a
 read in flight nor a failed one disables the action, because the CLI resolves and

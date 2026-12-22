@@ -42,6 +42,12 @@ func (a *App) uncarriedSettingsView(c *ui.Context, action *browserRelogin) {
 		}
 	}
 	if len(notices) > 0 {
-		ui.Column(c.Key("relogin-uncarried")).FillWidth().Role(ui.RoleStatus).Children(func() { a.noticeBandIn(c, notices, true) })
+		ui.Column(c.Key("relogin-uncarried")).FillWidth().Role(ui.RoleStatus).Children(func() {
+			if action.status == "reloginBrowserClaudeApplied" {
+				// The applied report carries none, so these are the preview's.
+				ui.Text(c, a.text("reloginUncarriedChecked")).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+			}
+			a.noticeBand(c, notices)
+		})
 	}
 }

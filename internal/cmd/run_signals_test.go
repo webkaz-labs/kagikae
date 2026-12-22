@@ -30,13 +30,14 @@ const runSignalsHang = 30 * time.Second
 
 const runSignalsRefreshed = "rt-main-REFRESHED-IN-CHILD"
 
-// A signal that reaches kae while kae run -s has another account applied, or the
-// terminal that closes under it, ends the child and not the restore. The launcher
-// and the child are this test binary; both report on descriptor 3.
-func TestRunSharedRestoresAfterASignal(t *testing.T) {
+// A signal that reaches kae while kae run -s has another account applied or the login
+// flow of kae add runs, or the terminal that closes under it, ends the child and not
+// the capture and the restore. The launcher and the child are this test binary; both
+// report on descriptor 3.
+func TestPreviousLoginReturnsAfterASignal(t *testing.T) {
 	switch flag.Arg(0) {
 	case "launcher":
-		os.Exit(runSignalsLauncher(t, flag.Arg(1), flag.Arg(2)))
+		os.Exit(runSignalsLauncher(t, flag.Arg(1), flag.Arg(2), flag.Arg(3)))
 	case "child":
 		os.Exit(runSignalsChild(flag.Arg(1), flag.Arg(2)))
 	}
@@ -50,13 +51,15 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 	const childExit = 7
 	for _, tc := range []struct {
 		name, terminal string
+		command        string // "" is kae run -s; else kae add, with its --restore or without
 		// moment is when the launcher signals itself: "early" just before the child
 		// starts, "late" as it has ended. The test signals it otherwise, with "wait"
 		// while it waits for a busy lock.
 		moment string
 		// child is what the child does: "stay" until SIGTERM, "apart" the same in a
 		// process group of its own, "end" on any signal,
-		// "logout" as end without its login, "plain" the default action, "exit" at once.
+		// "logout" as end without its login, "plain" the default action, "exit" at once,
+		// "login" the same with its login.
 		child string
 		nohup bool
 		// closeOutput closes the reader of kae's stdout and stderr.
@@ -84,12 +87,20 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 		{name: "terminal closed under its shell", terminal: job, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed and passed on by its shell", terminal: passes, child: "stay", send: []string{"close", "terminated"}, want: []string{"hangup", "terminated"}, exit: -1},
 		{name: "terminal closed", terminal: leader, child: "end", send: []string{"close"}, want: []string{"hangup"}, exit: childExit},
+		{name: "login terminated", command: "add --restore", child: "end", send: []string{"terminated"}, want: []string{"terminated"}, exit: constants.ExitOK},
+		{name: "login hung up without a terminal", command: "add --restore", child: "end", send: []string{"hangup"}, want: []string{"hangup"}, exit: constants.ExitOK},
+		{name: "Ctrl-C in a login", command: "add --restore", terminal: leader, child: "stay", send: []string{"^C", "terminated"}, want: []string{"interrupt", "terminated"}, exit: constants.ExitOK},
+		{name: "terminal closed in a login", command: "add --restore", terminal: leader, child: "end", send: []string{"close"}, want: []string{"hangup"}, exit: -1},
+		{name: "interrupted login that had logged out", command: "add --restore", child: "logout", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: constants.ExitAuthMissing},
+		{name: "the same without --restore", command: "add", child: "logout", send: []string{"interrupt"}, want: []string{"interrupt"}, exit: constants.ExitAuthMissing},
+		{name: "before the login", command: "add --restore", moment: "early", child: "exit", exit: 128 + int(syscall.SIGINT)},
+		{name: "after the login", command: "add --restore", moment: "late", child: "login", exit: -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), runSignalsHang)
 			defer cancel()
 			home := t.TempDir()
-			argv := []string{os.Args[0], "-test.run=^TestRunSharedRestoresAfterASignal$", "--", "launcher", tc.moment, tc.child}
+			argv := []string{os.Args[0], "-test.run=^TestPreviousLoginReturnsAfterASignal$", "--", "launcher", tc.command, tc.moment, tc.child}
 			if tc.nohup {
 				argv = append([]string{"/bin/sh", "-c", `trap "" HUP; exec "$0" "$@"`}, argv...)
 			}
@@ -188,7 +199,7 @@ func TestRunSharedRestoresAfterASignal(t *testing.T) {
 			if live := readFile(t, codexAuthFile(app)); !strings.Contains(live, "rt-side") {
 				t.Errorf("the previous login was not restored: %s", live)
 			}
-			refreshes := tc.child == "stay" || tc.child == "apart" || tc.child == "end"
+			refreshes := slices.Contains([]string{"stay", "apart", "end", "login"}, tc.child)
 			if saved := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); strings.Contains(saved, runSignalsRefreshed) != refreshes {
 				t.Errorf("refreshed login in the snapshot: want %v: %s", refreshes, saved)
 			}
@@ -231,11 +242,13 @@ func runSignalsNamed(name string) syscall.Signal {
 	panic("unknown signal " + name)
 }
 
-// runSignalsLauncher is kae run -s codex main with side live.
-func runSignalsLauncher(t *testing.T, moment, child string) int {
+// runSignalsLauncher is kae run -s codex main, or kae add codex main, with side live.
+func runSignalsLauncher(t *testing.T, command, moment, child string) int {
 	app := testAppAtHome(os.Getenv("HOME"), nil)
 	seedCodexAccounts(t, app) // side is live
+	childCmd := []string{os.Args[0], "-test.run=^TestPreviousLoginReturnsAfterASignal$", "--", "child", child, codexAuthFile(app)}
 	runner.RunInteractive = func(ctx context.Context, req runner.Request) (int, error) {
+		req.Name, req.Args = childCmd[0], childCmd[1:] // in place of codex login
 		if moment == "early" {
 			// The second one is seen here only after the first has reached every reader.
 			seen := make(chan os.Signal, 1)
@@ -265,14 +278,25 @@ func runSignalsLauncher(t *testing.T, moment, child string) int {
 		}
 	}
 	fmt.Fprintln(reports, os.Getpid())
-	return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main",
-		[]string{os.Args[0], "-test.run=^TestRunSharedRestoresAfterASignal$", "--", "child", child, codexAuthFile(app)})
+	if command != "" {
+		return runLogin(context.Background(), app, commonOpts{Format: formatText}, constants.ToolCodex, "main", command == "add --restore")
+	}
+	return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "main", childCmd)
 }
 
 func runSignalsChild(does, login string) int {
 	reports := os.NewFile(3, "reports")
-	if does == "exit" {
+	refresh := func() error {
+		return os.WriteFile(login, []byte(consistentLogin(conflictAcctMain, runSignalsRefreshed)), 0o600)
+	}
+	switch does {
+	case "exit":
 		return 7
+	case "login":
+		if err := refresh(); err != nil {
+			fmt.Fprintln(reports, err)
+		}
+		return 0
 	}
 	time.AfterFunc(runSignalsHang, func() { os.Exit(1) })
 	if does == "apart" {
@@ -298,7 +322,7 @@ func runSignalsChild(does, login string) int {
 		if does == "logout" {
 			err = os.Remove(login)
 		} else {
-			err = os.WriteFile(login, []byte(consistentLogin(conflictAcctMain, runSignalsRefreshed)), 0o600)
+			err = refresh()
 		}
 		if err != nil {
 			fmt.Fprintln(reports, err)

@@ -17,25 +17,26 @@ import (
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
-// lockStateAtBackup makes the state lock busy once the backup is being written, so the
-// record that follows the live write waits for it.
-type lockStateAtBackup struct {
+// beforeSet calls do before a payload whose key begins with prefix is stored.
+type beforeSet struct {
 	secret.Backend
-	take func()
+	prefix string
+	do     func()
 }
 
-func (b *lockStateAtBackup) Set(ctx context.Context, key string, value []byte) error {
-	if strings.HasPrefix(key, secret.NSBackup) {
-		b.take()
+func (b *beforeSet) Set(ctx context.Context, key string, value []byte) error {
+	if strings.HasPrefix(key, b.prefix) {
+		b.do()
 	}
 	return b.Backend.Set(ctx, key, value)
 }
 
-// A signal does not part a login that a switch or a rollback has written from its record.
-// Before the first write and after the record it ends kae as usual. The launcher is this
+// A signal does not part a login that a switch, a rollback or the login flow of kae add
+// has written from its record. Before the first write and after the record it ends kae as usual. The launcher is this
 // test binary, which signals itself.
 func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 	if flag.Arg(0) == "launcher" {
@@ -52,6 +53,8 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 		{"rollback", "lock", "main"},
 		{"rollback", "record", "side"},
 		{"rollback", "restart", "side"},
+		{"add", "capture", "main"},
+		{"add", "restart", "main"},
 	} {
 		t.Run(tc.command+"/"+tc.moment, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), runSignalsHang)
@@ -79,7 +82,7 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 			}
 			// A signal can arrive after the hold has ended, and then it ends kae.
 			status := cmd.ProcessState.Sys().(syscall.WaitStatus)
-			if tc.moment != "record" && (!status.Signaled() || status.Signal() != syscall.SIGINT) {
+			if tc.moment != "record" && tc.moment != "capture" && (!status.Signaled() || status.Signal() != syscall.SIGINT) {
 				t.Errorf("kae ended with %v, want the interrupt", cmd.ProcessState)
 			}
 			app := testAppAtHome(home, nil)
@@ -95,8 +98,8 @@ func TestSwitchIsRecordedDespiteASignal(t *testing.T) {
 	}
 }
 
-// switchSignalsLauncher is kae use codex main with side live, or kae rollback of that
-// switch, which signals itself at moment.
+// switchSignalsLauncher is kae use codex main or kae add codex main with side live, or
+// kae rollback of that switch, which signals itself at moment.
 func switchSignalsLauncher(t *testing.T, command, moment string) int {
 	reports := os.NewFile(3, "reports")
 	f := newResidentFixture(t)
@@ -104,6 +107,15 @@ func switchSignalsLauncher(t *testing.T, command, moment string) int {
 	run, holder := func() int {
 		return runSwitch(context.Background(), f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main")
 	}, residentSide
+	if command == "add" {
+		login := snapshotPayload(t, f.app, testBackend(t, f.app), constants.ToolCodex, "main")
+		runner.RunInteractive = func(context.Context, runner.Request) (int, error) {
+			return 0, os.WriteFile(codexAuthFile(f.app), []byte(login), 0o600)
+		}
+		run = func() int {
+			return runLogin(context.Background(), f.app, commonOpts{Format: formatText}, constants.ToolCodex, "main", false)
+		}
+	}
 	if command == "rollback" {
 		mustExit(t, constants.ExitOK, run(), "the switch to roll back")
 		run, holder = func() int {
@@ -137,9 +149,15 @@ func switchSignalsLauncher(t *testing.T, command, moment string) int {
 			signalSelf(syscall.SIGINT)
 			time.Sleep(runSignalsHang)
 		}
+	case "capture":
+		f.app.backendForTest = &beforeSet{testBackend(t, f.app), constants.ToolCodex + "/", func() {
+			signalSelf(syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+		}}
 	case "record":
+		// The state lock is busy once the backup is being written, so the record that
+		// follows the live write waits for it.
 		var held *lock.Lock
-		f.app.backendForTest = &lockStateAtBackup{testBackend(t, f.app), func() {
+		f.app.backendForTest = &beforeSet{testBackend(t, f.app), secret.NSBackup, func() {
 			if held == nil {
 				held = take(lockNameState)
 			}

@@ -2157,6 +2157,26 @@ omitted the account is known only after the flow: when the detected account is t
 that was active before it, kae captures the login and keeps it live instead of
 restoring, and the result line says so and names the backup holding the previous copy.
 
+**Interrupting a login.** From the start of the login flow until the login is captured
+and recorded, or the previous login is back, SIGINT, SIGTERM and SIGHUP do not end kae.
+They reach the official login as they reach the child of
+[§ kae run Semantics](#kae-run-semantics) (**Interrupting a run that restores**), and
+kae then goes on as after any other login:
+
+- a login that had changed nothing exits `11` (`auth_unchanged`);
+- one that had finished is captured, and `--restore` puts the previous login back;
+- one that had logged the tool out and left no login fails `auth_missing` (exit `3`), and
+  the previous login is restored from the backup without `--restore` too. This holds for
+  a login that ends so without an interrupt as well.
+
+A signal before the login starts keeps it from starting, changes nothing and exits `128`
+plus the signal's number. One during the capture or the restore is dropped. SIGKILL,
+SIGQUIT and a power loss still end kae midway; `kae rollback --to <id>` with the login's
+backup (`kae backup list`) puts the previous login back. What the official login did at
+its provider stays done: `codex login` can revoke the previous login before the browser
+approval ([ROADMAP.md](ROADMAP.md)), and a restored copy of a revoked login needs a new
+login. The global `kae relogin` runs the same flow.
+
 **An existing account is not given another account's login.** When the named (or
 detected) account already has a snapshot, kae compares the live login with it before
 capturing, through the switch-away recapture's attribution guards: claude's identity

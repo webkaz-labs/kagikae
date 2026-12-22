@@ -526,7 +526,9 @@ declaration rather than trusting either alone: a payload follows the tool into t
 store it now reads, a move between non-interchangeable payload shapes is refused,
 and a record with no payload is never redirected — that could only delete a
 credential kae has no copy of ([DATA-MODEL.md](DATA-MODEL.md) "backup metadata").
-`kae add` (the login flow) runs the same child-then-re-resolve sequence.
+`kae add` (the login flow) runs the same child-then-re-resolve sequence, under the same
+`runner.SignalHold` from the login to the record of the captured account or the end of the
+restore ([CLI.md](CLI.md) § kae add Semantics).
 
 state.json is untouched: the temporary switch is invisible to the bare `kae`
 status summary. `run -i` (the per-account global isolated home, shared with

@@ -387,7 +387,16 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 	if reviewed {
 		reportOperationStage(ctx, ordinaryClaudeLoginDispatched)
 	}
+	// Until the login is captured and recorded, or the backup is back, an interrupt, a
+	// termination or a closed terminal must not end kae: they end the login, or keep it
+	// from starting (docs/ARCHITECTURE.md § Run Transaction).
+	hold := runner.HoldSignals()
+	defer hold.Release()
+	ctx = runner.WithSignalHold(ctx, hold)
 	loginExit, err := app.runLoginWriter(ctx, []toolPlan{plan}, runner.Request{Name: command[0], Args: command[1:], Dir: callerDir(), Env: runner.Environ(loginEnv...)})
+	if interrupted := errInterruptedBeforeStart(err, command[0]); interrupted != nil {
+		return finish(opts, interrupted), nil, message{}
+	}
 	if err != nil {
 		return finish(opts, errLaunchLogin(tool, err)), nil, message{}
 	}
@@ -430,7 +439,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		)), nil, message{}
 	}
 	if changed, err := loginChangedAuth(ctx, app.Env.Keychain(), be, meta, plan); err != nil {
-		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCompare, err), nil, message{}
+		return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCompare, err), nil, message{}
 	} else if !changed {
 		if req.namedGlobalClaude {
 			// The comparison skips the identity record. A failed or canceled login
@@ -479,7 +488,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		var anyPresent bool
 		captureValues, anyPresent, err = readLiveValuesWith(ctx, app.Env.Keychain(), plan.Specs, read)
 		if err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 		}
 		var found bool
 		if reviewed && !namedClaudeFailed {
@@ -495,7 +504,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		} else {
 			registered, found, err = account.Load(app.Paths.AccountDir(tool, accountName))
 			if err != nil {
-				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+				return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 			}
 			if !namedClaudeFailed {
 				identity = sanitizeIdentity(opts.IdentityOverride)
@@ -515,18 +524,18 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		}
 		if refusal == nil {
 			if err := capturableValuesError(plan, captureValues, anyPresent); err != nil {
-				return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+				return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 			}
 		}
 	} else {
 		accountName, identity, err = app.resolveAccount(ctx, tool, explicitName, opts.IdentityOverride)
 		if err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepDetect, err), nil, message{}
+			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepDetect, err), nil, message{}
 		}
 		plan.Account, plan.Identity = accountName, identity
 		refusal, err = app.captureIntoExistingRefusal(ctx, be, plan, accountName == active)
 		if err != nil {
-			return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 		}
 	}
 	if refusal != nil {
@@ -559,7 +568,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		err = app.captureSnapshot(ctx, be, plan)
 	}
 	if err != nil {
-		return finishLoginFailure(ctx, app, opts, be, meta, restore, loginStepCapture, err), nil, message{}
+		return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 	}
 
 	if captureValues == nil {
@@ -787,8 +796,14 @@ func loginChangedAuth(ctx context.Context, kc keychain.Keychain, be secret.Backe
 
 // finishLoginFailure reports a failed post-login step. With --restore the
 // user asked to end up on the previous login no matter what; put it back
-// even when the failed step leaves auth in the post-login state.
-func finishLoginFailure(ctx context.Context, app *App, opts commonOpts, be secret.Backend, meta backup.Meta, restore bool, step loginStep, err error) int {
+// even when the failed step leaves auth in the post-login state. Without it
+// the previous login comes back only when the flow left none: a login that was
+// interrupted after it had logged the tool out.
+func finishLoginFailure(ctx context.Context, app *App, opts commonOpts, be secret.Backend, meta backup.Meta, plan toolPlan, restore bool, step loginStep, err error) int {
+	if !restore {
+		_, anyPresent, readErr := readLiveValues(ctx, app.Env.Keychain(), plan.Specs)
+		restore = readErr == nil && !anyPresent
+	}
 	if restore {
 		if restoreErr := app.restoreOwnBackup(ctx, be, meta, nil); restoreErr != nil {
 			return finish(opts, doubleFailure(step.phrase(), err, restoreErr, meta.ID))

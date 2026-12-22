@@ -1354,11 +1354,21 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 			filepath.Join(userConfig, ".claude.json"), claudeTarget)
 	}
 
-	if early := (*runner.SignaledBeforeStartError)(nil); errors.As(runErr, &early) {
-		return 0, errf(128+int(early.Signal), "kae was interrupted before %s started, so it did not run", childCmd[0])
+	if interrupted := errInterruptedBeforeStart(runErr, childCmd[0]); interrupted != nil {
+		return 0, interrupted
 	}
 	if runErr != nil && !errors.Is(runErr, context.Canceled) {
 		return childCode, l10n.Errorf("run %s: %w", childCmd[0], runErr)
 	}
 	return childCode, nil
+}
+
+// errInterruptedBeforeStart is the refusal for a signal that kept child from starting
+// (runner.SignaledBeforeStartError), or nil when err is anything else.
+func errInterruptedBeforeStart(err error, child string) *cmdError {
+	early := (*runner.SignaledBeforeStartError)(nil)
+	if !errors.As(err, &early) {
+		return nil
+	}
+	return errf(128+int(early.Signal), "kae was interrupted before %s started, so it did not run", child)
 }

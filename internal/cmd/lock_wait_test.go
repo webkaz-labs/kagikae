@@ -73,8 +73,13 @@ func lockWaitApp(t *testing.T) *App {
 
 func addCodexBackup(t *testing.T, app *App) {
 	t.Helper()
+	addCodexBackupOf(t, app, "side")
+}
+
+func addCodexBackupOf(t *testing.T, app *App, name string) {
+	t.Helper()
 	ctx := context.Background()
-	plans, err := app.loadPlansWithSnapshots(ctx, []runTarget{{Tool: constants.ToolCodex, Account: "side"}})
+	plans, err := app.loadPlansWithSnapshots(ctx, []runTarget{{Tool: constants.ToolCodex, Account: name}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,6 +205,13 @@ func TestSwitchReadsAgainAfterALockWait(t *testing.T) {
 	}
 	if saved := snapshotPayload(t, app, be, constants.ToolCodex, "side"); !strings.Contains(saved, "rt-side-LATER") {
 		t.Errorf("the later login of side was lost: %s", saved)
+	}
+	metas, err := backup.List(app.Paths.BackupsDir())
+	if err != nil || len(metas) == 0 {
+		t.Fatalf("backups: %v, %v", metas, err)
+	}
+	if kept, _ := backupCredential(be, metas[0], constants.ToolCodex)(ctx); !strings.Contains(string(kept), "rt-side-LATER") {
+		t.Errorf("the backup holds %s", kept)
 	}
 }
 

@@ -200,6 +200,7 @@ var jaWarnings = map[string]string{
 
 	"the live %s login kae declined to adopt is kept in backup %s, but it mixes two accounts, so do not add it as an account; an account whose login was overwritten may need a fresh %s login": "kae が取り込みを見送った現在の %[1]s のログインはバックアップ %[2]s に残しましたが、2 つのアカウントが混ざっているため、アカウントとして登録しないでください。ログインを上書きされたアカウントは、%[3]s に改めてログインする必要があるかもしれません。",
 
+	"snapshot %s/%s holds a later %s login of the same account than the live store":                                                                     "スナップショット %[1]s/%[2]s には、現在のストアより新しい、同じアカウントの %[3]s のログインがあります",
 	"snapshot %s/%s holds a later %s credential than the live store, and %s's refresh token rotates single-use, so the live copy can no longer refresh": "スナップショット %[1]s/%[2]s には現在のストアより新しい %[3]s の認証情報があり、%[4]s のリフレッシュトークンは 1 回限りで更新されるため、現在のコピーはもうリフレッシュできません",
 
 	// identity.go.
@@ -314,7 +315,8 @@ var jaWarnings = map[string]string{
 	"recorded a %s credential for %s/%s that carries no usable token, while %s holds one": "%[2]s/%[3]s の %[1]s の認証情報として、使えるトークンを含まないものを記録していますが、「%[4]s」には使えるものがあります",
 	"recorded a %s credential for %s/%s that kae cannot compare with the one in %s":       "%[2]s/%[3]s の %[1]s の認証情報として、「%[4]s」にあるものと kae が比較できないものを記録しています",
 	"so kae cannot tell which of the two %s can still refresh":                            "2 つのうちどちらの %s がまだリフレッシュできるか kae は判断できません",
-	"backup %s %s, and %s's refresh token rotates single-use, %s; %s":                     "バックアップ %[1]s は、%[2]s。また、%[3]s のリフレッシュトークンは 1 回限りで更新されるため、%[4]s。%[5]s。",
+	"backup %s recorded an older %s login of %s/%s than the one in %s, and %s may have replaced its refresh token since, so the restored login may be unable to refresh; %s": "バックアップ %[1]s は、%[3]s/%[4]s の %[2]s のログインとして、「%[5]s」にあるものより古いものを記録しています。その後 %[6]s がリフレッシュトークンを入れ替えた可能性があるため、復元したログインは更新できないかもしれません。%[7]s。",
+	"backup %s %s, and %s's refresh token rotates single-use, %s; %s": "バックアップ %[1]s は、%[2]s。また、%[3]s のリフレッシュトークンは 1 回限りで更新されるため、%[4]s。%[5]s。",
 	// resident_reconcile.go and resident_wording.go.
 	"after the switch": "切替後、",
 
@@ -442,6 +444,7 @@ var jaWarnings = map[string]string{
 	// run.go.
 	"%s has no home-isolation env var; it keeps the real home (%s isolates claude and codex only)": "%s にはホームを独立させる環境変数がないため、実ホームのままです（%s で独立させられるのは claude と codex だけです）。",
 
+	"%s refreshed its login during the run and %s/%s was already the active account, so the live %s login stays as the child left it; backup %s holds the older one, which %s may be unable to refresh":               "実行中に %[1]s がログインを更新し、%[2]s/%[3]s はすでに有効なアカウントでした。そのため、現在の %[4]s のログインは子プロセスが残したままにします。バックアップ %[5]s には古いログインがありますが、%[6]s はそれを更新できないかもしれません。",
 	"%s refreshed its credential during the run and %s/%s was already the active account, so restoring backup %s would put back a copy %s can no longer refresh; leaving the live %s credential as the child left it": "実行中に %[1]s が認証情報をリフレッシュし、%[2]s/%[3]s はすでに有効なアカウントでした。バックアップ %[4]s を復元すると、%[5]s がもうリフレッシュできないコピーを戻してしまうため、現在の %[6]s の認証情報は子プロセスが残したままにします。",
 
 	"could not back up the live state kae declined to adopt: %v":                                                                            "kae が取り込まないと判断した現在の状態をバックアップできませんでした: %v",

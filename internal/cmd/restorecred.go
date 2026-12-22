@@ -17,10 +17,11 @@ import (
 // only copy that could still refresh — reported as success, with every offline check
 // green, until the tool fails up to an access token's ~8h later. docs/ROADMAP.md
 // § Every credential copy owns the design; this file is the two restore paths' share
-// of it, and both of them order copies with the same `supersedes`.
+// of it, and both of them order copies with the same `supersedes`. For codex an older
+// copy only may be unable to refresh, so both ask laterLogin instead.
 //
 // The two paths answer differently on purpose. `kae run -s` **skips** the restore
-// where it copied a claude login (off macOS; on macOS a claude child runs on the
+// where it copied a codex or claude login (on macOS a claude child runs on the
 // managed login and nothing is copied, docs/CLI.md § kae run Semantics): it put the
 // account there itself, so the newer copy is the same account's and the restore is a
 // no-op apart from destroying it. `kae rollback` **warns**: the user explicitly asked
@@ -175,8 +176,8 @@ func liveCredentialFreshness(ctx context.Context, kc keychain.Keychain, tool str
 // live. It is the run -s decision: true means skip the restore of that tool and
 // leave the live store holding the copy that can still refresh.
 //
-// Only a copied plan of a tool whose refresh token rotates single-use reaches it,
-// which is claude off macOS (claudeManagedLoginPlatform); on macOS the claude plan is
+// For codex the credentials name their owner themselves, so laterLogin decides. The rest
+// is claude off macOS (claudeManagedLoginPlatform); on macOS the claude plan is
 // a reference plan and is never copied. It can only be true for
 // `kae run -s <tool> <the account that was already active>`. With a different account
 // active before the run, the backup and the live store hold two *different* chains and
@@ -206,8 +207,12 @@ func liveCredentialFreshness(ctx context.Context, kc keychain.Keychain, tool str
 func (app *App) restoreWouldKillNewerLogin(ctx context.Context, be secret.Backend,
 	meta backup.Meta, plan toolPlan, recaptured bool,
 ) bool {
-	if !recaptured || !rotatesSingleUse(plan.Tool) || meta.ActiveBefore[plan.Tool] != plan.Account {
+	if !recaptured || meta.ActiveBefore[plan.Tool] != plan.Account {
 		return false
+	}
+	if !rotatesSingleUse(plan.Tool) {
+		before, _ := backupCredential(be, meta, plan.Tool)(ctx)
+		return laterLogin(plan.Tool, app.liveCredential(ctx, plan.Tool, plan.Specs), before)
 	}
 	recorded := readRecordedCredential(ctx, be, meta, plan.Tool)
 	if !recorded.Orderable() {
@@ -248,13 +253,14 @@ func (app *App) warnRestoringSupersededCredential(ctx context.Context, be secret
 	meta backup.Meta, preID string, current map[string][]artifact.Spec,
 ) {
 	for _, tool := range meta.Tools {
-		if !rotatesSingleUse(tool) {
-			continue
-		}
 		// The account the restored credential belongs to. Without one, nothing names
 		// the chain being restored and neither comparison below has a sound side.
 		accountName := meta.ActiveBefore[tool]
 		if accountName == "" {
+			continue
+		}
+		if !rotatesSingleUse(tool) {
+			app.warnRestoringEarlierLogin(ctx, be, meta, preID, tool, accountName, current[tool])
 			continue
 		}
 		recorded := readRecordedCredential(ctx, be, meta, tool)
@@ -266,11 +272,9 @@ func (app *App) warnRestoringSupersededCredential(ctx context.Context, be secret
 		var where, remedy message
 		switch {
 		case supersedes(live, recorded.Info) && supersedes(live, snap):
-			where = msgf("the live store")
-			remedy = msgf("the newer copy is left only in backup %s (kae rollback --to %s)", preID, preID)
+			where, remedy = newerInLiveStore(preID)
 		case supersedes(snap, recorded.Info):
-			where = msgf("snapshot %s/%s", tool, accountName)
-			remedy = msgf("to apply the newer copy afterwards, run: kae use %s %s", tool, accountName)
+			where, remedy = newerInSnapshot(tool, accountName)
 		default:
 			continue
 		}
@@ -307,6 +311,59 @@ func (app *App) warnRestoringSupersededCredential(ctx context.Context, be secret
 		warnf("backup %s %s, and %s's refresh token rotates single-use, %s; %s",
 			meta.ID, cause, tool, consequence, remedy)
 	}
+}
+
+// newerInLiveStore and newerInSnapshot say where the newer copy is and how to get to it
+// after a rollback.
+func newerInLiveStore(preID string) (where, remedy message) {
+	return msgf("the live store"),
+		msgf("the newer copy is left only in backup %s (kae rollback --to %s)", preID, preID)
+}
+
+func newerInSnapshot(tool, accountName string) (where, remedy message) {
+	return msgf("snapshot %s/%s", tool, accountName),
+		msgf("to apply the newer copy afterwards, run: kae use %s %s", tool, accountName)
+}
+
+// warnRestoringEarlierLogin is warnRestoringSupersededCredential for a tool that
+// laterLogin orders: it reports a recorded login that is provably the earlier one of its
+// owner and claims nothing about whether it can still refresh.
+func (app *App) warnRestoringEarlierLogin(ctx context.Context, be secret.Backend, meta backup.Meta,
+	preID, tool, accountName string, specs []artifact.Spec,
+) {
+	recorded, ok := backupCredential(be, meta, tool)(ctx)
+	if !ok {
+		return
+	}
+	var saved []byte
+	if acc, found, err := account.Load(app.Paths.AccountDir(tool, accountName)); err == nil && found {
+		saved, _ = storedPayload(ctx, be, acc, credentialArtifactName(tool))
+	}
+	live := app.liveCredential(ctx, tool, specs)
+	var where, remedy message
+	switch inSnapshot := laterLogin(tool, saved, recorded); {
+	case laterLogin(tool, live, recorded) && (!inSnapshot || laterLogin(tool, live, saved)):
+		where, remedy = newerInLiveStore(preID)
+	case inSnapshot:
+		where, remedy = newerInSnapshot(tool, accountName)
+	default:
+		return
+	}
+	warnf("backup %s recorded an older %s login of %s/%s than the one in %s, and %s may have replaced its refresh token since, so the restored login may be unable to refresh; %s",
+		meta.ID, tool, tool, accountName, where, tool, remedy)
+}
+
+// liveCredential is the payload of tool's live credential, nil without a usable one.
+func (app *App) liveCredential(ctx context.Context, tool string, specs []artifact.Spec) []byte {
+	sp, ok := specByName(specs, credentialArtifactName(tool))
+	if !ok {
+		return nil
+	}
+	payload, _, state := readLiveCredential(ctx, app.Env.Keychain(), tool, sp)
+	if state != liveUsable {
+		return nil
+	}
+	return payload
 }
 
 // snapshotCredentialFreshness reads the freshness of accountName's snapshotted

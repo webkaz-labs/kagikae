@@ -878,6 +878,39 @@ func supersedes(a, b freshness.Info) bool {
 	return a.ExpiresAt.After(cutoff)
 }
 
+// loginDater reads whose login a credential is and when it was last refreshed.
+type loginDater interface {
+	adapter.OwnerComparer
+	RefreshedAt(payload []byte) time.Time
+}
+
+func loginDaterFor(tool string) (loginDater, bool) {
+	ad, err := adapter.ForTool(tool)
+	if err != nil {
+		return nil, false
+	}
+	reader, ok := ad.(loginDater)
+	return reader, ok
+}
+
+// laterLogin reports whether later is provably a later login than earlier, of the same
+// owner, for a tool whose credential names its owner and its last refresh (codex). It is
+// what such a tool has in place of rotatesSingleUse: it says which copy to keep, never
+// that the other one can no longer refresh (docs/CREDENTIAL-RULES.md § Ordering two
+// copies of one credential). Any other tool, an unknown owner included, answers false.
+func laterLogin(tool string, later, earlier []byte) bool {
+	reader, ok := loginDaterFor(tool)
+	if !ok {
+		return false
+	}
+	a, b := freshnessOf(tool, later), freshnessOf(tool, earlier)
+	if !a.HasRefresh || !orderable(b) || !supersedes(a, b) || reader.CompareOwner(earlier, later) != adapter.OwnerSame {
+		return false
+	}
+	refreshed, before := reader.RefreshedAt(later), reader.RefreshedAt(earlier)
+	return refreshed.IsZero() || before.IsZero() || !refreshed.Before(before)
+}
+
 // orderable reports whether a freshness reading can take part in an ordering at all:
 // known to the tool's parser, not a tombstone, and carrying an actual deadline. It is
 // docs/ADAPTERS.md's `Known && !Revoked && !ExpiresAt.IsZero()`, named because
@@ -906,15 +939,21 @@ func orderable(info freshness.Info) bool {
 // values: the first artifact whose payload parses as tool's credential format,
 // which is the rule accountFreshness applies to the snapshot side.
 func liveValuesFreshness(tool string, values []artifact.Value) freshness.Info {
+	_, info := liveValuesCredential(tool, values)
+	return info
+}
+
+// liveValuesCredential is liveValuesFreshness with the payload it read.
+func liveValuesCredential(tool string, values []artifact.Value) ([]byte, freshness.Info) {
 	for _, v := range values {
 		if !v.Present {
 			continue
 		}
 		if info := freshnessOf(tool, v.Data); info.Known {
-			return info
+			return v.Data, info
 		}
 	}
-	return freshness.Info{}
+	return nil, freshness.Info{}
 }
 
 // recaptureWouldDowngrade reports why writing the live values into acc's snapshot
@@ -940,6 +979,8 @@ func liveValuesFreshness(tool string, values []artifact.Value) freshness.Info {
 // refreshes forward from it — it is what `kae rollback` leaves behind by design, so
 // without this guard the next `kae use` of that account launders the rolled-back
 // copy into the snapshot and destroys the last one that works.
+//
+// A tool whose rotation is not measured has laterLogin in place of supersedes here.
 //
 // One-directional like (1): it never prefers the live copy, it only refuses to
 // overwrite a later one. Preferring the live store still holds for every
@@ -969,8 +1010,14 @@ func (app *App) recaptureWouldDowngrade(ctx context.Context, be secret.Backend,
 	tool, accountName string, acc account.Account, values []artifact.Value,
 ) (reason message, preserve bool) {
 	now := app.Now()
-	live := liveValuesFreshness(tool, values)
+	payload, live := liveValuesCredential(tool, values)
 	liveNeedsRelogin := needsRelogin(live, now)
+	if _, ok := loginDaterFor(tool); ok && !liveNeedsRelogin {
+		if saved, ok := storedPayload(ctx, be, acc, credentialArtifactName(tool)); ok && laterLogin(tool, saved, payload) {
+			return msgf("snapshot %s/%s holds a later %s login of the same account than the live store",
+				tool, accountName, tool), false
+		}
+	}
 	ordered := rotatesSingleUse(tool)
 	if !liveNeedsRelogin && !ordered {
 		return message{}, false

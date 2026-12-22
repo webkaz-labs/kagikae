@@ -741,6 +741,11 @@ func (app *App) toolsToRestore(ctx context.Context, be secret.Backend,
 	for _, plan := range copied {
 		if app.restoreWouldKillNewerLogin(ctx, be, meta, plan, recaptured[plan.Tool]) {
 			// Warned before the write it replaces, as every warning on this path is.
+			if !rotatesSingleUse(plan.Tool) {
+				warnf("%s refreshed its login during the run and %s/%s was already the active account, so the live %s login stays as the child left it; backup %s holds the older one, which %s may be unable to refresh",
+					plan.Tool, plan.Tool, plan.Account, plan.Tool, meta.ID, plan.Tool)
+				continue
+			}
 			warnf("%s refreshed its credential during the run and %s/%s was already the active "+
 				"account, so restoring backup %s would put back a copy %s can no longer refresh; leaving "+
 				"the live %s credential as the child left it",

@@ -32,6 +32,12 @@ func readManagedLoginRevision(payload []byte) managedLoginRevision {
 	return managedLoginRevision{grant, document.Refreshed}
 }
 
+// RefreshedAt is when the login in payload was last issued or refreshed, the zero time
+// when payload does not carry it readably.
+func (Codex) RefreshedAt(payload []byte) time.Time {
+	return readManagedLoginRevision(payload).refreshed
+}
+
 type ManagedLoginGrantRelation uint8
 
 const (

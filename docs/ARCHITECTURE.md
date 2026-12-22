@@ -688,6 +688,11 @@ commands that quit and relaunch the shared app only look at the per-account lock
 counts as a running app, because an app writes its own lock some time after it was started.
 They neither wait for such a lock nor keep it.
 
+`codex-index` is held while kae notes conversations that are about to move to the shared Codex
+history and while Codex enters them. It is taken last, inside the app's or the launch's lock.
+Two homes can move conversations at the same time: a file gets its name in the shared home only
+where none has it.
+
 A Codex on a login copy ([CLI.md](CLI.md) § A second Codex on one account) holds the shared
 side of the lifecycle lock and of `codex-run-clients-<account>` until it exits, and takes
 neither the tool lock nor the account's shared-config lease. The launcher holds

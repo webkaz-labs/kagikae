@@ -170,6 +170,10 @@ func (p Paths) AppHomeRoot(tool string) string { return filepath.Join(p.AppsDir(
 // kae run while the account's login is in use.
 func (p Paths) CodexRunHomeRoot() string { return filepath.Join(p.AppsDir(), "codex-run") }
 
+// CodexIndexHome returns the Codex home without a login on which kae has Codex enter
+// conversations into the shared database.
+func (p Paths) CodexIndexHome() string { return filepath.Join(p.AppsDir(), "codex-index") }
+
 // Per-directory store segments under isolation/<pinID>/<tool>/. Exported so
 // callers that classify a directory by its path (cmd.kaeManagedHomeKind) stay
 // in lockstep with SharedDir / IsolatedConfigDir / TreeDir.

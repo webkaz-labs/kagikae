@@ -40,6 +40,10 @@ var osLaunchWithEnv = runner.LaunchWithEnv
 
 var osRunInteractive = runner.RunInteractive
 
+// osRunOwnedStdioGroup is the production value of its seam, for a test that starts a
+// fake of its own.
+var osRunOwnedStdioGroup = runner.RunOwnedStdioGroup
+
 var osQueryBounded = runner.QueryBounded
 
 var osRunLeasedStdioRenewal = runner.RunLeasedStdioRenewal

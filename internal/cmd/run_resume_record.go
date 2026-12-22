@@ -46,6 +46,10 @@ func (app *App) resumeRecord(tool, account, id string) (store, record, transcrip
 			transcript = claudeadapter.TranscriptPath(history, project, id)
 		}
 	}
+	if tool == constants.ToolCodex && store == constants.RunConversationStoreShared && state == adapter.SavedRecordAbsent {
+		// The launch moves what the account's own home still has.
+		state = codex.ThreadRecord(app.codexSharedRunHome(account), id)
+	}
 	return store, string(state), transcript
 }
 
@@ -148,21 +152,30 @@ func (app *App) resumeHistory(tool, account string) (store, history string, err 
 			return constants.RunConversationStoreShared, "", err
 		}
 	}
-	denied := slices.Contains(app.bondDenylistItems(tool), item)
+	deniedItems := app.bondDenylistItems(tool)
+	if tool == constants.ToolCodex {
+		deniedItems = app.codexDeniedItems()
+	}
+	denied := slices.Contains(deniedItems, item)
 	source := sharedSourceAvailable
 	if tool == constants.ToolClaude && !denied {
 		if source, err = claudeSharedSourceState(filepath.Join(sharedHome, item), dataRoot); err != nil {
 			return constants.RunConversationStoreShared, "", err
 		}
 	}
-	switch sharedItemReadTarget(denied, source, dest) {
-	case sharedTargetAccount:
-		if tool == constants.ToolCodex {
-			// The Codex launch checks a local copy before it keeps it.
-			if err := checkCodexSharedEntry(destination, info, true, false); err != nil {
-				return constants.RunConversationStoreAccount, "", err
-			}
+	target := sharedItemReadTarget(denied, source, dest)
+	if tool == constants.ToolCodex && target == sharedTargetAccount {
+		// The Codex launch checks a local copy before it keeps or moves it.
+		store = constants.RunConversationStoreAccount
+		if !denied {
+			store, target = constants.RunConversationStoreShared, sharedTargetShared
 		}
+		if err := checkCodexSharedEntry(destination, info, true, false); err != nil {
+			return store, "", err
+		}
+	}
+	switch target {
+	case sharedTargetAccount:
 		return constants.RunConversationStoreAccount, home, nil
 	case sharedTargetNone:
 		// A denied item or a private Claude source is never linked, so the

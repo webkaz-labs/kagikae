@@ -99,7 +99,7 @@ func (app *App) codexAppDirs() ([]string, error) {
 }
 
 // codexAppHomes reads the app homes. A directory without a record is a creation
-// that stopped before its end and holds nothing.
+// that stopped before its end, or what a removal leaves for the conversations.
 func (app *App) codexAppHomes(ctx context.Context) ([]codexAppHome, error) {
 	dirs, err := app.codexAppDirs()
 	if err != nil {
@@ -149,7 +149,7 @@ func (app *App) codexAppAccountPreflight(ctx context.Context, tool, name string)
 	if err != nil || len(homes) == 0 {
 		return err
 	}
-	return errf(constants.ExitUnsafeRefused, "codex/%s has a ChatGPT app with conversations on this Mac. Run kae app rm codex %s first.", name, name)
+	return errf(constants.ExitUnsafeRefused, "codex/%s has a ChatGPT app on this Mac. Run kae app rm codex %s first.", name, name)
 }
 
 func readCodexAppRecord(ctx context.Context, dir string) (codexAppRecord, error) {
@@ -341,7 +341,9 @@ func keepOpenCodexAppHome(parent *os.Root, home codexAppHome, renamed string) er
 // removal that stops half way is no longer an app to open and the next kae app
 // rm goes on with it; the record goes last for the same reason. An app that
 // started since the caller looked is seen after the rename, while nothing is
-// deleted yet. No link is followed: a link is removed, never what it names.
+// deleted yet. No link is followed: a link is removed, never what it names. The
+// links to the shared conversations stay at the old path, in a directory without a
+// record (keepCodexConversationPaths).
 func removeCodexAppHome(home codexAppHome) error {
 	parent, err := openCodexRoot(filepath.Dir(home.dir))
 	if err != nil {
@@ -360,6 +362,9 @@ func removeCodexAppHome(home codexAppHome) error {
 	}
 	if _, running := codexAppProcess(filepath.Join(filepath.Dir(home.dir), name)); running {
 		return keepOpenCodexAppHome(parent, home, name)
+	}
+	if err := keepCodexConversationPaths(parent, name, strings.TrimPrefix(name, codexAppRemovingPrefix)); err != nil {
+		return err
 	}
 	root, err := parent.OpenRoot(name)
 	if err != nil {

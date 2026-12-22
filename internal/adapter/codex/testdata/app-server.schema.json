@@ -12,6 +12,27 @@
         }
       }
     },
+    "thread_read_result": {
+      "description": "thread/read",
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     "account_read_result": {
       "description": "account/read",
       "type": "object",

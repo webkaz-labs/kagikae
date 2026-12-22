@@ -27,7 +27,7 @@ func HomeOfOpenFiles(paths []string, home string) (own, holds, known bool) {
 				homes[m[1]] = true
 			}
 		}
-		// The databases can be configured elsewhere, and the writer locks linked;
+		// kae shares the databases and the writer locks among its homes;
 		// the arg0 lock is neither.
 		if len(homes) > 0 {
 			break

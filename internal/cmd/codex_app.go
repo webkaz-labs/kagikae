@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -171,6 +172,7 @@ type codexAppOpening struct {
 	settings codexAppSettings
 	home     codexAppHome
 	first    bool // no app home yet
+	unshared bool // the app has conversations that every account is to have
 	pid      int
 	running  bool
 }
@@ -217,9 +219,11 @@ func (app *App) openCodexApp(ctx context.Context, opts commonOpts, name string) 
 		return none(err)
 	}
 	if !opening.running {
-		if report.Config, err = app.prepareCodexAppHome(ctx, &home, opening.settings); err != nil {
+		var notes []message
+		if report.Config, notes, err = app.prepareCodexAppHome(ctx, &home, opening.settings); err != nil {
 			return none(err)
 		}
+		report.Warnings = append(report.Warnings, notes...)
 	}
 	err = app.desktopController().Open(ctx, bundle, desktopapp.Launch{
 		New: true, Unset: codexAppUnsetEnv,
@@ -268,6 +272,9 @@ func (app *App) planCodexAppOpening(ctx context.Context, opts commonOpts, bundle
 			report.AccessExpiresAt = &auth.expires
 		}
 		report.Config = opening.home.configWrite(opening.settings)
+		if opening.unshared, err = app.codexAppHasOwnConversations(opening.home); err != nil {
+			return opening, appOpenReport{}, err
+		}
 		if opening.running {
 			// The app has its settings open; it gets the new ones when it next starts.
 			report.Config = constants.AppConfigKept
@@ -345,9 +352,19 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	if app.otherChatGPTRunning(ctx, bundle, opening.pid) {
 		warnings = append(warnings, anotherChatGPTMessage())
 	}
+	switch shared := app.displayPath(opening.settings.sharedHome); {
+	case opening.unshared && opening.running:
+		warnings = append(warnings, msgf("This app still has conversations of its own. To have them in %s with those of every codex account, quit it, then run kae app open codex %s.", shared, name))
+	case opening.unshared:
+		warnings = append(warnings, msgf("The conversations of this app move to %s, where every codex account has them.", shared))
+	}
 	if opening.first {
+		history := msgf("This app shows the conversations of every codex account on this Mac. One you continue here is sent with codex/%s. The settings are its own, and macOS and ChatGPT ask again for permissions such as controlling your Mac.", name)
+		if app.codexConversationsDenied() {
+			history = msgf("This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac.")
+		}
 		warnings = append(warnings,
-			msgf("This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac."),
+			history,
 			msgf("After an app update, open this app again with kae app open codex %s.", name))
 	}
 	return warnings
@@ -642,12 +659,18 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 		return constants.ExitOK
 	}
 	if !opts.Yes {
+		question := l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its settings are deleted. Its conversations stay in the history that every codex account shares. [y/N]: ", name, formatMegabytes(report.SizeBytes))
+		refusal := errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's settings on this Mac and keeps the conversations; to confirm without a terminal, pass --yes")
+		if app.codexConversationsDenied() {
+			question = l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ", name, formatMegabytes(report.SizeBytes))
+			refusal = errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's conversations on this Mac; to confirm without a terminal, pass --yes")
+		}
 		agreed, asked := false, false
 		if opts.Format != formatJSON {
-			agreed, asked = app.confirmYesNo(l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ", name, formatMegabytes(report.SizeBytes)))
+			agreed, asked = app.confirmYesNo(question)
 		}
 		if !asked {
-			return finish(opts, errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's conversations on this Mac; to confirm without a terminal, pass --yes"))
+			return finish(opts, refusal)
 		}
 		if !agreed {
 			return finish(opts, errf(constants.ExitUnsafeRefused, "kept the ChatGPT app of codex/%s", name))
@@ -657,6 +680,13 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 		if err := running(); err != nil {
 			return finish(opts, err)
 		}
+	}
+	for _, home := range homes {
+		notes, err := app.keepCodexAppConversations(ctx, home)
+		if err != nil {
+			return finish(opts, err)
+		}
+		warnMessages(notes)
 	}
 	for _, home := range homes {
 		if err := removeCodexAppHome(home); err != nil {
@@ -669,6 +699,64 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 	}
 	reportf("Removed the ChatGPT app of codex/%s (%s)", name, formatMegabytes(report.SizeBytes))
 	return constants.ExitOK
+}
+
+// codexAppHasOwnConversations reports whether an app home holds conversations that
+// it is to share.
+func (app *App) codexAppHasOwnConversations(home codexAppHome) (bool, error) {
+	if app.codexConversationsDenied() {
+		return false, nil
+	}
+	root, err := openCodexRoot(home.home())
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil // an earlier removal got past it
+	}
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	return hasOwnCodexConversations(root)
+}
+
+// keepCodexAppConversations shares what an app home that is going away has not shared
+// yet, so that the removal deletes no conversation. The caller found the app closed.
+func (app *App) keepCodexAppConversations(ctx context.Context, home codexAppHome) ([]message, error) {
+	own, err := app.codexAppHasOwnConversations(home)
+	if err != nil || !own {
+		return nil, err
+	}
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		return nil, err
+	}
+	sharedRoot, err := openCodexRoot(shared)
+	if err != nil {
+		return nil, err
+	}
+	defer sharedRoot.Close()
+	root, err := openCodexRoot(home.home())
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	notes, err := app.mergeCodexConversations(ctx, root, home.home(), sharedRoot, shared)
+	if err != nil {
+		return nil, err
+	}
+	if own, err = hasOwnCodexConversations(root); err != nil {
+		return nil, err
+	} else if own {
+		warnMessages(notes)
+		return nil, errf(constants.ExitUnsafeRefused, "kae removed nothing, because the ChatGPT app of codex/%s has conversations that kae could not move to the shared history", home.record.Account)
+	}
+	if _, err := app.linkCodexItems(ctx, root, home.home(), sharedRoot, shared, codexConversationItems); err != nil {
+		return nil, err
+	}
+	databases, err := app.codexRunSQLiteHome(ctx, home.home(), home.home())
+	if err != nil {
+		return nil, err
+	}
+	return append(notes, app.indexCodexConversations(ctx, databases, app.codexAppIndexers())...), nil
 }
 
 // errCodexAppRemoval names the first path that stayed. The rest of the app home

@@ -1655,7 +1655,8 @@ The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order
    waiting quit the regular app, observed on 2026-12-17 with ChatGPT
    26.1212.32238); whether the app writes a bundled marketplace again; whether
    dot's permission stays with a place; the renewal replacing the copy of an open
-   app, with the watch and after a re-login; sign-out inside the app;
+   app, with the watch and after a re-login; the shared conversations: the list, continuing one of
+   another account, the move of an app's own ones and the list after `kae app rm`; sign-out inside the app;
    `kae app rm`; the refusal in a terminal inside the app; an update that
    restarts the app by itself; `kae app open codex` bringing the regular app to
    the front while both are open; and `kae use` with such an app open.

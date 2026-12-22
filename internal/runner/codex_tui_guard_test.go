@@ -116,7 +116,7 @@ func TestCodexTUIGuardRetiresOnlyItsReapedEngineReference(t *testing.T) {
 			if fixture.neverStops {
 				env = append(env, codexTUITestStopGrace+"=300ms")
 			}
-			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
+			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients", "-c", codexTUIFixtureSetting)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -310,7 +310,7 @@ func TestCodexTUIGuardReportsStartupFailures(t *testing.T) {
 				codexHome = filepath.Join(home, "missing")
 			}
 			env := []string{"HOME=" + home, "CODEX_HOME=" + codexHome, codexTUIGuardFixturePeer + "=" + fixture.name}
-			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients")
+			guard, err := StartCodexTUIGuard(t.Context(), env, []*lock.Lock{lease}, homeFile, ref, binary, socket, cwd, "fixture-setup", "fixture-clients", "-c", codexTUIFixtureSetting)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -353,8 +353,11 @@ func TestCodexTUIGuardReportsStartupFailures(t *testing.T) {
 	}
 }
 
+// codexTUIFixtureSetting is a setting that the guard passes on to its server.
+const codexTUIFixtureSetting = `sqlite_home = "/a b"`
+
 func runCodexTUIGuardFixture(args []string) int {
-	if len(args) != 3 || args[1] != "--listen" {
+	if len(args) != 5 || args[1] != "--listen" || args[3] != "-c" || args[4] != codexTUIFixtureSetting {
 		return 1
 	}
 	path, found := strings.CutPrefix(args[2], "unix://")

@@ -35,7 +35,8 @@ func validateAppServer(def, value string) error {
 
 func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 	jsonkeys.CheckUpstreamTypes(t, appServerSchema, map[string][]jsonkeys.Source{
-		"initialize_result": {jsonkeys.Src[initializeResult]()},
+		"initialize_result":  {jsonkeys.Src[initializeResult]()},
+		"thread_read_result": {jsonkeys.Src[threadReadResult]()},
 		"account_read_result": {
 			jsonkeys.Src[signedInAccount](), jsonkeys.Src[signedOutAccount](),
 			jsonkeys.Src[daemonAccount](), jsonkeys.SrcAt[daemonRouting]("workspaceRouting"),

@@ -35,6 +35,7 @@ as `custom`, without its contents.
 | global-isolated (`use -i` / `run -i`) homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/isolation/global/<tool>/<account>/` (a kae-owned mise fragment points `CLAUDE_CONFIG_DIR` / `CODEX_HOME` here; the real `~/.<tool>` is never touched) |
 | ChatGPT app homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex/<id>/` (`0700`) — one per codex account that `kae app open` started the ChatGPT app for; see § ChatGPT app homes |
 | further Codex homes | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-run/<account>/` (`0700`) — the `CODEX_HOME` of every `kae run codex` that runs on a login copy of the account. `auth.json` is the copy; the settings, conversations and writer locks are links to what a direct launch of the account reads. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch |
+| Codex index home | `${XDG_DATA_HOME:-~/.local/share}/kagikae/apps/codex-index/` (`0700`) — a Codex home without a login, on which kae has Codex enter moved conversations into the shared databases. It holds links to the shared conversations and stays, because Codex recorded those conversations by their path in it. `unindexed.json` (`0600`: `schema_version` `1` and `threads`, a name or `""` by conversation ID) is there while some are still to enter. See [ADAPTERS.md](ADAPTERS.md) § Codex conversations |
 | Codex placeholder | `isolation/global/codex/<account>/.shared-run/<item>/.kae-placeholder` under the data directory. An empty file that marks a directory kae made for a Codex on a login copy and nothing uses yet. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch. |
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | claude run entry | `run-entry/claude` under the data directory (directory and script `0700`; the directory holds only `claude`). A claude `kae run -s` writes it when its bytes differ and puts the directory first on its child's `PATH`; the script calls `kae __claude-run-entry`. See [CLI.md](CLI.md) § kae run Semantics. |
@@ -864,13 +865,15 @@ the account moves no path the app has stored. It holds:
 - `app.json` (`0600`): `schema_version` `1`, `account`, and `config_digest`, a
   SHA-256 over the version of kae's filter and the settings of the real `config.toml` the
   app's copy was made from, without those that do not cause a new copy
-  ([CLI.md](CLI.md) § Open an account's app). The record is written last, so a directory without one is an unfinished
-  creation that holds nothing and is not listed. A record kae cannot read stops the
+  ([CLI.md](CLI.md) § Open an account's app). The record is written last, so a directory without one is not listed: it is an unfinished
+  creation that holds nothing, or what a removal left. A record kae cannot read stops the
   command instead of being guessed at.
 - `home/` (`0700`): the app's `CODEX_HOME`. kae writes `auth.json`, `config.toml` and
   `config.toml.previous` there, each `0600`, with `sqlite_home` in `config.toml` set to
-  the present path of `home/`, and links the shared instructions, skills, rules
-  and prompts. The rest, the conversations included, is the app's.
+  the place of the shared databases, and links the shared conversations, instructions, skills,
+  rules and prompts. An app that keeps its conversations apart has them, and the databases, in
+  `home/` itself. `kept-conversations/` holds files of the app that kae could not share. The
+  rest is the app's, and so are the databases an earlier kae left there, which kae keeps.
 - `user-data/` (`0700`): the app's browser data. The app keeps a `SingletonLock` link
   there while it runs, and kae tells from it whether the app is open.
 
@@ -878,7 +881,11 @@ The data directory may be reached through a link, but `apps` and `apps/codex` mu
 directories of the user: kae refuses to use an app home behind a link there, creates none,
 and counts it as a running app.
 
-`.removing-<id>` is an app home whose removal started. `kae uninstall` keeps app homes and
+`.removing-<id>` is an app home whose removal started. A removal leaves `<id>/home/` with the
+links `sessions` and `archived_sessions`, and `kept-conversations/` when there is one: Codex
+finds a conversation only by the path that its database has, which can be one in this home.
+Deleting or moving the data directory therefore hides conversations from Codex until these
+paths exist again. Their files are in the real Codex home all the while. `kae uninstall` keeps app homes and
 further Codex homes with the other data.
 
 ## Quota history

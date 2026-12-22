@@ -119,6 +119,9 @@ type App struct {
 	// DesktopApps. Nil (none) on an App a test builds directly; tests through
 	// Cmd* get the production seam and rely on TestMain's osascript/open guard.
 	desktopApps func(adapter.ResidentHolder) []string
+	// chatGPTCodex is where the ChatGPT app has its own codex. Empty on an App a test
+	// builds.
+	chatGPTCodex []string
 	// desktopGOOS overrides the platform the desktop-app controller acts on
 	// (desktopapp.Controller.GOOS), so a test reaches the darwin path anywhere.
 	// Empty in production.
@@ -228,6 +231,7 @@ func newAppWithProc(configPath string, run proc.Runner) *App {
 			return textui.Open(os.Stdin, os.Getenv("TERM"))
 		},
 		desktopApps:       adapter.ResidentHolder.DesktopApps,
+		chatGPTCodex:      []string{"/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"},
 		codexProcessFiles: readCodexProcessFiles,
 	}
 	app.claudeRenewal = app.localClaudeRenewalStores(ordinaryLoginUID, user.LookupId, keychain.ReadLoginSilently, app.Env.Keychain().ReadLoginThroughSecurity)

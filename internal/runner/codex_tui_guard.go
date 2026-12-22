@@ -45,7 +45,8 @@ var codexTUIStopGrace = CodexTUIStopGrace
 // StartCodexTUIGuard detaches the account server from the launching terminal.
 // The caller holds the setup lock until the engine PID is published. The guard
 // inherits the credential and lifecycle leases, managed home and reference file.
-func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, home, ref *os.File, binary, socket, lockDir, setup, clients string) (*CodexTUIGuardHandle, error) {
+// engineArgs go to the server.
+func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, home, ref *os.File, binary, socket, lockDir, setup, clients string, engineArgs ...string) (*CodexTUIGuardHandle, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -66,7 +67,8 @@ func StartCodexTUIGuard(ctx context.Context, env []string, leases []*lock.Lock, 
 		return nil, err
 	}
 	defer report.Close()
-	guard := exec.Command(self, codexTUIGuardArg, bin, socket, lockDir, setup, clients, strconv.Itoa(len(leases)))
+	args := append([]string{codexTUIGuardArg, bin, socket, lockDir, setup, clients, strconv.Itoa(len(leases))}, engineArgs...)
+	guard := exec.Command(self, args...)
 	guard.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	for _, lease := range leases {
 		guard.ExtraFiles = append(guard.ExtraFiles, lease.GuardFile())
@@ -96,7 +98,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 	if len(args) == 0 || args[0] != codexTUIGuardArg {
 		return 0, false
 	}
-	if len(args) != 7 {
+	if len(args) < 7 {
 		return 1, true
 	}
 	bin, socket, lockDir, setup, clients := args[1], args[2], args[3], args[4], args[5]
@@ -160,7 +162,7 @@ func CodexTUIGuard(args []string) (int, bool) {
 		engineStopped = true
 		return 1, true
 	}
-	engine := exec.Command(bin, "app-server", "--listen", "unix://"+socket)
+	engine := exec.Command(bin, append([]string{"app-server", "--listen", "unix://" + socket}, args[7:]...)...)
 	engine.Dir = home
 	startup := &codexTUIStartupStderr{statusFD: statusFD}
 	engine.Stderr = startup

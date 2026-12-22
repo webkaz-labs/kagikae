@@ -946,7 +946,7 @@ on 2026-12-17.
 
 - Each codex row has a small speech bubble directly after the account name. It opens
   that account's own app, always the same one: after a switch the row does not turn to the
-  shared app, whose history is another. While the app is open the bubble takes the
+  shared app. Both show the same conversations and send with their own account. While the app is open the bubble takes the
   success color and the word 「開いています」 (Open) stands beside it, so the state does not rest
   on color. Hovering over an open app's control, or reading its description, adds that closing the
   window does not quit the app and that 「ChatGPT で ⌘Q」 (⌘Q in ChatGPT) quits it completely; a

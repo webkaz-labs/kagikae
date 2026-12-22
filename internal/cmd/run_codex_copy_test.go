@@ -114,9 +114,9 @@ func (f codexCopyFixture) hold(t *testing.T, names ...string) {
 	}
 }
 
-// deny keeps items of the real Codex home out of the accounts' runs.
-func (f codexCopyFixture) deny(items ...string) {
-	f.app.Config.Tools[constants.ToolCodex] = config.Tool{SharedDenylistExtra: items}
+// denyCodexItems keeps items of the real Codex home out of the other homes.
+func denyCodexItems(app *App, items ...string) {
+	app.Config.Tools[constants.ToolCodex] = config.Tool{SharedDenylistExtra: items}
 }
 
 func holdLock(t *testing.T, app *App, name string) *lock.Lock {
@@ -278,7 +278,7 @@ func TestCodexRunsBesideAnotherUserOfTheLogin(t *testing.T) {
 			for name, envs := range seen("env") {
 				for _, env := range envs {
 					lines := strings.Split(env, "\n")
-					if !f.app.isLoginCopyHome(lines[0]) || filepath.Base(lines[0]) != name || lines[1] != codexAppNoRevokeURL || lines[2] != "--no-daemon exec hi" {
+					if !f.app.isLoginCopyHome(lines[0]) || filepath.Base(lines[0]) != name || lines[1] != codexAppNoRevokeURL || lines[2] != strings.Join(sharedDatabases(t, f.app), " ")+" --no-daemon exec hi" {
 						t.Errorf("codex/%s started with %q", name, lines)
 					}
 				}
@@ -574,7 +574,7 @@ func TestCodexOnCopyRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustSymlink(t, filepath.Join(shared, codex.HistoryItem), filepath.Join(f.app.codexSharedRunHome("side"), codex.HistoryItem))
-			f.deny(codex.HistoryItem)
+			denyCodexItems(f.app, codex.HistoryItem)
 		}, warns: "shared_denylist_extra now keeps apart"},
 		{name: "settings of its own", setup: func(t *testing.T, f codexCopyFixture) {
 			writeFile(t, filepath.Join(f.app.codexRunCopyHome("side"), codexSharedConfigFile), "sandbox_mode = \"danger-full-access\"\n")
@@ -659,12 +659,12 @@ func TestCodexOnCopyReadsWhatADirectLaunchReads(t *testing.T) {
 		{name: "everything shared", private: []string{codexPluginsItem}, shared: []string{codexSharedConfigFile, codexSharedInstructionsFile, codex.HistoryItem, codexWriterLocks, "rules"}, config: fullAccess},
 		{
 			name: "files of the account", setup: private, config: readOnly,
-			private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", codex.HistoryItem, "rules"},
+			private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", "rules"},
 		},
 		{name: "files of the account added after a copy ran", setup: func(t *testing.T, f codexCopyFixture) {
 			onCopy(t, f)
 			private(t, f)
-		}, config: readOnly, private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", codex.HistoryItem, "rules"}},
+		}, config: readOnly, private: []string{codexSharedConfigFile, codexEnvironmentsFile, codexSharedInstructionsFile, "hooks.json", ".env", "rules"}},
 		{name: "files of the account removed after a copy ran", setup: func(t *testing.T, f codexCopyFixture) {
 			private(t, f)
 			onCopy(t, f)
@@ -683,7 +683,7 @@ func TestCodexOnCopyReadsWhatADirectLaunchReads(t *testing.T) {
 			}
 		}, config: fullAccess, shared: []string{codexSharedConfigFile, codex.HistoryItem}},
 		{name: "items kept apart by the configuration", setup: func(_ *testing.T, f codexCopyFixture) {
-			f.deny(codex.HistoryItem, codexSharedInstructionsFile)
+			denyCodexItems(f.app, codex.HistoryItem, codexSharedInstructionsFile)
 		}, config: fullAccess, private: []string{codex.HistoryItem}, shared: []string{codexSharedConfigFile}},
 		{name: "no settings anywhere", setup: func(t *testing.T, f codexCopyFixture) {
 			if err := os.Remove(filepath.Join(f.app.Env.Home, ".codex", codexSharedConfigFile)); err != nil {
@@ -750,7 +750,7 @@ func TestCodexOnCopySavesTheRulesOfADirectLaunch(t *testing.T) {
 				shared, own := filepath.Join(f.app.Env.Home, ".codex", "rules"), filepath.Join(f.app.codexSharedRunHome("side"), "rules")
 				if denied {
 					writeFile(t, filepath.Join(shared, "default.rules"), "shared\n")
-					f.deny("rules")
+					denyCodexItems(f.app, "rules")
 				}
 				launch := func(onCopy bool) {
 					t.Helper()
@@ -767,7 +767,7 @@ func TestCodexOnCopySavesTheRulesOfADirectLaunch(t *testing.T) {
 				launch(false)
 				t.Setenv("SAVE_RULE", "")
 				writeFile(t, filepath.Join(shared, "default.rules"), "shared\n")
-				f.deny()
+				denyCodexItems(f.app)
 				// The copy first: a direct launch may tidy up what the copy has to understand.
 				for _, next := range []struct {
 					onCopy bool
@@ -799,8 +799,8 @@ func TestCodexOnCopyLeavesTheSharedItemsInUse(t *testing.T) {
 	}{
 		{name: "kept apart, then shared again", items: []string{"rules", "prompts", "skills", codex.HistoryItem, "archived_sessions"}, before: func(t *testing.T, f codexCopyFixture, shared []string) {
 			mkdirs(t, shared...)
-			f.deny("rules", "prompts", "skills", codex.HistoryItem, "archived_sessions")
-		}, after: func(_ *testing.T, f codexCopyFixture, _ []string) { f.deny() }},
+			denyCodexItems(f.app, "rules", "prompts", "skills", codex.HistoryItem, "archived_sessions")
+		}, after: func(_ *testing.T, f codexCopyFixture, _ []string) { denyCodexItems(f.app) }},
 		{name: "shared later", items: []string{"rules", "prompts", "skills"}, before: func(*testing.T, codexCopyFixture, []string) {}, after: func(t *testing.T, _ codexCopyFixture, shared []string) { mkdirs(t, shared...) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -933,7 +933,7 @@ func TestCodexOnCopyFindsTheConversationOfThePreview(t *testing.T) {
 	f := newCodexCopyFixture(t)
 	record := filepath.Join(codex.HistoryItem, "2026", "12", "17", "rollout-2026-12-17T10-00-00-"+thread+".jsonl")
 	writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), record), "{}\n")
-	if store, found, _ := f.app.resumeRecord(constants.ToolCodex, "side", thread); store != constants.RunConversationStoreAccount || found != "present" {
+	if store, found, _ := f.app.resumeRecord(constants.ToolCodex, "side", thread); store != constants.RunConversationStoreShared || found != "present" {
 		t.Fatalf("the preview says %s, %s", store, found)
 	}
 	f.hold(t, "side")

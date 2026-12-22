@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/envprofile"
 	"github.com/webkaz-labs/kagikae/internal/lock"
@@ -350,6 +351,16 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, err
 	}
 	defer homeFile.Close()
+	databases, err := app.codexRunSQLiteHome(ctx, home, home)
+	if err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	serverArgs, err := codex.SQLiteHomeArgs(databases)
+	if err != nil {
+		cleanup()
+		return "", nil, err
+	}
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
 	leases := append(append([]*lock.Lock{lease}, lifecycle...), fence.lease)
 	if !fence.current(ctx) {
@@ -357,7 +368,7 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		return "", nil, codexLaunchFenceError(ctx)
 	}
 	progress := newCodexStartupProgress(launch.startupNote)
-	guard, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients)
+	guard, err := runner.StartCodexTUIGuard(ctx, serverEnv, leases, homeFile, refFile, binary, socket, app.Paths.LocksDir(), setup, clients, serverArgs...)
 	if err != nil {
 		cleanup()
 		if ctx.Err() != nil {

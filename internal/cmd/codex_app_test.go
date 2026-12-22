@@ -145,7 +145,7 @@ func TestAppOpenStartsTheAppOnItsOwnHome(t *testing.T) {
 	code, stdout, stderr := runApp(t, app, "open", "codex", "side")
 	mustExit(t, constants.ExitOK, code, stderr)
 	if stdout != "Opened ChatGPT for codex/side\n" || !strings.Contains(stderr, "works in the app until") ||
-		!strings.Contains(stderr, "its own conversation history") || strings.Contains(stderr, "Another ChatGPT") || strings.Contains(stderr, "new copy") {
+		!strings.Contains(stderr, "the conversations of every codex account") || strings.Contains(stderr, "Another ChatGPT") || strings.Contains(stderr, "new copy") {
 		t.Errorf("stdout %q, stderr %q", stdout, stderr)
 	}
 	home := onlyCodexAppHome(t, app)
@@ -572,8 +572,8 @@ func TestAppListAndRm(t *testing.T) {
 	code, stdout, stderr = runApp(t, app, "rm", "codex", "side", "--yes", "--json")
 	mustExit(t, constants.ExitOK, code, stderr)
 	validateReport(t, stdout, "app_rm_report")
-	if entries, err := os.ReadDir(filepath.Dir(home.dir)); err != nil || len(entries) != 0 {
-		t.Errorf("left %v, %v", entries, err)
+	if left := dirNames(t, home.dir); !slices.Equal(left, []string{codexAppHomeDir}) || len(dirNames(t, filepath.Dir(home.dir))) != 1 {
+		t.Errorf("left %q", left)
 	}
 }
 

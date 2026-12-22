@@ -651,7 +651,8 @@ rollout does not: a `kae run` process had its rollouts under the real home's
 `sessions/`, which its home links. Its home links `thread-writer-locks/` too
 (§ Codex shared-config launch), so a writer lock names the home only when no
 `codex-arg0` lock is open. The numbered SQLite files of the home (`state_5.sqlite`,
-`logs_2.sqlite`) name it when no lock does. On the same day one terminal
+`logs_2.sqlite`) name it when no lock does; a Codex on another home of kae's has the shared
+ones open (§ Codex conversations), so for it only the `codex-arg0` lock tells. On the same day one terminal
 (codex-cli 0.177.3) connected to a managed daemon (0.178.0) held no writer lock
 and no rollout, so it did not count; that is a single observation. Compare these names again when codex moves to a new
 minor release: a process none of them fits counts as unknown.
@@ -2266,7 +2267,8 @@ links `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `sessions`,
 `archived_sessions`, `thread-writer-locks`, `skills`, `rules`, and `prompts`
 when supported by the effective configuration and the shared denylist. When the
 shared home has no `sessions`, `archived_sessions` or `thread-writer-locks`, kae
-creates it empty there, as Codex would. The local Codex home and the private
+creates it empty there, as Codex would. The conversations go together with the databases
+(§ Codex conversations). The local Codex home and the private
 home each maintain their own session indexes.
 
 Codex keeps a second process off a conversation by an exclusive lock on
@@ -2306,6 +2308,56 @@ environment. The terminal-local server applies the environment allowlist and
 reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
+
+#### Codex conversations
+
+The app homes of `kae app`, `.shared-run` and the homes of login copies have one set of
+conversations: `sessions`, `archived_sessions` and `thread-writer-locks` of the shared Codex
+home as links, and the databases of its `sqlite_home`. A home has all of it or none. Denying
+one of the three items denies all, and a home that still has conversations of its own gets no
+new link. The exception is a home whose own writer locks are in use while it has no conversations
+of its own: it keeps the locks, as above, and its own databases until the next launch. The databases are where a Codex on the shared home keeps them: `sqlite_home` of
+its `config.toml`, else `CODEX_SQLITE_HOME`, else that home. An app home gets the path in its own
+`config.toml`. A direct launch, one on a login copy and the account's server get it as
+`-c sqlite_home=…`, because `config.toml` is a link there and a variable would reach a Codex that
+is started inside on another home; a child other than `codex` gets the variable.
+
+Measured with codex 0.179.0 on macOS (2026-12-22 and 2026-12-23, isolated homes, a local
+provider, no real login):
+
+- Two app-servers on two homes used the shared set at once. The conversation that one had
+  open was refused in the other (`already has an active writer`), others opened.
+- The database has a conversation by its path in the home that wrote or first read it. When
+  that path is gone the conversation leaves the list and does not open by ID, though its file is
+  there under another path; with a link at the old path it lists, reads and resumes. So kae
+  leaves links where an app home was ([DATA-MODEL.md](DATA-MODEL.md) § ChatGPT app homes).
+- A file that is only put in place is not in the list of a client that reads the database
+  alone, as the ChatGPT app does. `thread/read` by ID enters it, archived, compressed and
+  `exec` ones too, in about 0.02 seconds. The listing that scans files did not enter three new
+  files among 13,000, and its scan stops at 10,000 files, so kae asks by ID.
+- `thread/name/set` gives a name to a conversation and refuses an archived one.
+
+**Moving a home's own conversations.** kae does this at `kae app open` for a closed app, at
+`kae app rm`, and at a direct launch under the account's lease. It first moves over the home's
+own writer locks as above, then takes the shared lock of each conversation that has one; when
+either is held, everything stays. All files of one conversation (by the ID in the file name,
+in both directories, `.jsonl` and `.jsonl.zst`, rewound ones included) move together to the same
+relative path. Each gets its second name by a hard link, or on another volume by a copy that
+appears whole, before it loses the first, so an interrupted move leaves every conversation in
+place and the next one goes on. A file already there with the same content counts as moved; one
+with other content, or any other file of that ID, keeps the home's conversation in
+`kept-conversations`. kae writes to no database and leaves the home's earlier ones.
+
+Then kae starts `codex app-server` on the [index home](DATA-MODEL.md), which has no login, and
+sends `thread/read` for each moved conversation and `thread/name/set` where the last line for it in
+the old home's `session_index.jsonl` has a name and the database has none. The program is the ChatGPT
+app's own Codex, else the one on `PATH`; for a direct launch, the one on `PATH`. The IDs still to do
+are in `unindexed.json`. Not carried over: the names of archived conversations, and the memories
+and goals in a home's earlier databases. A conversation that an earlier kae wrote through
+`.shared-run`'s link is in the shared directory already and moves nowhere, so kae does not enter
+it: it opens by ID.
+
+#### A Codex on a login copy
 
 While the account lease is held, a launch that cannot join runs on a login copy
 ([CLI.md](CLI.md) § A second Codex on one account) with its own `CODEX_HOME`,

@@ -400,9 +400,10 @@ var jaReports = map[string]string{
 	"saved login (expired)":                                         "保存済みのログイン（期限切れ）",
 	"signed out":                                                    "ログアウト済み",
 	"signed in separately":                                          "アプリ内で別にログイン",
-	"Would remove the ChatGPT app of codex/%s (%s)":                                                                "codex/%s の ChatGPT アプリ（%s）を削除する予定です",
-	"Removed the ChatGPT app of codex/%s (%s)":                                                                     "codex/%s の ChatGPT アプリ（%s）を削除しました",
-	"Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ": "codex/%s の ChatGPT アプリ（%s）を、この Mac の会話履歴と設定ごと削除します。続行する場合は y を入力してください [y/N]: ",
+	"Would remove the ChatGPT app of codex/%s (%s)": "codex/%s の ChatGPT アプリ（%s）を削除する予定です",
+	"Removed the ChatGPT app of codex/%s (%s)":      "codex/%s の ChatGPT アプリ（%s）を削除しました",
+	"Remove the ChatGPT app of codex/%s (%s)? Its settings are deleted. Its conversations stay in the history that every codex account shares. [y/N]: ": "codex/%s の ChatGPT アプリ（%s）を設定ごと削除します。会話は、すべての codex アカウントで共有する履歴に残ります。続行する場合は y を入力してください [y/N]: ",
+	"Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ":                                      "codex/%s の ChatGPT アプリ（%s）を、この Mac の会話履歴と設定ごと削除します。続行する場合は y を入力してください [y/N]: ",
 	// backup.go.
 	"no backups yet (backups are created automatically before each switch)": "バックアップはまだありません（バックアップは切替の前に毎回自動で作られます）",
 	"ID":                           "ID",

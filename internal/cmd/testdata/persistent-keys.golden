@@ -158,6 +158,10 @@ schema_version integer
 account string
 config_digest? string
 
+# unindexed.json (cmd.codexUnindexed, json)
+schema_version integer
+threads map{string}
+
 # installation receipt (installation.Receipt, json)
 schema_version integer
 source string

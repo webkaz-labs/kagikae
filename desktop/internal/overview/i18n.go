@@ -58,7 +58,7 @@ var messages = map[string][2]string{
 	"chatGPTOpen":         {"Open", "開いています"},
 	"chatGPTOpenShared":   {"Open %s", "%sを開く"},
 	"chatGPTFrontShared":  {"Bring %s to the front", "%sを前面に出す"},
-	"chatGPTSharedHelp":   {"This app goes with account switching. Its history is separate from each account's own ChatGPT.", "アカウントの切り替えに合わせて使うアプリです。会話の履歴は、アカウント専用の ChatGPT とは別です。"},
+	"chatGPTSharedHelp":   {"This app goes with account switching. It shows the same conversations as each account's own ChatGPT.", "アカウントの切り替えに合わせて使うアプリです。会話は、アカウント専用の ChatGPT と共有します。"},
 	"chatGPTQuitHint":     {"Closing the window does not quit the app. To quit it completely, press ⌘Q in ChatGPT.", "ウィンドウを閉じてもアプリは終了しません。完全に閉じるには、ChatGPT で ⌘Q を押します。"},
 	"chatGPTOwn":          {"%s's own ChatGPT", "%s 専用の ChatGPT"},
 	"chatGPTOpenOwn":      {"Open %s's own ChatGPT", "%s 専用の ChatGPT を開く"},

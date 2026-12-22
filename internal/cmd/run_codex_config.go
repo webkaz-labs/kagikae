@@ -51,19 +51,15 @@ type codexSharedItem struct {
 	created bool
 }
 
-var codexSharedItems = []codexSharedItem{
+var codexSharedItems = slices.Concat([]codexSharedItem{
 	{codexSharedConfigFile, false, false},
 	{codexSharedInstructionsFile, false, false},
 	{codexSharedInstructionOverride, false, false},
-	{codex.HistoryItem, true, true},
-	{"archived_sessions", true, true},
-	// Codex keeps a second process off a conversation only where both lock it in one
-	// place, so the writer locks go with the conversations.
-	{codexWriterLocks, true, true},
+}, codexConversationItems, []codexSharedItem{
 	{"skills", true, false},
 	{"rules", true, false},
 	{"prompts", true, false},
-}
+})
 
 func codexSharedRunLockName(account string) string { return "codex-shared-run-" + account }
 
@@ -147,8 +143,14 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
-	env := codexTUIEnv(home, target)
-	child = codexChildWithoutDaemon(child)
+	databases, err := app.codexRunSQLiteHome(ctx, home, home)
+	if err != nil {
+		return finish(opts, err)
+	}
+	child, env, err := codexChildOnDatabases(codexChildWithoutDaemon(child), codexTUIEnv(home, target), databases)
+	if err != nil {
+		return finish(opts, err)
+	}
 	locks := append(lifecycle, runLock, fence.lease)
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
@@ -368,9 +370,21 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", err
 	}
+	notes, err := app.mergeCodexConversations(ctx, fence.homeRoot, home, sharedRoot, shared)
+	if err != nil {
+		return "", err
+	}
 	if err := app.linkCodexSharedItems(ctx, fence.homeRoot, home, sharedRoot, shared); err != nil {
 		return "", err
 	}
+	if codexConversationsLinked(home, shared) {
+		databases, err := app.codexRunSQLiteHome(ctx, home, home)
+		if err != nil {
+			return "", err
+		}
+		notes = append(notes, app.indexCodexConversations(ctx, databases, []string{constants.ToolCodex})...)
+	}
+	warnMessages(notes)
 	if err := recordCodexSharedSource(ctx, fence.homeRoot, home, shared); err != nil {
 		return "", err
 	}
@@ -639,15 +653,24 @@ func refuseOtherCodexLinks(root *os.Root, home string, known func(name string) b
 }
 
 // linkCodexItems links each item of the shared Codex home into home and returns
-// the names that are links now.
+// the names that are links now. A home that mergeCodexConversations left with
+// conversations of its own gets none of codexConversationItems.
 func (app *App) linkCodexItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, items []codexSharedItem) (map[string]bool, error) {
-	deniedItems := app.bondDenylistItems(constants.ToolCodex)
+	deniedItems := app.codexDeniedItems()
+	own, err := ownCodexConversationDirs(root)
+	if err != nil {
+		return nil, err
+	}
 	intended := map[string]bool{}
 	for _, item := range items {
 		denied := slices.Contains(deniedItems, item.name)
 		target, dest, err := app.resolveCodexItem(ctx, root, home, sharedRoot, shared, item, denied)
 		if err != nil {
 			return nil, err
+		}
+		if len(own) > 0 && !denied && slices.Contains(codexConversationItems, item) {
+			intended[item.name] = dest == sharedDestLink
+			continue
 		}
 		if item.name == codexWriterLocks && target == sharedTargetAccount && !denied {
 			released, err := releaseCodexWriterLocks(root)

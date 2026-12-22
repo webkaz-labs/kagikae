@@ -89,7 +89,7 @@ func (app *App) codexRunCopyTargets(ctx context.Context, loginRoot *os.Root, log
 		return nil, err
 	}
 	targets := map[string]string{}
-	deniedItems := app.bondDenylistItems(constants.ToolCodex)
+	deniedItems := app.codexDeniedItems()
 	for _, item := range codexSharedItems {
 		denied := slices.Contains(deniedItems, item.name)
 		target, dest, err := app.resolveCodexItem(ctx, loginRoot, login, sharedRoot, shared, item, denied)

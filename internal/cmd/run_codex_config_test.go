@@ -17,6 +17,16 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
+// sharedDatabases is what points a Codex at the databases of the real home.
+func sharedDatabases(t *testing.T, app *App) []string {
+	t.Helper()
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{"-c", "sqlite_home = \"" + shared + "\""}
+}
+
 func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 	t.Chdir(t.TempDir())
 	app := testApp(t, nil)
@@ -47,7 +57,7 @@ func TestRunResumeLaunchesSelectedCodexAccount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name != "codex" || !slices.Equal(args, []string{"--no-daemon", "resume", thread}) ||
+		if name != "codex" || !slices.Equal(args, append(sharedDatabases(t, app), "--no-daemon", "resume", thread)) ||
 			!slices.Equal(env, []string{"CODEX_HOME=" + home, "KAE_ACCOUNT=codex/side"}) {
 			t.Fatalf("launch = %q %v, environment %v", name, args, env)
 		}
@@ -182,7 +192,7 @@ func TestRunCodexSharedConfigKeepsPrivateAuth(t *testing.T) {
 	}
 	wantArgs := slices.Clone(child[1:])
 	wantArgs[5] = "--config=notice.hide_rate_limit_model_nudge=true"
-	wantArgs = append([]string{"--no-daemon"}, wantArgs...)
+	wantArgs = slices.Concat(sharedDatabases(t, app), []string{"--no-daemon"}, wantArgs)
 	withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
 		runs++
 		if name != child[0] || !slices.Equal(args, wantArgs) || !slices.Equal(env, []string{"CODEX_HOME=" + canonicalHome, "KAE_ACCOUNT=codex/side"}) {

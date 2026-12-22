@@ -118,13 +118,30 @@ func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runT
 	if ending, ok := app.codexRunCopyEnding(ctx, target.Account, source.saved, expires); ok {
 		noteMessage(ending)
 	}
-	env := []string{
+	databases, err := app.codexRunCopySQLiteHome(ctx, target.Account, home)
+	if err != nil {
+		return finish(opts, err)
+	}
+	child, env, err := codexChildOnDatabases(codexChildWithoutDaemon(child), []string{
 		isolationEnvVar(constants.ToolCodex) + "=" + home, runAccountEnv([]runTarget{target}),
 		codexRevokeURLEnv + "=" + codexAppNoRevokeURL,
+	}, databases)
+	if err != nil {
+		return finish(opts, err)
 	}
 	locks := append(slices.Clone(lifecycle), client)
 	ctx = runner.WithCodexConnection(runner.WithRunLocks(ctx, locks...), app.codexRunCopyScope(target.Account), constants.RunConnectionDirect, "", locks...)
-	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, env, locks, codexChildWithoutDaemon(child))
+	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, env, locks, child)
+}
+
+// codexRunCopySQLiteHome is where a Codex on home, the home of the account's copies,
+// keeps its databases: where a Codex launched on the login does.
+func (app *App) codexRunCopySQLiteHome(ctx context.Context, account, home string) (string, error) {
+	data, err := filepath.EvalSymlinks(app.Paths.DataDir)
+	if err != nil {
+		return "", err
+	}
+	return app.codexRunSQLiteHome(ctx, home, app.codexSharedHomeAt(data, account))
 }
 
 // codexRunCopyEnding is what the user does about the end of a copy, when

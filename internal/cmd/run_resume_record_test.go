@@ -301,7 +301,7 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 		{
 			// The launch refuses a group-writable local copy.
 			name: "group-writable local override", prepared: true,
-			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordUnknown,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(app.codexSharedRunHome("side"), rollout))
 				if err := os.Chmod(filepath.Join(app.codexSharedRunHome("side"), "sessions"), 0o770); err != nil {
@@ -310,8 +310,17 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			},
 		},
 		{
-			name: "local override", prepared: true,
-			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
+			// The launch moves it to the shared history.
+			name: "history of the account's own", prepared: true,
+			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordPresent,
+			setup: func(t *testing.T, app *App) {
+				writeResumeRecord(t, filepath.Join(app.codexSharedRunHome("side"), rollout))
+			},
+		},
+		{
+			name: "history of the account's own, with another item denied", prepared: true,
+			config: "[tools.codex]\nshared_denylist_extra = [\"thread-writer-locks\"]\n",
+			store:  constants.RunConversationStoreAccount, record: constants.RunConversationRecordPresent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(app.codexSharedRunHome("side"), rollout))
 			},

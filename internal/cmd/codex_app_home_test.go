@@ -16,6 +16,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"golang.org/x/sys/unix"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -236,7 +237,7 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		done, err := app.prepareCodexAppHome(t.Context(), &home, settings)
+		done, _, err := app.prepareCodexAppHome(t.Context(), &home, settings)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -249,10 +250,11 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 		SQLiteHome string `toml:"sqlite_home"`
 		Model      string `toml:"model"`
 	}
-	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != home.home() || written.Model != "fixture-model" {
+	const databases = "/home-of-user/databases" // of codexAppFixtureConfig
+	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != databases || written.Model != "fixture-model" {
 		t.Errorf("the app's settings = %+v, %v", written, err)
 	}
-	for name, linked := range map[string]bool{"AGENTS.md": true, "skills": true, "sessions": false, "archived_sessions": false, codexSharedConfigFile: false} {
+	for name, linked := range map[string]bool{"AGENTS.md": true, "skills": true, "sessions": true, "archived_sessions": true, codexWriterLocks: true, codexSharedConfigFile: false} {
 		info, err := os.Lstat(filepath.Join(home.home(), name))
 		if isLink := err == nil && info.Mode()&os.ModeSymlink != 0; isLink != linked {
 			t.Errorf("%s linked = %t", name, isLink)
@@ -262,7 +264,12 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 	if got := prepare(); got != constants.AppConfigKept || !strings.Contains(readFile(t, private), "wrote = true") {
 		t.Fatalf("unchanged settings = %s", got)
 	}
-	// The data directory moves, and the app's own changes stay.
+	// The data directory moves with the databases of an app that shares no
+	// conversations, and the app's own changes stay.
+	denyCodexItems(app, codex.HistoryItem)
+	if got := prepare(); got != constants.AppConfigKept {
+		t.Fatalf("settings of an app kept apart = %s", got)
+	}
 	moved := filepath.Join(app.Env.Home, "moved")
 	if err := os.Rename(app.Paths.DataDir, moved); err != nil {
 		t.Fatal(err)
@@ -280,12 +287,13 @@ func TestPrepareCodexAppHomeCopiesSettingsOnlyWhenTheUsersChange(t *testing.T) {
 		t.Errorf("the move kept a previous config.toml: %v", err)
 	}
 	// A byte order mark at the start of the user's file does not end up inside.
+	delete(app.Config.Tools, constants.ToolCodex)
 	writeFile(t, config, "\xef\xbb\xbf"+codexAppFixtureConfig+"\n[added]\nby = \"mark\"\n")
 	if got := prepare(); got != constants.AppConfigReplaced {
 		t.Fatalf("settings with a byte order mark = %s", got)
 	}
 	written.Model = ""
-	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != home.home() || written.Model != "fixture-model" {
+	if _, err := toml.Decode(readFile(t, private), &written); err != nil || written.SQLiteHome != databases || written.Model != "fixture-model" {
 		t.Errorf("settings with a byte order mark = %+v, %v", written, err)
 	}
 	writeFile(t, private, readFile(t, private)+"\n[app]\nwrote = true\n")
@@ -357,7 +365,7 @@ func TestWhatCountsAsAChangeOfCodexAppSettings(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				done, err := app.prepareCodexAppHome(t.Context(), &home, settings)
+				done, _, err := app.prepareCodexAppHome(t.Context(), &home, settings)
 				if err != nil {
 					t.Fatal(err)
 				}

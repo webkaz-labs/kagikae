@@ -121,7 +121,7 @@ kae app open codex [<account>] [--dry-run] [--json]
                                      #   open the shared app or bring it to the front
 kae app list [--light] [--json]      # list the shared ChatGPT app and the ones kae opens
 kae app rm codex <account> [--dry-run] [--yes] [--json]
-                                     # delete that app's place, with its conversations on this Mac
+                                     # delete that app's place with its settings; its conversations stay
 kae preservation list [--json]       # list preserved credential records
 kae preservation restore <id>        # put a preserved credential back in its original store
 kae preservation rm <id>             # delete a preserved record, with confirmation
@@ -1640,9 +1640,11 @@ number of launches can run this way, of one account or of several.
   account's own file where it has one, and the shared one otherwise
   ([ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch has the items). A resume finds every
   conversation that a resume by a direct launch finds. Codex refuses to open a conversation
-  that another Codex of the same account has open. When an item is not what kae expects, such
+  that another Codex, of whichever account, has open. When an item is not what kae expects, such
   as a file in place of a link, kae makes no copy and the warning names the path. Sign-ins to MCP
-  servers that Codex keeps in a file, its memories and its logs are separate for these launches.
+  servers that Codex keeps in a file are separate for these launches. The conversation
+  databases, with the memories and goals, are the shared ones
+  ([ADAPTERS.md](ADAPTERS.md) § Codex conversations).
 - **How long it works.** Until the access token of the copy expires; a note at the start gives
   the time and what extends it. [The watch](#login-maintenance-watch) and the automatic job
   replace the copy once the account's login lasts longer, and a running Codex uses the new one
@@ -2873,7 +2875,7 @@ place of `--current` when given; `--json` and `--format` left out, and `--pick`,
 
 `kae app` runs the ChatGPT desktop app with a saved codex account beside the **shared
 ChatGPT app**, the one on the real Codex home, whose account `kae use` changes. Each has its
-own login, conversations and settings. It works on macOS
+own login and settings, and all show the same conversations. It works on macOS
 only: elsewhere every form exits `5`. The one tool is `codex`; another tool exits
 `5` too. kae never quits an app here.
 
@@ -2911,10 +2913,28 @@ the app and waits up to 15 seconds for it to run. The account must be saved
 - **Settings.** The app works on its own copy of `config.toml`; kae never writes to the real
   one. Left out of the copy are the settings the app writes with paths of its own home: a
   `notify` of its Computer Use, three variables of its `node_repl` server and its bundled
-  marketplaces. The app adds its own. A `sqlite_home` is replaced by the app's own home,
-  because Codex keeps its conversation database there. `AGENTS.md`, `AGENTS.override.md`,
+  marketplaces. The app adds its own. `sqlite_home` names the place of the shared databases
+  (below), also when the real file has none. `AGENTS.md`, `AGENTS.override.md`,
   `skills`, `rules` and `prompts` are links to the real ones, under the checks of a
   shared-config launch.
+- **Conversations.** Every codex account has the same ones: those of the real Codex home,
+  or of the user's own `CODEX_HOME` ([ADAPTERS.md](ADAPTERS.md) § Codex conversations). The app
+  lists them whichever account they began under, and what is sent in one goes out with the
+  app's account. Codex keeps its memories and goals with them, so those are shared too. A
+  conversation that is open in one app or terminal is refused in another until the first lets
+  it go. In a terminal, the list of `codex resume` shows only the conversations of the
+  signed-in account (codex 0.179.0); `codex resume <session-id>` opens any.
+- **Conversations an app kept for itself** under an earlier kae move there when the app is
+  opened while closed. kae replaces no file. One whose ID is there already, and a file kae does
+  not know, stay in `kept-conversations` of the app home, with a warning. Codex then enters
+  each into its list, with its name; an archived one loses its name, because Codex names none.
+  When that fails, the conversations have moved all the same, a warning says so, and the next
+  open goes on. While a Codex still uses one of them, nothing moves and the warning says to
+  quit it. For an app that is open, the warning says to quit it and open it again.
+- **To keep the conversations apart**, name `sessions`, `archived_sessions` or
+  `thread-writer-locks` in `shared_denylist_extra` of codex: one of them keeps all three and
+  the databases apart, in the apps and in `kae run codex`. Do it before the first open: a
+  conversation that is shared already stays shared.
 - **When the settings are copied again.** At an open of a closed app, and only when a setting
   in the real `config.toml` changed since the last copy. kae keeps the copy it replaces as
   `config.toml.previous` and says so, because changes made inside the app are in that file.
@@ -2928,8 +2948,10 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   next copy. To stop it at the next open, write `trust_level = "untrusted"`: any value
   other than `trusted` counts as a change, and so does going back from it to `trusted`.
 
-  When the data directory has moved, the next open of a closed app puts the new path in
-  `sqlite_home` and leaves the rest of the copy as it is, which the report counts as `kept`.
+  When the place of the databases changes, as when an app begins to share its conversations or
+  the data directory of one that keeps them apart has moved, the next open of a closed app puts
+  the new path in `sqlite_home` and leaves the rest of the copy as it is, which the report
+  counts as `kept`.
 - **Already open.** The same command brings the login copy up to date and opens the
   app again, which shows the window that exists.
 - **Signing out in the app** deletes the copy on this Mac only: the app is started
@@ -2946,8 +2968,9 @@ appears only when the login ends within 24 hours. One says that
 Computer Use in one of two open ChatGPT apps can act through the other and leave
 "Stop Using" in the menu bar (openai/codex#67064), and that quitting one of them while an app
 update is waiting can quit the other too. kae does not see such an update: finish the work in
-both before quitting one or updating. The first open adds that the app has its own history and permissions, such
-as controlling the Mac, and to open the app again with `kae app open` after an app update.
+both before quitting one or updating. The first open adds that the app shows the conversations of every account and sends with its
+own, that its settings are its own, that permissions such
+as controlling the Mac are asked for again, and to open the app again with `kae app open` after an app update.
 ChatGPT reopening by itself after an update can do so with the shared app's account
 (openai/codex#63039 reports it on Windows); in the one update
 seen on macOS (ChatGPT app 26.1212, 2026-12-17) neither app reopened.
@@ -3034,13 +3057,17 @@ until kae next writes the login. kae does not see a login that was changed outsi
 by an older kae other than with `kae use`, and changed back. It compares clock times, so it
 can also name the wrong account when the clock was set back after the app started.
 
-`kae app rm codex <account>` deletes the app home with the conversations the app
-kept on this Mac. It asks first; without a terminal it needs `--yes`, otherwise
+`kae app rm codex <account>` deletes the app home with the app's settings and
+browser data. The conversations stay in the shared history. Those the app still has for itself
+move there first, as at an open; when they cannot, kae removes nothing and exits `10`. Only
+an app that `shared_denylist_extra` keeps apart loses its conversations, which the question
+says. It asks first; without a terminal it needs `--yes`, otherwise
 it exits `10`. It refuses with exit `10` while the app is open, checked again after the
 answer and once more after the app home has been renamed, before anything in it is deleted. When the
 app turns out to be open at that point, kae gives the app home its name back; if it cannot, it says
 so, and the same command finishes the removal once the app is closed. Only the directory kae created is deleted, and a link in it is removed,
-never what it names. A removal that stops halfway names the first path that stayed; the
+never what it names. What stays at its path are links to the shared conversations, which Codex
+finds by that path, and `kept-conversations` when there is one. A removal that stops halfway names the first path that stayed; the
 app home is no longer offered by then, and the same command goes on with it. The
 saved login is not touched.
 
@@ -3162,7 +3189,7 @@ find those locks free.
 
 Removal of a codex account also refuses with exit `10`, under `--dry-run` and with
 `--force` too, while the account has an app home (§ kae app Semantics), because the
-conversations in it would be left without an account. Run `kae app rm codex <account>`
+login copy and the settings in it would be left without an account. Run `kae app rm codex <account>`
 first. A rename keeps the app home and records the new name in it, also while the
 app is open, and refuses a `<new>` that an earlier account's app home still carries.
 Both take the app locks of the names they touch. A rename interrupted between the

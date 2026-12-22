@@ -1353,8 +1353,14 @@ with `open` and never quits one.
   variables from the environment it starts the app from. That covers only what kae
   passes: the app reads the environment of the user's login shell itself, so a variable a shell
   startup file exports can still reach it.
+- The apps of all accounts, and `kae run codex`, use one conversation history, so an app shows
+  what was written under another account and sends it on with its own when the user continues it
+  ([CLI.md](CLI.md) § Open an account's app has the way to keep them apart). To enter moved
+  conversations into the history kae runs Codex on a home without a login, with an environment
+  of its own that has no token, and asks it for each by ID. kae reads no conversation text,
+  only file names, and compares two files of one name byte for byte.
 - `kae app rm` deletes one directory that kae named, opened below its parent, and
-  follows no link. It adds write permission only to directories the user owns in it,
+  follows no link. It deletes no conversation unless the user's configuration keeps them apart. It adds write permission only to directories the user owns in it,
   because the app leaves some without.
 
 **Observing the daemon** is a local IPC probe that reads codex's auth state and
@@ -2116,8 +2122,9 @@ on 2026-12-10 and is limited to path existence, except for Claude's `account_cho
 - The history is the one the shared-config launch would read, chosen by the
   launch's own rule for the item (`projects` for Claude, `sessions` for
   Codex): a local copy in the account's shared-config home stays and is read
-  (`account`), except a Codex placeholder ([ADAPTERS.md](ADAPTERS.md) § Codex
-  shared-config launch), which counts as missing; a denied item (`shared_denylist_extra`) leaves no history,
+  (`account`), except that a Codex launch moves it to the shared history (`shared`, and the
+  record counts from either place) and a Codex placeholder ([ADAPTERS.md](ADAPTERS.md) § Codex
+  shared-config launch) counts as missing; a denied item (`shared_denylist_extra`) leaves no history,
   because the launch removes an earlier link; otherwise the launch links the
   real tool home's history (`shared`), creating it empty when it is missing.
   A Claude source inside kae's data is never linked, so the account's own home

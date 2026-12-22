@@ -41,6 +41,8 @@ func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 		{"another account's command", "managed_login_required", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, false},
 		{"another account's login", "ownership_mismatch", named, switchShared, true},
 		{"unconfirmed login", "ownership_unverified", named, switchShared, true},
+		{"isolated without a login", "managed_login_required", named, switchIsolated, true},
+		{"isolated with another account's login", "ownership_mismatch", named, switchIsolated, true},
 	} {
 		target := switchTarget{Tool: "claude", Account: "side", Mode: tc.mode}
 		for _, stage := range []string{"preview", "result"} {

@@ -2079,7 +2079,8 @@ for the limits of this observation.
 A Claude switch that stops before any write because the account has no managed
 login (`managed_login_required`), or because that login signs in as another
 account (`ownership_mismatch`) or as none the CLI could confirm
-(`ownership_unverified`), names that reason. It offers **Open re-login
+(`ownership_unverified`), names that reason, in
+shared and in isolated mode. It offers **Open re-login
 steps** and the CLI's `relogin_command` with a copy action, in the failed preview
 and in the result. The first opens the account's re-login panel in Overview, or
 its guide in Management.

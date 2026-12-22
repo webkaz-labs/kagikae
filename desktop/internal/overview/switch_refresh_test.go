@@ -266,12 +266,32 @@ func TestSwitchStopReasonIsOnScreen(t *testing.T) {
 			if !ok || !action.Disabled || action.Bounds != free.Bounds || !s.view.HasText(stop(s, tc.reason)) {
 				t.Fatal("the overview does not say why switching is stopped, or moved its row", action, s.view.Texts())
 			}
-			management := ui.NewTester(s.ManagementView, 900, 900)
-			if !management.HasText(stop(s, tc.reason)) {
-				t.Fatal("Management does not say why switching is stopped", management.Texts())
+			// A long table beside the selected account leaves its switch panel,
+			// not the end of the table, in sight.
+			side := s.Accounts[2]
+			for i := range 7 {
+				s.Accounts = append(s.Accounts, Account{Tool: "codex", Name: fmt.Sprint("beta", i), GlobalMode: "shared"})
+			}
+			s.ManagementAccount = "codex/side"
+			management := ui.NewTester(s.ManagementView, 960, 640)
+			want := stop(s, tc.reason)
+			if s.accountInventory.watchConflict {
+				want = s.text(tc.reason) // beside the action that reads the selection again
+			}
+			preview, offered := management.Access(s.text("switchPreview"))
+			line, ok := management.Find(want)
+			if !ok || offered && !preview.Disabled || line.H <= 0 || line.X < 960/2 || line.Y+line.H > 640 {
+				t.Fatal("the switch panel does not say why switching is stopped", line, preview, management.Texts())
+			}
+			if s.accountInventory.watchConflict == management.HasText(stop(s, tc.reason)) {
+				t.Fatal("Management repeats the reason or lost it", management.Texts())
+			}
+			s.ManagementAccount = ""
+			if table := ui.NewTester(s.ManagementView, 960, 1200); !table.HasText(stop(s, tc.reason)) {
+				t.Fatal("the account table does not say why switching is stopped", table.Texts())
 			}
 			s.selected, s.detailOpen = "codex/side", true
-			drawer := ui.NewTester(func(c *ui.Context) { s.accountDetailHeading(c, &s.Accounts[2], true) }, 450, 200)
+			drawer := ui.NewTester(func(c *ui.Context) { s.accountDetailHeading(c, &side, true) }, 450, 200)
 			if !drawer.HasText(stop(s, tc.reason)) {
 				t.Fatal("the account card does not say why switching is stopped", drawer.Texts())
 			}

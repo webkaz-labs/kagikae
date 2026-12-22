@@ -33,6 +33,14 @@ func (a *App) closeManagementPlanDetails() {
 	a.managementFocusTarget = switchPreviewKey
 }
 
+// managementSwitchOffered reports whether the selected account's switch panel
+// is about switching to it, also while switching is stopped. That panel then
+// says why, since a long account table leaves a line below it out of sight.
+func (a *App) managementSwitchOffered() bool {
+	_, offered := a.switchTargetForAccount(a.managementSelectedAccount(), false)
+	return offered && a.quickSwitchTarget == nil
+}
+
 func (a *App) managementSwitchControls(c *ui.Context) {
 	t := c.Theme()
 	if a.quickSwitchTarget != nil && !a.switchApplying {
@@ -61,8 +69,8 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 			}
 		}
 	}
-	if ok && !a.accountInventory.watchConflict && a.managementAccountDetailReplaces(c) {
-		// Without the table beside the details, its line would be out of sight.
+	if a.managementSwitchOffered() && !a.accountInventory.watchConflict {
+		// The confirmation status above says why during a conflict.
 		a.switchStopLine(c)
 	}
 	if a.switchPreviewing {

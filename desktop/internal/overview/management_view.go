@@ -253,7 +253,7 @@ func (a *App) managementAccountView(c *ui.Context) {
 	}
 	list := func() {
 		a.managementAccountsTable(c, split)
-		if connected {
+		if connected && (!detail || !a.managementSwitchOffered()) {
 			a.switchStopLine(c)
 		}
 		if !connected && a.canDemoBatchRelogin() {

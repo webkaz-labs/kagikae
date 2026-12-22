@@ -1,10 +1,12 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -78,15 +80,15 @@ const (
 func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTurnCheck, error) {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(parent, orDefault(app.codexTurnWaitTimeout, codexTurnWaitLimit))
+	ctx, cancel := context.WithTimeout(parent, cmp.Or(app.codexTurnWaitTimeout, codexTurnWaitLimit))
 	defer cancel()
 	if err := codexTurnWaitError(ctx); err != nil {
 		return nil, err
 	}
 
 	check := &codexTurnCheck{spec: (codex.Codex{}).ResidentDaemon(app.realHomeEnv()), human: human}
-	interval := orDefault(app.codexTurnPollInterval, codexTurnWaitInterval)
-	unreadable := orDefault(app.codexTurnUnreadableTimeout, codexTurnUnreadableLimit)
+	interval := cmp.Or(app.codexTurnPollInterval, codexTurnWaitInterval)
+	unreadable := cmp.Or(app.codexTurnUnreadableTimeout, codexTurnUnreadableLimit)
 	const noteInterval = 30 * time.Second
 	var waitStarted time.Time
 	nextNote := noteInterval
@@ -121,13 +123,6 @@ func (app *App) waitForCodexTurns(parent context.Context, human bool) (*codexTur
 			return nil, codexTurnWaitError(ctx)
 		}
 	}
-}
-
-func orDefault(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-	return fallback
 }
 
 // readCodexTurns repeats an attempt until one is verified, one cannot be, or ctx
@@ -166,11 +161,14 @@ func (app *App) attemptCodexTurns(ctx context.Context, check *codexTurnCheck) (a
 		if status != "" {
 			return false, codexTurnUnreadable
 		}
-		generation, identified := app.identifyCodexDaemon(ctx, check, socket)
-		if identified != codexTurnRead {
-			return false, identified
+		peer, refused := app.identifyCodexDaemon(ctx, check, socket, info)
+		switch {
+		case refused:
+			return false, codexTurnRefused
+		case peer == nil:
+			return false, codexTurnUnreadable
 		}
-		check.peer = &codexTurnPeer{socket: socket, info: info, generation: generation}
+		check.peer = peer
 	}
 	peer := check.peer
 	if !peer.sameSocket(check.spec, app.euid()) {
@@ -213,9 +211,9 @@ func codexPIDGeneration(socket, path string) string {
 	return runner.CodexAppServerGeneration(socket, pid)
 }
 
-// identifyCodexDaemon returns the process generation of the PID-managed daemon
-// that upstream reports at socket, read with codexTurnRead only.
-func (app *App) identifyCodexDaemon(ctx context.Context, check *codexTurnCheck, socket string) (string, codexTurnAttempt) {
+// identifyCodexDaemon returns the PID-managed daemon that upstream reports at
+// socket, or nil. refused is whether another attempt cannot identify one.
+func (app *App) identifyCodexDaemon(ctx context.Context, check *codexTurnCheck, socket string, info os.FileInfo) (peer *codexTurnPeer, refused bool) {
 	spec := check.spec
 	unmanagedBefore := check.unmanaged
 	check.unmanaged = false
@@ -227,30 +225,27 @@ func (app *App) identifyCodexDaemon(ctx context.Context, check *codexTurnCheck, 
 	legacy, current := codex.ManagedDaemonPIDFiles(spec)
 	previous := map[string]string{legacy: generation(legacy), current: generation(current)}
 	out, code, err := app.queryDaemonVersion(ctx, spec)
-	if errors.Is(err, errDaemonCommandMissing) {
-		return "", codexTurnRefused
+	if errors.Is(err, exec.ErrNotFound) {
+		return nil, true
 	}
 	if ctx.Err() != nil || err != nil || code != 0 {
-		return "", codexTurnUnreadable
+		return nil, false
 	}
 	reported, path, unmanaged := codex.ManagedPIDDaemonStatus([]byte(out), spec)
 	if unmanaged {
 		// Upstream reads the PID record after it has reached the socket, so a daemon
 		// that stops in between looks unmanaged once.
 		check.unmanaged = true
-		if unmanagedBefore {
-			return "", codexTurnRefused
-		}
-		return "", codexTurnUnreadable
+		return nil, unmanagedBefore
 	}
 	if reported == "" || !sameSocket(reported, spec.Socket) {
-		return "", codexTurnUnreadable
+		return nil, false
 	}
 	before := previous[path]
 	if before == "" || generation(path) != before {
-		return "", codexTurnUnreadable
+		return nil, false
 	}
-	return before, codexTurnRead
+	return &codexTurnPeer{socket: socket, info: info, generation: before}, false
 }
 
 // observeCodexTurns makes one observation of check's peer. A connection that
@@ -282,9 +277,9 @@ func (app *App) observeCodexTurns(ctx context.Context, check *codexTurnCheck) co
 func (app *App) recheckCodexTurns(parent context.Context, check *codexTurnCheck, replan func(context.Context)) error {
 	parent, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	ctx, cancel := context.WithTimeout(parent, orDefault(app.codexTurnFinalTimeout, codexTurnFinalLimit))
+	ctx, cancel := context.WithTimeout(parent, cmp.Or(app.codexTurnFinalTimeout, codexTurnFinalLimit))
 	defer cancel()
-	interval := orDefault(app.codexTurnPollInterval, codexTurnFinalInterval)
+	interval := cmp.Or(app.codexTurnPollInterval, codexTurnFinalInterval)
 	for {
 		planned := check.peer
 		check.peer = nil

@@ -149,7 +149,6 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 	report := EmptySessions(now)
 	ctx, cancel := context.WithTimeout(ctx, read.timeout)
 	defer cancel()
-	unsupported := false
 	var parentClaims map[string]string
 	if read.includeParents {
 		parentClaims = make(map[string]string)
@@ -197,15 +196,6 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 			parentValid := read.includeParents && method == "thread/read" && exactSessionReadReply(msg, id-1)
 			return response{result: reply.Result, parentValid: parentValid}, nil
 		}
-		// required is call for the methods an observation needs: a server
-		// without one does not support session observation.
-		required := func(method string, params any, before [][]byte) (response, error) {
-			r, err := call(method, params, before)
-			if errors.Is(err, errSessionUnsupported) {
-				unsupported = true
-			}
-			return r, err
-		}
 		type clientInfo struct {
 			Name    string `json:"name"`
 			Version string `json:"version"`
@@ -220,7 +210,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 		if read.countTurns {
 			params.Capabilities = &capabilities{ExperimentalAPI: true}
 		}
-		init, err := required("initialize", params, nil)
+		init, err := call("initialize", params, nil)
 		if err != nil {
 			return err
 		}
@@ -251,7 +241,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 					Limit  int    `json:"limit"`
 					Cursor string `json:"cursor,omitempty"`
 				}{sessionThreadLimit, cursor}
-				raw, err := required("thread/loaded/list", params, before)
+				raw, err := call("thread/loaded/list", params, before)
 				before = nil
 				if err != nil {
 					return err
@@ -281,7 +271,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 					}
 					seen[thread] = true
 					row := Session{ThreadID: thread, Status: constants.SessionUnknown, ActiveFlags: []string{}}
-					metadata, readErr := required("thread/read", struct {
+					metadata, readErr := call("thread/read", struct {
 						ThreadID     string `json:"threadId"`
 						IncludeTurns bool   `json:"includeTurns"`
 					}{thread, false}, nil)
@@ -306,7 +296,7 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 						}
 					}
 					report.Sessions = append(report.Sessions, row)
-					if readErr != nil && (unsupported || ctx.Err() != nil || !errors.Is(readErr, errSessionShape)) {
+					if readErr != nil && (errors.Is(readErr, errSessionUnsupported) || ctx.Err() != nil || !errors.Is(readErr, errSessionShape)) {
 						return readErr
 					}
 					if read.stop != nil && read.stop(row) {
@@ -345,17 +335,17 @@ func observeSessions(ctx context.Context, dial wsrpc.Dialer, socket, version str
 			if row := &report.Sessions[i]; read.turnsFor(*row) {
 				if err := readTurns(row); err != nil {
 					// Without this thread's turns the threads show nothing.
-					unsupported = errors.Is(err, errSessionUnsupported)
 					return err
 				}
 			}
 		}
 		return nil
 	})
-	report.unsupported = unsupported
+	// The error is that of a method the observation needs, or of the connection.
+	report.unsupported = errors.Is(err, errSessionUnsupported)
 	if err != nil {
 		switch {
-		case unsupported && !report.listed:
+		case report.unsupported && !report.listed:
 			report.State = constants.SessionUnsupported
 		case report.listed:
 			report.State = constants.SessionPartial

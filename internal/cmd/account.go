@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -287,14 +288,27 @@ func errAccountExists(tool, accountName string) *cmdError {
 	return errf(constants.ExitUnsafeRefused, "account %s/%s already exists", tool, accountName)
 }
 
-// errAccountRecordUnverified refuses tool/name over a record that cannot be read
-// (cause) or, without a cause, does not name that account.
-func (app *App) errAccountRecordUnverified(tool, name string, cause error) *cmdError {
-	dir := app.displayPath(app.Paths.AccountDir(tool, name))
-	if cause == nil {
-		return errf(constants.ExitUnsafeRefused, "cannot verify the registered account %s/%s: %s holds no record of it; correct account.toml there, then run the command again", tool, name, dir)
+// errAccountRecord is the refusal for tool/name when its record does not load
+// (cause) or loads under another name. Without a record of that exact name the
+// account is not registered; otherwise the file is there to correct.
+func (app *App) errAccountRecord(tool, name string, cause error) *cmdError {
+	record := filepath.Join(app.Paths.AccountDir(tool, name), "account.toml")
+	if _, err := os.Lstat(record); errors.Is(err, fs.ErrNotExist) || !app.accountDirListed(tool, name) {
+		return errAccountNotRegistered(tool, name)
 	}
-	return errf(constants.ExitUnsafeRefused, "cannot verify the registered account %s/%s in %s (%w); correct account.toml there, then run the command again", tool, name, dir, cause)
+	// The reason alone: account.Load and a failed read put the path before it.
+	var read *fs.PathError
+	var parse *l10n.Error
+	switch {
+	case cause == nil:
+		cause = l10n.Errorf("the file does not name this account")
+	case errors.As(cause, &read):
+		cause = read.Err
+	case errors.As(cause, &parse) && len(parse.Unwrap()) == 1:
+		cause = parse.Unwrap()[0]
+	}
+	return errf(constants.ExitUnsafeRefused, "cannot verify the registered account %s/%s: %s: %w; correct that file, then run the command again",
+		tool, name, app.displayPath(record), cause)
 }
 
 // errAccountNotRegistered is the not-found error for a name kae has no account

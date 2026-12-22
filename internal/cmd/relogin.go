@@ -303,11 +303,8 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 			return finish(opts, errf(constants.ExitUnsafeRefused, "Claude authentication overrides are set; start this browser login without them"))
 		}
 		capture, found, loadErr := account.Load(app.Paths.AccountDir(explicitTool, expectedAccount))
-		if loadErr != nil {
-			return finish(opts, app.errAccountRecordUnverified(explicitTool, expectedAccount, loadErr))
-		}
-		if !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
-			return finish(opts, errAccountNotRegistered(explicitTool, expectedAccount))
+		if loadErr != nil || !found || capture.Tool != explicitTool || capture.Name != expectedAccount {
+			return finish(opts, app.errAccountRecord(explicitTool, expectedAccount, loadErr))
 		}
 		fragment, exists, err = readReloginBinding(ctx, absDir)
 		if err != nil {
@@ -411,7 +408,7 @@ func runReloginFor(ctx context.Context, app *App, opts commonOpts, explicitTool,
 		defer releaseLocks(lifecycle)
 		capture, found, err := account.Load(app.Paths.AccountDir(tool, expectedAccount))
 		if err != nil || !found || capture.Tool != tool || capture.Name != expectedAccount {
-			return finish(opts, app.errAccountRecordUnverified(tool, expectedAccount, err))
+			return finish(opts, app.errAccountRecord(tool, expectedAccount, err))
 		}
 		current, _, err := readReloginBinding(ctx, absDir)
 		target, targetErr := app.reloginBoundTarget(absDir, tool, expectedAccount, current)

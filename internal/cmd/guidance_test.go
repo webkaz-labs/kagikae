@@ -184,6 +184,7 @@ func TestVerifiedCaptureRemedyAsksBeforeCapturing(t *testing.T) {
 // account kae has a record of keeps the re-capture steps.
 func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
 	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
 	writeFile(t, app.ConfigPath, "version = 1\n")
 	typed := func(argv ...string) string {
 		t.Helper()
@@ -198,6 +199,8 @@ func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
 		{"use", "-i", "codex", "mian"},
 		{"run", "claude", "mian"},
 		{"relogin", "claude", "mian", "--scope", "global"},
+		{"relogin", "claude", "mian"},
+		{"relogin", "claude", "mian", "--dry-run"},
 		{"account", "rm", "codex", "mian"},
 		{"account", "rename", "codex", "mian", "side"},
 		{"profile", "set", "work", "codex", "mian"},
@@ -213,6 +216,17 @@ func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
 	}
 	if got := typed("use", "codex", "main"); !strings.Contains(got, "kae add --no-login codex main") {
 		t.Errorf("an account state.json names must keep the re-capture steps: %s", got)
+	}
+	// A name that differs in case is another name, also where the file system finds
+	// the directory under it.
+	captureClaudeAt(t, app, "side", sideToken, app.Now().Add(time.Hour))
+	if err := os.MkdirAll(app.Paths.AccountDir(constants.ToolCodex, "side"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, argv := range [][]string{{"use", "codex", "SIDE"}, {"relogin", "claude", "SIDE"}} {
+		if got := typed(argv...); !strings.Contains(got, "/SIDE is not registered") || strings.Contains(got, "--no-login") {
+			t.Errorf("kae %v: %s", argv, got)
+		}
 	}
 }
 
@@ -379,12 +393,14 @@ func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
 	app := overlayTestApp(t)
 	captureClaudeAt(t, app, "main", mainToken, app.Now().Add(time.Hour))
 	dir, _, _ := boundStoreForClaudeMain(t, app)
+	stopped := func(argv ...string) string {
+		t.Helper()
+		_, _, stderr := captureBoth(t, func() int { return root(argv, func(string) *App { return app }) })
+		return stderr
+	}
 	relogin := func() string {
 		t.Helper()
-		_, _, stderr := captureBoth(t, func() int {
-			return runReloginFor(ctx, app, text, constants.ToolClaude, "main", constants.ReloginScopeDirectory)
-		})
-		return stderr
+		return stopped("relogin", "claude", "main", "--scope", constants.ReloginScopeDirectory)
 	}
 	wants := func(what, got string, words ...string) {
 		t.Helper()
@@ -407,7 +423,16 @@ func TestFileRefusalsNameThePlaceAndTheNextStep(t *testing.T) {
 
 	record := app.Paths.AccountDir(constants.ToolClaude, "main")
 	writeFile(t, filepath.Join(record, "account.toml"), "x\n")
-	wants("a damaged record", relogin(), "claude/main", app.displayPath(record), "line 1", "correct account.toml")
+	for _, tc := range []struct {
+		argv    []string
+		managed bool
+	}{
+		{[]string{"relogin", "claude", "main", "--scope", constants.ReloginScopeDirectory}, false},
+		{[]string{"relogin", "claude", "main"}, true},
+	} {
+		app.assumeManagedLogins = tc.managed
+		wants(strings.Join(tc.argv, " ")+" with a damaged record", stopped(tc.argv...), "claude/main: ", app.displayPath(filepath.Join(record, "account.toml"))+": the document has a syntax error at line 1; correct that file")
+	}
 
 	settings := filepath.Join(app.Env.Home, ".claude", "settings.json")
 	target := filepath.Join(app.Env.Home, "dotfiles", "settings.json")

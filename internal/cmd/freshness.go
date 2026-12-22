@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -1064,11 +1066,18 @@ func (app *App) errNoSnapshot(tool, accountName string) *cmdError {
 // its snapshot does not load: its directory is still there, or state.json has it as
 // the active or global isolated account. An unreadable state names nothing.
 func (app *App) accountOnRecord(tool, accountName string) bool {
-	if _, err := os.Lstat(app.Paths.AccountDir(tool, accountName)); err == nil {
+	if app.accountDirListed(tool, accountName) {
 		return true
 	}
 	st, err := app.loadState()
 	return err == nil && (st.Active[tool] == accountName || st.Synced[tool] == accountName)
+}
+
+// accountDirListed reports whether tool has an account directory of exactly this
+// name. A stat would also find one that differs in case, on macOS by default.
+func (app *App) accountDirListed(tool, accountName string) bool {
+	entries, err := os.ReadDir(filepath.Dir(app.Paths.AccountDir(tool, accountName)))
+	return err == nil && slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == accountName })
 }
 
 // isActive reports whether acc is its tool's active account in active (a state's

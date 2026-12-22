@@ -1,11 +1,15 @@
 package cmd
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -21,19 +25,48 @@ const (
 	conversationD = "44444444-4444-4444-8444-444444444444"
 )
 
-// fakeCodexIndexer answers every request and keeps them in its home.
+// fakeCodexIndexer answers every request and keeps them in its home. The files beside
+// it are the page it lists, and the code of the error it answers a read with.
 const fakeCodexIndexer = `#!/bin/sh
 printf '%s\n' "$@" > argv
+printf '%s\n' "$PATH" > path
+here=${0%/*}
 while IFS= read -r line; do
     printf '%s\n' "$line" >> requests
     case $line in *'"method":"initialized"'*) continue ;; esac
     id=${line#*\"id\":}
-    printf '{"id":%s,"result":{"thread":{"name":null}}}\n' "${id%%,*}"
+    id=${id%%,*}
+    case $line in
+    *'"method":"thread/list"'*) printf '{"id":%s,"result":%s}\n' "$id" "$(/bin/cat "$here/listed")" ;;
+    *'"method":"thread/read"'*)
+        if [ -e "$here/code" ]; then
+            printf '{"id":%s,"error":{"code":%s,"message":"no"}}\n' "$id" "$(/bin/cat "$here/code")"
+        else
+            printf '{"id":%s,"result":{"thread":{"name":null}}}\n' "$id"
+        fi ;;
+    *) printf '{"id":%s,"result":{}}\n' "$id" ;;
+    esac
 done
 `
 
+// useFakeCodexIndexer gives app fakeCodexIndexer as every program, and returns its path.
+func useFakeCodexIndexer(t *testing.T, app *App) string {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "codex")
+	writeFile(t, binary, fakeCodexIndexer)
+	if err := os.Chmod(binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app.Env.LookPath = func(string) (string, error) { return binary, nil }
+	stubbed := runner.RunOwnedStdioGroup
+	runner.RunOwnedStdioGroup = osRunOwnedStdioGroup
+	t.Cleanup(func() { runner.RunOwnedStdioGroup = stubbed })
+	return binary
+}
+
 type codexConversationsFixture struct {
 	app          *App
+	indexer      string
 	home         codexAppHome
 	shared, real string // the real Codex home, as kae names it and as the test does
 }
@@ -51,21 +84,13 @@ func newCodexConversationsFixture(t *testing.T) codexConversationsFixture {
 	app := testApp(t, nil)
 	real := filepath.Join(app.Env.Home, ".codex")
 	writeFile(t, filepath.Join(real, codexSharedConfigFile), "model = \"fixture-model\"\n")
-	binary := filepath.Join(t.TempDir(), "codex")
-	writeFile(t, binary, fakeCodexIndexer)
-	if err := os.Chmod(binary, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	app.Env.LookPath = func(string) (string, error) { return binary, nil }
-	stubbed := runner.RunOwnedStdioGroup
-	runner.RunOwnedStdioGroup = osRunOwnedStdioGroup
-	t.Cleanup(func() { runner.RunOwnedStdioGroup = stubbed })
+	indexer := useFakeCodexIndexer(t, app)
 	home := createTestCodexAppHome(t, app, "side")
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return codexConversationsFixture{app, home, shared, real}
+	return codexConversationsFixture{app, indexer, home, shared, real}
 }
 
 // open does what kae app open does to the home of a closed app and returns the
@@ -178,9 +203,6 @@ func TestCodexConversationMergeGoesOn(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"one file is copied to another volume", func(t *testing.T, own, real string) {
-			writeFile(t, filepath.Join(real, name), readFile(t, filepath.Join(own, name)))
-		}},
 		{"one file is gone from the old place", func(t *testing.T, own, real string) {
 			for _, file := range []string{name, second} {
 				writeFile(t, filepath.Join(real, file), readFile(t, filepath.Join(own, file)))
@@ -228,6 +250,12 @@ func TestCodexConversationsStayApart(t *testing.T) {
 			writeFile(t, path, "")
 			holdWriterLock(t, path)
 		}, "may be using them"},
+		{"the shared directory is a link", func(t *testing.T, f codexConversationsFixture) {
+			elsewhere := t.TempDir()
+			if err := os.Symlink(elsewhere, filepath.Join(f.real, codex.ArchivedItem)); err != nil {
+				t.Fatal(err)
+			}
+		}, "is a link"},
 		{"another kae adds conversations", func(t *testing.T, f codexConversationsFixture) {
 			holdLock(t, f.app, "codex-index")
 		}, "another kae process"},
@@ -266,7 +294,7 @@ func TestCodexConversationsAreIndexedLater(t *testing.T) {
 	writeFile(t, filepath.Join(f.home.home(), name), "of the app")
 	found := f.app.Env.LookPath
 	f.app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
-	if warned := f.open(t); !strings.Contains(warned, "1 conversations moved") || !strings.Contains(warned, "None is lost") {
+	if warned := f.open(t); !strings.Contains(warned, "not in its list yet") || !strings.Contains(warned, "None is lost") {
 		t.Errorf("warnings = %q", warned)
 	}
 	if readFile(t, filepath.Join(f.real, name)) != "of the app" {
@@ -404,5 +432,236 @@ func TestDirectCodexLaunchSharesItsConversations(t *testing.T) {
 	}
 	if readFile(t, filepath.Join(shared, name)) != "of side" || !codexConversationsLinked(home, shared) {
 		t.Error("the conversation is not shared")
+	}
+}
+
+// An earlier kae run had the files of the real home but a database and names of its own.
+// They are entered once, and again after a failure, but not without end.
+func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
+	name, archived := rollout(codex.HistoryItem, conversationA, ".jsonl"), rollout(codex.HistoryItem, conversationC, ".jsonl")
+	setup := func(t *testing.T) (f codexCopyFixture, indexer, requests string) {
+		f = newCodexCopyFixture(t)
+		indexer = useFakeCodexIndexer(t, f.app)
+		shared, err := f.app.codexSharedSourceHome()
+		if err != nil {
+			t.Fatal(err)
+		}
+		home := f.app.codexSharedRunHome("side")
+		for _, file := range []string{name, archived, rollout(codex.HistoryItem, conversationD, ".jsonl")} {
+			writeFile(t, filepath.Join(shared, file), "of side")
+		}
+		if err := os.Symlink(filepath.Join(shared, codex.HistoryItem), filepath.Join(home, codex.HistoryItem)); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(home, "state_5.sqlite"), "")
+		// B was deleted since.
+		writeFile(t, filepath.Join(home, codex.SessionIndexFile), `{"id":"`+conversationA+`","thread_name":"my work"}`+"\n"+`{"id":"`+conversationB+`","thread_name":"gone"}`+"\n")
+		if err := os.Symlink(filepath.Join(shared, codex.ArchivedItem), filepath.Join(home, codex.ArchivedItem)); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(f.app.codexRunCopyHome("side"), "state_5.sqlite"), "")
+		writeFile(t, filepath.Join(f.app.codexRunCopyHome("side"), codex.SessionIndexFile), `{"id":"`+conversationC+`","thread_name":"named on a copy"}`+"\n")
+		writeFile(t, filepath.Join(filepath.Dir(indexer), "listed"), `{"data":[{"id":"`+conversationD+`","name":null}],"nextCursor":null}`)
+		return f, indexer, filepath.Join(f.app.Paths.CodexIndexHome(), "requests")
+	}
+	run := func(t *testing.T, f codexCopyFixture) string {
+		t.Helper()
+		code, stderr := f.launchAlone(t, "side", "codex", "exec", "hi")
+		if code != 0 {
+			t.Fatalf("exit %d, %s", code, stderr)
+		}
+		return stderr
+	}
+	t.Run("listed", func(t *testing.T) {
+		f, _, requests := setup(t)
+		if warned := run(t, f); strings.Contains(warned, "None is lost") {
+			t.Errorf("warnings = %q", warned)
+		}
+		asked := readFile(t, requests)
+		for _, want := range []string{`"thread/list"`, `"threadId":"` + conversationA, `"name":"my work"`, `"name":"named on a copy"`, `"threadId":"` + conversationD} {
+			if !strings.Contains(asked, want) {
+				t.Errorf("Codex was not asked %s: %s", want, asked)
+			}
+		}
+		if strings.Contains(asked, conversationB) {
+			t.Error("Codex was asked for a conversation that is gone")
+		}
+		if run(t, f); readFile(t, requests) != asked {
+			t.Error("the next launch did it again")
+		}
+	})
+	t.Run("later", func(t *testing.T) {
+		f, _, requests := setup(t)
+		index := holdLock(t, f.app, "codex-index")
+		run(t, f)
+		index.Release()
+		client := holdLock(t, f.app, codexRunCopyClientsLock("side"))
+		run(t, f)
+		if asked := readFile(t, requests); !strings.Contains(asked, conversationA) || strings.Contains(asked, conversationC) {
+			t.Errorf("requests while a Codex runs on a copy = %s", asked)
+		}
+		client.Release()
+		if run(t, f); !strings.Contains(readFile(t, requests), conversationC) {
+			t.Error("the conversations of the copies are not entered")
+		}
+	})
+	t.Run("failures", func(t *testing.T) {
+		f, indexer, requests := setup(t)
+		writeFile(t, filepath.Join(filepath.Dir(indexer), "code"), "-32603")
+		writeFile(t, filepath.Join(filepath.Dir(indexer), "listed"), "not a page")
+		for range codexIndexTries - 1 {
+			if warned := run(t, f); !strings.Contains(warned, "not in its list yet") {
+				t.Errorf("warnings = %q", warned)
+			}
+		}
+		if warned := run(t, f); !strings.Contains(warned, "could not list the earlier conversations") || !strings.Contains(warned, "could not read 2 of") {
+			t.Errorf("warnings at the end = %q", warned)
+		}
+		asked := readFile(t, requests)
+		if warned := run(t, f); strings.Contains(warned, "conversations") || readFile(t, requests) != asked {
+			t.Errorf("kae goes on without end: %q", warned)
+		}
+	})
+}
+
+// While one kae moves conversations, another one that adds them to the list finds
+// neither a note without a file nor a file without a note.
+func TestCodexConversationsAreNotForgottenWhileTheyMove(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	name := rollout(codex.HistoryItem, conversationA, ".jsonl")
+	writeFile(t, filepath.Join(f.home.home(), name), "of the app")
+	looked := false
+	f.app.beforeCodexConversationsMoveForTest = func() {
+		looked = true
+		if notes := f.app.indexCodexConversations(t.Context(), f.shared, []string{"codex"}); len(notes) != 1 || !strings.Contains(notes[0].Error(), "another kae process") {
+			t.Errorf("the other kae did not wait: %v", notes)
+		}
+	}
+	f.open(t)
+	if requests := readFile(t, filepath.Join(f.indexHome(t), "requests")); !looked || !strings.Contains(requests, conversationA) {
+		t.Errorf("requests = %s", requests)
+	}
+}
+
+// A file that came to the shared home during the merge keeps its content, and the
+// conversation stays whole in the other home.
+func TestCodexConversationThatAppearsDuringTheMerge(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	first, second := rollout(codex.HistoryItem, conversationA, ".jsonl"), rollout(codex.HistoryItem, conversationA, "_"+conversationD+".jsonl")
+	for _, name := range []string{first, second} {
+		writeFile(t, filepath.Join(f.home.home(), name), "of the app")
+	}
+	moved := linkCodexFile
+	t.Cleanup(func() { linkCodexFile = moved })
+	linkCodexFile = func(from, to string) error {
+		if filepath.Base(to) == filepath.Base(second) {
+			writeFile(t, to, "of another")
+		}
+		return moved(from, to)
+	}
+	if warned := f.open(t); !strings.Contains(warned, "1 conversations or other files are not shared") {
+		t.Errorf("warnings = %q", warned)
+	}
+	kept := filepath.Join(f.home.home(), codexKeptConversations)
+	if readFile(t, filepath.Join(f.real, second)) != "of another" || readFile(t, filepath.Join(kept, first)) != "of the app" || readFile(t, filepath.Join(kept, second)) != "of the app" {
+		t.Error("a file changed")
+	}
+	if _, err := os.Lstat(filepath.Join(f.real, first)); !os.IsNotExist(err) {
+		t.Errorf("half of the conversation is in the shared home: %v", err)
+	}
+}
+
+// Two homes have one path for different conversations of the same size.
+func TestCodexConversationWithTheSamePathAndSizeIsKept(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	name := rollout(codex.HistoryItem, conversationA, ".jsonl")
+	writeFile(t, filepath.Join(f.home.home(), name), "of the app!!")
+	writeFile(t, filepath.Join(f.real, name), "of real home")
+	if warned := f.open(t); !strings.Contains(warned, "1 conversations or other files are not shared") {
+		t.Errorf("warnings = %q", warned)
+	}
+	if readFile(t, filepath.Join(f.real, name)) != "of real home" || readFile(t, filepath.Join(f.home.home(), codexKeptConversations, name)) != "of the app!!" {
+		t.Error("one of the two is lost")
+	}
+}
+
+// A volume that has no hard links, and maybe no rename that keeps a file, gets a copy.
+func TestCodexConversationsMoveWithoutHardLinks(t *testing.T) {
+	link, rename := linkCodexFile, renameCodexFileNew
+	t.Cleanup(func() { linkCodexFile, renameCodexFileNew = link, rename })
+	linkCodexFile = func(string, string) error { return syscall.ENOTSUP }
+	for _, tc := range []struct {
+		name   string
+		rename func(int, string, string) error
+	}{{"a rename that keeps a file", rename}, {"no such rename", func(int, string, string) error { return syscall.ENOTSUP }}} {
+		t.Run(tc.name, func(t *testing.T) {
+			renameCodexFileNew = tc.rename
+			f := newCodexConversationsFixture(t)
+			name := rollout(codex.HistoryItem, conversationA, ".jsonl")
+			from := filepath.Join(f.home.home(), name)
+			writeFile(t, from, strings.Repeat("of the app", 1<<14))
+			written := time.Date(2026, 12, 1, 2, 3, 4, 0, time.UTC)
+			if err := errors.Join(os.Chmod(from, 0o640), os.Chtimes(from, written, written)); err != nil {
+				t.Fatal(err)
+			}
+			f.open(t)
+			to := filepath.Join(f.real, name)
+			info, err := os.Stat(to)
+			if err != nil || info.Mode().Perm() != 0o640 || !info.ModTime().Equal(written) || readFile(t, to) != strings.Repeat("of the app", 1<<14) {
+				t.Errorf("the copy differs: %v, %v", info, err)
+			}
+			if left := dirNames(t, filepath.Dir(to)); len(left) != 1 {
+				t.Errorf("left %q", left)
+			}
+
+			home, err := os.OpenRoot(f.app.Env.Home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer home.Close()
+			shared, err := os.OpenRoot(f.real)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer shared.Close()
+			writeFile(t, filepath.Join(f.app.Env.Home, name), "another")
+			if err := copyCodexFile(home, name, shared); !errors.Is(err, fs.ErrExist) || readFile(t, to) != strings.Repeat("of the app", 1<<14) {
+				t.Errorf("the copy replaced a file: %v", err)
+			}
+		})
+	}
+}
+
+// The indexer has a HOME of its own, where a mise shim finds no tool, and the PATH of
+// the caller, where the interpreter of a script is.
+func TestCodexIndexerIsNotAShim(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	bin := t.TempDir()
+	mise, shim := filepath.Join(bin, "mise"), filepath.Join(bin, "shims", "codex")
+	writeFile(t, mise, "#!/bin/sh\n[ \"$1 $2\" = 'which codex' ] || exit 9\necho '"+f.indexer+"'\n")
+	mkdirs(t, filepath.Dir(shim))
+	if err := errors.Join(os.Chmod(mise, 0o700), os.Symlink(mise, shim)); err != nil {
+		t.Fatal(err)
+	}
+	stubbed := runner.QueryBounded
+	runner.QueryBounded = osQueryBounded
+	t.Cleanup(func() { runner.QueryBounded = stubbed })
+	f.app.Env.LookPath = func(name string) (string, error) {
+		return map[string]string{"codex": shim, "mise": mise}[name], nil
+	}
+	path := bin + ":/usr/bin:/bin"
+	getenv := f.app.Env.Getenv
+	f.app.Env.Getenv = func(name string) string {
+		if name == "PATH" {
+			return path
+		}
+		return getenv(name)
+	}
+	writeFile(t, filepath.Join(f.home.home(), rollout(codex.HistoryItem, conversationA, ".jsonl")), "of the app")
+	if warned := f.open(t); warned != "" {
+		t.Errorf("warnings = %q", warned)
+	}
+	if got := strings.TrimSpace(readFile(t, filepath.Join(f.indexHome(t), "path"))); got != path {
+		t.Errorf("PATH = %q", got)
 	}
 }

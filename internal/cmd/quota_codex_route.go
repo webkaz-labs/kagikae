@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -65,7 +66,8 @@ func (app *App) codexQuotaRouteForHome(ctx context.Context, ad codex.Codex, sele
 		// EvalSymlinks can preserve an alternate spelling of the same
 		// directory on a case-insensitive volume. It cannot select a lease.
 		label := filepath.Base(filepath.Dir(home))
-		if config.ValidFileName(label) && strings.EqualFold(filepath.Base(home), codexSharedRunDir) {
+		isLeaf := func(name string) bool { return strings.EqualFold(filepath.Base(home), name) }
+		if config.ValidFileName(label) && slices.ContainsFunc(codexRunHomeLeaves, isLeaf) {
 			managed, err := os.Stat(app.codexSharedRunHome(label))
 			if err != nil && !errors.Is(err, fs.ErrNotExist) || managed != nil && os.SameFile(managed, homeInfo) {
 				return route, serverUnknown

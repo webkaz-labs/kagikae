@@ -63,8 +63,15 @@ var codexSharedItems = slices.Concat([]codexSharedItem{
 
 func codexSharedRunLockName(account string) string { return "codex-shared-run-" + account }
 
+// codexSharedRunHome is the home of the account's shared-config runs, which has another
+// name after placeCodexRunHome moved it.
 func (app *App) codexSharedRunHome(account string) string {
-	return filepath.Join(app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account), codexSharedRunDir)
+	dir := app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, account)
+	split := filepath.Join(dir, codexSplitRunDir)
+	if _, err := os.Lstat(split); err == nil {
+		return split
+	}
+	return filepath.Join(dir, codexSharedRunDir)
 }
 
 func (app *App) codexSharedPathAt(dataRoot, configured string) string {
@@ -350,8 +357,7 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err != nil {
 		return "", err
 	}
-	home := fence.home
-	if !codexSharedSourceSeparate(shared, home, fence.data) || !fence.current(ctx) {
+	if !codexSharedSourceSeparate(shared, fence.home, fence.data) || !fence.current(ctx) {
 		return "", codexLaunchFenceError(ctx)
 	}
 	sharedRoot, err := openCodexRoot(shared)
@@ -370,21 +376,30 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return "", err
 	}
-	notes, err := app.mergeCodexConversations(ctx, fence.homeRoot, home, sharedRoot, shared)
+	app, joining, notes, err := app.placeCodexRunHome(ctx, accountName, fence, shared)
 	if err != nil {
 		return "", err
 	}
-	if err := app.linkCodexSharedItems(ctx, fence.homeRoot, home, sharedRoot, shared); err != nil {
-		return "", err
-	}
-	if codexConversationsLinked(home, shared) {
-		databases, err := app.codexRunSQLiteHome(ctx, home, home)
-		if err != nil {
+	defer joining.Release()
+	if !app.codexConversationsApart() {
+		if err := app.noteCodexRunDatabases(ctx, accountName, fence.homeRoot); err != nil {
 			return "", err
 		}
-		notes = append(notes, app.indexCodexConversations(ctx, databases, []string{constants.ToolCodex})...)
 	}
-	warnMessages(notes)
+	links, _, shareNotes, err := app.shareCodexConversations(ctx, fence.homeRoot, fence.home, sharedRoot, shared, codexSharedItems, []string{constants.ToolCodex})
+	if err != nil {
+		return "", err
+	}
+	warnMessages(append(notes, shareNotes...))
+	if err := refuseOtherCodexLinks(fence.homeRoot, fence.home, func(name string) bool { return links[name] }); err != nil {
+		return "", err
+	}
+	if joining != nil {
+		if err := app.joinCodexRunHome(ctx, accountName, fence, shared); err != nil {
+			return "", err
+		}
+	}
+	home := fence.home
 	if err := recordCodexSharedSource(ctx, fence.homeRoot, home, shared); err != nil {
 		return "", err
 	}
@@ -627,16 +642,6 @@ func codexSharedSettingsAllowed(content []byte) bool {
 		}
 	}
 	return true
-}
-
-// linkCodexSharedItems links the shared items into home and refuses any other link
-// there.
-func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
-	intended, err := app.linkCodexItems(ctx, root, home, sharedRoot, shared, codexSharedItems)
-	if err != nil {
-		return err
-	}
-	return refuseOtherCodexLinks(root, home, func(name string) bool { return intended[name] })
 }
 
 func refuseOtherCodexLinks(root *os.Root, home string, known func(name string) bool) error {

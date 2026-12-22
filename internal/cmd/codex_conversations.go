@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"crypto/rand"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -14,13 +16,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -42,21 +44,26 @@ const (
 	// codexUnindexedFile holds codexUnindexed in the index home, while there is any.
 	codexUnindexedFile  = "unindexed.json"
 	codexUnindexedLimit = 64 << 20
-	codexIndexTimeout   = time.Minute
+	// codexIndexTimeout bounds what one launch waits for. The next one goes on.
+	codexIndexTimeout = 20 * time.Second
+	// codexIndexTries is how often Codex may fail on one thing before kae gives it up.
+	codexIndexTries = 3
 )
 
-// codexUnindexed names the conversations that moved to the shared home and may not be
-// in its database yet.
+// codexUnindexed is what is in the shared home and may not be in its database yet.
 type codexUnindexed struct {
 	SchemaVersion int               `json:"schema_version"`
-	Threads       map[string]string `json:"threads"` // the name of each, or ""
+	Threads       map[string]string `json:"threads"` // the name of each conversation, or ""
+	// Homes had linked the conversations, but not the database, which is still in them.
+	Homes []string       `json:"homes,omitempty"`
+	Tries map[string]int `json:"tries,omitempty"` // failures, by conversation or home
 }
 
-// codexDeniedItems is the items a Codex home keeps apart. One of
-// codexConversationItems on the list keeps all of them apart.
+// codexDeniedItems is the items a Codex home keeps apart. All of
+// codexConversationItems are on it, or none.
 func (app *App) codexDeniedItems() []string {
-	denied := app.bondDenylistItems(constants.ToolCodex)
-	if slices.ContainsFunc(codexConversationItems, func(item codexSharedItem) bool { return slices.Contains(denied, item.name) }) {
+	denied := slices.DeleteFunc(slices.Clone(app.bondDenylistItems(constants.ToolCodex)), isCodexConversationItem)
+	if app.codexConversationsApart() {
 		for _, item := range codexConversationItems {
 			denied = append(denied, item.name)
 		}
@@ -64,8 +71,40 @@ func (app *App) codexDeniedItems() []string {
 	return denied
 }
 
-func (app *App) codexConversationsDenied() bool {
-	return slices.Contains(app.codexDeniedItems(), codex.HistoryItem)
+func isCodexConversationItem(name string) bool {
+	return slices.ContainsFunc(codexConversationItems, func(item codexSharedItem) bool { return item.name == name })
+}
+
+// codexConversationsApart reports whether the homes keep their conversations apart: one
+// of codexConversationItems is in shared_denylist_extra, or kae cannot share them.
+func (app *App) codexConversationsApart() bool {
+	if app.codexConversationsStay != nil {
+		return *app.codexConversationsStay
+	}
+	return slices.ContainsFunc(app.bondDenylistItems(constants.ToolCodex), isCodexConversationItem) || app.unsafeCodexConversations() != ""
+}
+
+// withCodexConversations is app with codexConversationsApart decided.
+func (app *App) withCodexConversations(apart bool) *App {
+	decided := *app
+	decided.codexConversationsStay = &apart
+	return &decided
+}
+
+// unsafeCodexConversations is the directory of the real Codex home that kae does not
+// share, because it is a link or others can change it, or "".
+func (app *App) unsafeCodexConversations() string {
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		return ""
+	}
+	for _, item := range codexConversationItems {
+		path := filepath.Join(shared, item.name)
+		if _, err := codexSharedEntry(path, true, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return path
+		}
+	}
+	return ""
 }
 
 // codexConversationsLinked reports whether home has the conversations of shared.
@@ -99,6 +138,33 @@ func (app *App) codexSQLiteHomeOf(shared string, config []byte) (string, error) 
 		return filepath.Clean(dir), nil
 	}
 	return filepath.Join(base, dir), nil
+}
+
+// shareCodexConversations gives a Codex on home the items, with the conversations of
+// the real home and the database of those, or keeps the conversations apart. It
+// returns the names that are links now and the place of the databases. The caller made
+// sure that no Codex kae knows of runs on home. binaries are the programs that can
+// enter conversations into the database, the first that is there.
+func (app *App) shareCodexConversations(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string, items []codexSharedItem, binaries []string) (links map[string]bool, databases string, notes []message, err error) {
+	fail := func(err error) (map[string]bool, string, []message, error) { return nil, "", nil, err }
+	apart := app.codexConversationsApart()
+	if !apart {
+		if notes, err = app.mergeCodexConversations(ctx, root, home, sharedRoot, shared); err != nil {
+			return fail(err)
+		}
+	} else if path := app.unsafeCodexConversations(); path != "" && !slices.ContainsFunc(app.bondDenylistItems(constants.ToolCodex), isCodexConversationItem) {
+		notes = append(notes, msgf("The conversations in %s stay apart from those of the other codex accounts, because kae does not share %s: it is a link or another user can change it.", app.displayPath(home), app.displayPath(path)))
+	}
+	if links, err = app.linkCodexItems(ctx, root, home, sharedRoot, shared, items); err != nil {
+		return fail(err)
+	}
+	if databases, err = app.codexRunSQLiteHome(ctx, home, home); err != nil {
+		return fail(err)
+	}
+	if codexConversationsLinked(home, shared) {
+		notes = append(notes, app.indexCodexConversations(ctx, databases, binaries)...)
+	}
+	return links, databases, notes, nil
 }
 
 // codexRunSQLiteHome is where a Codex on home keeps its databases: with the
@@ -147,6 +213,15 @@ func ownCodexConversationDirs(root *os.Root) ([]string, error) {
 	return own, nil
 }
 
+// codexHasConversationDir reports whether home has a directory of conversations that is
+// not a link.
+func codexHasConversationDir(home string) bool {
+	return slices.ContainsFunc([]string{codex.HistoryItem, codex.ArchivedItem}, func(name string) bool {
+		info, err := os.Lstat(filepath.Join(home, name))
+		return err == nil && info.IsDir()
+	})
+}
+
 // hasOwnCodexConversations reports whether home holds conversation files outside the
 // shared ones.
 func hasOwnCodexConversations(root *os.Root) (bool, error) {
@@ -190,7 +265,7 @@ func codexConversationFiles(root *os.Root, items []string) (threads map[string][
 // leaves every conversation in place and the next one goes on.
 func (app *App) mergeCodexConversations(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) ([]message, error) {
 	own, err := ownCodexConversationDirs(root)
-	if err != nil || len(own) == 0 || app.codexConversationsDenied() {
+	if err != nil || len(own) == 0 || app.codexConversationsApart() {
 		return nil, err
 	}
 	for _, name := range own {
@@ -227,10 +302,26 @@ func (app *App) mergeCodexConversations(ctx context.Context, root *os.Root, home
 	if err != nil {
 		return nil, err
 	}
-	if err := app.noteUnindexedCodexThreads(ctx, root, threads); exitOf(err) == constants.ExitLockBusy {
-		return []message{msgf("The conversations in %s stay apart from those in %s for now: %v", app.displayPath(home), app.displayPath(shared), err)}, nil
-	} else if err != nil {
-		return nil, err
+	if len(threads) > 0 {
+		// Held until the files are there: another kae would find a conversation it
+		// reads of now without a file, and forget it.
+		index, err := app.openCodexIndex()
+		if exitOf(err) == constants.ExitLockBusy {
+			return []message{msgf("The conversations in %s stay apart from those in %s for now: %v", app.displayPath(home), app.displayPath(shared), err)}, nil
+		} else if err != nil {
+			return nil, err
+		}
+		defer index.close()
+		names, err := codexThreadNames(root)
+		if err != nil {
+			return nil, err
+		}
+		if err := index.note(ctx, slices.Collect(maps.Keys(threads)), names, ""); err != nil {
+			return nil, err
+		}
+	}
+	if app.beforeCodexConversationsMoveForTest != nil {
+		app.beforeCodexConversationsMoveForTest()
 	}
 	kept := others
 	for _, id := range slices.Sorted(maps.Keys(threads)) {
@@ -297,6 +388,9 @@ func lockCodexThreads(sharedRoot *os.Root, threads map[string][]string) (held []
 	return held, true, nil
 }
 
+// linkCodexFile is os.Link. A test replaces it for a volume without hard links.
+var linkCodexFile = os.Link
+
 // moveCodexThread moves the files of one conversation to the same places in the
 // shared home, or none of them when that home has the conversation. present is its
 // files there; those an earlier merge put there are the same as in home.
@@ -319,9 +413,10 @@ func moveCodexThread(root *os.Root, home string, sharedRoot *os.Root, shared str
 			return false, err
 		}
 		from, to := filepath.Join(home, name), filepath.Join(shared, name)
-		err := os.Link(from, to)
-		if errors.Is(err, syscall.EXDEV) {
-			err = copyCodexFile(root, name, to)
+		err := linkCodexFile(from, to)
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			// Another volume, or one without hard links.
+			err = copyCodexFile(root, name, sharedRoot)
 		}
 		if errors.Is(err, fs.ErrExist) {
 			// The conversation came to the shared home meanwhile.
@@ -392,9 +487,10 @@ func sameCodexFile(root, sharedRoot *os.Root, name string) (bool, error) {
 	}
 }
 
-// copyCodexFile copies name to a path on another volume, where the whole file appears
-// at once and replaces none.
-func copyCodexFile(root *os.Root, name, to string) (err error) {
+// copyCodexFile copies name to the same place in sharedRoot, where the whole file
+// appears at once and replaces none. It is on the disk when the copy returns, so the
+// caller can remove the first one.
+func copyCodexFile(root *os.Root, name string, sharedRoot *os.Root) error {
 	from, err := root.Open(name)
 	if err != nil {
 		return err
@@ -404,19 +500,66 @@ func copyCodexFile(root *os.Root, name, to string) (err error) {
 	if err != nil {
 		return err
 	}
-	draft, err := os.CreateTemp(filepath.Dir(to), ".kae-*")
+	dir, err := sharedRoot.OpenRoot(path.Dir(name))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(draft.Name()) }()
-	_, err = io.Copy(draft, from)
-	if err = errors.Join(err, draft.Chmod(info.Mode().Perm()), draft.Sync(), draft.Close()); err != nil {
+	defer dir.Close()
+	leaf := path.Base(name)
+	draft := ".kae-" + rand.Text()
+	to, err := dir.OpenFile(draft, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
 		return err
 	}
-	if err := os.Chtimes(draft.Name(), info.ModTime(), info.ModTime()); err != nil {
+	defer func() { _ = dir.Remove(draft) }()
+	_, err = io.Copy(to, from)
+	if err = errors.Join(err, to.Chmod(info.Mode().Perm()), to.Sync(), to.Close()); err != nil {
 		return err
 	}
-	return os.Link(draft.Name(), to)
+	if err := dir.Chtimes(draft, info.ModTime(), info.ModTime()); err != nil {
+		return err
+	}
+	if err := publishCodexFile(dir, draft, leaf); err != nil {
+		return err
+	}
+	// The directories may be new as well.
+	for parent := path.Dir(name); ; parent = path.Dir(parent) {
+		held, err := sharedRoot.Open(parent)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(held.Sync(), held.Close()); err != nil {
+			return err
+		}
+		if parent == "." {
+			return nil
+		}
+	}
+}
+
+// renameCodexFileNew is patch.RenameNewAt. A test replaces it for a volume that cannot.
+var renameCodexFileNew = patch.RenameNewAt
+
+// publishCodexFile gives draft the name leaf in dir, unless there is one.
+func publishCodexFile(dir *os.Root, draft, leaf string) error {
+	held, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	defer held.Close()
+	err = renameCodexFileNew(int(held.Fd()), draft, leaf)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// This volume has no such rename. The name is taken first, by an empty file.
+	taken, err := dir.OpenFile(leaf, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(taken.Close(), dir.Rename(draft, leaf)); err != nil {
+		return errors.Join(err, dir.Remove(leaf))
+	}
+	return nil
 }
 
 // replaceCodexConversationDir puts the link to the shared directory in place of name.
@@ -516,7 +659,7 @@ func (x codexIndex) read(ctx context.Context) (codexUnindexed, error) {
 }
 
 func (x codexIndex) save(noted codexUnindexed) error {
-	if len(noted.Threads) == 0 {
+	if len(noted.Threads)+len(noted.Homes) == 0 {
 		if err := x.root.Remove(codexUnindexedFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -529,105 +672,250 @@ func (x codexIndex) save(noted codexUnindexed) error {
 	return patch.WriteFileAtomicRoot(x.root, codexUnindexedFile, append(content, '\n'), 0o600)
 }
 
-// noteUnindexedCodexThreads records what is about to move out of a home, with the
-// names, which the conversation files do not have.
-func (app *App) noteUnindexedCodexThreads(ctx context.Context, root *os.Root, threads map[string][]string) error {
-	if len(threads) == 0 {
-		return nil
+// codexThreadNames is the names of conversations that the home of root has. The
+// conversation files do not have them.
+func codexThreadNames(root *os.Root) (map[string]string, error) {
+	index, err := root.Open(codex.SessionIndexFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	names := map[string]string{}
-	if index, err := root.Open(codex.SessionIndexFile); err == nil {
-		names, err = codex.ThreadNames(index)
-		_ = index.Close()
-		if err != nil {
-			return err
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if err != nil {
+		return nil, err
 	}
-	index, err := app.openCodexIndex()
+	defer index.Close()
+	return codex.ThreadNames(index)
+}
+
+// note records the conversations ids with their names, and dir, if not "", as a home
+// whose database has more.
+func (x codexIndex) note(ctx context.Context, ids []string, names map[string]string, dir string) error {
+	noted, err := x.read(ctx)
 	if err != nil {
 		return err
 	}
-	defer index.close()
-	noted, err := index.read(ctx)
-	if err != nil {
-		return err
+	if dir != "" && !slices.Contains(noted.Homes, dir) {
+		noted.Homes = append(noted.Homes, dir)
 	}
-	for id := range threads {
+	for _, id := range ids {
 		if noted.Threads[id] == "" {
 			noted.Threads[id] = names[id]
 		}
 	}
-	return index.save(noted)
+	return x.save(noted)
 }
 
-// indexCodexConversations has Codex enter the conversations that moved to the shared
-// home into the database in sqliteHome, which the ChatGPT app lists from. A failure
-// loses none: the files are in place and the next call goes on. binaries are the
-// programs to use, the first that is there.
+// codexSharedDatabasesFile marks a home whose own database noteCodexDatabaseHome noted.
+const codexSharedDatabasesFile = ".kae-shared-databases"
+
+// noteCodexDatabaseHome records home, one of an account's kae run codex, for
+// indexCodexConversations when it has a database of its own: an earlier kae shared the
+// files alone. The names are in home, and only the database says which files are of its
+// conversations. root is home.
+func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home string) error {
+	if _, err := root.Lstat(codexSharedDatabasesFile); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if databases, err := fs.Glob(root.FS(), codex.DatabasePattern); err != nil || len(databases) == 0 {
+		return err
+	}
+	names, err := codexThreadNames(root)
+	if err != nil {
+		return err
+	}
+	index, err := app.openCodexIndex()
+	if exitOf(err) == constants.ExitLockBusy {
+		return nil // the next launch does it
+	}
+	if err != nil {
+		return err
+	}
+	defer index.close()
+	if err := index.note(ctx, slices.Collect(maps.Keys(names)), names, home); err != nil {
+		return err
+	}
+	mark, err := root.OpenFile(codexSharedDatabasesFile, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	return mark.Close()
+}
+
+// noteCodexRunDatabases is noteCodexDatabaseHome for the home of the shared-config runs,
+// which root is, and for that of the login copies while no Codex runs there.
+func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root *os.Root) error {
+	home := filepath.Join(filepath.Dir(app.codexSharedRunHome(account)), codexSharedRunDir)
+	if err := app.noteCodexDatabaseHome(ctx, root, home); err != nil {
+		return err
+	}
+	copies := app.codexRunCopyHome(account)
+	copiesRoot, err := openCodexRoot(copies)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && lock.ExistingBusy(app.Paths.LocksDir(), codexRunCopyClientsLock(account)) {
+		if copiesRoot != nil {
+			_ = copiesRoot.Close()
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer copiesRoot.Close()
+	return app.noteCodexDatabaseHome(ctx, copiesRoot, copies)
+}
+
+// indexCodexConversations has Codex enter what codexUnindexed names into the database
+// in sqliteHome, which every list comes from. A failure loses no conversation: the
+// files are in place and the next call goes on.
 func (app *App) indexCodexConversations(ctx context.Context, sqliteHome string, binaries []string) []message {
 	if _, err := os.Lstat(filepath.Join(app.Paths.CodexIndexHome(), codexUnindexedFile)); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	index, err := app.openCodexIndex()
 	if err != nil {
-		return []message{msgf("kae could not add conversations to the list of the ChatGPT app: %v", err)}
+		return []message{msgf("kae could not add conversations to the shared list: %v", err)}
 	}
 	defer index.close()
 	noted, err := index.read(ctx)
 	if err != nil {
-		return []message{msgf("kae could not add conversations to the list of the ChatGPT app: %v", err)}
+		return []message{msgf("kae could not add conversations to the shared list: %v", err)}
 	}
-	done, err := app.runCodexIndexer(ctx, index, sqliteHome, binaries, noted.Threads)
-	for _, id := range done.Done {
-		delete(noted.Threads, id)
-	}
+	notef("Adding conversations to the list that every codex account shares. This can take up to %d seconds.", int(codexIndexTimeout/time.Second))
+	done, err := app.runCodexIndexer(ctx, index, sqliteHome, binaries, &noted)
 	err = errors.Join(err, index.save(noted))
 	var notes []message
+	if err == nil && len(noted.Threads)+len(noted.Homes) > 0 {
+		err = l10n.Errorf("Codex could not add them now")
+	}
 	if err != nil {
-		notes = append(notes, msgf("%d conversations moved to the shared history but are not in the list of the ChatGPT app yet (%v). None is lost: codex resume <session-id> opens one. The next kae app open codex <account> tries again.", len(noted.Threads), err))
+		notes = append(notes, msgf("Some conversations are in the shared history but not in its list yet (%v). None is lost: codex resume <session-id> opens one. The next Codex that kae starts tries again.", err))
 	}
 	if done.Unread > 0 {
-		notes = append(notes, msgf("Codex could not read %d of the conversations that moved to the shared history. Their files are kept there.", done.Unread))
+		notes = append(notes, msgf("Codex could not read %d of the conversations in the shared history, so its list does not have them. Their files are kept there.", done.Unread))
 	}
 	if done.Unnamed > 0 {
-		notes = append(notes, msgf("%d of the conversations that moved to the shared history lost their names, because Codex does not name an archived conversation.", done.Unnamed))
+		notes = append(notes, msgf("%d of the conversations in the shared history lost their names, because Codex does not name an archived conversation.", done.Unnamed))
+	}
+	for _, home := range done.unlisted {
+		notes = append(notes, msgf("Codex could not list the earlier conversations of %s, so the shared list lacks those without a name. None is lost: codex resume <session-id> opens one.", app.displayPath(home)))
 	}
 	return notes
 }
 
-func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHome string, binaries []string, threads map[string]string) (codex.IndexedConversations, error) {
-	var none codex.IndexedConversations
-	binary := ""
-	for _, name := range binaries {
-		if found, err := app.Env.LookPath(name); err == nil && filepath.IsAbs(found) {
-			binary = found
-			break
-		}
-	}
-	if binary == "" {
-		return none, errf(constants.ExitUnsupported, "could not find the Codex executable")
+type codexIndexed struct {
+	codex.IndexedConversations
+	unlisted []string // homes kae gave up
+}
+
+// runCodexIndexer takes out of noted what Codex entered and what kae gives up.
+func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHome string, binaries []string, noted *codexUnindexed) (codexIndexed, error) {
+	var done codexIndexed
+	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
+	defer cancel()
+	binary, err := app.resolveCodexIndexer(ctx, binaries)
+	if err != nil {
+		return done, err
 	}
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
-		return none, err
+		return done, err
 	}
 	sharedRoot, err := openCodexRoot(shared)
 	if err != nil {
-		return none, err
+		return done, err
 	}
 	defer sharedRoot.Close()
 	if _, err := app.linkCodexItems(ctx, index.root, index.home, sharedRoot, shared, codexConversationItems); err != nil {
-		return none, err
+		return done, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
-	defer cancel()
-	env := []string{"HOME=" + index.home, isolationEnvVar(constants.ToolCodex) + "=" + index.home, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR=" + os.TempDir()}
-	return codex.IndexConversations(ctx, binary, index.home, env, sqliteHome, threads)
+	indexer := codex.ConversationIndexer{Binary: binary, Dir: index.home, Env: []string{
+		"HOME=" + index.home, isolationEnvVar(constants.ToolCodex) + "=" + index.home, "PATH=" + app.Env.Getenv("PATH"), "TMPDIR=" + os.TempDir(),
+	}}
+	gaveUp := func(name string) bool {
+		if noted.Tries == nil {
+			noted.Tries = map[string]int{}
+		}
+		noted.Tries[name]++
+		if noted.Tries[name] < codexIndexTries {
+			return false
+		}
+		delete(noted.Tries, name)
+		return true
+	}
+	var failed error
+	for _, home := range slices.Clone(noted.Homes) {
+		threads, err := listCodexDatabase(ctx, indexer, home)
+		if err != nil {
+			if !gaveUp(home) {
+				failed = err
+				continue
+			}
+			done.unlisted = append(done.unlisted, home)
+		}
+		for id, name := range threads {
+			if noted.Threads[id] == "" {
+				noted.Threads[id] = name
+			}
+		}
+		delete(noted.Tries, home)
+		noted.Homes = slices.DeleteFunc(noted.Homes, func(other string) bool { return other == home })
+	}
+	// The user can have deleted one since.
+	present, _, err := codexConversationFiles(sharedRoot, []string{codex.HistoryItem, codex.ArchivedItem})
+	if err != nil {
+		return done, err
+	}
+	maps.DeleteFunc(noted.Threads, func(id, _ string) bool { return present[id] == nil })
+	if len(noted.Threads) == 0 {
+		return done, failed
+	}
+	done.IndexedConversations, err = indexer.Index(ctx, sqliteHome, noted.Threads)
+	for _, id := range done.Done {
+		delete(noted.Threads, id)
+		delete(noted.Tries, id)
+	}
+	for _, id := range done.Failed {
+		if gaveUp(id) {
+			delete(noted.Threads, id)
+			done.Unread++
+		}
+	}
+	return done, cmp.Or(err, failed)
 }
 
-// keepCodexConversationPaths leaves links in place of an app home that is going away.
+// listCodexDatabase is the conversations in the database of home, if it has one.
+func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, home string) (map[string]string, error) {
+	homes := []string{home}
+	if filepath.Base(home) == codexSharedRunDir {
+		homes = append(homes, filepath.Join(filepath.Dir(home), codexSplitRunDir)) // see placeCodexRunHome
+	}
+	for _, home := range homes {
+		if databases, err := filepath.Glob(filepath.Join(home, codex.DatabasePattern)); err != nil {
+			return nil, err
+		} else if len(databases) > 0 {
+			return indexer.List(ctx, home)
+		}
+	}
+	return nil, nil
+}
+
+// resolveCodexIndexer is the first of binaries that is there. The indexer has a HOME of
+// its own, where a mise shim finds no tool, so a shim is resolved here.
+func (app *App) resolveCodexIndexer(ctx context.Context, binaries []string) (string, error) {
+	err := error(errf(constants.ExitUnsupported, "could not find the Codex executable"))
+	for _, name := range binaries {
+		var binary string
+		if binary, err = app.resolveCodexLoginExecutable(name); err != nil {
+			continue
+		}
+		if binary, err = app.resolveMiseBinary(ctx, binary, constants.ToolCodex); err == nil {
+			return binary, nil
+		}
+		err = errf(constants.ExitUnsupported, "could not find the Codex executable")
+	}
+	return "", err
+}
+
+// keepCodexConversationPaths leaves links in place of an app home that goes away or gets
+// another name.
 // Codex records a conversation by its path in the home it ran on and finds it by
 // that path only. What kae could not share stays beside them. name is the app home
 // below parent now, and original the name it had.

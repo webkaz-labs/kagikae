@@ -241,7 +241,8 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			},
 		},
 		{
-			name: "sessions is a file", store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			// Not shared, as below.
+			name: "sessions is a file", store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				writeResumeRecord(t, filepath.Join(shared(app), "sessions"))
 			},
@@ -279,9 +280,10 @@ func TestRunResumePreviewReportsCodexRecord(t *testing.T) {
 			},
 		},
 		{
-			// The launch refuses a shared history that is not a directory.
+			// The launch does not share a history that is not a directory of the user,
+			// and keeps the account's own.
 			name:  "symlinked shared history",
-			store: constants.RunConversationStoreShared, record: constants.RunConversationRecordUnknown,
+			store: constants.RunConversationStoreAccount, record: constants.RunConversationRecordAbsent,
 			setup: func(t *testing.T, app *App) {
 				elsewhere := filepath.Join(t.TempDir(), "sessions")
 				writeResumeRecord(t, filepath.Join(filepath.Dir(elsewhere), rollout))

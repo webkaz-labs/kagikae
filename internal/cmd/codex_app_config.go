@@ -40,7 +40,6 @@ var codexAppSharedItems = slices.Concat([]codexSharedItem{
 // codexAppSettings is the user's Codex settings as an app home gets them.
 type codexAppSettings struct {
 	sharedHome string
-	sqliteHome string // where the databases of the real home are
 	content    []byte
 	digest     string
 }
@@ -64,10 +63,7 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 	if err != nil || !checked.current(ctx) {
 		return codexAppSettings{}, errf(constants.ExitUnsafeRefused, "cannot check Codex authentication overrides in %s", path)
 	}
-	sqliteHome, err := app.codexSQLiteHomeOf(shared, content)
-	if err == nil {
-		content, err = codexAppConfig(content)
-	}
+	content, err = codexAppConfig(content)
 	var digest string
 	if err == nil {
 		digest, err = codexAppConfigDigest(content)
@@ -75,7 +71,7 @@ func (app *App) readCodexAppSettings(ctx context.Context) (codexAppSettings, err
 	if err != nil {
 		return codexAppSettings{}, l10n.Errorf("prepare the app's settings from %s: %w", path, err)
 	}
-	return codexAppSettings{sharedHome: shared, sqliteHome: sqliteHome, content: content, digest: digest}, nil
+	return codexAppSettings{sharedHome: shared, content: content, digest: digest}, nil
 }
 
 // codexAppConfigDigest is over the settings in content, the result of
@@ -239,6 +235,9 @@ func (h codexAppHome) configWrite(settings codexAppSettings) constants.AppConfig
 // databases. The messages are about the conversations it shares.
 func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, settings codexAppSettings) (constants.AppConfigWrite, []message, error) {
 	fail := func(err error) (constants.AppConfigWrite, []message, error) { return "", nil, err }
+	if err := placeCodexAppHome(home, app.codexConversationsApart()); err != nil {
+		return fail(err)
+	}
 	root, err := openCodexRoot(home.home())
 	if err != nil {
 		return fail(err)
@@ -249,17 +248,9 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 		return fail(err)
 	}
 	defer shared.Close()
-	notes, err := app.mergeCodexConversations(ctx, root, home.home(), shared, settings.sharedHome)
+	_, databases, notes, err := app.shareCodexConversations(ctx, root, home.home(), shared, settings.sharedHome, codexAppSharedItems, app.codexAppIndexers())
 	if err != nil {
 		return fail(err)
-	}
-	if _, err := app.linkCodexItems(ctx, root, home.home(), shared, settings.sharedHome, codexAppSharedItems); err != nil {
-		return fail(err)
-	}
-	linked := codexConversationsLinked(home.home(), settings.sharedHome)
-	databases := home.home()
-	if linked {
-		databases = settings.sqliteHome
 	}
 	done := home.configWrite(settings)
 	if done == constants.AppConfigKept {
@@ -272,9 +263,6 @@ func (app *App) prepareCodexAppHome(ctx context.Context, home *codexAppHome, set
 	}
 	if err != nil {
 		return fail(err)
-	}
-	if linked {
-		notes = append(notes, app.indexCodexConversations(ctx, databases, app.codexAppIndexers())...)
 	}
 	return done, notes, nil
 }

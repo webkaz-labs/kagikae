@@ -2,12 +2,15 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -23,6 +26,10 @@ const ArchivedItem = "archived_sessions"
 // SessionIndexFile holds the names the user gave to conversations of one home, one
 // JSON object per line; the last one for a conversation counts.
 const SessionIndexFile = "session_index.jsonl"
+
+// DatabasePattern matches the database that Codex lists the conversations of a home
+// from.
+const DatabasePattern = "state_*.sqlite"
 
 const uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
@@ -74,11 +81,24 @@ func SQLiteHomeArgs(dir string) ([]string, error) {
 	return []string{"-c", strings.TrimSpace(string(setting))}, nil
 }
 
+// conversationReplyLimit bounds one answer that kae skips because it is longer than a
+// frame may be.
+const conversationReplyLimit = 64 << 20
+
+// invalidRequest is the code of an answer that asking again does not change, as for a
+// conversation Codex has no file of. Any other may be about the moment.
+const invalidRequest = -32600
+
+// conversationSources is every kind of conversation the user can open, which is
+// all but those of a subagent.
+var conversationSources = []string{"cli", "vscode", "exec", "appServer", "unknown"}
+
 // IndexedConversations is what IndexConversations did.
 type IndexedConversations struct {
-	Done    []string // Codex answered for these, so asking again changes nothing
+	Done    []string // asking again for these changes nothing
 	Unread  int      // of Done: Codex could not read them
 	Unnamed int      // of Done: Codex did not take the name, as for an archived one
+	Failed  []string // the failure may be about the moment
 }
 
 var errIndexConversations = l10n.Errorf("Codex did not answer")
@@ -89,74 +109,205 @@ type threadReadResult struct {
 	} `json:"thread"`
 }
 
-// IndexConversations has Codex enter conversations, whose files are in the home that
-// env names, into its database in sqliteHome. threads maps each to the name it had,
-// or to "". Codex enters one it is asked for by ID. Its listing of all of them does
-// not do: it stops at 10,000 files and left out some below that (0.179.0,
-// 2026-12-23). The home has no login, so nothing here renews one.
-func IndexConversations(ctx context.Context, binary, workdir string, env []string, sqliteHome string, threads map[string]string) (IndexedConversations, error) {
-	var result IndexedConversations
-	database, err := SQLiteHomeArgs(sqliteHome)
-	if err != nil {
-		return result, err
-	}
-	args := append([]string{
-		"app-server", "--listen", "stdio://", "-c", "analytics.enabled=false",
-		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
-	}, database...)
-	err = runner.RunOwnedStdioGroup(ctx, binary, workdir, env, args, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
-		return indexConversations(wire, threads, &result)
-	}))
-	if err != nil {
-		return result, errIndexConversations
-	}
-	return result, nil
+type threadListResult struct {
+	Data []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"data"`
+	NextCursor string `json:"nextCursor"`
 }
 
-func indexConversations(wire *officialQuotaWire, threads map[string]string, result *IndexedConversations) error {
-	if _, err := wire.call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
+// ConversationIndexer runs Codex on a home without a login, which Env names, so
+// nothing it does renews one.
+type ConversationIndexer struct {
+	Binary, Dir string
+	Env         []string
+}
+
+// Index has Codex enter conversations, whose files are in the home, into its database
+// in sqliteHome. threads maps each to the name it had, or to "". Codex enters one it is
+// asked for by ID. Its listing of all of them does not do: it stops at 10,000 files and
+// left out some below that (0.179.0, 2026-12-23).
+func (x ConversationIndexer) Index(ctx context.Context, sqliteHome string, threads map[string]string) (IndexedConversations, error) {
+	var result IndexedConversations
+	err := x.run(ctx, sqliteHome, func(wire *conversationWire) error {
+		return wire.index(threads, &result)
+	})
+	return result, err
+}
+
+// List is the conversations in the database in sqliteHome with their names. Codex reads
+// no conversation file for it.
+func (x ConversationIndexer) List(ctx context.Context, sqliteHome string) (map[string]string, error) {
+	threads := map[string]string{}
+	err := x.run(ctx, sqliteHome, func(wire *conversationWire) error {
+		for _, archived := range []bool{false, true} {
+			if err := wire.list(archived, threads); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return threads, err
+}
+
+// run starts Codex without its plugins, which it would otherwise fetch from
+// github.com and chatgpt.com.
+func (x ConversationIndexer) run(ctx context.Context, sqliteHome string, exchange func(*conversationWire) error) error {
+	database, err := SQLiteHomeArgs(sqliteHome)
+	if err != nil {
 		return err
 	}
-	if err := wire.send(`{"method":"initialized"}`); err != nil {
-		return err
+	args := append([]string{
+		"app-server", "--listen", "stdio://", "-c", "analytics.enabled=false", "-c", "features.plugins=false",
+		"-c", `cli_auth_credentials_store="file"`, "-c", "features.secret_auth_storage=false",
+	}, database...)
+	err = runner.RunOwnedStdioGroup(ctx, x.Binary, x.Dir, x.Env, args, ownedCodexWireExchange(func(wire *officialQuotaWire) error {
+		if _, err := wire.call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`); err != nil {
+			return err
+		}
+		if err := wire.send(`{"method":"initialized"}`); err != nil {
+			return err
+		}
+		return exchange(&conversationWire{officialQuotaWire: wire, last: 1})
+	}))
+	if err != nil {
+		return errIndexConversations
 	}
-	next := 1
-	// call says whether Codex answered with a result. An error is a lost connection.
-	call := func(method string, params any) (result []byte, ok bool, err error) {
-		next++
-		request, err := json.Marshal(struct {
-			ID     int    `json:"id"`
-			Method string `json:"method"`
-			Params any    `json:"params"`
-		}{next, method, params}, json.Deterministic(true))
+	return nil
+}
+
+// conversationWire is a connection on which a request can fail or have too long an
+// answer without the end of the exchange.
+type conversationWire struct {
+	*officialQuotaWire
+	last int // the id of the last request
+}
+
+type conversationReply struct {
+	result  []byte
+	code    int  // of the error Codex answered with, or 0
+	tooLong bool // Codex did what it was asked, and kae did not read the answer
+}
+
+// ask sends one request and waits for its answer. An error is a lost connection.
+func (wire *conversationWire) ask(method string, params any) (conversationReply, error) {
+	wire.last++
+	request, err := json.Marshal(struct {
+		ID     int    `json:"id"`
+		Method string `json:"method"`
+		Params any    `json:"params"`
+	}{wire.last, method, params}, json.Deterministic(true))
+	if err != nil {
+		return conversationReply{}, err
+	}
+	wire.outstanding = true
+	if err := wire.send(string(request)); err != nil {
+		return conversationReply{}, err
+	}
+	id := strconv.Itoa(wire.last)
+	for {
+		// The limit is for one frame, not for all of them.
+		wire.budget.N = conversationReplyLimit
+		frame, err := wire.output.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			ours := bytes.HasPrefix(frame, []byte(`{"id":`+id+`,`))
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = wire.output.ReadSlice('\n')
+			}
+			if err != nil {
+				return conversationReply{}, errOfficialCodexQuota
+			}
+			if ours {
+				wire.outstanding = false
+				return conversationReply{tooLong: true}, nil
+			}
+			continue
+		}
 		if err != nil {
-			return nil, false, err
+			return conversationReply{}, errOfficialCodexQuota
 		}
-		// The limit is for one answer, not for all of them.
-		wire.budget.N = officialCodexQuotaTotalLimit + 1
-		result, err = wire.call(next, string(request))
-		if err != nil && !wire.outstanding {
-			return nil, false, nil
+		fields, notification, err := officialCodexFrame(frame)
+		if err != nil {
+			return conversationReply{}, err
 		}
-		return result, err == nil, err
+		if notification != "" {
+			continue
+		}
+		if string(fields["id"]) != id {
+			return conversationReply{}, errOfficialCodexQuota
+		}
+		wire.outstanding = false
+		var failure struct {
+			Code int `json:"code"`
+		}
+		if fields["error"] != nil {
+			if json.Unmarshal(fields["error"], &failure) != nil || failure.Code == 0 {
+				return conversationReply{}, errOfficialCodexQuota
+			}
+			return conversationReply{code: failure.Code}, nil
+		}
+		result, err := officialReplyResult(fields, id)
+		return conversationReply{result: bytes.Clone(result)}, err
 	}
+}
+
+func (wire *conversationWire) index(threads map[string]string, result *IndexedConversations) error {
 	for _, id := range slices.Sorted(maps.Keys(threads)) {
-		reply, ok, err := call("thread/read", map[string]any{"threadId": id, "includeTurns": false})
+		reply, err := wire.ask("thread/read", map[string]any{"threadId": id, "includeTurns": false})
 		if err != nil {
+			result.Failed = append(result.Failed, id)
 			return err
 		}
 		var read threadReadResult
 		switch name := threads[id]; {
-		case !ok || json.Unmarshal(reply, &read) != nil:
+		case reply.code != 0 && reply.code != invalidRequest:
+			result.Failed = append(result.Failed, id)
+			continue
+		case reply.tooLong:
+			// The conversation may have a later name than this one.
+			if name != "" {
+				result.Unnamed++
+			}
+		case reply.code != 0 || json.Unmarshal(reply.result, &read) != nil:
 			result.Unread++
 		case name != "" && read.Thread.Name == "":
-			if _, ok, err = call("thread/name/set", map[string]any{"threadId": id, "name": name}); err != nil {
-				return err
-			} else if !ok {
+			reply, err := wire.ask("thread/name/set", map[string]any{"threadId": id, "name": name})
+			if err != nil || reply.code != 0 && reply.code != invalidRequest {
+				result.Failed = append(result.Failed, id)
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			if reply.code != 0 {
 				result.Unnamed++
 			}
 		}
 		result.Done = append(result.Done, id)
 	}
 	return nil
+}
+
+func (wire *conversationWire) list(archived bool, threads map[string]string) error {
+	params := map[string]any{
+		"archived": archived, "limit": 20, "modelProviders": []string{}, "sourceKinds": conversationSources, "useStateDbOnly": true,
+	}
+	for {
+		reply, err := wire.ask("thread/list", params)
+		if err != nil {
+			return err
+		}
+		var page threadListResult
+		if reply.code != 0 || reply.tooLong || json.Unmarshal(reply.result, &page) != nil {
+			return errIndexConversations
+		}
+		for _, thread := range page.Data {
+			threads[thread.ID] = thread.Name
+		}
+		if page.NextCursor == "" || page.NextCursor == params["cursor"] {
+			return nil
+		}
+		params["cursor"] = page.NextCursor
+	}
 }

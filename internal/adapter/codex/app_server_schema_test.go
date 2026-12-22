@@ -37,6 +37,7 @@ func TestAppServerSchemaMatchesDecodeTypes(t *testing.T) {
 	jsonkeys.CheckUpstreamTypes(t, appServerSchema, map[string][]jsonkeys.Source{
 		"initialize_result":  {jsonkeys.Src[initializeResult]()},
 		"thread_read_result": {jsonkeys.Src[threadReadResult]()},
+		"thread_list_result": {jsonkeys.Src[threadListResult]()},
 		"account_read_result": {
 			jsonkeys.Src[signedInAccount](), jsonkeys.Src[signedOutAccount](),
 			jsonkeys.Src[daemonAccount](), jsonkeys.SrcAt[daemonRouting]("workspaceRouting"),
@@ -95,6 +96,8 @@ func unvalidatedLine(message string) string {
 func TestAppServerFixturesMatchSchema(t *testing.T) {
 	fixtures := []jsonkeys.Fixture{
 		{Def: "initialize_result", Values: []string{fmt.Sprintf(codextest.RunningHelloFormat, "0.177.3")}},
+		{Def: "thread_read_result", Values: []string{readUnnamed, readNamed}},
+		{Def: "thread_list_result", Values: []string{listedPage}},
 		{Def: "auth_status_result", Values: []string{fmt.Sprintf(codextest.RunningAuthStatusFormat, "fixture-access")}},
 		{Def: "account_read_result", Values: []string{
 			accountReadResult(fixtureAccount), string(adoptionAnswer("fixture-user", fixtureAccount)),

@@ -1355,10 +1355,12 @@ with `open` and never quits one.
   startup file exports can still reach it.
 - The apps of all accounts, and `kae run codex`, use one conversation history, so an app shows
   what was written under another account and sends it on with its own when the user continues it
-  ([CLI.md](CLI.md) § Open an account's app has the way to keep them apart). To enter moved
+  ([CLI.md](CLI.md) § Open an account's app has the way to keep them apart). To enter
   conversations into the history kae runs Codex on a home without a login, with an environment
-  of its own that has no token, and asks it for each by ID. kae reads no conversation text,
-  only file names, and compares two files of one name byte for byte.
+  of its own that has no token and only the caller's `PATH`, and asks it for each by ID. It
+  turns the plugins of that Codex off, and then it connects to nothing. kae reads no
+  conversation text, only file names and the names the user gave, and compares two files of one
+  name byte for byte.
 - `kae app rm` deletes one directory that kae named, opened below its parent, and
   follows no link. It deletes no conversation unless the user's configuration keeps them apart. It adds write permission only to directories the user owns in it,
   because the app leaves some without.

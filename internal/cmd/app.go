@@ -119,6 +119,8 @@ type App struct {
 	// DesktopApps. Nil (none) on an App a test builds directly; tests through
 	// Cmd* get the production seam and rely on TestMain's osascript/open guard.
 	desktopApps func(adapter.ResidentHolder) []string
+	// codexConversationsStay, when set, decides codexConversationsApart for one launch.
+	codexConversationsStay *bool
 	// chatGPTCodex is where the ChatGPT app has its own codex. Empty on an App a test
 	// builds.
 	chatGPTCodex []string
@@ -156,6 +158,7 @@ type App struct {
 	codexSocketUnusedForTest            func(context.Context, string, string) bool
 	afterAccountRmConfigEditForTest     func()
 	beforeCodexRunCopyCheckForTest      func()
+	beforeCodexConversationsMoveForTest func()
 	afterCodexWriterLocksReleaseForTest func()
 	beforeCodexAppLoginCommitForTest    func()
 	beforeCodexAppLockCheckForTest      func()

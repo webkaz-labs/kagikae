@@ -48,7 +48,9 @@ func (app *App) resumeRecord(tool, account, id string) (store, record, transcrip
 	}
 	if tool == constants.ToolCodex && store == constants.RunConversationStoreShared && state == adapter.SavedRecordAbsent {
 		// The launch moves what the account's own home still has.
-		state = codex.ThreadRecord(app.codexSharedRunHome(account), id)
+		if home := app.codexSharedRunHome(account); codexHasConversationDir(home) {
+			state = codex.ThreadRecord(home, id)
+		}
 	}
 	return store, string(state), transcript
 }

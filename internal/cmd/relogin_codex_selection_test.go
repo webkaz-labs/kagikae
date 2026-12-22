@@ -13,6 +13,12 @@ import (
 )
 
 func TestCodexRunHomeCaseAliasUsesFilesystemIdentity(t *testing.T) {
+	for _, leaf := range codexRunHomeLeaves {
+		t.Run(leaf, func(t *testing.T) { testCodexRunHomeCaseAlias(t, leaf) })
+	}
+}
+
+func testCodexRunHomeCaseAlias(t *testing.T, leaf string) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "data")
 	if err := os.Mkdir(root, 0o700); err != nil {
@@ -23,7 +29,7 @@ func TestCodexRunHomeCaseAliasUsesFilesystemIdentity(t *testing.T) {
 	if err != nil && !os.IsExist(err) {
 		t.Fatal(err)
 	}
-	candidate := filepath.Join(other, "side", codexSharedRunDir)
+	candidate := filepath.Join(other, "side", leaf)
 	if err := os.MkdirAll(candidate, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -32,12 +38,12 @@ func TestCodexRunHomeCaseAliasUsesFilesystemIdentity(t *testing.T) {
 	}
 	if os.IsExist(err) {
 		t.Log("fixture filesystem treats data and Data as aliases")
-		if !codexRunHomeCandidate(root, filepath.Join(other, "side", ".SHARED-RUN")) {
+		if !codexRunHomeCandidate(root, filepath.Join(other, "side", strings.ToUpper(leaf))) {
 			t.Fatal("the existing case alias of the store was not classified as managed")
 		}
 	} else {
 		t.Log("fixture filesystem treats data and Data as separate directories")
-		distinct := filepath.Join(root, "side", ".SHARED-RUN")
+		distinct := filepath.Join(root, "side", strings.ToUpper(leaf))
 		if err := os.MkdirAll(distinct, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +52,7 @@ func TestCodexRunHomeCaseAliasUsesFilesystemIdentity(t *testing.T) {
 		}
 	}
 	missingRoot := filepath.Join(parent, "missing")
-	if !codexRunHomeCandidate(missingRoot, filepath.Join(parent, "Missing", "side", ".SHARED-RUN")) {
+	if !codexRunHomeCandidate(missingRoot, filepath.Join(parent, "Missing", "side", strings.ToUpper(leaf))) {
 		t.Fatal("a missing case-folded root and store were not classified as potentially managed")
 	}
 }

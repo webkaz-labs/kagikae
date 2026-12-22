@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	json "encoding/json/v2"
 	"errors"
 	"io/fs"
@@ -33,7 +31,7 @@ const (
 )
 
 // codexAppID is the name of an app home: random, so that renaming an account
-// moves nothing the app has recorded by path.
+// moves nothing the app has recorded by path. placeCodexAppHome alone changes it.
 var codexAppID = regexp.MustCompile("^(?:" + regexp.QuoteMeta(codexAppRemovingPrefix) + ")?[0-9a-f]{16}$")
 
 // codexAppRecord is app.json (docs/DATA-MODEL.md § ChatGPT app homes).
@@ -41,6 +39,8 @@ type codexAppRecord struct {
 	SchemaVersion int    `json:"schema_version"`
 	Account       string `json:"account"`
 	ConfigDigest  string `json:"config_digest,omitzero"`
+	// MovedFrom is the ID the home had, while the links at that path may be missing.
+	MovedFrom string `json:"moved_from,omitzero"`
 }
 
 // codexAppHome is the place of one account's ChatGPT app: its Codex home and
@@ -199,9 +199,7 @@ func (app *App) createCodexAppHome(account string) (codexAppHome, error) {
 		return codexAppHome{}, err
 	}
 	defer anchor.Close()
-	var random [8]byte
-	rand.Read(random[:])
-	dir := filepath.Join(app.codexSharedPathAt(data, app.Paths.AppHomeRoot(constants.ToolCodex)), hex.EncodeToString(random[:]))
+	dir := filepath.Join(app.codexSharedPathAt(data, app.Paths.AppHomeRoot(constants.ToolCodex)), newCodexAppID())
 	relative, err := filepath.Rel(data, dir)
 	if err != nil {
 		return codexAppHome{}, err

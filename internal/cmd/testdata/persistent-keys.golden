@@ -157,10 +157,13 @@ state string
 schema_version integer
 account string
 config_digest? string
+moved_from? string
 
 # unindexed.json (cmd.codexUnindexed, json)
 schema_version integer
 threads map{string}
+homes? array[string]
+tries? map{integer}
 
 # installation receipt (installation.Receipt, json)
 schema_version integer

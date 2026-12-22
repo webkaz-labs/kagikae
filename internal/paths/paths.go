@@ -170,6 +170,10 @@ func (p Paths) AppHomeRoot(tool string) string { return filepath.Join(p.AppsDir(
 // kae run while the account's login is in use.
 func (p Paths) CodexRunHomeRoot() string { return filepath.Join(p.AppsDir(), "codex-run") }
 
+// CodexSplitRunHomeRoot is CodexRunHomeRoot for the accounts whose conversations are
+// kept apart after they were shared.
+func (p Paths) CodexSplitRunHomeRoot() string { return filepath.Join(p.AppsDir(), "codex-run-split") }
+
 // CodexIndexHome returns the Codex home without a login on which kae has Codex enter
 // conversations into the shared database.
 func (p Paths) CodexIndexHome() string { return filepath.Join(p.AppsDir(), "codex-index") }

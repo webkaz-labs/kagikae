@@ -279,7 +279,7 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 					return refused
 				}
 			}
-			if err != nil || current != record.Origin || session.Record.Origin != record.Origin {
+			if err != nil || current != recordedNow(record.Origin, current) || session.Record.Origin != record.Origin {
 				return errf(constants.ExitUnsafeRefused, "the original binding or credential location changed or cannot be confirmed; no credential was restored")
 			}
 			observed, err := readPreservationObservation(ctx, app.Env.Keychain(), current, sp)

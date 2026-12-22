@@ -32,8 +32,14 @@ const (
 func codexRunCopySetupLock(account string) string   { return "codex-run-setup-" + account }
 func codexRunCopyClientsLock(account string) string { return "codex-run-clients-" + account }
 
+// codexRunCopyHome is the home of the account's login copies. It moves with the home of
+// the login (placeCodexRunHome), for the same reason.
 func (app *App) codexRunCopyHome(account string) string {
-	return filepath.Join(app.Paths.CodexRunHomeRoot(), account)
+	root := app.Paths.CodexRunHomeRoot()
+	if filepath.Base(app.codexSharedRunHome(account)) == codexSplitRunDir {
+		root = app.Paths.CodexSplitRunHomeRoot()
+	}
+	return filepath.Join(root, account)
 }
 
 // resolvedCodexRunCopyHome is codexRunCopyHome below the data directory that a link
@@ -226,6 +232,11 @@ func (app *App) prepareCodexRunCopy(ctx context.Context, account string) (string
 		return fail(err)
 	}
 	defer sharedRoot.Close()
+	// The copy goes with the Codex that has the login, which keeps the conversations it
+	// started with when the setting changes.
+	if codexConversationsLinked(login, shared) {
+		app = app.withCodexConversations(false)
+	}
 	if err := app.linkCodexRunCopy(ctx, root, home, loginRoot, login, sharedRoot, shared); err != nil {
 		return fail(err)
 	}
@@ -254,17 +265,20 @@ func retryWhile(ctx context.Context, transient error, try func() error) error {
 
 // codexRunCopiesInUse is the accounts with a Codex that runs on a login copy now.
 func (app *App) codexRunCopiesInUse() ([]string, error) {
-	entries, err := os.ReadDir(app.Paths.CodexRunHomeRoot())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
 	var names []string
-	for _, entry := range entries {
-		if name := entry.Name(); config.ValidFileName(name) && lock.ExistingBusy(app.Paths.LocksDir(), codexRunCopyClientsLock(name)) {
-			names = append(names, name)
+	for _, root := range []string{app.Paths.CodexRunHomeRoot(), app.Paths.CodexSplitRunHomeRoot()} {
+		entries, err := os.ReadDir(root)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		for _, entry := range entries {
+			if name := entry.Name(); config.ValidFileName(name) && lock.ExistingBusy(app.Paths.LocksDir(), codexRunCopyClientsLock(name)) {
+				names = append(names, name)
+			}
 		}
 	}
-	return names, nil
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
 // replaceCodexRunCopies is replaceCodexAppLogins for the login copies that a

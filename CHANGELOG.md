@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Every codex account has the same conversations on this Mac: the apps of `kae app` and
+  `kae run codex` use those of the real Codex home, with its databases. What an app kept for
+  itself moves there when it is next opened, and earlier conversations of `kae run codex` enter
+  the shared list. `kae app rm` no longer deletes conversations. `sessions` in
+  `shared_denylist_extra` of codex keeps them apart ([CLI.md](docs/CLI.md) § Open an account's
+  app).
+
 ## v0.28.0
 
 - `kae quota list --json` and the one-account report (`kae quota list --account`)

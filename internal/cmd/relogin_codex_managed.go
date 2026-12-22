@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -121,7 +122,8 @@ func codexRunHomeCandidate(root, home string) bool {
 	}
 	for store := home; store != filepath.Dir(store); store = filepath.Dir(store) {
 		leaf := filepath.Base(store)
-		if !strings.EqualFold(leaf, codexSharedRunDir) {
+		at := slices.IndexFunc(codexRunHomeLeaves, func(name string) bool { return strings.EqualFold(leaf, name) })
+		if at < 0 {
 			continue
 		}
 		accountDir := filepath.Dir(store)
@@ -137,7 +139,7 @@ func codexRunHomeCandidate(root, home string) bool {
 				}
 			}
 		}
-		if leaf == codexSharedRunDir {
+		if leaf == codexRunHomeLeaves[at] {
 			return true
 		}
 		info, err := os.Lstat(store)
@@ -145,7 +147,7 @@ func codexRunHomeCandidate(root, home string) bool {
 			// Only an existing distinct entry disproves a case-folded match.
 			return true
 		}
-		canonical, err := os.Lstat(filepath.Join(accountDir, codexSharedRunDir))
+		canonical, err := os.Lstat(filepath.Join(accountDir, codexRunHomeLeaves[at]))
 		if err != nil {
 			return !errors.Is(err, fs.ErrNotExist)
 		}

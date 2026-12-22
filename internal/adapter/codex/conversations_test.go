@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -47,9 +48,10 @@ not a line of Codex
 	}
 }
 
-// indexFixture knows threadA without a name, threadB with one, no threadC, and
-// takes no name for threadD.
-var indexFixture = `#!/bin/sh
+// conversationScript is a Codex that expects a start and then each request of steps,
+// which alternate with the lines that answer them.
+func conversationScript(steps ...string) string {
+	script := `#!/bin/sh
 printf '%s\n' "$@" > argv
 env > env
 expect() {
@@ -58,49 +60,138 @@ expect() {
 expect '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}'
 ` + replyLine(`"id":1`, "initialize_result", loginInitializeResult) + `
 expect '{"method":"initialized"}'
-expect '{"id":2,"method":"thread/read","params":{"includeTurns":false,"threadId":"` + threadA + `"}}'
-` + replyLine(`"id":2`, "thread_read_result", `{"thread":{"name":null}}`) + `
-expect '{"id":3,"method":"thread/name/set","params":{"name":"it is \"A\"","threadId":"` + threadA + `"}}'
-` + unvalidatedLine(`{"id":3,"result":{}}`) + `
-expect '{"id":4,"method":"thread/read","params":{"includeTurns":false,"threadId":"` + threadB + `"}}'
-` + replyLine(`"id":4`, "thread_read_result", `{"thread":{"name":"kept"}}`) + `
-expect '{"id":5,"method":"thread/read","params":{"includeTurns":false,"threadId":"` + threadC + `"}}'
-` + unvalidatedLine(`{"id":5,"error":{"code":-32600,"message":"PRIVATE"}}`) + `
-[ -e stop ] && exit 0
-expect '{"id":6,"method":"thread/read","params":{"includeTurns":false,"threadId":"` + threadD + `"}}'
-` + replyLine(`"id":6`, "thread_read_result", `{"thread":{"name":null}}`) + `
-expect '{"id":7,"method":"thread/name/set","params":{"name":"archived","threadId":"` + threadD + `"}}'
-` + unvalidatedLine(`{"id":7,"error":{"code":-32600,"message":"PRIVATE"}}`) + `
 `
+	for i := 0; i < len(steps); i += 2 {
+		script += fmt.Sprintf("expect '{\"id\":%d,%s}'\n%s\n", i/2+2, steps[i], steps[i+1])
+	}
+	return script
+}
+
+func indexRead(id string) string {
+	return `"method":"thread/read","params":{"includeTurns":false,"threadId":"` + id + `"}`
+}
+
+func indexName(id, name string) string {
+	return `"method":"thread/name/set","params":{"name":"` + name + `","threadId":"` + id + `"}`
+}
+
+func failureLine(id, code string) string {
+	return unvalidatedLine(`{"id":` + id + `,"error":{"code":` + code + `,"message":"PRIVATE"}}`)
+}
+
+// longLine prints one frame over the limit.
+func longLine(head, tail string) string {
+	return "printf '%s' '" + head + `'; head -c 1500000 /dev/zero | tr '\0' x; printf '%s\n' '` + tail + "'"
+}
+
+func conversationFixture(t *testing.T, script string) ConversationIndexer {
+	t.Helper()
+	dir := t.TempDir()
+	binary := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return ConversationIndexer{Binary: binary, Dir: dir, Env: []string{"HOME=" + dir, "CODEX_HOME=" + dir, "PATH=/usr/bin:/bin"}}
+}
+
+const (
+	readUnnamed = `{"thread":{"name":null}}`
+	readNamed   = `{"thread":{"name":"kept"}}`
+	listedPage  = `{"data":[{"id":"` + threadB + `","name":null}],"nextCursor":null}`
+)
 
 func TestIndexConversations(t *testing.T) {
-	threads := map[string]string{threadA: `it is "A"`, threadB: "older", threadC: "c", threadD: "archived"}
 	for _, tc := range []struct {
-		name  string
-		stops bool
-		want  IndexedConversations
+		name    string
+		threads map[string]string
+		steps   []string
+		want    IndexedConversations
+		lost    bool
 	}{
-		{name: "all", want: IndexedConversations{Done: []string{threadA, threadB, threadC, threadD}, Unread: 1, Unnamed: 1}},
-		{name: "Codex ends early", stops: true, want: IndexedConversations{Done: []string{threadA, threadB, threadC}, Unread: 1}},
+		{
+			name: "names", threads: map[string]string{threadA: `it is "A"`, threadB: "older", threadC: ""},
+			steps: []string{
+				indexRead(threadA), replyLine(`"id":2`, "thread_read_result", readUnnamed),
+				indexName(threadA, `it is \"A\"`), unvalidatedLine(`{"id":3,"result":{}}`),
+				indexRead(threadB), replyLine(`"id":4`, "thread_read_result", readNamed),
+				indexRead(threadC), replyLine(`"id":5`, "thread_read_result", readUnnamed),
+			},
+			want: IndexedConversations{Done: []string{threadA, threadB, threadC}},
+		},
+		{
+			name: "requests Codex refuses", threads: map[string]string{threadA: "a", threadB: "archived"},
+			steps: []string{
+				indexRead(threadA), failureLine("2", "-32600"),
+				indexRead(threadB), replyLine(`"id":3`, "thread_read_result", readUnnamed),
+				indexName(threadB, "archived"), failureLine("4", "-32600"),
+			},
+			want: IndexedConversations{Done: []string{threadA, threadB}, Unread: 1, Unnamed: 1},
+		},
+		{
+			name: "failures of the moment", threads: map[string]string{threadA: "", threadB: "b", threadC: ""},
+			steps: []string{
+				indexRead(threadA), failureLine("2", "-32603"),
+				indexRead(threadB), replyLine(`"id":3`, "thread_read_result", readUnnamed),
+				indexName(threadB, "b"), failureLine("4", "-32603"),
+				indexRead(threadC), replyLine(`"id":5`, "thread_read_result", readUnnamed),
+			},
+			want: IndexedConversations{Done: []string{threadC}, Failed: []string{threadA, threadB}},
+		},
+		{
+			name: "answers that are too long", threads: map[string]string{threadA: "a", threadB: "", threadC: ""},
+			steps: []string{
+				indexRead(threadA), longLine(`{"id":2,"result":{"thread":{"preview":"`, `"}}}`),
+				indexRead(threadB), longLine(`{"method":"a/notice","params":{"text":"`, `"}}`) + "\n" + replyLine(`"id":3`, "thread_read_result", readUnnamed),
+				indexRead(threadC), replyLine(`"id":4`, "thread_read_result", readUnnamed),
+			},
+			want: IndexedConversations{Done: []string{threadA, threadB, threadC}, Unnamed: 1},
+		},
+		{
+			name: "Codex ends early", threads: map[string]string{threadA: "", threadB: "", threadC: ""},
+			steps: []string{
+				indexRead(threadA), replyLine(`"id":2`, "thread_read_result", readUnnamed),
+				indexRead(threadB), "exit 0",
+			},
+			want: IndexedConversations{Done: []string{threadA}, Failed: []string{threadB}}, lost: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			binary := filepath.Join(t.TempDir(), "codex")
-			if err := os.WriteFile(binary, []byte(indexFixture), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if tc.stops {
-				if err := os.WriteFile(filepath.Join(dir, "stop"), nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			got, err := IndexConversations(t.Context(), binary, dir, []string{"HOME=" + dir, "CODEX_HOME=" + dir, "PATH=/usr/bin:/bin"}, `/a "b"/c`, threads)
-			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.stops || err != nil && strings.Contains(err.Error(), "PRIVATE") {
+			indexer := conversationFixture(t, conversationScript(tc.steps...))
+			got, err := indexer.Index(t.Context(), `/a "b"/c`, tc.threads)
+			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.lost || err != nil && strings.Contains(err.Error(), "PRIVATE") {
 				t.Errorf("result = %+v, %v", got, err)
 			}
-			argv, err := os.ReadFile(filepath.Join(dir, "argv"))
-			if want := "app-server\n--listen\nstdio://\n-c\nanalytics.enabled=false\n-c\ncli_auth_credentials_store=\"file\"\n-c\nfeatures.secret_auth_storage=false\n-c\nsqlite_home = \"/a \\\"b\\\"/c\"\n"; err != nil || string(argv) != want {
+			argv, err := os.ReadFile(filepath.Join(indexer.Dir, "argv"))
+			// Without its plugins off, Codex connects to github.com and chatgpt.com.
+			if want := "app-server\n--listen\nstdio://\n-c\nanalytics.enabled=false\n-c\nfeatures.plugins=false\n-c\ncli_auth_credentials_store=\"file\"\n-c\nfeatures.secret_auth_storage=false\n-c\nsqlite_home = \"/a \\\"b\\\"/c\"\n"; err != nil || string(argv) != want {
 				t.Errorf("argv = %q, %v", argv, err)
+			}
+		})
+	}
+}
+
+func TestListConversations(t *testing.T) {
+	request := func(archived, cursor string) string {
+		return `"method":"thread/list","params":{"archived":` + archived + cursor + `,"limit":20,"modelProviders":[],"sourceKinds":["cli","vscode","exec","appServer","unknown"],"useStateDbOnly":true}`
+	}
+	first := replyLine(`"id":2`, "thread_list_result", `{"data":[{"id":"`+threadA+`","name":"a"}],"nextCursor":"next"}`)
+	for _, tc := range []struct {
+		name  string
+		steps []string
+		want  map[string]string
+		fails bool
+	}{
+		{"pages", []string{
+			request("false", ""), first,
+			request("false", `,"cursor":"next"`), replyLine(`"id":3`, "thread_list_result", listedPage),
+			request("true", ""), replyLine(`"id":4`, "thread_list_result", `{"data":[{"id":"`+threadC+`","name":null}],"nextCursor":null}`),
+		}, map[string]string{threadA: "a", threadB: "", threadC: ""}, false},
+		{"a failure", []string{request("false", ""), first, request("false", `,"cursor":"next"`), failureLine("3", "-32603")}, map[string]string{threadA: "a"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := conversationFixture(t, conversationScript(tc.steps...)).List(t.Context(), "/databases")
+			if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.fails {
+				t.Errorf("threads = %v, %v", got, err)
 			}
 		})
 	}

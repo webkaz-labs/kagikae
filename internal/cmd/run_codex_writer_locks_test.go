@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,6 +46,16 @@ func linkCodexSharedFixture(t *testing.T, prepare func(app *App, home string)) (
 		t.Fatal(linkErr)
 	}
 	return home, shared, stderr
+}
+
+// linkCodexSharedItems links the shared items into home and refuses any other link
+// there, as prepareCodexSharedRun does without moving conversations.
+func (app *App) linkCodexSharedItems(ctx context.Context, root *os.Root, home string, sharedRoot *os.Root, shared string) error {
+	intended, err := app.linkCodexItems(ctx, root, home, sharedRoot, shared, codexSharedItems)
+	if err != nil {
+		return err
+	}
+	return refuseOtherCodexLinks(root, home, func(name string) bool { return intended[name] })
 }
 
 func holdWriterLock(t *testing.T, path string) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -360,7 +361,7 @@ func (app *App) codexAppOpenWarnings(ctx context.Context, bundle, name string, o
 	}
 	if opening.first {
 		history := msgf("This app shows the conversations of every codex account on this Mac. One you continue here is sent with codex/%s. The settings are its own, and macOS and ChatGPT ask again for permissions such as controlling your Mac.", name)
-		if app.codexConversationsDenied() {
+		if app.codexConversationsApart() {
 			history = msgf("This app keeps its own conversation history and settings. macOS and ChatGPT ask again for permissions such as controlling your Mac.")
 		}
 		warnings = append(warnings,
@@ -661,7 +662,7 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 	if !opts.Yes {
 		question := l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its settings are deleted. Its conversations stay in the history that every codex account shares. [y/N]: ", name, formatMegabytes(report.SizeBytes))
 		refusal := errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's settings on this Mac and keeps the conversations; to confirm without a terminal, pass --yes")
-		if app.codexConversationsDenied() {
+		if slices.ContainsFunc(homes, app.codexAppLosesConversations) {
 			question = l10n.Sprintf("Remove the ChatGPT app of codex/%s (%s)? Its conversations on this Mac and its settings are deleted. [y/N]: ", name, formatMegabytes(report.SizeBytes))
 			refusal = errf(constants.ExitUnsafeRefused, "kae app rm deletes the app's conversations on this Mac; to confirm without a terminal, pass --yes")
 		}
@@ -704,7 +705,7 @@ func runAppRm(ctx context.Context, app *App, opts commonOpts, name string) int {
 // codexAppHasOwnConversations reports whether an app home holds conversations that
 // it is to share.
 func (app *App) codexAppHasOwnConversations(home codexAppHome) (bool, error) {
-	if app.codexConversationsDenied() {
+	if app.codexConversationsApart() {
 		return false, nil
 	}
 	root, err := openCodexRoot(home.home())
@@ -718,9 +719,23 @@ func (app *App) codexAppHasOwnConversations(home codexAppHome) (bool, error) {
 	return hasOwnCodexConversations(root)
 }
 
+// codexAppLosesConversations reports whether a removal deletes conversations with the
+// app home.
+func (app *App) codexAppLosesConversations(home codexAppHome) bool {
+	return app.codexConversationsApart() && codexHasConversationDir(home.home())
+}
+
 // keepCodexAppConversations shares what an app home that is going away has not shared
 // yet, so that the removal deletes no conversation. The caller found the app closed.
 func (app *App) keepCodexAppConversations(ctx context.Context, home codexAppHome) ([]message, error) {
+	parent, err := openCodexRoot(filepath.Dir(home.dir))
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	if _, err := home.linkMovedPaths(parent); err != nil {
+		return nil, err
+	}
 	own, err := app.codexAppHasOwnConversations(home)
 	if err != nil || !own {
 		return nil, err
@@ -739,7 +754,7 @@ func (app *App) keepCodexAppConversations(ctx context.Context, home codexAppHome
 		return nil, err
 	}
 	defer root.Close()
-	notes, err := app.mergeCodexConversations(ctx, root, home.home(), sharedRoot, shared)
+	_, _, notes, err := app.shareCodexConversations(ctx, root, home.home(), sharedRoot, shared, codexConversationItems, app.codexAppIndexers())
 	if err != nil {
 		return nil, err
 	}
@@ -749,14 +764,7 @@ func (app *App) keepCodexAppConversations(ctx context.Context, home codexAppHome
 		warnMessages(notes)
 		return nil, errf(constants.ExitUnsafeRefused, "kae removed nothing, because the ChatGPT app of codex/%s has conversations that kae could not move to the shared history", home.record.Account)
 	}
-	if _, err := app.linkCodexItems(ctx, root, home.home(), sharedRoot, shared, codexConversationItems); err != nil {
-		return nil, err
-	}
-	databases, err := app.codexRunSQLiteHome(ctx, home.home(), home.home())
-	if err != nil {
-		return nil, err
-	}
-	return append(notes, app.indexCodexConversations(ctx, databases, app.codexAppIndexers())...), nil
+	return notes, nil
 }
 
 // errCodexAppRemoval names the first path that stayed. The rest of the app home

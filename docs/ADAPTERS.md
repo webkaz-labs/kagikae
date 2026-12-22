@@ -2314,7 +2314,8 @@ unconfirmed startup never falls back to a second engine.
 The app homes of `kae app`, `.shared-run` and the homes of login copies have one set of
 conversations: `sessions`, `archived_sessions` and `thread-writer-locks` of the shared Codex
 home as links, and the databases of its `sqlite_home`. A home has all of it or none. Denying
-one of the three items denies all, and a home that still has conversations of its own gets no
+one of the three items denies all, and so does one that is a link in the shared Codex home or that
+another user can change. A home that still has conversations of its own gets no
 new link. The exception is a home whose own writer locks are in use while it has no conversations
 of its own: it keeps the locks, as above, and its own databases until the next launch. The databases are where a Codex on the shared home keeps them: `sqlite_home` of
 its `config.toml`, else `CODEX_SQLITE_HOME`, else that home. An app home gets the path in its own
@@ -2330,7 +2331,7 @@ provider, no real login):
 - The database has a conversation by its path in the home that wrote or first read it. When
   that path is gone the conversation leaves the list and does not open by ID, though its file is
   there under another path; with a link at the old path it lists, reads and resumes. So kae
-  leaves links where an app home was ([DATA-MODEL.md](DATA-MODEL.md) § ChatGPT app homes).
+  leaves links where a home was ([DATA-MODEL.md](DATA-MODEL.md) § ChatGPT app homes).
 - A file that is only put in place is not in the list of a client that reads the database
   alone, as the ChatGPT app does. `thread/read` by ID enters it, archived, compressed and
   `exec` ones too, in about 0.02 seconds. The listing that scans files did not enter three new
@@ -2348,14 +2349,36 @@ place and the next one goes on. A file already there with the same content count
 with other content, or any other file of that ID, keeps the home's conversation in
 `kept-conversations`. kae writes to no database and leaves the home's earlier ones.
 
-Then kae starts `codex app-server` on the [index home](DATA-MODEL.md), which has no login, and
-sends `thread/read` for each moved conversation and `thread/name/set` where the last line for it in
-the old home's `session_index.jsonl` has a name and the database has none. The program is the ChatGPT
-app's own Codex, else the one on `PATH`; for a direct launch, the one on `PATH`. The IDs still to do
-are in `unindexed.json`. Not carried over: the names of archived conversations, and the memories
-and goals in a home's earlier databases. A conversation that an earlier kae wrote through
-`.shared-run`'s link is in the shared directory already and moves nowhere, so kae does not enter
-it: it opens by ID.
+A volume without hard links gets such a copy too, on the disk before the first file goes.
+
+**Entering them into the database.** Then kae starts `codex app-server` on the
+[index home](DATA-MODEL.md), which has no login, and sends `thread/read` for each conversation and
+`thread/name/set` where the last line for it in the old home's `session_index.jsonl` has a name and
+the database has none. The program is the ChatGPT app's own Codex, else the one on `PATH`; for a
+direct launch, the one on `PATH`. A mise shim is resolved first, because it finds no tool under the
+`HOME` of the index home, and `PATH` is the caller's. With `features.plugins=false` the server
+opens no connection; without it, it asks github.com, api.github.com and chatgpt.com for plugins
+(0.179.0, 2026-12-23).
+
+A conversation that an earlier kae wrote through `.shared-run`'s link is in the shared directory
+already, but only the database of the home it ran on lists it. So the first launch that shares notes
+each home of the account that has one, `.shared-run` and that of the login copies while none runs,
+with the names in its `session_index.jsonl`, and marks it with an empty `.kae-shared-databases`. The
+same server then reads the IDs from that database with `thread/list` (`useStateDbOnly`), every source
+but subagents.
+
+What is still to do is in `unindexed.json`. One launch spends at most 20 seconds on it. An answer
+`-32600` is final, as for a file Codex cannot read; any other error leaves the conversation for the
+next launch, three times at most. Not carried over: the names of archived conversations, and
+the memories and goals in a home's earlier databases.
+
+**Keeping apart what was shared.** The links at a path that Codex recorded have to stay, so a home
+that is to keep its own conversations moves instead, before its next Codex starts. An app home gets
+a new ID. `.shared-run` becomes `.shared-run-split` with the login and everything else in it, and the
+home of the login copies `apps/codex-run-split/<account>`; `.shared-run` then has only the links. When
+the conversations are shared again, `.shared-run-split` gets its first name back once its own have
+moved. Both moves need the account's lease and no Codex on a copy of the login; otherwise the home
+stays as it is, with a warning. A Codex never runs on `.shared-run-split` with shared conversations.
 
 #### A Codex on a login copy
 
@@ -2384,13 +2407,16 @@ else that decides how Codex runs is a link to what a direct launch on `.shared-r
 
 Each launch on a copy puts these links right again, by rename. kae starts no Codex there when an
 item in `.shared-run` is one a direct launch refuses, when one changes meanwhile, when a link
-to a shared item remains that `shared_denylist_extra` now denies, or when the copy's home has a
+to a shared item remains that `shared_denylist_extra` now denies (the conversations keep their link
+then, as said above), or when the copy's home has a
 file of its own in place of a link. A relative path in the account's own `config.toml` is the
 exception: Codex looks for it beside the link, and stops when a file it needs is not there.
 The child gets `--no-daemon`, and
 `CODEX_REVOKE_TOKEN_URL_OVERRIDE` at a closed port as a second guard against a revocation. A
 shell started from a login copy passes that address on, so kae removes it from every launch on
 a home with a login of its own: there, signing out has to end the login.
+
+#### Codex login maintenance
 
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser

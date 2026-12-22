@@ -709,7 +709,7 @@ var messages = map[string][2]string{
 	"switchTurnUnchanged":                        {"Credentials were not changed.", "認証情報は変更していません。"},
 	"switchNoRestartEffect":                      {"Without the restart, the switch skips the Codex turn check and leaves the managed daemon and ChatGPT running. Their open sessions keep the previous account until they restart, then move to the new one.", "再起動しない場合は、Codex のターンの確認を省き、管理デーモンと ChatGPT をそのままにして切り替えます。開いているセッションは再起動するまで元のアカウントのままで、再起動すると新しいアカウントに移ります。"},
 	"switchRetry":                                {"Try again", "もう一度試す"},
-	"switchRetryQuitsChatGPT":                    {"As the original switch allowed, Try again quits and reopens ChatGPT, interrupting its work.", "元の切替と同じく、「もう一度試す」は ChatGPT を終了して開き直すため、その作業は中断されます。"},
+	"switchRetryQuitsChatGPT":                    {"As the original switch allowed, Try again quits and reopens ChatGPT if it is open. Work in that app may be interrupted.", "元の切替と同じく、「もう一度試す」は ChatGPT が開いている場合は終了して開き直します。アプリで実行中の作業が中断される場合があります。"},
 	"switchWaitAlreadyEnded":                     {"The wait had already ended, so the switch completed.", "待機は既に終わっていたため、切替を完了しました。"},
 	"switchWithoutRestart":                       {"Switch without restarting", "再起動せずに切り替える"},
 	"switchNowWithoutRestart":                    {"Switch now without restarting", "再起動せずに今すぐ切り替える"},

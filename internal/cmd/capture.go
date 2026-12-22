@@ -48,6 +48,9 @@ func runCapture(ctx context.Context, app *App, opts commonOpts, tool, explicitNa
 		return encodeJSON(report)
 	}
 	printCaptureReport(app, report)
+	if tool == constants.ToolClaude && !report.DryRun {
+		app.printClaudeManagedLoginNotes(ctx, []string{report.Results[0].Account})
+	}
 	return constants.ExitOK
 }
 

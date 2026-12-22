@@ -2020,7 +2020,10 @@ preserves its bytes. Invalid config returns `invalid_config` (exit 2), and an
 unreadable path, dangling symlink or non-regular file fails instead of reporting
 successful setup. A readable symlink to valid configuration is retained.
 Initialization creates missing kae directories and initial configuration; it
-does not register accounts or select credentials.
+does not register accounts or select credentials. The text output ends with the
+next steps. Where Claude switches use managed logins they include
+`kae relogin claude <account>`: once in that form while no Claude account is
+registered, then one line for each registered account that has no managed login.
 
 ## kae edit Semantics
 
@@ -7986,7 +7989,7 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
+`managed_login_missing`, `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
 prints the same text as a warning before it writes; the exit code is unchanged
@@ -8214,6 +8217,12 @@ Credential-health checks (warn-level):
   it. The message names the tool, or the snapshot and its relogin remedy, and no id or
   email. The live finding tells the user to log in again as the account they mean to
   use; kae repairs neither.
+- `managed_login_missing`: a registered Claude account that `kae use claude` would
+  refuse with `managed_login_required` (§ kae use Semantics). Warn once per account,
+  with `relogin_command`; honor the tool filter. Only where kae enrolls managed
+  logins and its managed re-login can run. Offline; needs no secret backend. The text
+  output of `kae add` for the account just registered, `kae ls` and `kae status`
+  prints the same line, and their JSON does not carry it.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,

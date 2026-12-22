@@ -162,6 +162,9 @@ type loginRequest struct {
 	namedGlobalClaude  bool
 	ordinaryGeneration time.Time
 	ordinaryDir        string
+	// captured receives the account a kae add registered, unless the result line
+	// already says what else it needs.
+	captured *string
 	// deadlines receives the official deadline before the login and after a
 	// captured success, for the JSON report of a named global Claude relogin.
 	deadlines *[2]ordinaryClaudeDeadlineRead
@@ -174,6 +177,8 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 	if req.namedGlobalClaude && opts.Format == formatJSON {
 		req.deadlines = &[2]ordinaryClaudeDeadlineRead{}
 	}
+	var captured string
+	req.captured = &captured
 	code, before, result := loginFlow(ctx, app, opts, req)
 	if code != constants.ExitOK {
 		return code
@@ -195,6 +200,9 @@ func runLoginRequest(ctx context.Context, app *App, opts commonOpts, req loginRe
 	// The result line follows the reconcile, so that the reconcile's success sits
 	// under it as a switch's does.
 	reportMessage(result)
+	if tool == constants.ToolClaude && captured != "" {
+		app.printClaudeManagedLoginNotes(ctx, []string{captured})
+	}
 	slot.printDone(true)
 	return code
 }
@@ -604,6 +612,7 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 				msgf("Captured %s/%s and restored the previous login; ordinary claude uses the login the Claude user settings name, so to use %s/%s run: %s, then: %s",
 					tool, accountName, tool, accountName, claudeReloginCommand(accountName), claudeManagedUseCommand(accountName))
 		}
+		*req.captured = accountName
 		return constants.ExitOK, backupCredential(be, meta, tool),
 			msgf("Captured %s/%s and restored the previous login", tool, accountName)
 	}
@@ -614,6 +623,9 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 		// Read back under the tool lock, after kae captured the changed login.
 		// Without a verified baseline no comparison is possible.
 		req.deadlines[1] = app.readOrdinaryClaudeDeadline(ctx, accountName, true, claudeBinary)
+	}
+	if !req.activeOnly {
+		*req.captured = accountName
 	}
 	return constants.ExitOK, backupCredential(be, meta, tool), msgf("Captured %s/%s (now active)", tool, accountName)
 }

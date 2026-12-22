@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
@@ -142,6 +144,72 @@ func (app *App) claudeManagedLoginMissingHere(exit int, account string) *cmdErro
 		return claudeManagedLoginMissing(exit, account)
 	}
 	return errf(exit, "claude/%s has no managed login kae can use; kae enrolls managed logins only on macOS", account)
+}
+
+// claudeAccountsWithoutManagedLogin is the part of accounts a claude switch would
+// refuse for want of a managed login (claudeManagedLoginRequiredHere), in order. It
+// is empty where that refusal cannot happen or its re-login cannot run: Claude is
+// disabled, a platform without managed logins, or an environment that blocks the
+// managed re-login. An account whose selection cannot be read is left to the commands
+// that report why. It reads kae's own directories only.
+func (app *App) claudeAccountsWithoutManagedLogin(ctx context.Context, accounts []string) []string {
+	if len(accounts) == 0 || !slices.Contains(app.enabledTools(), constants.ToolClaude) ||
+		!app.claudeManagedLoginPlatform() || !app.claudeManagedReloginAvailable() {
+		return nil
+	}
+	var missing []string
+	for _, account := range accounts {
+		_, _, err := app.resolveCredentialEntry(ctx, constants.ToolClaude, account, credentialSourceManaged)
+		var refusal *cmdError
+		if errors.As(err, &refusal) && refusal.reason == constants.ReloginReasonManagedLoginRequired {
+			missing = append(missing, account)
+		}
+	}
+	return missing
+}
+
+// claudeManagedLoginNote says ahead of the switch what claudeManagedLoginRequired
+// would refuse it for.
+func claudeManagedLoginNote(account string) message {
+	return msgf("claude/%s has no managed login yet, and kae use claude %s needs one; %s", account, account, claudeReloginGuide(account))
+}
+
+// printClaudeManagedLoginNotes prints claudeManagedLoginNote for each account that
+// needs it. JSON reports carry no such line: doctor's managed_login_missing does.
+func (app *App) printClaudeManagedLoginNotes(ctx context.Context, accounts []string) {
+	for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, accounts) {
+		reportMessage(claudeManagedLoginNote(account))
+	}
+}
+
+// claudeManagedLoginChecks is doctor's managed_login_missing finding per registered
+// Claude account.
+func (app *App) claudeManagedLoginChecks(ctx context.Context, toolFilter string) []adapter.Check {
+	if toolFilter != "" && toolFilter != constants.ToolClaude {
+		return nil
+	}
+	var checks []adapter.Check
+	for _, account := range app.claudeAccountsWithoutManagedLogin(ctx, app.registeredClaudeAccounts()) {
+		checks = append(checks, adapter.Check{
+			Tool: constants.ToolClaude, Code: constants.CheckManagedLoginMissing, Status: constants.StatusWarn,
+			Message: claudeManagedLoginNote(account), ReloginCommand: claudeReloginArgv(account),
+		})
+	}
+	return checks
+}
+
+// registeredClaudeAccounts names the registered Claude accounts, or none when they
+// cannot be listed: its callers only add guidance to a report.
+func (app *App) registeredClaudeAccounts() []string {
+	accounts, err := account.ListForTool(app.Paths.AccountsDir(), constants.ToolClaude)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(accounts))
+	for _, acc := range accounts {
+		names = append(names, acc.Name)
+	}
+	return names
 }
 
 func claudeNotBound(dir, account string) error {

@@ -119,7 +119,7 @@ func runStatus(ctx context.Context, app *App, opts commonOpts) int {
 	if opts.Format == formatJSON {
 		return encodeJSON(report)
 	}
-	printStatusReport(app, report, opts)
+	printStatusReport(ctx, app, report, opts)
 	report.ClaudeLoginMismatch.warn()
 	return constants.ExitOK
 }
@@ -388,7 +388,7 @@ func globalIsolatedStatuses(app *App, synced map[string]string) []globalIsolated
 	return out
 }
 
-func printStatusReport(app *App, report *statusReport, opts commonOpts) {
+func printStatusReport(ctx context.Context, app *App, report *statusReport, opts commonOpts) {
 	color := colorEnabled(opts.NoColor)
 	if report.Pinned != nil {
 		reportf("This directory: profile %s (bound, %s)", report.Pinned.Profile, report.Pinned.Mode)
@@ -449,6 +449,11 @@ func printStatusReport(app *App, report *statusReport, opts commonOpts) {
 	}
 	if warned {
 		fmt.Println()
+	}
+	for _, ts := range report.Tools {
+		if ts.Tool == constants.ToolClaude {
+			app.printClaudeManagedLoginNotes(ctx, ts.Accounts)
+		}
 	}
 	fmt.Println()
 	printProfileList(report.Profiles)

@@ -425,10 +425,12 @@ var jaReports = map[string]string{
 	"Created %s":                "%s を作成しました",
 	"Config already exists: %s": "設定ファイルはすでにあります: %s",
 	"Next steps:":               "次の手順:",
-	"  kae doctor                             # check the environment":                   "  kae doctor                             # 環境の確認",
-	"  kae add --no-login <tool> <account>    # snapshot the current login":              "  kae add --no-login <tool> <account>    # 現在のログインのスナップショット",
-	"Installed kae %s to %s (removal receipt recorded)":                                  "kae %s を %s にインストールしました（削除に使うインストール記録を残しました）",
-	"Installed kae %s to %s; bytes matched --expected-sha256 (removal receipt recorded)": "kae %s を %s にインストールしました。--expected-sha256 と一致し、削除に使う記録を保存しました。",
+	"  kae doctor                             # check the environment":                                    "  kae doctor                             # 環境の確認",
+	"  kae add --no-login <tool> <account>    # snapshot the current login":                               "  kae add --no-login <tool> <account>    # 現在のログインのスナップショット",
+	"  kae relogin claude <account>           # after kae add: sign in once more so kae can switch to it": "  kae relogin claude <account>           # kae add の後にもう一度ログインすると切り替え可能",
+	"  %-38s # sign in once more so kae can switch to claude/%s":                                          "  %-38s # もう一度ログインすると claude/%s に切り替え可能",
+	"Installed kae %s to %s (removal receipt recorded)":                                                   "kae %s を %s にインストールしました（削除に使うインストール記録を残しました）",
+	"Installed kae %s to %s; bytes matched --expected-sha256 (removal receipt recorded)":                  "kae %s を %s にインストールしました。--expected-sha256 と一致し、削除に使う記録を保存しました。",
 
 	// profile.go.
 	"Saved profile %s from the active accounts:":                                 "有効なアカウントからプロファイル %s を保存しました:",

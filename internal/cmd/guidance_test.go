@@ -211,6 +211,65 @@ func TestUnregisteredAccountNamesTheListInsteadOfACapture(t *testing.T) {
 	}
 }
 
+// Where a claude switch needs a managed login, every surface a user reads before
+// switching names the re-login of the accounts that lack one, and of no other
+// account; JSON listings keep their shape.
+func TestAccountsWithoutAManagedLoginAreNamedBeforeTheSwitch(t *testing.T) {
+	const need = "run: kae relogin claude side"
+	ctx, text, asJSON := t.Context(), commonOpts{Format: formatText}, commonOpts{Format: formatJSON}
+	newApp := func(managed bool) *App {
+		app := testApp(t, nil)
+		captureClaudeManaged(t, app, "main", mainToken, app.Now().AddDate(0, 0, 30))
+		captureClaudeAt(t, app, "side", sideToken, app.Now().AddDate(0, 0, 30))
+		writeFile(t, app.ConfigPath, "version = 1\n")
+		app.assumeManagedLogins = managed
+		return app
+	}
+	surfaces := map[string]func(app *App, opts commonOpts) int{
+		"add":    func(app *App, opts commonOpts) int { return runCapture(ctx, app, opts, constants.ToolClaude, "side") },
+		"status": func(app *App, opts commonOpts) int { return runStatus(ctx, app, opts) },
+		"ls":     func(app *App, opts commonOpts) int { return runLsAccount(ctx, app, opts) },
+		"doctor": func(app *App, opts commonOpts) int { return runDoctor(ctx, app, opts, "") },
+		"init":   func(app *App, opts commonOpts) int { return runInit(ctx, app, opts) },
+	}
+	for name, run := range surfaces {
+		_, out := captureStdout(t, func() int { return run(newApp(true), text) })
+		want := need
+		if name == "init" {
+			want = "  kae relogin claude side "
+		}
+		if !strings.Contains(out, want) || strings.Contains(out, "kae relogin claude main") {
+			t.Errorf("%s must name the re-login of claude/side alone:\n%s", name, out)
+		}
+		_, out = captureStdout(t, func() int { return run(newApp(false), text) })
+		if strings.Contains(out, "managed login yet") || strings.Contains(out, "sign in once more") {
+			t.Errorf("%s names a managed login where kae enrolls none:\n%s", name, out)
+		}
+		_, out = captureStdout(t, func() int { return run(newApp(true), asJSON) })
+		if found := strings.Contains(out, "managed_login_missing"); found != (name == "doctor") || name != "doctor" && strings.Contains(out, "managed login yet") {
+			t.Errorf("%s --json: %s", name, out)
+		}
+	}
+}
+
+// The login form of kae add names it too, after its result line.
+func TestAddLoginNamesTheManagedReloginItStillNeeds(t *testing.T) {
+	app := testApp(t, nil)
+	assumeClaudeManagedLogins(app)
+	seedClaude(t, app, mainToken, "main-uuid")
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		seedClaude(t, app, sideToken, "side-uuid")
+		return 0, nil
+	})
+	code, out := captureStdout(t, func() int {
+		return runLogin(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+	})
+	mustExit(t, constants.ExitOK, code, out)
+	if !strings.Contains(out, "Captured claude/side (now active)\nclaude/side has no managed login yet") {
+		t.Fatalf("result: %s", out)
+	}
+}
+
 // A tool whose switching is stopped has no command that logs it in or captures
 // it, so no remedy names one: the stale-credential, mixed-login and capture
 // remedies say switching is stopped, in both languages, and doctor's

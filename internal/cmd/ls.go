@@ -370,8 +370,8 @@ func (app *App) observeLsOrdinaryClaudeDeadline(ctx context.Context) ordinaryCla
 	return app.ordinaryClaudeStoreDeadline(ctx, status.binding, status.toolPath)
 }
 
-func printLsReport(app *App, report *lsReport, opts commonOpts) {
-	printAccountItems(app, report.Accounts, "kae add <tool>", report.ordinaryClaudeLoginEstimate, opts)
+func printLsReport(ctx context.Context, app *App, report *lsReport, opts commonOpts) {
+	printAccountItems(ctx, app, report.Accounts, "kae add <tool>", report.ordinaryClaudeLoginEstimate, opts)
 	printSharedClaudeUsage(report.SharedClaudeUsage, app.Now())
 	fmt.Println()
 	printProfileList(report.Profiles)
@@ -395,7 +395,7 @@ func printProfileList(profiles []profileStatus) {
 
 // printAccountItems is the Accounts table, shared by the account group and a tool
 // group; addHint is the command the empty case suggests.
-func printAccountItems(app *App, items []accountItem, addHint string, ordinary ordinaryClaudeLoginEstimate, opts commonOpts) {
+func printAccountItems(ctx context.Context, app *App, items []accountItem, addHint string, ordinary ordinaryClaudeLoginEstimate, opts commonOpts) {
 	if len(items) == 0 {
 		reportf("Accounts: (none); run: %s", addHint)
 		return
@@ -457,6 +457,7 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 			}
 		}
 	}
+	app.printClaudeManagedLoginNotes(ctx, claudeAccountsOf(items))
 	// The estimate uses the local identity record. A named account hint
 	// requires matching the grant.
 	if slices.ContainsFunc(items, ordinary.matches) && !ordinary.OrdinaryStoreDeadline.After(now.Add(reloginLeadTime)) {
@@ -467,6 +468,17 @@ func printAccountItems(app *App, items []accountItem, addHint string, ordinary o
 	}
 	printClaudeCandidateChoices(items)
 	printSubscriptionUsage(items, now, color, opts.Full)
+}
+
+// claudeAccountsOf names the Claude accounts among items, in order.
+func claudeAccountsOf(items []accountItem) []string {
+	var names []string
+	for _, item := range items {
+		if item.Tool == constants.ToolClaude {
+			names = append(names, item.Account)
+		}
+	}
+	return names
 }
 
 func (estimate ordinaryClaudeLoginEstimate) matches(row accountItem) bool {

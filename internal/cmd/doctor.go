@@ -276,6 +276,8 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		}
 	}
 
+	report.Checks = append(report.Checks, app.claudeManagedLoginChecks(ctx, toolFilter)...)
+
 	// An incomplete index affects shared credential attribution machine-wide,
 	// including when a tool filter omits the per-directory findings.
 	report.Checks = append(report.Checks, app.pinChecks(toolFilter)...)

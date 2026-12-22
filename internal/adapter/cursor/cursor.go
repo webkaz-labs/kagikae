@@ -134,8 +134,8 @@ func (c Cursor) Detect(ctx context.Context, env adapter.Env) (adapter.Info, erro
 // statusLoginMarker precedes the email in `cursor-agent status` output.
 const statusLoginMarker = "Logged in as "
 
-// statusLimit bounds `cursor-agent status`, which can wait for the network, as the
-// Claude sign-in status after a login is bounded. A variable so a test can shorten it.
+// statusLimit bounds `cursor-agent status`, which can wait for the network. A variable
+// so a test can shorten it.
 var statusLimit = 10 * time.Second
 
 // Identity reads the logged-in email from `cursor-agent status` so

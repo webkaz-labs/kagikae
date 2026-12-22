@@ -1993,7 +1993,8 @@ Use existing quota history and keep the Overview row layout.
 
 With `--kae-binary`, the switch action at the start of an eligible live
 Claude or Codex row previews and applies the target in the current recorded
-global environment. It uses one click when that environment is known.
+global environment. It uses one click when that environment is known from a
+current account list; an older list opens the review.
 A shared Codex switch uses the CLI's managed turn wait and handoff so open
 managed terminals can reconnect to the same conversation.
 The inline request uses `--json` without `--no-restart` or `--yes`.
@@ -2081,15 +2082,20 @@ its guide in Management.
 
 A refresh does not hold back a switch while the app has a previous list: neither a
 read in flight nor a failed one disables the action, because the CLI resolves and
-checks the target again. A plan prepared meanwhile is compared with the new list
+checks the target again. The CLI's plan does not report whether the current
+selection is shared or isolated, so an older list cannot confirm the mode of a
+one-click switch: while a read is in flight or after it failed, the plan opens the
+review instead of applying. The review in Overview and the one in Management then
+say that they use the previous list. A plan is compared with the new list
 when it arrives, and a changed selection or target asks for a fresh plan; a failed
-read keeps the plan, and the review says that it uses the previous list. The
-action stays disabled before the first list, while a disagreement about the
+read keeps the plan. The action stays disabled before the first list, while a disagreement about the
 selection is being confirmed, while collection settings change, while the source
 moves to the demo and while another change runs. The reason is then text on the
-screen, below the account list, in the open account card and in Management, in
-addition to the tooltip. Placing it below the list keeps the rows still. A
-running switch has its own status instead.
+screen, in addition to the tooltip: in Overview below the account list and in the
+open account card, in Management in the selected account's switch panel, or below
+the account table when no such panel is shown. A long table would push a line
+below it out of sight of the panel. Placing it below the list keeps the rows
+still. A running switch has its own status instead.
 
 A shared Claude switch can stop open conversations at Claude's account choice.
 The preview carries the CLI's count of those that may stop

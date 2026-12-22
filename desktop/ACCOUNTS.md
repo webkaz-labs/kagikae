@@ -637,8 +637,10 @@ it quits and reopens. Open Switch options from the account details to choose
 a different environment or restart policy. A review applies only a matching
 successful plan. Back before Apply restores the list position and source control.
 You can switch while the list refreshes or after a refresh failed, as long as an
-earlier list is shown; the CLI checks the target again. When switching is
-stopped, the reason is shown below the list. During execution, Back returns to the list. The overview keeps the original
+earlier list is shown; the CLI checks the target again. Until the list is current,
+the switch icon opens the review instead of switching at once. When switching is
+stopped, the reason is shown below the list, or in the selected account's switch
+panel in Management. During execution, Back returns to the list. The overview keeps the original
 target, environment, restart policy and reported outcome together, including
 after hiding and reopening. When the CLI reports a failed, pending or unverified
 restart, **Check restart** appears beside the credential result. Open the result

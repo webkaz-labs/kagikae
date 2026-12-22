@@ -88,10 +88,19 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 		switch {
 		case strings.Contains(msg, `"method":"thread/loaded/list"`):
 			// The daemon also holds a conversation that ended in a system error;
-			// it has no running turn and must not make the status unavailable.
+			// its newest turn ended, so it must not make the status unavailable.
 			_ = p.Send(wsrpctest.Text(`{"id":2,"result":{"data":["fixture-thread","broken-thread"]}}`))
 		case strings.Contains(msg, `"method":"thread/read"`) && strings.Contains(msg, `"threadId":"broken-thread"`):
+			if !strings.Contains(msg, `"threadId":"broken-thread","includeTurns":false`) {
+				t.Errorf("unexpected thread/read parameters: %s", msg)
+			}
 			_ = p.Send(wsrpctest.Text(`{"id":4,"result":{"thread":{"id":"broken-thread","status":{"type":"systemError"}}}}`))
+		case strings.Contains(msg, `"method":"thread/turns/list"`):
+			// Only the system-error thread's newest turn is read, and it ended.
+			if !strings.Contains(msg, `"threadId":"broken-thread"`) || !strings.Contains(msg, `"itemsView":"notLoaded"`) {
+				t.Errorf("unexpected thread/turns/list parameters: %s", msg)
+			}
+			_ = p.Send(wsrpctest.Text(`{"id":5,"result":{"data":[{"status":"failed"}]}}`))
 		case strings.Contains(msg, `"method":"thread/read"`):
 			if !strings.Contains(msg, `"threadId":"fixture-thread","includeTurns":false`) {
 				t.Errorf("unexpected thread/read parameters: %s", msg)

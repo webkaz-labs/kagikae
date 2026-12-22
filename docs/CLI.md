@@ -509,8 +509,12 @@ A manual shared switch that applies a Codex account checks the real-home
 managed daemon when its socket exists and the command may restart it. This
 includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
 profile selects Codex and is being applied. Kae waits up to five minutes for
-the threads returned by the daemon to report no running turn (idle, not loaded
-or system error; any other status makes the check unavailable). Text mode announces verified
+the threads returned by the daemon to report no running turn: idle or not
+loaded. A system-error thread counts only when its newest turn, read with a
+metadata-only turn listing, has finished, because an error event can arrive
+during a running turn. An active thread keeps the wait going; a status or active
+flag kae cannot read, or a system-error thread whose newest turn is running,
+missing or unreadable, makes the check unavailable. Text mode announces verified
 active work on stderr and repeats with elapsed time at least 30 seconds apart
 while checks still find active turns. Native displays elapsed time during the
 verified wait. Under the switch lock kae

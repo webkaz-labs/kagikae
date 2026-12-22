@@ -23,9 +23,18 @@ type Switcher struct {
 
 type switchMode string
 
-// switchManagedLoginRequired is the CLI's refusal of a Claude switch to an account
-// without a managed login, shown as a stopped switch in every run.
-const switchManagedLoginRequired = "managed_login_required"
+// The CLI's refusals of a Claude switch before any write that the account's re-login
+// clears: it has no managed login, or the one it has signs in as another account or
+// as none kae could confirm. Each is shown as a stopped switch in every run.
+const (
+	switchManagedLoginRequired = "managed_login_required"
+	switchOwnershipMismatch    = "ownership_mismatch"
+	switchOwnershipUnverified  = "ownership_unverified"
+)
+
+func isSwitchReloginRefusal(code string) bool {
+	return code == switchManagedLoginRequired || code == switchOwnershipMismatch || code == switchOwnershipUnverified
+}
 
 const (
 	switchShared   switchMode = ""
@@ -71,7 +80,7 @@ type switchOutcome struct {
 	SessionAdoption                      string // "", unverified, pending or unknown (applied shared switch)
 	AccountChoice                        *switchAccountChoice
 	ErrorCode                            string
-	ReloginCommand                       string // the CLI's re-login for a managed-login refusal, "" when it names none
+	ReloginCommand                       string // the CLI's command for isSwitchReloginRefusal, "" when it names none
 	Fragment, Home                       string
 }
 
@@ -150,14 +159,12 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 		return result
 	}
 	var report struct {
-		Schema    int             `json:"schema_version"`
-		OK        *bool           `json:"ok"`
-		DryRun    *bool           `json:"dry_run"`
-		Profile   json.RawMessage `json:"profile"`
-		ErrorCode string          `json:"error_code"`
-		Reason    string          `json:"reason"`
-		Relogin   []string        `json:"relogin_command"`
-		Results   []struct {
+		Schema  int             `json:"schema_version"`
+		OK      *bool           `json:"ok"`
+		DryRun  *bool           `json:"dry_run"`
+		Profile json.RawMessage `json:"profile"`
+		switchRefusal
+		Results []struct {
 			Tool            string               `json:"tool"`
 			Account         string               `json:"account"`
 			Driver          string               `json:"driver"`
@@ -174,17 +181,7 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 	}
 	if raw.ExitCode != 0 {
 		if !*report.OK {
-			result.ErrorCode = switchErrorCode(report.ErrorCode)
-			// A typed refusal is shown as a stopped switch: the codex turn wait only for a
-			// run that may restart, and the claude reasons always.
-			typed := switchRefusalLabel(report.Reason) != "" &&
-				(report.Reason == switchManagedLoginRequired || report.Reason == switchClaudeAccountChoice || target.Restart && !preview)
-			if raw.ExitCode == 10 && result.ErrorCode == "unsafe_refused" && typed {
-				result.ErrorCode = report.Reason
-				if report.Reason == switchManagedLoginRequired {
-					result.ReloginCommand = claudeReloginCommandLine(target.Account, report.Relogin)
-				}
-			}
+			result.refuse(raw.ExitCode, report.switchRefusal)
 		}
 		return result
 	}
@@ -214,6 +211,30 @@ func (s *Switcher) executeWithStages(ctx context.Context, target switchTarget, s
 	result.AccountChoice = row.AccountChoice
 	raw.ConfirmQuotaHandoff()
 	return result
+}
+
+// switchRefusal is what a failed switch report says of its reason, in either mode.
+type switchRefusal struct {
+	ErrorCode string   `json:"error_code"`
+	Reason    string   `json:"reason"`
+	Relogin   []string `json:"relogin_command"`
+}
+
+// refuse records a failed report's reason. A typed refusal is shown as a stopped
+// switch: the codex turn wait only for a run that may restart, and the claude
+// reasons always.
+func (result *switchOutcome) refuse(exit int, report switchRefusal) {
+	result.ErrorCode = switchErrorCode(report.ErrorCode)
+	if exit != 10 || result.ErrorCode != "unsafe_refused" {
+		return
+	}
+	relogin := result.Target.Tool == "claude" && isSwitchReloginRefusal(report.Reason)
+	if relogin || report.Reason == switchClaudeAccountChoice || isCodexTurnRefusal(report.Reason) && result.Target.Restart && !result.Preview {
+		result.ErrorCode = report.Reason
+	}
+	if relogin {
+		result.ReloginCommand = claudeReloginCommandLine(result.Target.Account, report.Relogin)
+	}
 }
 
 // reportedSessionAdoption keeps the three values a switch report can carry. A
@@ -248,7 +269,7 @@ func isCodexTurnRefusal(code string) bool {
 }
 
 func switchRefusalLabel(code string) string {
-	if isCodexTurnRefusal(code) || code == switchManagedLoginRequired || code == switchClaudeAccountChoice {
+	if isCodexTurnRefusal(code) || isSwitchReloginRefusal(code) || code == switchClaudeAccountChoice {
 		return "switchReason:" + code
 	}
 	return ""

@@ -269,12 +269,12 @@ func (a *App) switchStageLabel(fallback string) string {
 	return fallback
 }
 
-// switchReasonText is a stopped switch's reason, "" for a code without one. The
-// managed-login refusal adds the account's enrollment command, unless
+// switchReasonText is a stopped switch's reason, "" for a code without one. A
+// refusal the re-login clears adds the account's command, unless
 // switchReloginView shows that command below it (carded).
 func (a *App) switchReasonText(outcome *switchOutcome, carded bool) string {
 	reason := a.text("switchReason:" + outcome.ErrorCode)
-	if outcome.ErrorCode == switchManagedLoginRequired && (!carded || a.switchReloginCommand(outcome) == "") {
+	if isSwitchReloginRefusal(outcome.ErrorCode) && (!carded || a.switchReloginCommand(outcome) == "") {
 		reason += fmt.Sprintf(a.text("switchManagedLoginCommand"), outcome.Target.Account)
 	}
 	return reason
@@ -571,11 +571,11 @@ func (a *App) switchReasonView(c *ui.Context, outcome *switchOutcome) {
 
 const switchReloginKey = "switch-relogin"
 
-// switchReloginView offers the re-login that a switch stopped for a missing
-// managed login needs: the command to copy and the account's re-login in the
+// switchReloginView offers the re-login that clears a stopped switch
+// (isSwitchReloginRefusal): the command to copy and the account's re-login in the
 // app, which Management opens as its guide and Overview as the row's panel.
 func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, management bool) {
-	if outcome.ErrorCode != switchManagedLoginRequired {
+	if !isSwitchReloginRefusal(outcome.ErrorCode) {
 		return
 	}
 	key := outcome.Target.Tool + "/" + outcome.Target.Account
@@ -601,8 +601,8 @@ func (a *App) switchReloginView(c *ui.Context, outcome *switchOutcome, managemen
 	})
 }
 
-// switchReloginCommand is the re-login command the CLI gave for a switch stopped
-// for a missing managed login, or for the listed account, "" for neither.
+// switchReloginCommand is the re-login command the CLI gave for the stopped
+// switch, or for the listed account, "" for neither.
 func (a *App) switchReloginCommand(outcome *switchOutcome) string {
 	if outcome.ReloginCommand != "" {
 		return outcome.ReloginCommand
@@ -617,7 +617,7 @@ func (a *App) switchReloginShown(key string) bool {
 	if a.quickSwitchTarget != nil {
 		shown = a.switchPlan
 	}
-	return a.quickSwitchOpen && !a.switchApplying && shown != nil && shown.ErrorCode == switchManagedLoginRequired &&
+	return a.quickSwitchOpen && !a.switchApplying && shown != nil && isSwitchReloginRefusal(shown.ErrorCode) &&
 		shown.Target.Tool+"/"+shown.Target.Account == key
 }
 

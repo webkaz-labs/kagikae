@@ -739,6 +739,8 @@ var messages = map[string][2]string{
 	"switchApplyAnyway":                          {"Switch anyway", "それでも切り替える"},
 	"switchReloginHint":                          {"Re-login this account, then review the switch again.", "このアカウントで再ログインしてから、切替をもう一度確認してください。"},
 	"switchReason:managed_login_required":        {"Switch stopped. This account has no managed login.", "このアカウントには管理ログインがないため、切り替えを中止しました。"},
+	"switchReason:ownership_mismatch":            {"Switch stopped. This account's managed login signs in as another account.", "このアカウントの管理ログインが別のアカウントのものだったため、切り替えを中止しました。"},
+	"switchReason:ownership_unverified":          {"Switch stopped. The CLI could not confirm that this account's managed login is its own.", "管理ログインがこのアカウントのものか確認できなかったため、切り替えを中止しました。"},
 	"switchManagedLoginCommand":                  {" Sign in with kae relogin claude %s.", "再ログイン: kae relogin claude %s"},
 	"reloginClaudeSharedConfigOrdinaryUnchanged": {"This renews the login for managed launches. While Claude's settings do not point at a managed login, ordinary terminals read the global login instead.", "管理起動用のログインの更新です。Claude の設定が管理ログインを指していない間は、通常の端末はこのログインではなく全体のログインを使います。"},
 	"reloginClaudeSharedConfigOrdinaryMoved":     {"This renewed the login for managed launches and pointed Claude's settings at it, so ordinary terminals use this login too.", "管理起動用のログインを更新し、Claude の設定がこのログインを指すようにしました。通常の端末もこのログインを使います。"},

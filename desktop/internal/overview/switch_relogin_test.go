@@ -10,12 +10,10 @@ import (
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
-const managedLoginRefusal = `{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"managed_login_required"`
-
-func managedLoginRefusalApp(t *testing.T, relogin string) *App {
+func managedLoginRefusalApp(t *testing.T, reason, relogin string) *App {
 	t.Helper()
 	a := switchApp(t, func(context.Context, runner.ReadRequest) (runner.ReadResult, error) {
-		return runner.ReadResult{ExitCode: 10, Stdout: []byte(managedLoginRefusal + relogin + "}")}, nil
+		return runner.ReadResult{ExitCode: 10, Stdout: []byte(`{"schema_version":1,"ok":false,"error_code":"unsafe_refused","reason":"` + reason + `"` + relogin + "}")}, nil
 	})
 	a.Accounts = []Account{
 		{Tool: "claude", Name: "main", Active: true, GlobalMode: "shared"},
@@ -28,19 +26,23 @@ func managedLoginRefusalApp(t *testing.T, relogin string) *App {
 	return a
 }
 
-// 管理ログインが無くて止まった切替は、計画でも結果でも、CLI が示すコマンドの
+// 管理ログインが無いか別のアカウントのもので止まった切替は、計画でも結果でも、CLI が示すコマンドの
 // コピーと、そのアカウントの再ログインを開くボタンを出す。
 func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 	const command = "kae relogin claude side"
-	target := switchTarget{Tool: "claude", Account: "side"}
+	const named = `,"relogin_command":["kae","relogin","claude","side"]`
 	for _, tc := range []struct {
-		name, relogin string
-		copies        bool
+		name, reason, relogin string
+		mode                  switchMode
+		copies                bool
 	}{
-		{"command", `,"relogin_command":["kae","relogin","claude","side"]`, true},
-		{"no command", "", false},
-		{"another account's command", `,"relogin_command":["kae","relogin","claude","main"]`, false},
+		{"command", "managed_login_required", named, switchShared, true},
+		{"no command", "managed_login_required", "", switchShared, false},
+		{"another account's command", "managed_login_required", `,"relogin_command":["kae","relogin","claude","main"]`, switchShared, false},
+		{"another account's login", "ownership_mismatch", named, switchShared, true},
+		{"unconfirmed login", "ownership_unverified", named, switchShared, true},
 	} {
+		target := switchTarget{Tool: "claude", Account: "side", Mode: tc.mode}
 		for _, stage := range []string{"preview", "result"} {
 			t.Run(tc.name+"/"+stage, func(t *testing.T) {
 				set := func(a *App) {
@@ -53,6 +55,9 @@ func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 				}
 				check := func(a *App, view *ui.Tester) {
 					t.Helper()
+					if !strings.Contains(strings.Join(view.Texts(), "\n"), a.text("switchReason:"+tc.reason)) || view.HasText(a.text("switchUnknown")) {
+						t.Fatal("the stopped switch does not name its reason", view.Texts())
+					}
 					named := 0
 					for _, text := range view.Texts() {
 						named += strings.Count(text, command)
@@ -70,7 +75,7 @@ func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 					}
 				}
 
-				a := managedLoginRefusalApp(t, tc.relogin)
+				a := managedLoginRefusalApp(t, tc.reason, tc.relogin)
 				set(a)
 				a.quickSwitchOpen = true
 				a.chooseFilter("codex") // the refused account is hidden behind the review
@@ -94,9 +99,10 @@ func TestManagedLoginRefusalOffersTheRelogin(t *testing.T) {
 					t.Fatal("the account's re-login guide did not open")
 				}
 
-				a = managedLoginRefusalApp(t, tc.relogin)
+				a = managedLoginRefusalApp(t, tc.reason, tc.relogin)
 				set(a)
 				a.quickSwitchTarget = nil
+				a.managementSwitchMode = tc.mode
 				a.setManagementSection(managementAccount)
 				if stage == "preview" {
 					outcome := a.Switcher.execute(t.Context(), target, true)

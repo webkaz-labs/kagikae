@@ -2076,7 +2076,10 @@ preview, because the refusal came before any write.
 See [the CLI switch contract](../docs/CLI.md#kae-use-semantics)
 for the limits of this observation.
 
-A Claude switch that stops with `managed_login_required` offers **Open re-login
+A Claude switch that stops before any write because the account has no managed
+login (`managed_login_required`), or because that login signs in as another
+account (`ownership_mismatch`) or as none the CLI could confirm
+(`ownership_unverified`), names that reason. It offers **Open re-login
 steps** and the CLI's `relogin_command` with a copy action, in the failed preview
 and in the result. The first opens the account's re-login panel in Overview, or
 its guide in Management.

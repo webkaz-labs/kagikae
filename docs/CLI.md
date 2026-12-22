@@ -263,7 +263,7 @@ matches.
   `ownership_mismatch` or `ownership_unverified` when the generation does not
   sign in as the account; exit `4` (`lock_busy`) while a selection change
   holds the lease. Under the same lease it then reads once who owns the credential
-  the generation holds (§ Claude login of another account, **Who owns the
+  the generation holds, except under `--auto` (§ Claude login of another account, **Who owns the
   credential**). A settings file the writer refuses stops the switch the same
   way. `--dry-run` makes these checks without the lease and lists the settings
   entry in `actions`. The backup records the reference, its value or its
@@ -2260,7 +2260,11 @@ credential kae cannot read, or one without those ids, is not called another
 account's: one warning on stderr, and the command goes on with its exit code. A
 switch to the current account that got that warning while the user settings already
 name its login and `~/.claude.json` records another account leaves that record as
-it is, since it is the only trace of the `/login`. `--dry-run` does not read the
+it is, since it is the only trace of the `/login`. `kae use --auto`, which no
+person starts, does not read the credential: it neither stops nor warns for the
+owner, and leaves that same record. The switch `kae relogin claude <account>` makes
+for an ordinary terminal does not read it either, since the re-login just verified
+the account. `--dry-run` does not read the
 credential and does not predict the refusal. `kae rollback` and the restore of a
 failed switch do not check it. `kae run -i --managed-login` checks more strictly
 ([ADAPTERS.md](ADAPTERS.md) § Claude shared-config launch).

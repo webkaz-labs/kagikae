@@ -143,12 +143,15 @@ that the item stayed unrenewed. The owner check of that item for a
 person-started `kae run -i --managed-login` launch takes the same route,
 under the 2026-12-11 approval in
 [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence): before
-preparation, before the child starts and after it exits. So does the owner check
-of a shared claude switch (`kae use`, under the 2026-12-22 approval there), of a
-`kae run -s` claude target, of a `kae run claude <account>` launch on a managed
-login and of `kae doctor` for kae's current account: each reads the item once,
-the switch and the two runs under the account's native lease, and gives up after
-the same three seconds in all. A `--dry-run` and a restore read nothing.
+preparation, before the child starts and after it exits. Under the same approval,
+which covers what a person starts, so does the owner check of a `kae run -s`
+claude target, of a `kae run claude <account>` launch on a managed login and of
+`kae doctor` for kae's current account while Claude is enabled. A shared claude
+switch that a person starts (`kae use`) takes it under the 2026-12-22 approval
+there. Each reads the item once, the switch and the two runs under the account's
+native lease, and gives up after the same three seconds in all. A `--dry-run`, a
+restore, `kae use --auto`, which runs with no person to answer a dialog, and the
+switch a re-login makes right after it verified the account read nothing.
 No other item takes this route; comparison items and saved captures keep the in-process reader. That reader first
 verifies the route and a unique match from the item's metadata, without the
 password; an empty search counts as unverified, because it cannot prove

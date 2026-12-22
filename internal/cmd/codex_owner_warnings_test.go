@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -47,7 +48,6 @@ func TestUseCodexNamesTheNewerRunLogin(t *testing.T) {
 }
 
 func TestAnotherOwnersLiveCodexLogin(t *testing.T) {
-	const says = "account main: the live codex login is another account's"
 	for _, tc := range []struct {
 		name     string
 		live     func(*App) string
@@ -73,29 +73,75 @@ func TestAnotherOwnersLiveCodexLogin(t *testing.T) {
 					return getenv(key)
 				}
 			}
-			ctx := context.Background()
-			doctor := app.identityDriftChecks(ctx, testBackend(t, app), "")
-			if found := len(doctor) == 1 && doctor[0].Code == constants.CheckIdentityDrift && doctor[0].Status == constants.StatusWarn &&
-				strings.Contains(doctor[0].Message.Error(), says); found != tc.found || !tc.found && len(doctor) != 0 {
-				t.Errorf("doctor: %+v", doctor)
-			}
-			status, err := buildStatus(ctx, app)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, row := range status.Tools {
-				if row.Tool != constants.ToolCodex {
-					continue
-				}
-				said := false
-				for _, warning := range row.Warnings {
-					said = said || strings.Contains(warning.Error(), says)
-					assertNoConflictPII(t, warning.Error())
-				}
-				if said != tc.found {
-					t.Errorf("status warnings: %v", row.Warnings)
-				}
-			}
+			wantAnotherOwner(t, app, tc.found)
 		})
+	}
+}
+
+// wantAnotherOwner requires doctor and status both to say, or both not to say, that the
+// live codex login is another account's than main's.
+func wantAnotherOwner(t *testing.T, app *App, want bool) {
+	t.Helper()
+	const says = "account main: the live codex login is another account's"
+	ctx := context.Background()
+	doctor := app.identityDriftChecks(ctx, testBackend(t, app), "")
+	if found := len(doctor) == 1 && doctor[0].Code == constants.CheckIdentityDrift && doctor[0].Status == constants.StatusWarn &&
+		strings.Contains(doctor[0].Message.Error(), says); found != want || !want && len(doctor) != 0 {
+		t.Errorf("doctor: %+v", doctor)
+	}
+	status, err := buildStatus(ctx, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range status.Tools {
+		if row.Tool != constants.ToolCodex {
+			continue
+		}
+		said := false
+		for _, warning := range row.Warnings {
+			said = said || strings.Contains(warning.Error(), says)
+			assertNoConflictPII(t, warning.Error())
+		}
+		if said != want {
+			t.Errorf("status warnings: %v", row.Warnings)
+		}
+	}
+}
+
+// kae run -s keeps another account's login live for its child, which nothing outside kae
+// signed in.
+func TestAnOpenRunIsNoLoginOutsideKae(t *testing.T) {
+	app := laterLoginApp(t, "main")
+	ran := false
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		ran = true
+		if live := readFile(t, codexAuthFile(app)); !strings.Contains(live, "rt-side-") {
+			t.Fatalf("the child does not run on side: %s", live)
+		}
+		wantAnotherOwner(t, app, false)
+		return 0, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(context.Background(), app, commonOpts{Format: formatText}, runModeShared, constants.ToolCodex, "side", []string{"codex"})
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !ran {
+		t.Fatal("the child did not run")
+	}
+	// The lock is free again: the same difference is now a login outside kae.
+	writeFile(t, codexAuthFile(app), loginOf(app, "side", "new", time.Hour))
+	wantAnotherOwner(t, app, true)
+}
+
+func TestStatusReadsEachSnapshotOnce(t *testing.T) {
+	app := laterLoginApp(t, "main")
+	counter := &countingBackend{Backend: testBackend(t, app), gets: map[string]int{}}
+	app.backendForTest = counter
+	if _, err := buildStatus(context.Background(), app); err != nil {
+		t.Fatal(err)
+	}
+	ref := account.SecretRef(constants.ToolCodex, "main", credentialArtifactName(constants.ToolCodex))
+	if got := counter.gets[ref]; got != 1 {
+		t.Errorf("read %s %d times, want once", ref, got)
 	}
 }

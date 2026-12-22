@@ -9,6 +9,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
@@ -176,13 +177,16 @@ func (app *App) identityDriftChecks(ctx context.Context, be secret.Backend, tool
 
 // liveLoginOfAnotherOwner reports whether the live credential names another owner than
 // acc's snapshot, for a tool whose credential names its owner itself (loginDater); it has
-// no identity-only artifact. An owner kae cannot read on either side is not a finding.
+// no identity-only artifact. An owner kae cannot read on either side is not a finding, and
+// nor is a difference while a kae process holds the tool: a kae run -s keeps its own
+// account live until its restore. The lock is looked at only then, and never waited for.
 func (app *App) liveLoginOfAnotherOwner(ctx context.Context, be secret.Backend, acc account.Account, specs []artifact.Spec) bool {
 	if _, ok := loginDaterFor(acc.Tool); !ok {
 		return false
 	}
 	values, _, err := readLiveValues(ctx, app.Env.Keychain(), specs)
-	return err == nil && liveOwnerDiffers(ctx, be, acc.Tool, specs, acc, values)
+	return err == nil && liveOwnerDiffers(ctx, be, acc.Tool, specs, acc, values) &&
+		!lock.ExistingWriter(app.Paths.LocksDir(), acc.Tool)
 }
 
 // selectedLoginOfAnotherOwner is liveLoginOfAnotherOwner for kae status, which resolves
@@ -195,6 +199,7 @@ func (app *App) selectedLoginOfAnotherOwner(ctx context.Context, acc account.Acc
 	if err != nil {
 		return false
 	}
+	be = secret.Cached(be)
 	ad, err := adapter.ForTool(acc.Tool)
 	if err != nil {
 		return false

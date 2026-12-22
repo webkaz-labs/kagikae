@@ -375,7 +375,7 @@ func (entry usageEntry) providerReceiptTimesOrdered(now time.Time) bool {
 // credential state and subscription windows, under one secret read cache so the
 // usage veto reuses the payloads the freshness column read.
 func (app *App) accountReadings(ctx context.Context, captured []account.Account, st *state.State, includePrevious bool) []accountItem {
-	ctx = secret.WithReadCache(ctx)
+	ctx = secret.EnsureReadCache(ctx)
 	views, _, previous := app.accountUsagesProjected(ctx, captured, st, configuredClaudeUsageMode(""))
 	items := accountItems(st, captured, app.capturedCredentialStates(ctx, captured), views)
 	if includePrevious {

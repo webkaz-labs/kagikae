@@ -54,6 +54,9 @@ type browserRelogin struct {
 	profileReviewed, approvalPending    bool
 	dedicatedMissing, prepareOnRelogin  bool
 	claudeApplySupported                bool
+	// uncarried is what the reviewed preview said the re-login does not carry; the
+	// Apply that follows keeps it, since the user acts on it afterwards.
+	uncarried []uncarriedSetting
 	// oneStep marks a review started by Approve in Chrome; its Apply follows
 	// when the result offers Continue in Chrome. oneStepStopped marks the
 	// review that did not.
@@ -458,6 +461,9 @@ func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, 
 			state.registration, state.selection = action.registration, action.selection
 		}
 	}
+	if mode == browserApplyClaude {
+		state.uncarried = action.uncarried
+	}
 	registration, selection := state.registration, state.selection
 	a.browserRelogin = state
 	a.notifyMenuBarQuotaChanged()
@@ -488,6 +494,9 @@ func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, 
 		raw, err := switcher.run(ctx, request)
 		result := decodeBrowserRelogin(row, mode, scope, raw, err)
 		result.registration, result.selection = registration, selection
+		if result.status == "reloginBrowserClaudeApplied" {
+			result.uncarried = state.uncarried
+		}
 		if mode == browserApplyPrepared {
 			result.preparedID = preparedID
 		}
@@ -617,6 +626,8 @@ type browserReloginReply struct {
 	// pointed the real user settings at the new login, and that switch's backup.
 	SettingsReferenceWritten bool   `json:"user_settings_reference_written"`
 	BackupID                 string `json:"backup_id"`
+	// Uncarried is a Claude preview's settings the re-login would not carry.
+	Uncarried []uncarriedSetting `json:"uncarried_settings"`
 }
 
 // decodeBrowserRelogin accepts only a report for the requested scope.
@@ -732,6 +743,9 @@ func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult
 		// Global Apply supports only a present profile; first enrollment is shared-config.
 		result.claudeApplySupported = row.Tool == "claude" && reply.ApplySupported && cleanPreview &&
 			(scope != browserGlobalScope || profilePresent)
+		if result.claudeApplySupported {
+			result.uncarried = reply.Uncarried
+		}
 		if reply.Profile != nil {
 			result.profileReviewed = true
 			result.dedicated = reply.Profile.Dedicated && profilePresent
@@ -1013,6 +1027,7 @@ func (a *App) browserReloginPendingView(c *ui.Context, action *browserRelogin, f
 		key = "reloginBrowserApplyingSaved"
 	}
 	ui.Text(c, a.reloginScopeText(action.tool(), action.reviewedScope(), key)).Role(ui.RoleStatus)
+	a.uncarriedSettingsView(c, action)
 	cancelKey := "reloginBrowserCancel"
 	if action.mode == browserSetup {
 		cancelKey = "reloginBrowserCancelSetup"
@@ -1176,6 +1191,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 			} else if scope == browserGlobalScope || action.dedicated || action.profile != "" {
 				ui.Text(c, a.reloginScopeText(row.Tool, scope, "reloginBrowserClaudePreviewOnly")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 			}
+		}
+		if applyMode == browserApplyClaude || action.status == "reloginBrowserClaudeApplied" {
+			a.uncarriedSettingsView(c, action)
 		}
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

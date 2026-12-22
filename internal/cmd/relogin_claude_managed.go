@@ -261,44 +261,44 @@ func (app *App) managedClaudeReloginEnvironment() error {
 
 // checkManagedClaudeRelogin checks what can stop the relogin before it begins. warnings
 // are what a foreground one will not carry over; the caller shows them.
-func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, warnings []message, err error) {
+func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, foreground bool) (previous string, uncarried claudeReloginUncarried, err error) {
 	if err := app.managedClaudeReloginEnvironment(); err != nil {
-		return "", nil, err
+		return "", uncarried, err
 	}
 	lockDir := app.Paths.LocksDir()
 	if lock.ExistingBusy(lockDir, claudeSharedRunLockName(name)) {
-		return "", nil, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
+		return "", uncarried, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 	}
 	native, err := app.acquireClaudeNativeLease(ctx, name, false, true)
 	if err != nil {
-		return "", nil, err
+		return "", uncarried, err
 	}
 	native.Release()
 	if foreground && lock.ExistingBusy(lockDir, claudeBrowserLoginLock) {
-		return "", nil, errf(constants.ExitLockBusy, claudeBrowserLoginBusy)
+		return "", uncarried, errf(constants.ExitLockBusy, claudeBrowserLoginBusy)
 	}
 	if lock.ExistingWriter(lockDir, isolationLifecycleLockName(constants.ToolClaude)) {
-		return "", nil, errf(constants.ExitLockBusy, "another kae process is changing %s isolated account paths; retry shortly", constants.ToolClaude)
+		return "", uncarried, errf(constants.ExitLockBusy, "another kae process is changing %s isolated account paths; retry shortly", constants.ToolClaude)
 	}
 	// The login replaced is the one the account uses now, which a rename can
 	// leave under an earlier name; the new one goes under the account's own.
 	ownHome := app.Paths.ClaudeSharedRunDir(name)
 	_, previous, err = app.selectedClaudeLoginHome(name)
 	if err != nil {
-		return "", nil, err
+		return "", uncarried, err
 	}
 	if _, _, err := app.claudeNativeRootLocation(ownHome); err != nil {
-		return "", nil, err
+		return "", uncarried, err
 	}
 	if foreground {
-		if warnings, err = app.prepareClaudeReloginSettings(ctx, ownHome, previous, ""); err != nil {
-			return "", nil, err
+		if uncarried, err = app.prepareClaudeReloginSettings(ctx, ownHome, previous, ""); err != nil {
+			return "", uncarried, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return "", nil, err
+		return "", uncarried, err
 	}
-	return previous, warnings, nil
+	return previous, uncarried, nil
 }
 
 func (app *App) reloginManagedClaude(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool) error {
@@ -331,11 +331,11 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 			}
 		}()
 	}
-	replaced, warnings, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
+	replaced, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil)
 	if err != nil {
 		return err
 	}
-	warnMessages(warnings)
+	warnMessages(uncarried.warnings())
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
 		return err

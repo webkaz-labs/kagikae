@@ -96,7 +96,8 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		conflicts                   []reloginSettingsConflict // Path is checked apart
 		hidden                      []string                  // must not appear in any output
 		text                        []string                  // lines the text preview prints
-		warns                       string                    // what the text preview warns of; JSON leaves it out
+		warns                       string                    // what the text preview warns of; JSON gives uncarried
+		uncarried                   []reloginUncarriedSetting
 	}{
 		{name: "explicit first enrollment", supported: true},
 		{name: "selected login", selected: true, supported: true},
@@ -162,11 +163,25 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunConfigName),
 				`{"mcpServers":{"secret-server":{"command":"x"}},"projects":{"/secret-workspace":{"hasTrustDialogAccepted":true,"disabledMcpServers":["a"]},"/other-workspace":{"disabledMcpServers":["b"]}}}`)
 		}},
-		{name: "outgoing config missing beside its records", selected: true, supported: true, warns: "claude/main is missing; the settings it had inherited (theme) follow the real home\n", change: func(t *testing.T, app *App) {
+		{name: "outgoing config missing beside its records", selected: true, supported: true, warns: "claude/main is missing; the settings it had inherited (theme) follow the real home\n", uncarried: []reloginUncarriedSetting{{constants.ReloginSettingTheme, 1, constants.ReloginSettingFollowsShared}}, change: func(t *testing.T, app *App) {
 			writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunInheritanceName), `{"/theme":["-"]}`)
 		}},
 		{
+			name: "outgoing config missing beside a consent", selected: true, supported: true, hidden: []string{"secret-workspace"},
+			warns: "of the settings it had inherited (theme, workspace trust), workspace trust and account-move approvals are not inherited again",
+			uncarried: []reloginUncarriedSetting{
+				{constants.ReloginSettingWorkspaceTrust, 1, constants.ReloginSettingNotInherited},
+				{constants.ReloginSettingTheme, 1, constants.ReloginSettingFollowsShared},
+			},
+			change: func(t *testing.T, app *App) {
+				writeFile(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName, claudeRunInheritanceName),
+					`{"/theme":["`+claudeRunValueDigest(json.RawMessage(`"dark"`))+`"],"`+claudeRunTrustPointer("/secret-workspace")+`":["`+claudeRunValueDigest(json.RawMessage("true"))+`"]}`)
+			},
+		},
+		{
 			name: "an approval the outgoing store changed", selected: true, supported: true, warns: "into the new login's store (account-move approvals)",
+			uncarried: []reloginUncarriedSetting{{constants.ReloginSettingApprovals, 1, constants.ReloginSettingLeftBehind}},
+			hidden:    []string{"11111111-1111", "login:"},
 			change: func(t *testing.T, app *App) {
 				const key = "login:11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222>login:33333333-3333-3333-3333-333333333333:44444444-4444-4444-4444-444444444444"
 				store := filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir("main")), fixtureClaudeNativeStoreName)
@@ -268,6 +283,7 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 					Tool, Account, Scope, Occupancy, Reason string
 					ApplySupported                          *bool                     `json:"apply_supported"`
 					Conflicts                               []reloginSettingsConflict `json:"conflicts"`
+					Uncarried                               []reloginUncarriedSetting `json:"uncarried_settings"`
 				}
 				if stderr != "" || json.Unmarshal([]byte(stdout), &result) != nil {
 					t.Fatalf("preview stdout=%q stderr=%q", stdout, stderr)
@@ -282,6 +298,9 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 				}
 				if !slices.Equal(result.Conflicts, conflicts) {
 					t.Fatalf("conflicts = %+v, want %+v: %s", result.Conflicts, conflicts, stdout)
+				}
+				if !slices.Equal(result.Uncarried, tc.uncarried) {
+					t.Fatalf("uncarried_settings = %+v, want %+v: %s", result.Uncarried, tc.uncarried, stdout)
 				}
 				for _, secret := range tc.hidden {
 					if strings.Contains(stdout, secret) {
@@ -1258,11 +1277,12 @@ func TestClaudeReloginCarriesTheOutgoingSettings(t *testing.T) {
 				signed = "{}"
 			}
 			writeFile(t, filepath.Join(next, claudeRunConfigName), signed)
-			before, checkErr := app.checkClaudeReloginSettings(t.Context(), runDir, "", "")
+			checked, checkErr := app.checkClaudeReloginSettings(t.Context(), runDir, "", "")
 			if (checkErr != nil) != tc.stops {
 				t.Errorf("the check before the browser: %v", checkErr)
 			}
-			after, err := app.checkClaudeReloginSettings(t.Context(), runDir, "", next)
+			settled, err := app.checkClaudeReloginSettings(t.Context(), runDir, "", next)
+			before, after := checked.warnings(), settled.warnings()
 			if tc.late {
 				before, after = after, before
 			}

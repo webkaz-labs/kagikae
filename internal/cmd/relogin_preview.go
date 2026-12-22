@@ -34,6 +34,7 @@ type reloginPreview struct {
 	ApplySupported bool                      `json:"apply_supported,omitempty"`
 	Reason         string                    `json:"reason,omitempty"`
 	Conflicts      []reloginSettingsConflict `json:"conflicts,omitempty"`
+	Uncarried      []reloginUncarriedSetting `json:"uncarried_settings,omitempty"`
 	ChromeProfile  *reloginChromeProfile     `json:"chrome_profile,omitempty"`
 	ChromeReviewID string                    `json:"chrome_review_id,omitempty"`
 }
@@ -191,10 +192,13 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
-			_, warnings, err := app.checkManagedClaudeRelogin(ctx, name, true)
-			// The Desktop app takes any stderr of a JSON preview for a failed one.
-			if opts.Format != formatJSON {
-				warnMessages(warnings)
+			_, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, true)
+			// The Desktop app takes any stderr of a JSON preview for a failed one, so
+			// the report itself carries them there.
+			if opts.Format == formatJSON {
+				report.Uncarried = uncarried.report()
+			} else {
+				warnMessages(uncarried.warnings())
 			}
 			if err == nil {
 				_, err = app.claudeNativeRunBinary(ctx, toolBinary(constants.ToolClaude))

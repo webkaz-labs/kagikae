@@ -4334,6 +4334,47 @@
           "items": {
             "$ref": "#/$defs/relogin_settings_conflict"
           }
+        },
+        "uncarried_settings": {
+          "description": "Claude settings the relogin would not carry into the new store, by kind (docs/CLI.md § Claude shared-config relogin).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relogin_uncarried_setting"
+          }
+        }
+      }
+    },
+    "relogin_uncarried_setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "count",
+        "outcome"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "theme",
+            "onboarding",
+            "onboarding_version",
+            "mcp_servers",
+            "disabled_mcp_servers",
+            "workspace_trust",
+            "account_move_approvals"
+          ]
+        },
+        "count": {
+          "type": "integer"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "left_behind",
+            "not_inherited",
+            "follows_shared"
+          ]
         }
       }
     },

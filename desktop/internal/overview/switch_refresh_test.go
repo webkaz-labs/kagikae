@@ -141,11 +141,15 @@ func TestSwitchPlanFromAnOlderListIsRemade(t *testing.T) {
 	if s.switchPreviewing || s.switchPlan != nil || !s.quickSwitchOpen || !s.view.HasText(s.text("quickSwitchReviewStale")) || len(s.applied) != 0 {
 		t.Fatal("a changed selection kept the older plan", s.view.Texts())
 	}
-	s.updates = make(chan func(), 8)
 	if err := s.view.Click(s.text("switchPreview")); err != nil {
 		t.Fatal(err)
 	}
 	s.reply(s.previews, switchJSON(true, false))
+	// The cancelled preview publishes too, before or after the fresh one.
+	for s.switchPreviewing {
+		receiveUpdate(t, s.updates)()
+	}
+	s.view.Frame()
 	if apply, ok := s.view.Access(s.text("quickSwitchApply")); !ok || apply.Disabled {
 		t.Fatal("the fresh plan did not enable Apply", s.view.Texts())
 	}

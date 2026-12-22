@@ -1443,7 +1443,10 @@ limits as § Existing Codex session observation, with no parent projection. For
 a thread whose status is `systemError`, which an error event during a running
 turn also produces, it adds one metadata-only turn listing (`itemsView`
 `notLoaded`, newest first); the thread counts as stopped only when its newest
-turn completed, was interrupted or failed.
+turn completed, was interrupted or failed and has a completion time. Without
+one the turn can still be running: Codex 0.179.0 returns the running turn of
+such a thread as `interrupted` with no `completedAt` (upstream source,
+`normalize_thread_turns_status` and `resolve_thread_status`, read 2026-12-22).
 Only the activity and client-name verdicts leave the observer. Kae warns if
 its observer sets the daemon's client name. No thread identifiers, response
 payloads or daemon status output are logged or persisted. New observations are

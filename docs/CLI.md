@@ -511,10 +511,11 @@ includes `kae use codex side`, `kae use side`, and `kae use -P side` when the
 profile selects Codex and is being applied. Kae waits up to five minutes for
 the threads returned by the daemon to report no running turn: idle or not
 loaded. A system-error thread counts only when its newest turn, read with a
-metadata-only turn listing, has finished, because an error event can arrive
-during a running turn. An active thread keeps the wait going; a status or active
-flag kae cannot read, or a system-error thread whose newest turn is running,
-missing or unreadable, makes the check unavailable. Text mode announces verified
+metadata-only turn listing, has finished and has a completion time, because an
+error event can arrive during a running turn. An active thread keeps the wait
+going; a status or active flag kae cannot read, or a system-error thread whose
+newest turn is running, missing, unreadable or without a completion time, makes
+the check unavailable. Text mode announces verified
 active work on stderr and repeats with elapsed time at least 30 seconds apart
 while checks still find active turns. Native displays elapsed time during the
 verified wait and can end it with an interrupt (`codex_turn_wait_canceled`).

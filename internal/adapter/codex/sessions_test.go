@@ -152,10 +152,14 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 	}
 	// A system error also marks a turn that is still running, so it counts as
 	// stopped only when the newest turn is reported as finished.
+	// Upstream rewrites a running turn of such a thread to interrupted, without a
+	// completion time.
 	const (
-		done    = `{"data":[{"status":"completed"},{"status":"inProgress"}]}`
-		running = `{"data":[{"status":"inProgress"},{"status":"completed"}]}`
-		empty   = `{"data":[]}`
+		done      = `{"data":[{"status":"completed","completedAt":100},{"status":"inProgress"}]}`
+		stopped   = `{"data":[{"status":"interrupted","completedAt":100}]}`
+		rewritten = `{"data":[{"status":"interrupted","completedAt":null},{"status":"completed","completedAt":100}]}`
+		running   = `{"data":[{"status":"inProgress"},{"status":"completed","completedAt":100}]}`
+		empty     = `{"data":[]}`
 	)
 	for _, tc := range []struct {
 		name                   string
@@ -165,6 +169,8 @@ func TestObserveRunningTurnsTreatsStoppedStatusesAsIdle(t *testing.T) {
 	}{
 		{"idle and not loaded", []string{"idle", "notLoaded"}, "", false, true},
 		{"system error with finished newest turn", []string{"idle", "systemError", "notLoaded"}, done, false, true},
+		{"system error with interrupted newest turn", []string{"systemError"}, stopped, false, true},
+		{"system error with interrupted newest turn and no completion", []string{"systemError"}, rewritten, false, false},
 		{"system error with running newest turn", []string{"idle", "systemError"}, running, false, false},
 		{"system error with no turns", []string{"systemError"}, empty, false, false},
 		{"system error with unreadable turns", []string{"systemError"}, "!", false, false},

@@ -100,7 +100,7 @@ func testUseCodexWaitsForObservedTurns(t *testing.T, target string, human, long 
 			if !strings.Contains(msg, `"threadId":"broken-thread"`) || !strings.Contains(msg, `"itemsView":"notLoaded"`) {
 				t.Errorf("unexpected thread/turns/list parameters: %s", msg)
 			}
-			_ = p.Send(wsrpctest.Text(`{"id":5,"result":{"data":[{"status":"failed"}]}}`))
+			_ = p.Send(wsrpctest.Text(`{"id":5,"result":{"data":[{"status":"failed","completedAt":100}]}}`))
 		case strings.Contains(msg, `"method":"thread/read"`):
 			if !strings.Contains(msg, `"threadId":"fixture-thread","includeTurns":false`) {
 				t.Errorf("unexpected thread/read parameters: %s", msg)

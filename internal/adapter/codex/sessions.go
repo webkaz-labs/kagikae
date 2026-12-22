@@ -297,8 +297,7 @@ func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version
 		case constants.SessionSystemError:
 			// An error event during a turn also sets this status, and upstream
 			// does not lift it back to active. Only a newest turn that
-			// thread/turns/list (which merges the live turn) reports as finished
-			// shows that nothing runs.
+			// thread/turns/list reports as finished shows that nothing runs.
 			if !latestTurnFinished(session.Turns, session.TurnsRead) {
 				return false, false, observed.originated
 			}
@@ -311,14 +310,16 @@ func ObserveRunningTurns(ctx context.Context, dial wsrpc.Dialer, socket, version
 
 // latestTurnFinished reports whether a read turn list proves its newest turn
 // (the list is newest first) is no longer running. An empty or unread list
-// proves nothing.
+// proves nothing. Neither does a status without a completion time: upstream
+// returns a turn that still runs in a systemError thread as interrupted, with
+// no completedAt.
 func latestTurnFinished(turns []SessionTurn, read bool) bool {
 	if !read || len(turns) == 0 {
 		return false
 	}
 	switch turns[0].Status {
 	case "completed", "interrupted", "failed":
-		return true
+		return turns[0].CompletedAt > 0
 	}
 	return false
 }

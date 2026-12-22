@@ -318,6 +318,8 @@ var messages = map[string][2]string{
 	"switchModeLabel":                    {"Switch environment", "切替先の環境"},
 	"switchModeShared":                   {"Shared", "共有環境"},
 	"switchModeIsolated":                 {"Isolated", "独立環境"},
+	"switchClaudeCredentialImpact":       {"Ordinary Claude uses this account's managed login, and global isolation is cleared. Directory bindings stay in place.", "通常の Claude が使うログインを、このアカウントの管理ログインに切り替え、グローバルの独立設定を解除します。作業先の固定は変わりません。"},
+	"switchClaudeSessionImpact":          {"Open conversations move to %s at their next turn. Conversations in bound directories or from kae run do not change, nor do those in an isolated environment.", "開いている会話は次のターンから %s に移ります。固定した作業先と kae run の会話は変わりません。独立環境で開いている会話も変わりません。"},
 	"switchIsolatedImpact":               {"Directory bindings stay in place.", "作業先の固定は変わりません。"},
 	"switchIsolatedSessionImpact":        {"New sessions use this account’s private home with mise in unbound directories. Running sessions keep their environment.", "mise が有効で固定のない作業先では、新規起動時にこのアカウントの専用ホームを使います。実行中のセッションの環境は変わりません。"},
 	"switchIsolatedPolicy":               {"New processes", "新規起動に反映"},

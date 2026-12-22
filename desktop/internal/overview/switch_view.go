@@ -2,6 +2,7 @@ package overview
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"time"
 
@@ -75,8 +76,8 @@ func (a *App) managementSwitchControls(c *ui.Context) {
 				a.switchReasonView(c, plan.ErrorCode, plan.Target.Account)
 			})
 		} else {
-			if target.Mode == switchIsolated {
-				a.switchIsolatedImpactView(c)
+			if target.Mode == switchIsolated || movesClaudeConversations(target) {
+				a.switchImpactView(c, target)
 			} else {
 				ui.Text(c, a.text("switchImpact")).FillWidth().FontSize(t.Rem(.85))
 			}
@@ -140,10 +141,33 @@ func (a *App) switchScope(target switchTarget) string {
 	return a.text("quickSwitchScope")
 }
 
-func (a *App) switchIsolatedImpactView(c *ui.Context) {
+// claudeSwitchReference reports a platform where the CLI switches Claude by its
+// settings reference to a managed login, which a running Claude follows at its
+// next turn. Elsewhere it copies the saved login. A test covers both.
+var claudeSwitchReference = runtime.GOOS == "darwin"
+
+func movesClaudeConversations(target switchTarget) bool {
+	return claudeSwitchReference && target.Tool == "claude" && target.Mode == switchShared
+}
+
+// switchImpactTexts says what a switch to target does to the login ordinary
+// tools use, and to new and open sessions.
+func (a *App) switchImpactTexts(target switchTarget) (credential, session string) {
+	switch {
+	case target.Mode == switchIsolated:
+		return a.text("switchIsolatedImpact"), a.text("switchIsolatedSessionImpact")
+	case movesClaudeConversations(target):
+		return a.text("switchClaudeCredentialImpact"), fmt.Sprintf(a.text("switchClaudeSessionImpact"), target.Account)
+	default:
+		return a.text("quickSwitchCredentialImpact"), a.text("quickSwitchSessionImpact")
+	}
+}
+
+func (a *App) switchImpactView(c *ui.Context, target switchTarget) {
 	t := c.Theme()
-	ui.Text(c, a.text("switchIsolatedImpact")).FillWidth().FontSize(t.Rem(.85))
-	ui.Text(c, a.text("switchIsolatedSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+	credential, session := a.switchImpactTexts(target)
+	ui.Text(c, credential).FillWidth().FontSize(t.Rem(.85))
+	ui.Text(c, session).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 }
 
 func (a *App) switchPreviewButton(c *ui.Context, key string) {

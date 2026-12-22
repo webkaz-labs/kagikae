@@ -86,12 +86,7 @@ func (a *App) quickSwitchView(c *ui.Context, background OverviewBackground) {
 					})
 				})
 				a.switchModeView(c.Key("quick-switch-mode"), intent, !ok || a.collectionBusy || a.mutationRunning()).FillEqually()
-				if intent.Mode == switchIsolated {
-					a.switchIsolatedImpactView(c)
-				} else {
-					ui.Text(c, a.text("quickSwitchCredentialImpact")).FillWidth().FontSize(t.Rem(.85))
-					ui.Text(c, a.text("quickSwitchSessionImpact")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-				}
+				a.switchImpactView(c, intent)
 			})
 			policy := a.switchPolicyControls(c, "quick-switch-restart", intent, !ok || a.collectionBusy || a.mutationRunning())
 			// A reviewed plan states an allowed restart in the band and the table,
@@ -289,15 +284,12 @@ func (a *App) quickSwitchReadFeedback(c *ui.Context) {
 		impact := ""
 		if a.quickSwitchReadStatus == "quickSwitchSelectionMatches" || a.quickSwitchReadStatus == "quickSwitchSelectionDiffers" {
 			observed := a.quickSwitchObservedSelection
-			impact = "quickSwitchSessionImpact"
-			if observed.Mode == switchIsolated {
-				impact = "switchIsolatedSessionImpact"
-			}
+			_, impact = a.switchImpactTexts(observed)
 			status = fmt.Sprintf(status, observed.Tool+" / "+observed.Account, a.switchScope(observed))
 		}
 		ui.Text(c, status).FillWidth().Role(ui.RoleStatus)
 		if impact != "" {
-			ui.Text(c, a.text(impact)).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
+			ui.Text(c, impact).FillWidth().FontSize(c.Theme().Rem(.8)).TextColor(c.Theme().TextMuted)
 		}
 	}
 }

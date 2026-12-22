@@ -1449,8 +1449,9 @@ func TestQuickSwitchReviewAccessibilityAndDetails(t *testing.T) {
 						}
 						// A reviewed plan states an allowed restart in the band and the table, and
 						// leaves the long explanation to the plan details.
+						credential, session := a.switchImpactTexts(effective)
 						describePolicy := tool == "claude" || large && !ready
-						if !tt.HasText(a.text("quickSwitchCredentialImpact")) || !tt.HasText(a.text("quickSwitchSessionImpact")) || tt.HasText(a.switchPolicyText(fullPolicy)) != describePolicy {
+						if !tt.HasText(credential) || !tt.HasText(session) || tt.HasText(a.switchPolicyText(fullPolicy)) != describePolicy {
 							t.Fatal("compact review omitted effects or repeated the default policy")
 						}
 						resident := a.text("residentOutcome:opted_out") // the table's plan cell for the daemon row

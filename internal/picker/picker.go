@@ -13,6 +13,9 @@
 // none, cancels; Ctrl-C cancels. Letters such as `q` and `/` are filter text: a
 // chooser is typed into, a deliberate departure from the go-cli standard's
 // routed-review keys.
+//
+// A Table (table.go) draws the rows as columns and can have more than one list; its
+// further keys, Tab and Ctrl-F, do nothing special in a picker without one.
 package picker
 
 import (
@@ -71,6 +74,8 @@ type Item struct {
 	Parent int
 	// Filter is the text the filter's terms are matched against, case-insensitively.
 	Filter string
+	// Cells is the row's text per column of a Table, which draws nothing else of it.
+	Cells []string
 }
 
 // Options tunes a picker.
@@ -105,6 +110,10 @@ type Model struct {
 	cursor  int    // index of the selected item, or -1 when no row is visible
 	offset  int    // position in vis of the first drawn line
 
+	table     *Table // nil draws the items as they are
+	list      int    // of table.Lists: the one shown
+	alternate bool
+
 	done      bool
 	cancelled bool
 	value     string
@@ -113,8 +122,12 @@ type Model struct {
 // New builds a picker over items, sized 80x24 until a window size arrives. The
 // cursor starts on the first row.
 func New(items []Item, opts Options) Model {
+	return newModel(items, "> ", opts)
+}
+
+func newModel(items []Item, prompt string, opts Options) Model {
 	in := textinput.New()
-	in.Prompt = "> "
+	in.Prompt = prompt
 	// No Placeholder: the field slices it by runes against a display width, which
 	// breaks a wide (Japanese) one, so View draws it instead.
 	in.SetVirtualCursor(false)
@@ -123,14 +136,19 @@ func New(items []Item, opts Options) Model {
 	// own paste arrives as a PasteMsg and is handled.
 	in.KeyMap.Paste.SetEnabled(false)
 	in.Focus()
-	m := Model{items: items, color: !opts.NoColor, input: in, width: 80, height: 24}
-	m.lower = make([]string, len(items))
+	m := Model{color: !opts.NoColor, input: in, width: 80, height: 24}
+	m.resize(80, 24)
+	m.setItems(items)
+	return m
+}
+
+// setItems shows items, filtered by what is typed.
+func (m *Model) setItems(items []Item) {
+	m.items, m.lower = items, make([]string, len(items))
 	for i, it := range items {
 		m.lower[i] = strings.ToLower(it.Filter)
 	}
-	m.resize(80, 24)
 	m.refilter()
-	return m
 }
 
 // Result is what the picker ended with: the chosen row's value, or cancelled.
@@ -180,6 +198,19 @@ func (m Model) edit(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.table != nil {
+		switch msg.String() {
+		case "tab":
+			m.nextList()
+			return m, nil
+		case "ctrl+f":
+			if m.cursor < 0 {
+				return m, nil
+			}
+			m.value, m.alternate = m.items[m.cursor].Value, true
+			return m.finish(false), tea.Quit
+		}
+	}
 	switch msg.String() {
 	case "ctrl+c":
 		return m.finish(true), tea.Quit
@@ -306,6 +337,9 @@ func (m Model) showHint() bool { return m.budget() >= 3 }
 // budget less the filter line and the hint, and at least one line (the
 // empty-result message).
 func (m Model) bodyHeight() int {
+	if m.table != nil {
+		return m.tableLayout().body
+	}
 	overhead := 1
 	if m.showHint() {
 		overhead = 2
@@ -355,6 +389,9 @@ func (m *Model) scroll() {
 func (m Model) View() tea.View {
 	if m.done {
 		return tea.NewView("")
+	}
+	if m.table != nil {
+		return m.tableView()
 	}
 	lines := []string{m.filterLine()}
 	if len(m.vis) == 0 {
@@ -455,21 +492,26 @@ func (m Model) dim(text string) string { return m.style(lipgloss.NewStyle().Fain
 // returns the chosen row's value or cancelled. It draws inline and leaves the
 // screen as it found it. A non-nil error is a failure of the terminal or of ctx.
 func Run(ctx context.Context, in io.Reader, out io.Writer, items []Item, opts Options) (value string, cancelled bool, err error) {
+	model, err := run(ctx, in, out, New(items, opts), opts)
+	return model.value, model.cancelled, err
+}
+
+// run shows m until it ends with a choice or a cancellation.
+func run(ctx context.Context, in io.Reader, out io.Writer, m Model, opts Options) (Model, error) {
 	programOpts := []tea.ProgramOption{tea.WithInput(in), tea.WithOutput(out), tea.WithContext(ctx)}
 	if opts.NoColor {
 		programOpts = append(programOpts, tea.WithColorProfile(colorprofile.NoTTY))
 	}
-	final, err := tea.NewProgram(New(items, opts), programOpts...).Run()
+	final, err := tea.NewProgram(m, programOpts...).Run()
 	if err != nil {
-		return "", false, l10n.Errorf("picker: %w", err)
+		return Model{}, l10n.Errorf("picker: %w", err)
 	}
 	model, ok := final.(Model)
 	if !ok {
-		return "", false, l10n.Errorf("picker: unexpected final model")
+		return Model{}, l10n.Errorf("picker: unexpected final model")
 	}
-	value, cancelled, done := model.Result()
-	if !done {
-		return "", false, l10n.Errorf("picker: exited without a choice")
+	if _, _, done := model.Result(); !done {
+		return Model{}, l10n.Errorf("picker: exited without a choice")
 	}
-	return value, cancelled, nil
+	return model, nil
 }

@@ -45,6 +45,7 @@ type CodexTerminalConfig struct {
 	AutoReview      bool
 	WritableRoots   []string
 	ResumeID        string
+	Fork            bool // the client opens a copy of ResumeID, and never it
 	LockDir         string
 	ConnectionScope CodexConnectionScope
 }

@@ -23,6 +23,30 @@ var jaOther = map[string]string{
 	"up/down move   enter choose   esc clear or cancel": "上下 移動   Enter 決定   Esc 絞り込み解除またはキャンセル",
 	"type to filter": "入力して絞り込み",
 
+	// resume.go: the list of kae resume codex. A key keeps its name (docs/L10N-JA.md).
+	"Codex conversations":                   "Codex の会話",
+	"current account: %s":                   "今のアカウント: %s",
+	"account to resume with: %s":            "再開するアカウント: %s",
+	"Search: ":                              "検索: ",
+	"Updated":                               "更新",
+	"Started by":                            "始めたアカウント",
+	"Folder":                                "フォルダー",
+	"Conversation":                          "会話",
+	"all folders":                           "すべてのフォルダー",
+	"this folder":                           "今のフォルダー",
+	"select":                                "選ぶ",
+	"Enter resume with the current account": "Enter 今のアカウントで再開",
+	"Enter resume with %s":                  "Enter %s で再開",
+	"Ctrl-F continue in a copy":             "Ctrl-F コピーして続ける",
+	"Esc close":                             "Esc 閉じる",
+	"just now":                              "たった今",
+	"%dm ago":                               "%d 分前",
+	"%dh ago":                               "%d 時間前",
+	"yesterday %s":                          "昨日 %s",
+	"(no name)":                             "（名前なし）",
+	"No conversation matches.":              "一致する会話はありません。",
+	"No conversations in this folder. Tab shows those of all folders.": "このフォルダーの会話はありません。Tab ですべてのフォルダーの会話を表示します。",
+
 	// uninstall.go.
 	"Apply this exact removal plan? Type uninstall to confirm: ": "この削除計画をそのまま適用する場合は uninstall と入力してください: ",
 	// preservation.go. The answer is the ID itself, in every language.

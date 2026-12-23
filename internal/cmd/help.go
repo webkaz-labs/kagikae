@@ -39,6 +39,7 @@ var commandExamples = map[string][]string{
 	"status":       {"kae status --full"},
 	"preservation": {"kae preservation list", "kae preservation restore <id>", "kae preservation rm <id>"},
 	"backup":       {"kae backup list"},
+	"resume":       {"kae resume codex", "kae resume codex side", "kae resume codex --json"},
 	"sessions":     {"kae sessions claude", "kae sessions codex"},
 	"quota":        {"kae quota watch", "kae quota codex", "kae quota claude", "kae quota list --tool claude --json", "kae quota pick --tool claude --json --explain", "kae quota history", "kae quota clear --dry-run"},
 	"statusline":   {"kae statusline claude --diagnose"},

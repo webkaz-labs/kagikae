@@ -158,6 +158,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
+	child = resumeInCopy(ctx, opts, child, home, env)
 	locks := append(lifecycle, runLock, fence.lease)
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {

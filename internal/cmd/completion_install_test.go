@@ -253,6 +253,7 @@ var positionalCommands = map[string]bool{
 	"app":          true,  // open/list/rm
 	"preservation": true,  // list/restore/rm
 	"backup":       true,  // list
+	"resume":       true,  // codex [<account>]
 	"sessions":     true,  // codex
 	"quota":        true,  // watch/codex/claude/list/pick/history/clear
 	"statusline":   true,  // claude
@@ -398,6 +399,7 @@ var subcommandVerbs = map[string][]string{
 	"app":          {"open", "list", "rm"},
 	"preservation": {"list", "restore", "rm"},
 	"backup":       {"list"},
+	"resume":       {"codex"},
 	"sessions":     {"codex"},
 	"approve":      {"claude"},
 	"quota":        {"watch", "codex", "claude", "list", "pick", "history", "clear"},

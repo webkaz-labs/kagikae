@@ -27,6 +27,7 @@ type codexTUILaunch struct {
 	autoReview   bool
 	addDirs      []string
 	resumeID     string
+	fork         bool // a copy of resumeID instead of itself
 	browserLogin codexBrowserVerification
 	startupNote  func(message)
 }

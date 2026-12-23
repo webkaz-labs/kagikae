@@ -134,9 +134,8 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 			return finish(opts, err)
 		}
 		runMode, childCmd = runModeSharedConfig, resumeChild
-		if resumeChild[0] == constants.ToolClaude {
-			opts.RunResume = resumeChild[len(resumeChild)-1]
-		} else if v.force {
+		opts.RunResume = resumeChild[len(resumeChild)-1]
+		if resumeChild[0] != constants.ToolClaude && v.force {
 			return finish(opts, runForceUsageError())
 		}
 	} else if !ok {
@@ -198,6 +197,8 @@ type runResumePreview struct {
 	NoPrompt           bool   `json:"no_prompt"`
 	ConversationStore  string `json:"conversation_store"`
 	ConversationRecord string `json:"conversation_record"`
+	// Action is always resume for Claude.
+	Action constants.ResumeAction `json:"action"`
 	// AccountChoice is set for Claude.
 	AccountChoice *claudeResumeChoice `json:"account_choice,omitempty"`
 }
@@ -236,14 +237,22 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		answer := app.resumeAccountChoice(ctx, name, transcript)
 		choice = &answer
 	}
+	action := constants.ResumeActionResume
+	if tool == constants.ToolCodex {
+		action = app.previewCodexAction(ctx, registered, transcript, conversationID)
+	}
 	if opts.Format == formatJSON {
 		return encodeJSON(runResumePreview{
 			SchemaVersion: constants.SchemaVersion, OK: true, DryRun: true,
 			Tool: tool, Account: name, Route: route, ConversationID: conversationID, NoPrompt: v.noPrompt,
-			ConversationStore: store, ConversationRecord: record, AccountChoice: choice,
+			ConversationStore: store, ConversationRecord: record, Action: action, AccountChoice: choice,
 		})
 	}
-	reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
+	if action == constants.ResumeActionCopy {
+		reportf("Would continue conversation %s in a copy with %s/%s via %s from the current directory, because it belongs to another account.", conversationID, tool, name, route)
+	} else {
+		reportf("Would reopen conversation %s with %s/%s via %s from the current directory.", conversationID, tool, name, route)
+	}
 	switch record {
 	case constants.RunConversationRecordPresent:
 		reportf("The destination history has a record of this conversation.")

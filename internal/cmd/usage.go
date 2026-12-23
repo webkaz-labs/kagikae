@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"iter"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1386,31 +1387,41 @@ func (k *credentialKeys) forTool(ctx context.Context, holder adapter.ResidentHol
 		k.byTool = map[string]map[string]adapter.ResidentAccount{}
 	}
 	k.byTool[tool] = keys
-	be, err := k.app.secretBackend()
-	if err != nil {
-		return keys
-	}
-	be = secret.Cached(be)
-	for _, acc := range k.captured {
-		if acc.Tool != tool {
+	for name, data := range k.app.capturedPayloads(ctx, k.captured, tool) {
+		if _, known := keys[name]; known {
 			continue
 		}
-		for _, name := range acc.ArtifactNames() {
-			art := acc.Artifacts[name]
-			if !art.Present {
-				continue
-			}
-			data, found, err := be.Get(ctx, art.SecretRef)
-			if err != nil || !found {
-				continue
-			}
-			if key, ok := holder.CredentialAccount(data); ok {
-				keys[acc.Name] = key
-				break
-			}
+		if key, ok := holder.CredentialAccount(data); ok {
+			keys[name] = key
 		}
 	}
 	return keys
+}
+
+// capturedPayloads yields the saved payloads of tool's accounts, each with the name of
+// its account, and none that kae cannot read.
+func (app *App) capturedPayloads(ctx context.Context, captured []account.Account, tool string) iter.Seq2[string, []byte] {
+	return func(yield func(string, []byte) bool) {
+		be, err := app.secretBackend()
+		if err != nil {
+			return
+		}
+		be = secret.Cached(be)
+		for _, acc := range captured {
+			if acc.Tool != tool {
+				continue
+			}
+			for _, name := range acc.ArtifactNames() {
+				art := acc.Artifacts[name]
+				if !art.Present {
+					continue
+				}
+				if data, found, err := be.Get(ctx, art.SecretRef); err == nil && found && !yield(acc.Name, data) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // probeUsages asks for each account's windows and returns the readings, and

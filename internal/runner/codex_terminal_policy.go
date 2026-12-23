@@ -24,7 +24,8 @@ type codexTerminalPolicy struct {
 }
 
 type codexTerminalStart struct {
-	thread string
+	thread string // "" when the reply names it
+	fork   bool
 	lease  *lock.Lock
 }
 
@@ -83,7 +84,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 	_, owns := p.threadAccess(tid)
 	setupRead := message.Method == "thread/read" && tid == p.config.ResumeID &&
 		(message.Params["includeTurns"] == nil || message.Params["includeTurns"] == false)
-	if tid != "" && !owns && message.Method != "thread/resume" && !setupRead {
+	if tid != "" && !owns && message.Method != "thread/resume" && message.Method != "thread/fork" && !setupRead {
 		return denyCodexTerminal(message.ID)
 	}
 	if p.readOnly() && !codexTerminalReadOnly(message.Method) {
@@ -98,17 +99,15 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		caps["experimentalApi"] = true
 		message.Params["capabilities"] = caps
 	case "thread/start":
-		if p.config.ResumeID != "" {
-			if _, resumed := p.threadAccess(p.config.ResumeID); !resumed {
-				return denyCodexTerminal(message.ID)
-			}
+		if p.config.ResumeID != "" && !p.opened() {
+			return denyCodexTerminal(message.ID)
 		}
 		if !p.starting(message.ID, codexTerminalStart{}) {
 			return denyCodexTerminal(message.ID)
 		}
 		p.applyStart(message.Params)
 	case "thread/resume":
-		if tid == "" || tid != p.config.ResumeID || owns {
+		if tid == "" || tid != p.config.ResumeID || owns || p.config.Fork {
 			return denyCodexTerminal(message.ID)
 		}
 		lease, err := p.acquireThread(tid)
@@ -136,6 +135,21 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 			delete(params, "environments")
 		}
 		message.Params = params
+	case "thread/fork":
+		// The copy is new, so this terminal gets it as it gets a thread it starts. One is
+		// all that the launch asks for.
+		if !p.config.Fork || tid != p.config.ResumeID || p.opened() || !p.starting(message.ID, codexTerminalStart{fork: true}) {
+			return denyCodexTerminal(message.ID)
+		}
+		params := map[string]any{"threadId": tid}
+		for _, key := range []string{"excludeTurns", "deferGoalContinuation", "threadSource"} {
+			if value, ok := message.Params[key]; ok {
+				params[key] = value
+			}
+		}
+		p.applyStart(params)
+		delete(params, "environments") // each turn has them (applyTurn)
+		message.Params = params
 	case "turn/start":
 		if tid, _ := message.Params["threadId"].(string); tid == "" {
 			return denyCodexTerminal(message.ID)
@@ -143,7 +157,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		p.applyTurn(message.Params)
 	case "account/login/start":
 		return rejectCodexTerminal(message.ID, "This Codex login is shared. Close the terminals using it and run kae relogin codex <account>.")
-	case "thread/fork", "thread/shellCommand", "thread/settings/update",
+	case "thread/shellCommand", "thread/settings/update",
 		"thread/list", "thread/loaded/list", "thread/search", "thread/archived/list",
 		"turn/settings/update", "account/logout", "accountSession/switch",
 		"config/value/write", "config/batchWrite":
@@ -239,7 +253,7 @@ func (p *codexTerminalPolicy) starting(id json.RawMessage, start codexTerminalSt
 		return false
 	}
 	for _, pending := range p.pendingStarts {
-		if start.thread != "" && start.thread == pending.thread {
+		if start.fork && pending.fork || start.thread != "" && start.thread == pending.thread {
 			return false
 		}
 	}
@@ -261,8 +275,19 @@ func (p *codexTerminalPolicy) threadAccess(id string) (view, owns bool) {
 	return found && lease == nil, found
 }
 
+// opened reports whether the terminal has the thread it was started for.
+func (p *codexTerminalPolicy) opened() bool {
+	if !p.config.Fork {
+		_, owns := p.threadAccess(p.config.ResumeID)
+		return owns
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.threads) > 0
+}
+
 func (p *codexTerminalPolicy) readOnly() bool {
-	if p.config.ResumeID == "" {
+	if p.config.ResumeID == "" || p.config.Fork {
 		return false
 	}
 	view, owns := p.threadAccess(p.config.ResumeID)

@@ -158,6 +158,10 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
+  kae resume codex [<account>] [--json]
+                                       choose one of the codex conversations of all
+                                       accounts and go on with it under the current
+                                       account or the one you name; --json lists them
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
   kae sessions claude [--json]         list running and recorded real-home Claude sessions, offline
   kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]
@@ -321,6 +325,10 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae preservation restore <id>        元の認証ストアへ復元
   kae preservation rm <id>             確認のうえ保全記録を削除
   kae backup list [--json]             切替のバックアップの一覧
+  kae resume codex [<account>] [--json]
+                                       全アカウントの Codex の会話から 1 つを選び、
+                                       今のアカウントか指定したアカウントで再開。
+                                       --json は一覧だけを出力
   kae sessions codex [--source managed_server|herdr] [--json]  指定した取得元の起動済みセッションを確認
   kae sessions claude [--json]         起動中と記録済みの実ホームの Claude セッションを接続せずに表示
   kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]

@@ -276,6 +276,8 @@ Ambiguous は 1 と数えられますが、East Asian Ambiguous を 2 桁で描�
 
 この規約の例外が 1 つあります。利用枠の短縮表記を作る helper は `internal/usagelimit/limit.go` の `Separator`（`" · "`、U+00B7）で部品を連結します。これは言語に依存しない値で、日本語でもそのまま使います。一覧の表示は [CLI.md](CLI.md) § Subscription windows in listings を参照してください。VALIDATION の機械検査が見るのは日本語カタログの文字列なので、この値は検査の外にあります。operator の決定で変えません。Ambiguous を 2 桁で描く端末では、この区切りの分だけ列が 1 桁ずれますが、許容します。
 
+`kae resume` の画面の足元の案内も例外です。キーの名前 `↑↓` を英語と同じ表記で出し、案内の部品と見出しの部品を同じ `Separator` で連結します。どちらも日本語カタログの外の値です。
+
 ### 機械検査
 
 日本語文字列に East Asian Ambiguous の文字が含まれないことは、[VALIDATION.md](VALIDATION.md) § Output language in tests のカタログテストが検査します。Desktop の日本語は、同じ節の Desktop の検査が見ます。分類器は `displayWidth` と同じ `width.LookupRune` で、規約と検査が一致します。この文書は検査を持ちません。

@@ -1138,6 +1138,16 @@ var jaErrors = map[string]string{
 	"cannot list the Claude configuration directories kae prepared: %v":                                                                                         "kae が用意した Claude の設定ディレクトリを列挙できません: %v",
 	"cannot replace the link to the Claude user settings in %s; run kae pin there, or kae run --relink-shared-config, then run the command again":               "%s にある Claude のユーザー設定へのリンクを置き換えられません。そのディレクトリで kae pin を実行するか kae run --relink-shared-config を実行してから、もう一度コマンドを実行してください",
 
+	// resume.go.
+	"kae resume does not list Claude conversations yet. Choose one in Claude with: claude --resume": "kae resume は、Claude の会話の一覧にまだ対応していません。Claude の画面で選ぶ場合: claude --resume",
+	"kae resume supports codex only": "kae resume が対応するツールは codex だけです",
+	"kae resume codex needs a terminal to choose a conversation in. To print the list instead, run: kae resume codex --json":                                                                                    "kae resume codex で会話を選ぶには端末が必要です。一覧だけを出力する場合: kae resume codex --json",
+	"that conversation is no longer there; it may have been archived or deleted. Run kae resume codex again to see the current list":                                                                            "選んだ会話が見つかりません。アーカイブまたは削除された可能性があります。kae resume codex をもう一度実行し、今の一覧を確認してください",
+	"the codex accounts keep their conversations apart, so codex/%s cannot open one of this list. For the current account, run: kae resume codex. For those of codex/%s, run: kae run codex %s -- codex resume": "codex のアカウントごとに会話を分けているため、codex/%s ではこの一覧の会話を開けません。今のアカウントで再開する場合: kae resume codex。codex/%s の会話を選ぶ場合: kae run codex %s -- codex resume",
+	"Codex in this shell keeps its conversations in %s, apart from this list. For those, run: codex resume. To open one of this list, name an account: kae resume codex <account>":                              "このシェルの Codex は、この一覧とは別に %s へ会話を保存しています。その会話を選ぶ場合: codex resume。この一覧の会話を開く場合はアカウントを指定してください: kae resume codex <account>",
+	"Codex has not made its list of conversations yet. Start codex resume once, then retry":                                                                                                                     "Codex がまだ会話の一覧を作っていません。codex resume を一度起動してから、やり直してください",
+	"kae could not get the list of conversations from Codex. To choose one in Codex, run: codex resume":                                                                                                         "Codex から会話の一覧を取得できませんでした。Codex の画面で選ぶ場合: codex resume",
+
 	// The next step every Codex turn refusal ends with (resident_codex_turns.go).
 	"To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart": "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンと ChatGPT アプリはそのまま動き、そのセッションは再起動するまで元のアカウントのままです",
 }

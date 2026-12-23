@@ -941,30 +941,39 @@ func (app *App) indexCodexConversations(ctx context.Context, sqliteHome string, 
 	return notes
 }
 
+// prepareCodexIndexer makes the index home ready for the first of binaries that is there.
+// The caller closes sharedRoot, the shared home.
+func (app *App) prepareCodexIndexer(ctx context.Context, index codexIndex, binaries []string) (indexer codex.ConversationIndexer, sharedRoot *os.Root, err error) {
+	binary, err := app.resolveCodexIndexer(ctx, binaries)
+	if err != nil {
+		return indexer, nil, err
+	}
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		return indexer, nil, err
+	}
+	if sharedRoot, err = openCodexRoot(shared); err != nil {
+		return indexer, nil, err
+	}
+	if _, err := app.linkCodexItems(ctx, index.root, index.home, sharedRoot, shared, codexConversationItems); err != nil {
+		_ = sharedRoot.Close()
+		return indexer, nil, err
+	}
+	return codex.ConversationIndexer{Binary: binary, Dir: index.home, Env: []string{
+		"HOME=" + index.home, isolationEnvVar(constants.ToolCodex) + "=" + index.home, "PATH=" + app.Env.Getenv("PATH"), "TMPDIR=" + os.TempDir(),
+	}}, sharedRoot, nil
+}
+
 // runCodexIndexer takes out of noted what Codex entered. What it failed on stays.
 func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHome string, binaries []string, noted *codexUnindexed) (codex.IndexedConversations, error) {
 	var done codex.IndexedConversations
 	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
 	defer cancel()
-	binary, err := app.resolveCodexIndexer(ctx, binaries)
-	if err != nil {
-		return done, err
-	}
-	shared, err := app.codexSharedSourceHome()
-	if err != nil {
-		return done, err
-	}
-	sharedRoot, err := openCodexRoot(shared)
+	indexer, sharedRoot, err := app.prepareCodexIndexer(ctx, index, binaries)
 	if err != nil {
 		return done, err
 	}
 	defer sharedRoot.Close()
-	if _, err := app.linkCodexItems(ctx, index.root, index.home, sharedRoot, shared, codexConversationItems); err != nil {
-		return done, err
-	}
-	indexer := codex.ConversationIndexer{Binary: binary, Dir: index.home, Env: []string{
-		"HOME=" + index.home, isolationEnvVar(constants.ToolCodex) + "=" + index.home, "PATH=" + app.Env.Getenv("PATH"), "TMPDIR=" + os.TempDir(),
-	}}
 	entered := false
 	defer func() { noted.attempted(entered || len(done.Done) > 0, app.Now()) }()
 	var failed error

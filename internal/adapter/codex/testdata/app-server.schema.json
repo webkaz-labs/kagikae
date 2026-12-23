@@ -54,6 +54,25 @@
                     "type": "null"
                   }
                 ]
+              },
+              "preview": {
+                "type": "string"
+              },
+              "cwd": {
+                "type": "string"
+              },
+              "path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "updatedAt": {
+                "type": "integer"
               }
             }
           }

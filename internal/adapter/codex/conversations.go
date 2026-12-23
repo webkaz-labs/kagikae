@@ -290,25 +290,32 @@ func (wire *conversationWire) index(ids []string, names map[string]string, resul
 // conversationPage is the most conversations Codex lists at once (0.179.0).
 const conversationPage = 100
 
+// listPage asks for one page, for fewer conversations where the answer is too long.
+func (wire *conversationWire) listPage(params map[string]any) (conversationReply, error) {
+	for limit := conversationPage; ; limit /= 10 {
+		params["limit"] = limit
+		reply, err := wire.ask("thread/list", params)
+		if err != nil || !reply.tooLong || limit == 1 {
+			return reply, err
+		}
+	}
+}
+
 func (wire *conversationWire) list(at *ListPosition, threads map[string]string) error {
-	limit, restarted := conversationPage, false
+	restarted := false
 	for {
 		params := map[string]any{
-			"archived": at.Archived, "limit": limit, "modelProviders": []string{}, "sourceKinds": conversationSources, "useStateDbOnly": true,
+			"archived": at.Archived, "modelProviders": []string{}, "sourceKinds": conversationSources, "useStateDbOnly": true,
 		}
 		if at.Cursor != "" {
 			params["cursor"] = at.Cursor
 		}
-		reply, err := wire.ask("thread/list", params)
+		reply, err := wire.listPage(params)
 		if err != nil {
 			return err
 		}
 		if reply.code == invalidRequest && at.Cursor != "" && !restarted {
 			*at, restarted = ListPosition{}, true // a cursor Codex does not know
-			continue
-		}
-		if reply.tooLong && limit > 1 {
-			limit /= 10
 			continue
 		}
 		var page threadListResult
@@ -318,7 +325,6 @@ func (wire *conversationWire) list(at *ListPosition, threads map[string]string) 
 		for _, thread := range page.Data {
 			threads[thread.ID] = thread.Name
 		}
-		limit = conversationPage
 		switch {
 		case page.NextCursor != "" && page.NextCursor != at.Cursor:
 			at.Cursor = page.NextCursor

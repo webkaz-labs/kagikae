@@ -9,6 +9,8 @@
 // claude project (root and `.claude/`) and the repository root, so the filter
 // "repository" narrows the set to the repository root row alone.
 
+import fs from "node:fs";
+import path from "node:path";
 import { runScenarios, withShell } from "./harness.mjs";
 
 const FILTER_HINT = "type to filter";
@@ -40,7 +42,110 @@ async function chooseRepositoryRoot(s, marker) {
   await s.expectPwd(s.fx.repo, `${marker}-pwd`);
 }
 
+// fakeCodex puts a codex into the fixture that lists three conversations, says that
+// Codex checks the account of a resume, and writes down how it was started. Two saved
+// logins, main (live) and side, go with it.
+async function fakeCodex(s) {
+  const home = s.fx.home;
+  const put = (file, text, mode = 0o600) => {
+    fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true });
+    fs.writeFileSync(path.join(home, file), text, { mode });
+  };
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const login = (user) => {
+    const auth = { chatgpt_account_id: "workspace", chatgpt_user_id: user };
+    const token = `${part({ alg: "none" })}.${part({ exp: 4102444800, "https://api.openai.com/auth": auth })}.x`;
+    const tokens = { id_token: token, access_token: token, refresh_token: `refresh-${user}`, account_id: "workspace" };
+    return JSON.stringify({ auth_mode: "chatgpt", tokens, last_refresh: "2026-12-23T00:00:00Z" });
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const threads = [
+    { name: "Fix the login screen", user: "user-main", cwd: s.fx.sub, age: 720 },
+    { name: "Why the tests are slow", user: "user-side", cwd: s.fx.sub, age: 7200 },
+    { name: "Update dependencies", cwd: s.fx.repo, age: 10800 },
+  ].map(({ name, user, cwd, age }, i) => {
+    const id = `${i + 1}2345678-1234-7234-8234-123456789abc`;
+    const file = `.codex/sessions/2026/12/23/rollout-2026-12-23T01-02-03-${id}.jsonl`;
+    const creator = user && { creator_user_id: user, creator_account_id: "workspace" };
+    put(file, `${JSON.stringify({ type: "session_meta", payload: { id, ...creator } })}\n`);
+    return { id, name, preview: name, cwd, path: path.join(home, file), updatedAt: now - age };
+  });
+  put(".codex/config.toml", 'cli_auth_credentials_store = "file"\n');
+  put(".codex/state_5.sqlite", "");
+  put(".xdg/config/kagikae/config.toml", '[security]\nsecret_backend = "file"\n');
+  put("bin/security", "#!/bin/sh\nexit 44\n", 0o755);
+  put("threads.json", `${JSON.stringify({ id: 2, result: { data: threads, nextCursor: null } })}\n`);
+  put(
+    "bin/codex",
+    `#!/bin/sh
+case "$*" in
+  *app-server*)
+    read -r request; echo '{"id":1,"result":{}}'
+    while read -r request; do case "$request" in *thread/list*) cat "${home}/threads.json" ;; esac; done ;;
+  "features list") echo "cli_resume_account_check  under development  true" ;;
+  *) echo "started: $*"; test -t 0; echo "terminal:$?" ;;
+esac
+`,
+    0o755,
+  );
+  await s.run('PATH="$HOME/bin:$PATH"');
+  for (const name of ["side", "main"]) {
+    put(".codex/auth.json", login(`user-${name}`));
+    await s.run(`kae add --no-login codex ${name} >/dev/null; echo "added-${name}:$?"`);
+    await s.expectText(`added-${name}:0`);
+  }
+  await s.clear();
+  s.forgetTyped();
+  return threads;
+}
+
 const scenarios = [
+  {
+    name: "kae resume codex resumes, copies, filters and cancels (100x24)",
+    tags: ["fast"],
+    run: () =>
+      withShell({ name: "resume", cols: 100, rows: 24 }, async (s) => {
+        const [own, other, elsewhere] = await fakeCodex(s);
+        const open = async (marker) => {
+          await s.clear();
+          await s.run(`kae resume codex; echo "${marker}:$?"`);
+          await s.expectText("Tab all folders");
+        };
+        await s.run('kae resume codex </dev/null; echo "no-terminal:$?"');
+        await s.expectText("no-terminal:64");
+        await open("own");
+        await s.expectText("Codex conversations · ~/work/repo/sub · current account: main");
+        await s.expectText("> 12m ago  main         Fix the login screen");
+        await s.expectText("  2h ago   side         Why the tests are slow");
+        await s.expectNoText(elsewhere.name);
+        await s.key("Enter");
+        await s.expectText(`started: resume ${own.id}`);
+        await s.expectText("terminal:0");
+        await s.expectText("own:0");
+        await open("other");
+        await s.type("slow");
+        await s.expectText("Search: slow");
+        await s.key("Enter");
+        await s.expectText("continues it in a copy");
+        await s.expectText(`started: fork ${other.id}`);
+        await s.expectText("other:0");
+        await open("copy");
+        await s.key("Tab");
+        await s.expectText("Tab this folder");
+        await s.type("dependencies");
+        await s.expectMatch(/>\s+3h ago\s+unknown\s+~\/work\/repo\s+Update/);
+        await s.key("Ctrl+F");
+        await s.expectText(`started: fork ${elsewhere.id}`);
+        await s.expectText("copy:0");
+        await open("cancel");
+        await s.type("slow");
+        await s.expectText("Search: slow");
+        await s.key("Escape");
+        await s.expectText(own.name);
+        await s.key("Escape");
+        await s.expectText("cancel:130");
+      }),
+  },
   {
     name: "kae relogin lists the bound accounts and cancels before login (80x24)",
     tags: ["fast"],

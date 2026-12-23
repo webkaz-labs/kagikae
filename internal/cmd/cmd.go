@@ -186,6 +186,8 @@ func root(args []string, newApp func(string) *App) int {
 		return cmdPreservation(ctx, args[1:], newApp)
 	case "backup":
 		return cmdBackup(ctx, args[1:], newApp)
+	case "resume":
+		return cmdResume(ctx, args[1:], newApp)
 	case "sessions":
 		return cmdSessions(ctx, args[1:], newApp)
 	case "app":
@@ -461,6 +463,10 @@ const helpUsage = `Usage:
   kae preservation restore <id>        restore to the original credential store
   kae preservation rm <id>             delete a preserved record with confirmation
   kae backup list [--json]             list switch backups
+  kae resume codex [<account>] [--json]
+                                       choose one of the codex conversations of all
+                                       accounts and go on with it under the current
+                                       account or the one you name; --json lists them
   kae sessions codex [--source managed_server|herdr] [--json]  observe existing sessions from an explicit source
   kae sessions claude [--json]         list running and recorded real-home Claude sessions, offline
   kae quota watch [--include-local-usage] [--codex-live-file|--codex-shared-file ACCOUNT] [--json]

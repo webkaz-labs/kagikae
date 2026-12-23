@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -203,5 +204,62 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	expected, _ := json.Marshal(want)
 	if string(selected) != string(expected) {
 		t.Fatalf("reopened terminal selected %s, want %s", selected, expected)
+	}
+}
+
+// A terminal that goes on in a copy reads the original once more and opens the copy alone.
+func TestCodexTerminalPolicyForksTheSelectedThreadOnce(t *testing.T) {
+	const (
+		original = "12345678-1234-1234-1234-123456789abc"
+		copied   = "22345678-1234-1234-1234-123456789abc"
+		fork     = `{"id":4,"method":"thread/fork","params":{"threadId":"` + original + `","excludeTurns":true,"path":"/unexpected","environments":[],"sandbox":"danger-full-access"}}`
+	)
+	config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: original, Fork: true, Directory: "/work", AutoReview: true}
+	p := newCodexTerminalPolicy(config, "terminal-main", func(string) bool { return true })
+	t.Cleanup(p.release)
+	denied := func(wire string) {
+		t.Helper()
+		if forward, reply, err := p.request([]byte(wire)); err != nil || forward != nil || reply == nil {
+			t.Errorf("allowed %s: %s %v", wire, forward, err)
+		}
+	}
+	allowed := func(wire string) codexTerminalMessage {
+		t.Helper()
+		forward, reply, err := p.request([]byte(wire))
+		var message codexTerminalMessage
+		if err != nil || reply != nil || json.Unmarshal(forward, &message) != nil {
+			t.Fatalf("refused %s: %s %v", wire, reply, err)
+		}
+		return message
+	}
+	answer := func(wire string) {
+		t.Helper()
+		if forwarded, err := p.observe([]byte(wire)); err != nil || !forwarded {
+			t.Fatalf("lost %s: %t %v", wire, forwarded, err)
+		}
+	}
+	allowed(`{"id":1,"method":"thread/read","params":{"threadId":"` + original + `","includeTurns":false}}`)
+	denied(`{"id":2,"method":"thread/resume","params":{"threadId":"` + original + `"}}`)
+	denied(`{"id":3,"method":"thread/start","params":{}}`)
+	denied(`{"id":3,"method":"thread/fork","params":{"threadId":"` + copied + `"}}`)
+	allowed(fork)
+	denied(strings.Replace(fork, `"id":4`, `"id":5`, 1))
+	answer(`{"id":4,"error":{"code":-32603,"message":"no"}}`)
+	params := allowed(fork).Params
+	if params["threadId"] != original || params["excludeTurns"] != true || params["cwd"] != config.Directory || params["sandbox"] != "workspace-write" ||
+		params["path"] != nil || params["environments"] != nil {
+		t.Errorf("fork parameters = %v", params)
+	}
+	answer(`{"id":4,"result":{"thread":{"id":"` + copied + `","status":{"type":"idle"}}}}`)
+	denied(strings.Replace(fork, `"id":4`, `"id":6`, 1))
+	denied(`{"id":7,"method":"turn/start","params":{"threadId":"` + original + `"}}`)
+	turn := allowed(`{"id":8,"method":"turn/start","params":{"threadId":"` + copied + `"}}`)
+	if turn.Params["environments"] == nil {
+		t.Errorf("turn parameters = %v", turn.Params)
+	}
+	ordinary := newCodexTerminalPolicy(CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: original, Directory: "/work"}, "terminal-side", func(string) bool { return true })
+	t.Cleanup(ordinary.release)
+	if forward, reply, err := ordinary.request([]byte(fork)); err != nil || forward != nil || reply == nil {
+		t.Errorf("a terminal that resumes could fork: %s %v", forward, err)
 	}
 }

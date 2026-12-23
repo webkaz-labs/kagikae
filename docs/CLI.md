@@ -62,6 +62,7 @@ kae run [-s|-i|--env] <profile> -- <cmd...>
                                      # a lone <profile>, as in kae use <profile>
 kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
 kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+kae resume codex [<account>] [--json] # choose a saved Codex conversation and continue it
 kae run --connection-status [--pid <pid>] [--thread <uuid>] [--json] codex <account>
 kae env set <tool> <account> KEY=VALUE...          # store env-mode variables
 kae env set <tool> <account> KEY                   # value read from stdin
@@ -1680,7 +1681,9 @@ The shortcut uses shared-config. Claude receives its native `--resume` option.
 Kae's `--no-prompt` checks the destination login, onboarding and workspace trust
 before launching. Codex uses the file-backed account's exclusive lease, or a
 [login copy](#a-second-codex-on-one-account) while the account is in use, and runs `codex --no-daemon resume <thread-uuid>` with its configured approval and
-sandbox defaults. Add `--terminal-local` to require the terminal-local route.
+sandbox defaults. Where Codex would refuse to resume the conversation because another
+account started it, kae continues it in a copy instead (§ kae resume Semantics). [`kae resume codex side`](#kae-resume-semantics)
+shows the conversations to choose from and then does the same. Add `--terminal-local` to require the terminal-local route.
 That route verifies Codex support and can join a compatible server for the
 destination account. Query [connection status](#codex-connection-status) if
 the previous controller may still be attached.
@@ -1762,10 +1765,15 @@ launch it lets through, and an approval written at its question, can still end
 in that verification's refusal.
 
 Add `--dry-run --json` to inspect the resume target and route from a registered
-account's snapshot metadata and saved identity without opening the provider, reading
-credential contents, or preparing the target store. The schema-version-1 object contains
+account's snapshot metadata and saved identity without opening the provider or preparing
+the target store. For Claude it reads no credential contents. The schema-version-1 object contains
 `ok`, `dry_run`, `tool`, `account`, `route`, `conversation_id`, `no_prompt`,
-`conversation_store` and `conversation_record`, and for Claude `account_choice`.
+`conversation_store` and `conversation_record`, for Claude `account_choice` and for Codex
+`action`: `resume`, or `copy` when the launch would continue the conversation in a copy
+(§ kae resume Semantics). For `action` kae reads the start of the conversation's file and the
+account's saved login, and only when the two differ it runs `codex features list` on an
+empty temporary home with a link to the settings. That home has no login, so the settings of
+a managed workspace are not in the answer; the launch asks again with the login.
 The route is `shared-config` for Claude and `direct` or `terminal-local` for
 Codex. The preview shows the requested route.
 
@@ -1776,7 +1784,7 @@ shared-config home, which keeps its own history. `conversation_record` is
 `present` when that history holds a regular-file record for the conversation
 ID, `absent` when it does not, and `unknown` when the check could not tell.
 When the record is `unknown`, the store is the best available estimate. The
-record check tests path existence only and opens no record; which paths it reads and
+record check itself tests path existence only and opens no record; which paths it reads and
 when each answer applies are in [SECURITY.md](SECURITY.md) § Resume record
 lookup. `present` does not prove that the client can open the record.
 
@@ -2923,7 +2931,8 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   app's account. Codex keeps its memories and goals with them, so those are shared too. A
   conversation that is open in one app or terminal is refused in another until the first lets
   it go. In a terminal, the list of `codex resume` shows only the conversations of the
-  signed-in account (codex 0.179.0); `codex resume <session-id>` opens any.
+  signed-in account (codex 0.179.0). [`kae resume codex`](#kae-resume-semantics) lists those of
+  all accounts, and `codex resume <session-id>` opens one by its ID.
 - **Conversations an app kept for itself** under an earlier kae move there when the app is
   opened while closed. kae replaces no file. One whose ID is there already, and a file kae
   does not know, stay in `kept-conversations` of the app home, with a warning. Codex then
@@ -6395,6 +6404,95 @@ acquire the lock. Human output is `Would clear quota history`; JSON is
 `{"schema_version":1,"ok":true,"dry_run":true}`. `watch` and `history` reject
 `--dry-run` as usage error `64`.
 
+## kae resume Semantics
+
+`kae resume codex` shows the saved Codex conversations of every account and continues the one
+that you choose, with the account that Codex in this shell uses. `kae resume codex <account>`
+continues it with that account, as `kae run --resume` does, and leaves the global selection
+alone.
+
+```text
+Codex conversations · ~/code/side-project · current account: main
+Search:
+
+  Updated          Started by   Conversation
+> 12m ago          main         Fix the login screen
+  yesterday 21:40  side         Find out why the tests are slow
+  12/20            side         Tidy the README
+  10/03            unknown      Update dependencies
+
+↑↓ select · Enter resume with the current account · Ctrl-F continue in a copy · Tab all folders · Esc close
+```
+
+- **What it lists.** The conversations of this folder, newest first. Tab switches to those of all
+  folders, with a folder column, and back. They are those of the shared history
+  ([ADAPTERS.md](ADAPTERS.md) § Codex conversations) that began in a terminal or an editor or app
+  and are not archived, for every model provider. `codex resume` leaves out those of other accounts and
+  providers. Codex itself supplies the list. With `sessions` in `shared_denylist_extra` of codex,
+  conversations that are only in an account's own home are not in it. Those that kae could not
+  enter into Codex's list yet are missing until a later run enters them; this command also goes on
+  with that.
+- **Started by** names a registered account when both the user and the workspace that the
+  conversation records are those of its saved login. When the conversation records neither, only one
+  of them matches, or no registered account does, it says `unknown`. Two names with one login show as
+  the active one.
+- **Typing** narrows the list by name and folder. Esc clears what was typed, and with nothing
+  typed cancels with exit `130`, as Ctrl-C always does. In a narrow terminal the folder, the
+  account and the time give way to the name, in that order.
+- **Enter** starts `codex resume <id>` in this terminal, with the home and connection of a
+  `codex resume` that you type yourself. With `<account>` it is the launch of
+  [`kae run --resume`](#resume-a-conversation-under-another-account). What Codex says, a refusal
+  included, stays on the screen, and its exit code is that of kae.
+- **Ctrl-F** starts `codex fork <id>` instead: Codex continues in a copy with all turns so far.
+  The original stays. Both are in the list then, and what follows is only in the copy, which belongs to
+  the account that made it. The copy needs the file of the original, so do not delete that.
+- **Another account's conversation.** Codex has a check, off by default in 0.179.0, that refuses to
+  resume one. When the conversation's recorded user or workspace differs from the login that would resume
+  it, kae asks `codex features list`, with the same home and settings, whether the check is on. If so,
+  kae continues in a copy, as Ctrl-F does, and says so first. When kae cannot read the login or
+  the answer, it resumes, and a refusal of Codex is shown as it is.
+- **Nothing to choose.** When this folder has no conversation but others do, the list says to press
+  Tab. Without any, kae says so and exits `0`. When Codex does not give the list, kae says that and
+  exits `1`. Without `codex` it exits `5`. A conversation that is gone after you choose it gives `7`. When
+  another Codex has it open, Codex says so.
+- **Where it cannot continue.** Where Codex in this shell, or the codex accounts by
+  `shared_denylist_extra`, keep their conversations apart, the listed ones do not open there. kae
+  then exits `5` before the list, with the command that works.
+- **Without a terminal** kae waits for nothing: it exits `64` and names `--json`.
+
+`kae resume claude` does not exist yet and is a usage error; Claude has its own list,
+`claude --resume`.
+
+`--json` prints the list of all folders, newest first, and starts nothing. It also works where
+kae could not continue a conversation. `account` is the one that a choice would continue with, or
+`null` for a login that is none of the registered accounts. `folder` is the current folder.
+`started_account` is `null` where the screen says `unknown`. `name` is the name of the
+conversation, or without one its first message. In it and in the folders, control characters and
+line breaks are spaces, and each has at most 300 characters. No email address and no account ID of
+the provider is in the output, and kae keeps none of it: the names and folders go to the
+terminal alone.
+
+<!-- schema: #/$defs/resume_report -->
+```json
+{
+  "schema_version": 1,
+  "ok": true,
+  "tool": "codex",
+  "account": "main",
+  "folder": "<home>/code/side-project",
+  "conversations": [
+    {
+      "id": "12345678-1234-7234-8234-123456789abc",
+      "name": "Fix the login screen",
+      "folder": "<home>/code/side-project",
+      "in_current_folder": true,
+      "updated_at": "2026-12-23T02:48:00Z",
+      "started_account": "main"
+    }
+  ]
+}
+```
+
 ## kae sessions Semantics
 
 `kae sessions codex [--source managed_server|herdr] [--json]` selects an
@@ -6688,6 +6786,7 @@ and that companion's knob names (`kae companion add main git <TAB>` →
 `-i` only tools, and a tool's accounts only after `-i` (`kae ls -i claude <TAB>`).
 `kae open <TAB>` and `kae cd <TAB>` complete the same positions, with the target
 words that name places (`kae __complete place-targets`: no `account`).
+`kae resume <TAB>` → `codex`, then its accounts.
 `kae app <TAB>` → `open`/`list`/`rm`, then for `open` and `rm` a tool and that tool's
 accounts.
 `kae env <TAB>` → `set`/`unset`/`list`, then — after `set` or `unset` only — a

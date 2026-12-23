@@ -2118,7 +2118,8 @@ credential it holds, and a mislabelled token is undetectable afterwards
 history holds a record of the requested conversation ([CLI.md](CLI.md)
 § Resume a conversation under another account). This read surface was
 [approved](ROADMAP.md#approval--external-conversation-resume-2026-12-10)
-on 2026-12-10 and is limited to path existence, except for Claude's `account_choice` below:
+on 2026-12-10 and is limited to path existence, except for Claude's `account_choice` and
+Codex's `action` below:
 
 - The conversation ID must be a UUID before it forms a path. Codex IDs are
   lowercased.
@@ -2146,7 +2147,7 @@ on 2026-12-10 and is limited to path existence, except for Claude's `account_cho
   can still open a unique match in another project directory.
 - Codex: one `Stat` of `sessions`, then directory entries below it down to
   the `<year>/<month>/<day>` directories, whose names must be digits, newest
-  first. It matches the file name `rollout-*-<thread-uuid>.jsonl`, follows no
+  first. It matches the file name `rollout-<time>-<thread-uuid>.jsonl`, also with `.zst`, follows no
   symlink below `sessions`, stops after 100,000 entries and opens no file.
   Archived threads are not looked for.
 - A record that is not a regular file gives `unknown` for both tools.
@@ -2168,8 +2169,29 @@ on 2026-12-10 and is limited to path existence, except for Claude's `account_cho
   starts, to decide whether to stop ([CLI.md](CLI.md) § Resume a conversation
   under another account); an approval it writes after the question is the write
   of `kae approve claude` for that one pair.
+- Codex's `action` reads more too, and only when a record is found: the creator in the first
+  line of that file (§ Codex conversation list) and the account's saved login, for the comparison of
+  § Codex conversation list. The preview prints `resume` or `copy`.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
+
+### Codex conversation list
+
+`kae resume codex` ([CLI.md](CLI.md) § kae resume Semantics) reads the following:
+
+- Codex gives the list: `codex app-server` on the index home, which has no login, answers
+  `thread/list` from its database alone. kae opens no database.
+- From each listed file, kae reads the start: the first line, at most 1 MiB, of a regular file whose
+  name has the ID of that conversation. It takes `creator_user_id` and `creator_account_id` from it
+  and drops the rest. A compressed file is unpacked in memory, up to the same limit.
+- It compares them with the user and workspace of each saved codex login, and of the login that
+  Codex in this shell has. Only the registered names leave that comparison.
+- The names and folders of conversations go to the terminal or to stdout alone, never to a log,
+  a cache or kae's state. Control characters, line breaks and characters that change the direction
+  of text are taken out before.
+- `codex features list` runs with the environment of the `codex` to be started, and kae reads one
+  line of its output. In a preview it runs on an empty temporary home without a login, which kae
+  removes.
 
 ## External Tools
 

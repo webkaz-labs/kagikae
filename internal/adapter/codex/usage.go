@@ -62,24 +62,7 @@ func readUsageCreator(f *os.File, size int64) (*adapter.ResidentAccount, error) 
 	if err != nil && err != io.EOF {
 		return nil, err
 	}
-	line = bytes.TrimRight(line, "\r\n")
-	if len(line) > sessionHead {
-		return nil, nil
-	}
-	var doc struct {
-		Type    string `json:"type"`
-		Payload struct {
-			CreatorAccountID string `json:"creator_account_id"`
-		} `json:"payload"`
-	}
-	if json.Unmarshal(line, &doc) != nil || doc.Type != "session_meta" {
-		return nil, nil
-	}
-	creator, ok := adapter.NewResidentAccount(doc.Payload.CreatorAccountID)
-	if !ok {
-		return nil, nil
-	}
-	return &creator, nil
+	return sessionCreator(line).residentAccount(), nil
 }
 
 func (Codex) ProbeUsage(payload []byte, now time.Time) (*http.Request, bool) {

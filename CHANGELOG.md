@@ -8,6 +8,12 @@
   the shared list. `kae app rm` no longer deletes conversations. `sessions` in
   `shared_denylist_extra` of codex keeps them apart ([CLI.md](docs/CLI.md) § Open an account's
   app).
+- `kae resume codex [<account>]` lists the Codex conversations of every account, with the account
+  that started each, and continues the chosen one; Ctrl-F continues it in a copy. `--json` prints
+  the list ([CLI.md](docs/CLI.md) § kae resume Semantics).
+- When Codex refuses to resume a conversation of another account (a check that is off by default
+  in codex 0.179.0), `kae run --resume <id> codex <account>` and `kae resume codex` continue it in a
+  copy. The JSON of `kae run --resume --dry-run` says so for codex in the new field `action`.
 
 ## v0.28.0
 

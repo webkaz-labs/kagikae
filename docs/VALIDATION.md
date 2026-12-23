@@ -507,8 +507,9 @@ inside `node_modules` records which).
   overrides, `1` runs them one by one); each has its own shell, HOME and temp
   directory, so they share only the built binary, and the report keeps declaration
   order; the run ends with one line per scenario and exits non-zero when any failed.
-  `mise run tui-e2e-fast` runs the 80x24 scenarios tagged `fast` and is a
-  dependency of `mise run check`. The `relogin` fixture uses synthetic
+  `mise run tui-e2e-fast` runs the scenarios tagged `fast` and is a
+  dependency of `mise run check`. The `kae resume codex` scenario, also `fast`, runs a fake
+  `codex` with two fictional logins and checks how it was started. The `relogin` fixture uses synthetic
   bindings and cancels before starting a login. CI runs the full suite.
   Rerun the full suite locally after a picker change and before a release.
 - **Limits.** Only text is asserted, so color and `NO_COLOR` are covered by Go tests

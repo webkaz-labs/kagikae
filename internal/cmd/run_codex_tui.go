@@ -73,6 +73,9 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
+		if home, found := codexHomeOf(env); found {
+			launch.fork = slices.Contains(resumeInCopy(startup, opts, []string{launch.binary, codexResumeCommand, launch.resumeID}, home, env), codexForkCommand)
+		}
 		clientEnv, executorEnv := codexTUITerminalEnvs(ctx, env, launch.passEnv)
 		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv)
 		if err != nil {
@@ -169,7 +172,7 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 	config := runner.CodexTerminalConfig{
 		Socket: socket, Directory: cwd, Model: launch.model, Effort: launch.effort,
 		AutoReview: launch.autoReview, WritableRoots: roots,
-		ResumeID: launch.resumeID, LockDir: scope.LockDir, ConnectionScope: scope,
+		ResumeID: launch.resumeID, Fork: launch.fork, LockDir: scope.LockDir, ConnectionScope: scope,
 	}
 	local, stop, err := runner.StartCodexTerminal(ctx, launch.binary, env, config)
 	if err != nil {
@@ -179,10 +182,18 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 		return nil, nil, errf(constants.ExitUnsupported, "could not start the terminal-local Codex connection")
 	}
 	argv := append([]string{launch.binary, "--remote", "unix://" + local}, launch.clientOpts...)
-	if launch.resumeID != "" {
-		argv = append(argv, "resume", launch.resumeID)
+	return slices.Concat(argv, launch.threadCommand(), launch.prompt), stop, nil
+}
+
+// threadCommand is the subcommand of the client for the thread it opens, if any.
+func (launch codexTUILaunch) threadCommand() []string {
+	switch {
+	case launch.resumeID == "":
+		return nil
+	case launch.fork:
+		return []string{codexForkCommand, launch.resumeID}
 	}
-	return append(argv, launch.prompt...), stop, nil
+	return []string{codexResumeCommand, launch.resumeID}
 }
 
 func (app *App) connectCodexTUI(ctx context.Context, target runTarget, launch codexTUILaunch) (string, []string, *lock.Lock, error) {
@@ -461,6 +472,16 @@ func codexOwnLoginEnv(home string) []string {
 		env = append(env, codexRevokeURLEnv)
 	}
 	return env
+}
+
+// codexHomeOf is the home that env, one of codexOwnLoginEnv, points to.
+func codexHomeOf(env []string) (string, bool) {
+	for _, entry := range env {
+		if home, ok := strings.CutPrefix(entry, isolationEnvVar(constants.ToolCodex)+"="); ok {
+			return home, true
+		}
+	}
+	return "", false
 }
 
 func inheritsNoRevokeURL() bool { return os.Getenv(codexRevokeURLEnv) == codexAppNoRevokeURL }

@@ -93,6 +93,8 @@ type App struct {
 	// pick replaces the interactive picker in tests, which have no terminal to
 	// drive; it is handed exactly what the picker would show. Nil in production.
 	pick func(ctx context.Context, items []picker.Item, opts picker.Options) (string, bool, error)
+	// pickTable is pick for a picker.Table.
+	pickTable func(ctx context.Context, table picker.Table, opts picker.Options) (picker.Choice, bool, error)
 	// dialUnix connects the resident-daemon probe to its Unix socket; nil means
 	// net.Dialer.DialContext (unixDialer). Tests leave it nil and serve a fake
 	// daemon on a real socket, so the WebSocket framing is exercised.
@@ -887,7 +889,8 @@ type commonOpts struct {
 	RunNoPrompt        bool
 	RunExec            bool
 	// RunResume is the conversation ID of the short form kae run --resume
-	// <uuid> claude <account>, the only launch checkResumeAccountChoice checks.
+	// <uuid> <tool> <account>, the only launch that checkResumeAccountChoice checks
+	// for Claude and resumeInCopy for Codex.
 	RunResume string
 	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
 	// the account's selected managed login instead of the account store.

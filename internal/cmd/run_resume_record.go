@@ -22,7 +22,7 @@ import (
 // lowercased for Codex. Only path existence is tested (docs/SECURITY.md
 // § Resume record lookup); a failure is reported as unknown.
 //
-// transcript is the Claude record's path when it is present.
+// transcript is the record's path when it is present.
 func (app *App) resumeRecord(tool, account, id string) (store, record, transcript string) {
 	store, history, err := app.resumeHistory(tool, account)
 	if err != nil {
@@ -33,7 +33,7 @@ func (app *App) resumeRecord(tool, account, id string) (store, record, transcrip
 	case history == "":
 		// The history the launch reads does not exist yet.
 	case tool == constants.ToolCodex:
-		state = codex.ThreadRecord(history, id)
+		state, transcript = codex.ThreadRecord(history, id)
 	default:
 		// The shared-config launch exports CLAUDE_CONFIG_DIR, so claude
 		// honours a valid project directory override.
@@ -49,7 +49,7 @@ func (app *App) resumeRecord(tool, account, id string) (store, record, transcrip
 	if tool == constants.ToolCodex && store == constants.RunConversationStoreShared && state == adapter.SavedRecordAbsent {
 		// The launch moves what the account's own home still has.
 		if home := app.codexSharedRunHome(account); codexHasConversationDir(home) {
-			state = codex.ThreadRecord(home, id)
+			state, transcript = codex.ThreadRecord(home, id)
 		}
 	}
 	return store, string(state), transcript

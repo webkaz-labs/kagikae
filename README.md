@@ -214,7 +214,7 @@ kae run --env claude ci -- claude -p "review this"
 For concurrent sessions under different accounts, use `kae run -i`,
 `kae run claude <account>`, or bind each directory with `kae pin`.
 `kae run --resume <uuid> claude side` continues a saved conversation under another
-account. See [the run contract](docs/CLI.md#kae-run-semantics),
+account, and `kae resume codex` lists the Codex conversations of every account to choose from. See [the run contract](docs/CLI.md#kae-run-semantics),
 [a second Codex on one account](docs/CLI.md#a-second-codex-on-one-account) and
 [session handoff options](docs/CLI.md#resume-a-conversation-under-another-account).
 
@@ -246,6 +246,7 @@ prerequisites and updates.
 | `kae pin [<profile>]` (`kae p`) | Bind the current directory (`-i` isolated, `-t` tree). |
 | `kae unpin [--purge]` | Remove the directory binding; `--purge` also deletes its per-directory keychain credentials ([§ `kae unpin --json`](docs/CLI.md#kae-unpin---json)). |
 | `kae run <tool> <account> [-- <cmd>]` (`kae r`) | Run one process under an account (`-s`/`-i`/`--env`). |
+| `kae resume codex [<account>]` | Choose a saved Codex conversation, whichever account started it, and continue it ([§ kae resume Semantics](docs/CLI.md#kae-resume-semantics)). |
 | `kae add <tool> [<account>]` | Register an account (login flow, or `--no-login`). `--restore` puts the previously live login back after capturing. |
 | `kae relogin [<tool> [<account>]]` | Log in again to the current launch, binding or global account ([target selection](docs/CLI.md#kae-relogin-semantics)). |
 | `kae approve claude [<from> <to>]` | Write account-move approvals for registered Claude accounts, so an open conversation in the same organization continues after a global switch without Claude's account choice ([§ kae approve Semantics](docs/CLI.md#kae-approve-semantics)). |

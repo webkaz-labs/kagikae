@@ -30,6 +30,9 @@ func TestThreadRecordMatchesOnlyDatedRolloutNames(t *testing.T) {
 		{name: "dated rollout", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "2026", "12", "10", rollout))
 		}, want: adapter.SavedRecordPresent},
+		{name: "compressed rollout", setup: func(t *testing.T, home string) {
+			write(t, filepath.Join(home, "sessions", "2026", "12", "10", rollout+".zst"))
+		}, want: adapter.SavedRecordPresent},
 		{name: "another thread", setup: func(t *testing.T, home string) {
 			write(t, filepath.Join(home, "sessions", "2026", "12", "10", "rollout-2026-12-10T01-02-03-"+other+".jsonl"))
 		}},
@@ -85,7 +88,7 @@ func TestThreadRecordMatchesOnlyDatedRolloutNames(t *testing.T) {
 			if want == "" {
 				want = adapter.SavedRecordAbsent
 			}
-			if got := ThreadRecord(home, id); got != want {
+			if got, path := ThreadRecord(home, id); got != want || (path != "") != (want == adapter.SavedRecordPresent) {
 				t.Fatalf("ThreadRecord = %v, want %v", got, want)
 			}
 		})

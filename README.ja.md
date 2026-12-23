@@ -206,6 +206,7 @@ kae run --env claude ci -- claude -p "review this"
 別のアカウントで同時に作業するには、`kae run -i`、`kae run claude <account>`、
 またはディレクトリごとの `kae pin` を使います。
 `kae run --resume <uuid> claude side` で保存済みの会話を別のアカウントで再開できます。
+`kae resume codex` では、すべてのアカウントの Codex の会話を一覧から選んで再開できます。
 詳しくは[実行の仕様](docs/CLI.md#kae-run-semantics)、
 [1 つのアカウントで 2 つ目の Codex](docs/CLI.md#a-second-codex-on-one-account)、
 [別アカウントでの再開](docs/CLI.md#resume-a-conversation-under-another-account)を参照してください。
@@ -234,6 +235,7 @@ macOS のみで、ソースから導入します（[インストール](#イン�
 | `kae pin [<profile>]`（`kae p`） | 現在のディレクトリを固定する（`-i` 独立環境、`-t` ツリーモード）。 |
 | `kae unpin [--purge]` | 固定を解除する。`--purge` はディレクトリ別のキーチェーンの認証情報も削除（[CLI 仕様](docs/CLI.md#kae-unpin---json)）。 |
 | `kae run <tool> <account> [-- <cmd>]`（`kae r`） | 1 つのプロセスをアカウントで実行する（`-s`/`-i`/`--env`）。 |
+| `kae resume codex [<account>]` | 保存済みの Codex の会話を、始めたアカウントに関係なく一覧から選んで再開する（[CLI 仕様](docs/CLI.md#kae-resume-semantics)）。 |
 | `kae add <tool> [<account>]` | アカウントを登録する（ログイン手順、または `--no-login`）。`--restore` は保存後に元のログインへ戻す。 |
 | `kae relogin [<tool> [<account>]]` | 現在の起動、固定、グローバルのアカウントに再ログインする（[対象の選び方](docs/CLI.md#kae-relogin-semantics)）。 |
 | `kae approve claude [<from> <to>]` | 登録済みの Claude アカウント間の許可を書き込み、同じ組織の開いている会話がグローバルの切替の後もアカウント選択で止まらずに続くようにする（[CLI 仕様](docs/CLI.md#kae-approve-semantics)）。 |

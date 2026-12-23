@@ -15,7 +15,7 @@ import (
 var completionCommands = []string{
 	"init", "edit", "doctor", "add", "use", "approve", "pin", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "app", "account", "profile", "status",
-	"backup", "preservation", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
+	"backup", "preservation", "resume", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
 
 // completionCommandAliases are the one-letter command aliases root() routes
@@ -435,6 +435,13 @@ _kae() {
         COMPREPLY=( $(compgen -W "$(kae __complete preservations "${pos[0]}")" -- "$cur") )
       fi
       ;;
+    resume)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "codex" -- "$cur") )
+      elif [ "$np" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "$(kae __complete accounts codex)" -- "$cur") )
+      fi
+      ;;
     sessions)
       if [ "$np" -eq 0 ]; then
         # --source selects a Codex source; claude takes no --source.
@@ -680,6 +687,13 @@ _kae() {
         compadd -- list restore rm
       elif (( np == 1 )) && [[ "${pos[1]}" == restore || "${pos[1]}" == rm ]]; then
         compadd -- ${(f)"$(kae __complete preservations ${pos[1]})"}
+      fi
+      ;;
+    resume)
+      if (( np == 0 )); then
+        compadd -- codex
+      elif (( np == 1 )); then
+        compadd -- ${(f)"$(kae __complete accounts codex)"}
       fi
       ;;
     sessions)
@@ -949,6 +963,12 @@ function __kae_complete
                 printf '%s\n' list restore rm
             else if test $np -eq 1; and contains -- "$pos[1]" restore rm
                 kae __complete preservations $pos[1]
+            end
+        case resume
+            if test $np -eq 0
+                echo codex
+            else if test $np -eq 1
+                kae __complete accounts codex
             end
         case sessions
             if test $np -eq 0

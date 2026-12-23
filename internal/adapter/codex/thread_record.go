@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 )
@@ -26,18 +25,27 @@ const threadRecordBatch = 256
 var threadRecordDirWidths = []int{4, 2, 2}
 
 // ThreadRecord reports whether home's history holds a saved rollout for thread
-// id, a lowercase UUID: a regular file named rollout-*-<id>.jsonl under
+// id, a lowercase UUID: a regular file that RolloutThread names as one of its under
 // sessions/<year>/<month>/<day>/. A matching name that is not a regular file
 // gives unknown. It reads directory entries only and opens no
 // rollout. It follows no symlink below sessions and walks the newest dates
 // first, so a long history reaches the entry bound on its old side
 // (docs/SECURITY.md § Resume record lookup). Archived threads are not looked
 // for.
-func ThreadRecord(home, id string) adapter.SavedRecordState {
-	return threadRecord(filepath.Join(home, HistoryItem), id, threadRecordEntryLimit)
+//
+// path is that file when there is one.
+func ThreadRecord(home, id string) (state adapter.SavedRecordState, path string) {
+	lookup := threadRecordLookup{id: id, limit: threadRecordEntryLimit}
+	state = lookup.find(filepath.Join(home, HistoryItem))
+	return state, lookup.path
 }
 
 func threadRecord(root, id string, limit int) adapter.SavedRecordState {
+	lookup := threadRecordLookup{id: id, limit: limit}
+	return lookup.find(root)
+}
+
+func (l *threadRecordLookup) find(root string) adapter.SavedRecordState {
 	info, err := os.Stat(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return adapter.SavedRecordAbsent
@@ -45,14 +53,14 @@ func threadRecord(root, id string, limit int) adapter.SavedRecordState {
 	if err != nil || !info.IsDir() {
 		return adapter.SavedRecordUnknown
 	}
-	lookup := threadRecordLookup{suffix: "-" + id + ".jsonl", limit: limit}
-	return lookup.walk(root, 0)
+	return l.walk(root, 0)
 }
 
 type threadRecordLookup struct {
-	suffix string
-	limit  int
-	seen   int
+	id    string
+	limit int
+	seen  int
+	path  string // of the regular file it found
 }
 
 func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordState {
@@ -67,13 +75,13 @@ func (l *threadRecordLookup) walk(dir string, depth int) adapter.SavedRecordStat
 			}
 			return true
 		}
-		if !strings.HasPrefix(name, "rollout-") || !strings.HasSuffix(name, l.suffix) {
+		if thread, ok := RolloutThread(name); !ok || thread != l.id {
 			return true
 		}
 		// The first matching name ends the listing.
 		state = adapter.SavedRecordUnknown
 		if entry.Type().IsRegular() {
-			state = adapter.SavedRecordPresent
+			state, l.path = adapter.SavedRecordPresent, filepath.Join(dir, name)
 		}
 		return false
 	})

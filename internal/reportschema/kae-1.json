@@ -4717,6 +4717,92 @@
         }
       }
     },
+    "resume_conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "folder",
+        "in_current_folder",
+        "updated_at",
+        "started_account"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "description": "The name, or the start of the first message; empty when there is neither.",
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "in_current_folder": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "started_account": {
+          "description": "null when Codex recorded no creator or it is none of the registered accounts.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "resume_report": {
+      "description": "kae resume codex [<account>] --json",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "ok",
+        "tool",
+        "account",
+        "folder",
+        "conversations"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "ok": {
+          "const": true
+        },
+        "tool": {
+          "type": "string"
+        },
+        "account": {
+          "description": "The account that would go on with a conversation, null when it is none of the registered ones.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "folder": {
+          "type": "string"
+        },
+        "conversations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resume_conversation"
+          }
+        }
+      }
+    },
     "run_resume_preview_report": {
       "description": "kae run --dry-run --resume <id> <tool> <account> --json",
       "type": "object",
@@ -4731,7 +4817,8 @@
         "conversation_id",
         "no_prompt",
         "conversation_store",
-        "conversation_record"
+        "conversation_record",
+        "action"
       ],
       "properties": {
         "schema_version": {
@@ -4763,6 +4850,14 @@
         },
         "conversation_record": {
           "type": "string"
+        },
+        "action": {
+          "description": "resume, or copy where Codex would refuse this account the conversation itself.",
+          "type": "string",
+          "enum": [
+            "resume",
+            "copy"
+          ]
         },
         "account_choice": {
           "$ref": "#/$defs/claude_resume_choice"

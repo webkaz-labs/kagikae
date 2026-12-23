@@ -23,6 +23,18 @@ const (
 	RunConversationRecordUnknown = "unknown"
 )
 
+// ResumeAction is what a launch does with the conversation it goes on with.
+type ResumeAction string
+
+func (ResumeAction) Tokens() []string { return Strings(ResumeActionResume, ResumeActionCopy) }
+
+const (
+	ResumeActionResume ResumeAction = "resume"
+	// ResumeActionCopy goes on in a copy, because the tool would refuse this account
+	// the conversation itself.
+	ResumeActionCopy ResumeAction = "copy"
+)
+
 // RunAccountChoiceStop is whether a resume may stop at Claude's account choice.
 type RunAccountChoiceStop string
 

@@ -64,7 +64,7 @@ below.
    writes the same `/approvedAccountMoves` key kae writes; pairs that `kae approve`
    approved, in one and across organizations, resume without a stop; an open conversation continued across a
    same-account managed relogin. What remains: the `account_choice` reason in `kae sessions` on a live conversation
-   after a switch (it read `unknown`/`no_window` on v0.27.0; the fix is unreleased),
+   after a switch (it read `unknown`/`no_window` on v0.27.0; v0.29.0 changes that),
    where a shared-config conversation keeps an approval, why one conversation without an approval
    continued after a switch across organizations, what decides whether a pair offers a
    persistent approval, and whether an approval kae writes for a pair across
@@ -1612,39 +1612,21 @@ CLI command ([desktop/DESIGN.md](../desktop/DESIGN.md) § ChatGPT apps in the ov
 
 ### Approval — one Codex history for every account (2026-12-23)
 
-**Approved (2026-12-23):** the Codex conversations on this Mac are shared by every codex
-account, as those of Claude are under `kae use` and `kae run`. This replaces the decision
-of 2026-12-17 that each account's app keeps its own history. A history per workspace is not
-built, and neither is a way to split, sort or export conversations.
+Both parts are built; the behavior is in [CLI.md](CLI.md) § kae app Semantics and
+§ kae resume Semantics and in [ADAPTERS.md](ADAPTERS.md) § Codex conversations. What the
+approvals still bound:
 
-- The one place is the real Codex home, or the user's own `CODEX_HOME`. The databases of
-  its `sqlite_home`, `sessions`, `archived_sessions` and `thread-writer-locks` are shared
-  together or not at all, by the apps of `kae app` and by `kae run codex <account>`. The
-  login, the settings, `session_index.jsonl` and the app's own state stay per home. kae does
-  not write the real `config.toml`.
-- What an app has of its own moves there at its next open, while it is closed. kae
-  overwrites and loses no conversation, goes on after an interruption, and leaves one whose ID
-  is there already where it can be found, with a notice. kae writes no database of Codex:
-  Codex enters the conversations itself, and the app's earlier databases stay.
-- `kae app rm` deletes no conversation, and the paths under which Codex recorded them go
-  on working.
+**Approved (2026-12-23):** every codex account shares the Codex conversations on this Mac, in
+the real Codex home or the user's own `CODEX_HOME`: the databases, `sessions`,
+`archived_sessions` and `thread-writer-locks` together or not at all. kae overwrites and
+loses no conversation, writes no database of Codex and not the real `config.toml`, and
+`kae app rm` deletes no conversation. A history per workspace and a way to split, sort or
+export conversations are not built.
 
 **Approved (2026-12-23):** `kae resume codex` lists those conversations, whichever account
-started them, and goes on with the chosen one.
-
-- It lists the current folder, newest first, with the time, the account that started each
-  and its name. Tab switches to all folders, with the folder as a column. Typing narrows by name
-  and folder. Esc clears that, then cancels; Ctrl-C cancels.
-- Enter starts `codex resume` with the account in use, on the home and connection of a plain
-  `codex resume`. `kae resume codex <account>` takes the way of `kae run --resume` instead and
-  switches nothing.
-- An account is named only when both IDs of the creator match its saved login. Otherwise the
-  list says that it is unknown.
-- When Codex refuses to resume a conversation of another account (`cli_resume_account_check`), kae
-  starts `codex fork` and says so before it. That also goes for `kae run --resume`. Ctrl-F in the
-  list does it for any conversation. kae does not turn the check off and does not rewrite the
-  creator.
-- `--json` prints the list and starts nothing. There is no list for Claude yet.
+started them, and goes on with the chosen one, in a copy when Codex refuses another account's.
+kae does not turn that check off and does not rewrite the creator. There is no list for Claude
+yet.
 
 Open: `internal/adapter/codex/conversation_zstd.go` reads a compressed conversation through
 `debug/elf`. Replace that when the standard library exports a zstd decoder (`compress/zstd`) or
@@ -1676,8 +1658,9 @@ The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order
    waiting quit the regular app, observed on 2026-12-17 with ChatGPT
    26.1212.32238); whether the app writes a bundled marketplace again; whether
    dot's permission stays with a place; the renewal replacing the copy of an open
-   app, with the watch and after a re-login; the shared conversations: the list, continuing one of
-   another account, the move of an app's own ones and the list after `kae app rm`; sign-out inside the app;
+   app, with the watch and after a re-login; the shared conversations in the app: the list, continuing
+   one of another account and the list after `kae app rm` (the merge of a separate history and
+   continuing one through `kae resume codex` worked on 2026-12-23); sign-out inside the app;
    `kae app rm`; the refusal in a terminal inside the app; an update that
    restarts the app by itself; `kae app open codex` bringing the regular app to
    the front while both are open; and `kae use` with such an app open.

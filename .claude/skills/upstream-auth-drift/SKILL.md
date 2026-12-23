@@ -49,6 +49,10 @@ for a session — including a detail measurement would have missed.
 | claude | not open source; public docs and release notes only. Auth internals are **undocumented** | docs give intent, the bundle gives what shipped |
 | cursor / copilot / agy | closed | bundle inspection only |
 
+For codex, an upgrade also needs the three checks at the end of
+[docs/ADAPTERS.md](../../../docs/ADAPTERS.md) § Codex conversations, on continuing a
+conversation of another account.
+
 Two disciplines:
 
 - **Pin the version.** Read the source at the tag matching the installed binary.

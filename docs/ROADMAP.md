@@ -1629,6 +1629,23 @@ built, and neither is a way to split, sort or export conversations.
 - `kae app rm` deletes no conversation, and the paths under which Codex recorded them go
   on working.
 
+**Approved (2026-12-23):** `kae resume codex` lists those conversations, whichever account
+started them, and goes on with the chosen one.
+
+- It lists the current folder, newest first, with the time, the account that started each
+  and its name. Tab switches to all folders, with the folder as a column. Typing narrows by name
+  and folder. Esc clears that, then cancels; Ctrl-C cancels.
+- Enter starts `codex resume` with the account in use, on the home and connection of a plain
+  `codex resume`. `kae resume codex <account>` takes the way of `kae run --resume` instead and
+  switches nothing.
+- An account is named only when both IDs of the creator match its saved login. Otherwise the
+  list says that it is unknown.
+- When Codex refuses to resume a conversation of another account (`cli_resume_account_check`), kae
+  starts `codex fork` and says so before it. That also goes for `kae run --resume`. Ctrl-F in the
+  list does it for any conversation. kae does not turn the check off and does not rewrite the
+  creator.
+- `--json` prints the list and starts nothing. There is no list for Claude yet.
+
 ### Approval — several Codex at once (2026-12-17)
 
 **Approved (2026-12-17):** when the same codex account is in use, `kae run codex <account>`

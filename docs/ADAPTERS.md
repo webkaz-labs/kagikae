@@ -2337,6 +2337,32 @@ provider, no real login):
   `exec` ones too, in about 0.02 seconds. The listing that scans files did not enter three new
   files among 13,000, and its scan stops at 10,000 files, so kae asks by ID.
 - `thread/name/set` gives a name to a conversation and refuses an archived one.
+- A conversation that was only entered lists with its name, but `thread/read` and
+  `thread/turns/list` give no turn of it until Codex opens it (`thread/resume`), which makes all of
+  them. An archived one does the same after `thread/unarchive` (also with 0.180.0-alpha.5,
+  2026-12-23).
+- The list of `codex resume` has the `cli` and `vscode` conversations that are not archived, of the
+  signed-in account and the configured model provider. `thread/list` without `currentAccountOnly`
+  and with an empty `modelProviders` has those of all.
+
+**Continuing a conversation of another account.** The first line of a conversation's file can
+have `creator_user_id` and `creator_account_id`. Codex has a feature for its terminal clients,
+`cli_resume_account_check`, that refuses `thread/resume` of a conversation when either differs from
+the ChatGPT login (`-32600`, `This thread was created with a different ChatGPT account or
+workspace.`). It is under development and off by default. A conversation without either opens, and
+`thread/fork` has no such check. The fork has all turns, an ID of its own, `forked_from_id` and the
+present login as its creator. Its file continues that of the original (`history_base`), which has to
+stay. Measured with codex 0.179.0 and 0.180.0-alpha.5 (2026-12-23, isolated homes, fictional
+logins); with 0.179.0 also through `codex resume` and `codex fork` in a terminal, with a local
+model provider, because the terminal client does not start without a ChatGPT backend otherwise.
+
+`codex features list` prints the state of the feature for the home and settings it runs with. That
+it covers everything a server decides on is not verified. For a workspace login it asks the
+ChatGPT backend for the workspace's settings, and exits 1 when it gets none.
+
+On an upgrade of codex, check these three: the stage and default of `cli_resume_account_check` in
+`codex features list`, the refusal of `codex resume` with it on, and that `codex fork` of the same
+conversation works.
 
 **Moving a home's own conversations.** kae does this at `kae app open` for a closed app, at
 `kae app rm`, and at a direct launch under the account's lease. It first moves over the home's

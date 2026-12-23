@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -318,11 +319,15 @@ func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
 	if err := caller.Start(); err != nil {
 		t.Fatal(err)
 	}
+	stop := sync.OnceFunc(func() {
+		_ = unix.Kill(-caller.Process.Pid, unix.SIGKILL)
+		_ = caller.Wait()
+	})
+	t.Cleanup(stop)
 	var group int
 	_, err = fmt.Fscan(output, &group)
 	watched := loginWatched(t, group)
-	_ = unix.Kill(-caller.Process.Pid, unix.SIGKILL)
-	_ = caller.Wait()
+	stop()
 	if err != nil || group <= 1 {
 		t.Fatalf("the login did not reach its approval: group %d, %v", group, err)
 	}

@@ -1,19 +1,81 @@
 # Changelog
 
-## Unreleased
+## v0.29.0
 
 - Every codex account has the same conversations on this Mac: the apps of `kae app` and
   `kae run codex` use those of the real Codex home, with its databases. What an app kept for
   itself moves there when it is next opened, and earlier conversations of `kae run codex` enter
   the shared list. `kae app rm` no longer deletes conversations. `sessions` in
   `shared_denylist_extra` of codex keeps them apart ([CLI.md](docs/CLI.md) § Open an account's
-  app).
+  app). kae has no command that moves shared conversations back. A conversation that is open in
+  one Codex, the ChatGPT app included, is refused in another until the first lets it go.
 - `kae resume codex [<account>]` lists the Codex conversations of every account, with the account
   that started each, and continues the chosen one; Ctrl-F continues it in a copy. `--json` prints
   the list ([CLI.md](docs/CLI.md) § kae resume Semantics).
 - When Codex refuses to resume a conversation of another account (a check that is off by default
   in codex 0.179.0), `kae run --resume <id> codex <account>` and `kae resume codex` continue it in a
   copy. The JSON of `kae run --resume --dry-run` says so for codex in the new field `action`.
+- `kae <command> --help` (or `-h`) and `kae help <command>` print that command's lines, examples
+  and flags on stdout and exit `0`. Before, the first printed the flags on stderr and exited `64`,
+  and the second printed the whole help. A wrong flag or argument still exits `64`
+  ([CLI.md](docs/CLI.md) § Help).
+- `kae use`, `kae rollback` and `kae run -s` wait for another kae process, up to five seconds for a
+  tool and two for the state, before they exit `4` (`lock_busy`). `kae use --auto` and every other
+  command still fail at once. A bare `kae rollback` also exits `4` when the newest backup changed
+  while it waited.
+- Ctrl-C, SIGTERM and a closed terminal no longer leave the wrong login live. `kae run -s` waits for
+  its child and puts the previous login back; `kae add` and the global `kae relogin` finish the
+  capture or the restore; `kae use` and `kae rollback` finish once they have written a login. A
+  signal before the child or the login starts exits `128` plus its number, and so does a `kae run -s`
+  whose child a signal ended. A login flow that ends with no login live restores the previous one
+  without `--restore` too ([CLI.md](docs/CLI.md) § kae run Semantics and § kae add Semantics).
+- The error report of a failed shared `kae use` adds `live_state`: `unchanged`, or `restored` from
+  the backup. Without it kae cannot tell; check with `kae status`.
+- On macOS, a shared `kae use`, `kae run -s` and `kae run claude <account>` check whose credential the
+  account's managed login holds. Another account's stops them with exit `10` (`ownership_mismatch`);
+  one kae cannot read gives a warning. `kae use --auto` does not check. A switch to a login that
+  kae recorded as rejected warns and goes on.
+- A Claude account whose capture records no identity gets the login that captures it again, in the
+  message and as `recapture` in the error report in place of `relogin_command`;
+  `kae relogin claude <account>` stops for it with exit `10` before Chrome opens. A saved identity
+  that cannot be read now stops a switch, a bind or `kae run -s` with the reason `login_unverified`
+  instead of `ownership_unverified`: run the command again. The errors of `kae run claude` for an
+  expired or unverified login add `relogin_command` ([CLI.md](docs/CLI.md) § Output Rules).
+- `kae add` and the global `kae relogin` refuse, with exit `10`, another account's login for an account
+  whose capture records no identity, when another record of kae names its owner. They also refuse a
+  Claude login whose credential and identity record name different users.
+- A Claude shared-config relogin carries the account's own theme, onboarding, MCP servers and
+  workspace trust into the new store instead of stopping with exit `10`
+  (`claude_settings_conflict`). What it cannot carry is a warning, and `uncarried_settings` in the
+  JSON preview (`kind`, `count`, `outcome`). `conflicts` no longer has the kinds
+  `private_setting`, `inherited_setting` and `removed_inherited_setting`; the schema keeps them.
+  The relogin also records the new login's deadline, so `kae ls` shows it at once.
+- `kae run claude <account>` applies workspace trust, MCP servers and other settings added to the real
+  home while another Claude of the account runs, instead of exiting `4`. A setting removed or turned
+  off there still exits `4`, and the message names its kind.
+- `kae doctor` adds the warnings `managed_login_missing` (a Claude account that `kae use` would refuse
+  until its re-login) and `account_unreadable` (a damaged account record, before reported as
+  `secret_orphan`). A Codex login that cannot be read, such as a Keychain item, is now an `error` of
+  `auth_present`, and doctor exits `1`; before, it counted as absent and doctor exited `0`.
+  `identity_drift` also covers a live Codex login of another account.
+- `kae account rm` removes the leftover secret items that `kae doctor` reports as `secret_orphan` and
+  names them in `orphan_keys`, only with the `file` backend; before, it exited `7`. With another
+  backend it still does, because the items can belong to another data directory.
+- The text of `kae`, `kae status` and `kae doctor` leaves out the tools not in use and names them in one
+  line; `kae status --full` and `kae doctor <tool>` show them. JSON is unchanged. Without an account,
+  `kae` ends with the first step.
+- The check for running Codex turns before a shared switch no longer stops on one unreadable
+  conversation or a daemon that was replaced. It reads Codex's own count of turns and tries again
+  for up to 30 seconds, and a refusal names `--no-restart` as a way on.
+- kae no longer writes an older Codex login over a newer one of the same owner in a saved account. A
+  switch warns when only `kae run codex` holds the newer login, and `kae rollback` when it restores
+  an older one. Outside macOS, `kae run -s claude` keeps a login that the child refreshed for the
+  active account.
+- `kae sessions claude` gives `reason: account_choice` also when the usage windows cannot tell the two
+  logins apart.
+- The menu-bar app switches while the account list refreshes or after a refresh failed, and says why
+  a switch stopped, what it left and what to do next. During the wait for a Codex turn it offers a
+  switch without a restart, and before a Claude re-login it names the settings that are left out.
 
 ## v0.28.0
 

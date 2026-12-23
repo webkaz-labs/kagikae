@@ -1,19 +1,24 @@
 # Release Process
 
-## Current release — kae v0.28.0
+## Current release — kae v0.29.0
 
-Minor release. Reader-visible JSON change: `kae quota list --json` and the
-one-account report now report a fresh row whose required window has zero
-remaining as `exhausted` rather than `available`, so a reader that took
-`available` to mean fresh evidence must read `observed_at` instead. Those
-reports and `kae quota pick --explain` add `credits` and, on a stopped row,
-`stop_kind`, derived for Codex from the App Server's rate-limit response and
-`unknown` otherwise. `kae schema` adds the new enum values and definitions and
-now states that enum values may be added without a schema version change
-(CHANGELOG; [CLI.md](CLI.md) § kae quota Semantics and § kae schema Semantics).
-State needs no migration: a saved App Server receipt without the new members
-reads as `unknown`. Candidate assessment:
-[ACCEPTANCE.md](ACCEPTANCE.md) § v0.28.0 candidate.
+Minor release: new commands and JSON fields, and changed behavior. Every Codex
+account now shares the conversations of the real Codex home, and `kae resume
+codex` lists them. Reader-visible changes: `kae <command> --help` exits `0`
+instead of `64`; `kae doctor` exits `1` when it cannot read the Codex login; a
+Claude shared-config relogin carries private settings instead of stopping with
+`claude_settings_conflict`; a shared Claude switch or launch on macOS exits `10`
+when the managed login holds another account's credential; and `kae use`,
+`kae rollback` and `kae run -s` wait for a busy lock before exit `4`. The JSON
+additions (`live_state`, `recapture`, `uncarried_settings`, `orphan_keys`,
+`action`, the `kae resume codex` report and two doctor codes) keep
+`schema_version` `1` (CHANGELOG; [CLI.md](CLI.md) § kae schema Semantics).
+`config.toml`, `state.json` and saved accounts need no migration, and
+`state_version` is unchanged. Codex conversations that an app or an account kept
+for itself move to the real Codex home at the next open or launch, without a
+command and without a way back in kae
+([ADAPTERS.md](ADAPTERS.md) § Codex conversations). Candidate assessment:
+[ACCEPTANCE.md](ACCEPTANCE.md) § v0.29.0 candidate.
 
 ## Release procedure
 

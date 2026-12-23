@@ -295,40 +295,60 @@ refreshed before its deadline):
 
 Which outcome of step 3 could cost a working credential is not established.
 
-## v0.28.0 candidate
+## v0.29.0 candidate
 
-At `a10c8869` (the version bump on top of the merged implementation),
-`mise run check`, `mise run audit`, `mise run goreleaser-check` and
-`mise run release-evidence` exited 0, as did the Desktop module's vet, tests
-and build on the merge before it.
+The candidate changes application behavior, so § Applicability for a
+maintainer-only release does not apply. A row reads "not run" until its result is
+recorded here with the exact revision; a check left out needs the operator's
+decision, recorded in its row. The installer, the release workflow, its signer and
+`.goreleaser.yaml` are unchanged since v0.28.0
+(`git diff --stat v0.28.0..HEAD -- scripts/install.sh scripts/packslipverify .github .goreleaser.yaml`
+lists only the version literal in `fixtures.go`), so the signer checks of
+[RELEASE.md](RELEASE.md) § Release procedure are not due.
 
-The candidate adds the `exhausted` quota status and the `credits` and
-`stop_kind` row fields (CHANGELOG). Its isolated evidence is the Go suite:
-`internal/cmd` holds the status, pick and one-account cases, the stop-kind
-table validated against `kae schema`, and redaction through the root for
-`quota list`, `quota pick --explain` and `--account`; the adapter cases parse
-`rateLimitReachedType` and `credits` against the App Server schema of Codex
-0.179.0. Two tests were checked by mutation: moving the `hasCredits` branch ahead
-of the depleted check in `credits()`, and dropping the elapsed five-hour mark
-from `decodeSavedUsage`, each failed its test.
+### Observed before the candidate
 
-A build of the candidate read the operator's saved quota on 2026-12-20 without
-writing it. `kae quota list --tool claude --json` and `--tool codex` exited 0;
-every row read `available` (none had a required window at zero) and `credits`
-`unknown`, with no `stop_kind`. The Codex rows were `unknown` because their saved
-App Server receipts were written by v0.27.0 without the new members, which the
-candidate reads as `unknown` as designed; `kae quota pick --tool codex --explain`
-showed the same row fields. A Codex row with a live `rateLimitReachedType` and a
-row at zero were not observed.
+On the operator's Mac on 2026-12-23, with builds before the version bump:
 
-### v0.28.0 publication
+- An earlier separate Codex history was merged into the shared one, and every
+  conversation file matched.
+- `kae resume codex` showed the list. The operator chose a conversation that another
+  account had started, sent a message and got an answer.
 
-The tag is on `fa759188`, which follows the candidate with the changelog,
-release summary and this section's candidate record only. `main`'s CI passed
-every job (check, linux-arm64 and darwin-arm64). The release workflow for
-`v0.28.0` (run 50609430826) passed all five jobs: check, building the Desktop
-app, release, and signing the published Desktop launcher and the published
-archives. `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify -- v0.28.0`
-returned `success` using Packslip 1.12.1 and mise 2026.12.2; it verified the
-three CLI archives, the Desktop ZIP and the launcher archive, and refused a
-foreign signer identity.
+### Checks by machine, without an account
+
+| Check | Result |
+|---|---|
+| `mise run check` (with the Desktop module) and `git diff --check` | not run |
+| `mise run audit` (network for the vulnerability data; reads the installed tools) | not run |
+| `mise run goreleaser-check` | not run |
+| `mise run release-evidence` | not run |
+| `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | not run |
+| `mise run tui-e2e`, every scenario | not run |
+| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview` | not run |
+| CI on the pushed commit: `check.yml` and both arm64 jobs of `platforms.yml` | not run |
+
+### Checks on this Mac, without a login or a switch
+
+| Check | Result |
+|---|---|
+| `mise run naming-agreement` (needs the reviewed Claude binary) | not run |
+| `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | not run |
+| A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | not run |
+
+### Checks that need the operator
+
+Accounts and session protections are those of § Real-Machine Acceptance (release only).
+
+| Check | Result |
+|---|---|
+| Claude: capture two accounts, switch there and back, roll back, and a fresh `claude -p` after each | not run |
+| Copilot: capture, switch and roll back with one account; the comments of `config.json` survive | not run |
+| The two-account pin of § Bound-directory credential store (macOS, no login needed) on the real Keychain | not run |
+| § Original-store preservation with a bound Claude login | not run |
+| Codex: `kae use codex` with the shared daemon, during a turn and idle | not run |
+| `kae relogin claude <account>` with private settings: they are in the new store and `kae ls` shows the new deadline | not run |
+| Ctrl-C during `kae run -s codex <account>` and during the login of `kae add --restore`: the previous login is back | not run |
+| ChatGPT app of another account: the shared list, a message in another account's conversation, and the list after `kae app rm` | not run |
+| Menu-bar app: a shared Claude switch, a switch during a Codex turn and the result of a stopped switch | not run |
+| Approval of the version, the push of `main` and the tag | not given |

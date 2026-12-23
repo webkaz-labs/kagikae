@@ -359,6 +359,8 @@ var jaWarnings = map[string]string{
 
 	"codex: kae does not relaunch the ChatGPT app (%s); to move it to the live account, quit and reopen it": "codex: %sChatGPT アプリを再起動しません。現在有効なアカウントに移すには、アプリを終了して起動し直してください。",
 
+	"codex: waiting up to %d seconds for the managed daemon to say which account it uses": "codex: 管理デーモンが使っているアカウントの返事を待っています（最長 %d 秒）。",
+
 	"codex: could not read the managed daemon's account; if it is not on the live account, run: %s": "codex: 管理デーモンのアカウントを読み取れませんでした。現在有効なアカウントでない場合は、%s を実行してください。",
 
 	"codex: kae's check was the first program to identify itself to the managed daemon, so the threads the daemon creates from now on name kae_probe as their client until it restarts; to clear it, run: %s": "codex: kae の確認が、管理デーモンに名乗った最初のプログラムになったため、デーモンがこれから作るスレッドは、デーモンを再起動するまでクライアント名が kae_probe になります。元に戻すには、%s を実行してください。",

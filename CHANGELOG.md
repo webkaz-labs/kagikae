@@ -74,6 +74,9 @@
 - The check for running Codex turns before a shared switch no longer stops on one unreadable
   conversation or a daemon that was replaced. It reads Codex's own count of turns and tries again
   for up to 30 seconds, and a refusal names `--no-restart` as a way on.
+- A switch, a rollback or `kae doctor --yes` right after Codex's managed daemon restarted waits up to
+  ten seconds for the account it holds. Before, a second `kae use codex` within seconds of the first
+  could give up after two, warn, and leave the daemon on the previous account.
 - kae no longer writes an older Codex login over a newer one of the same owner in a saved account. A
   switch warns when only `kae run codex` holds the newer login, and `kae rollback` when it restores
   an older one. Outside macOS, `kae run -s claude` keeps a login that the child refreshed for the

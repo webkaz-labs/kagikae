@@ -52,7 +52,8 @@ var nativeInterruptHeld atomic.Bool
 // holdNativeInterrupt keeps an interrupt from ending a command that Native runs
 // with its progress pipe. Native interrupts a switch only to end its Codex turn
 // checks: the wait and the final check before the backup each take the signal
-// themselves (codexTurnWaitError) and refuse. One that arrives after the final
+// themselves (codexTurnWaitError) and refuse, and so do the waits between them
+// (interruptible). One that arrives after the final
 // check must not end the transaction. It registers a channel nobody reads
 // rather than signal.Ignore, because a check's own signal.NotifyContext would
 // lift an ignore and its stop would restore the default exit. The hold lasts
@@ -63,6 +64,15 @@ func holdNativeInterrupt(ctx context.Context) {
 			signal.Notify(make(chan os.Signal, 1), os.Interrupt)
 		}
 	}
+}
+
+// interruptible makes an interrupt end ctx while holdNativeInterrupt keeps it from
+// ending the process; without that hold it ends the process, and ctx stays as it is.
+func interruptible(ctx context.Context) (context.Context, context.CancelFunc) {
+	if nativeInterruptHeld.Load() {
+		return signal.NotifyContext(ctx, os.Interrupt)
+	}
+	return ctx, func() {}
 }
 
 func reportOperationStage(ctx context.Context, stage operationStage) {

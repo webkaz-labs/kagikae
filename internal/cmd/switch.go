@@ -320,12 +320,20 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// restarted the daemon.
 	mode := residentModeOf(opts)
 	mode.compareCodexUser = turns != nil
-	planResidents := func(ctx context.Context) {
+	planResidents := func(ctx context.Context) error {
+		probeCtx, stop := interruptible(ctx)
+		defer stop()
 		for i, plan := range plans {
-			app.residentsBeforeSwitch(ctx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
+			app.residentsBeforeSwitch(probeCtx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
 		}
+		if ctx.Err() == nil {
+			return codexTurnWaitError(probeCtx)
+		}
+		return nil
 	}
-	planResidents(ctx)
+	if err := planResidents(ctx); err != nil {
+		return nil, err
+	}
 	if opts.DryRun {
 		return report, nil
 	}
@@ -351,7 +359,9 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		return nil, err
 	}
 	if waited {
-		planResidents(ctx)
+		if err := planResidents(ctx); err != nil {
+			return nil, err
+		}
 		// A tool can have refreshed its login since that read.
 		ctx = keychain.WithReadCache(ctx)
 	}

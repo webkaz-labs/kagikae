@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"context"
-	"os"
-	"os/signal"
 	"slices"
 	"time"
 
@@ -57,12 +55,8 @@ func (app *App) retryBusy(ctx context.Context, left *time.Duration, try func() e
 // before may have changed. lifecycle also takes the shared isolation lifecycle locks
 // of those tools, before the tool locks, within the same wait.
 func (app *App) acquireLocksWaiting(ctx context.Context, tools []string, lifecycle ...string) (locks []*lock.Lock, waited bool, err error) {
-	if nativeInterruptHeld.Load() {
-		// The interrupt would otherwise end nothing (holdNativeInterrupt).
-		var stop context.CancelFunc
-		ctx, stop = signal.NotifyContext(ctx, os.Interrupt)
-		defer stop()
-	}
+	ctx, stop := interruptible(ctx)
+	defer stop()
 	left := app.lockWait.tools
 	try := func(acquire func() ([]*lock.Lock, error)) error {
 		paused, err := app.retryBusy(ctx, &left, func() error {

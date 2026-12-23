@@ -108,6 +108,9 @@ type App struct {
 	// residentProbeTimeout bounds one daemon probe; zero means the default
 	// (residentProbeLimit). Tests shorten it so a silent daemon costs little.
 	residentProbeTimeout time.Duration
+	// residentWaitTimeout bounds the daemon probe that a person waits for; zero means
+	// the default (residentWaitLimit).
+	residentWaitTimeout time.Duration
 	// The codexTurn fields change the waits of the Codex turn check in tests; zero
 	// means the default (resident_codex_turns.go). codexTurnPollInterval replaces
 	// the interval of both the wait and the final check.

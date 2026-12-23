@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +24,15 @@ import (
 // Limits of the resident-daemon probe (docs/SECURITY.md § Resident processes).
 const (
 	defaultResidentProbeTimeout = 2 * time.Second
-	residentProbeMaxMsg         = 1 << 20
+	// defaultResidentWaitTimeout covers a daemon that has just started: it asks its
+	// backend for the workspace before it answers its first account/read
+	// (docs/ADAPTERS.md § Resident processes, protocol).
+	defaultResidentWaitTimeout = 10 * time.Second
+	residentProbeMaxMsg        = 1 << 20
+
+	// rpcInternalError is JSON-RPC's code for a failure inside the server, which the
+	// daemon answers with when that question to its backend failed or was overtaken.
+	rpcInternalError = -32603
 )
 
 // credentialReader returns the credential payload a probe compares the daemon
@@ -36,6 +45,13 @@ func (app *App) residentProbeLimit() time.Duration {
 		return app.residentProbeTimeout
 	}
 	return defaultResidentProbeTimeout
+}
+
+// residentWaitLimit bounds the probes of askResidentDaemon and of the plan of a run
+// that may restart the daemon, which a person waits for:
+// App.residentWaitTimeout, or the default.
+func (app *App) residentWaitLimit() time.Duration {
+	return cmp.Or(app.residentWaitTimeout, defaultResidentWaitTimeout)
 }
 
 // unixDialer is the seam the daemon probe connects through: App.dialUnix, or
@@ -76,24 +92,28 @@ type daemonProbe struct {
 //     the credential names no account — the resolved socket is not a socket or
 //     not owned by the current user (no connection is made then), the
 //     connection is refused (a socket left behind by a daemon that exited), the
-//     exchange failed or timed out, the answer is unreadable, or the credential
-//     is an API-key login;
+//     exchange failed, no answer but an internal error came within
+//     residentWaitLimit, the answer is unreadable, or the credential is an
+//     API-key login;
 //   - matches / differs: the credential's account was read and the daemon
 //     answered; a daemon that answers it holds no account differs.
 //
 // originated is read from the answer to initialize whenever one arrived, also
 // when account/read then failed.
 //
-// It sends adapter.DaemonProbeRequests and nothing else, and no account, email,
+// It sends adapter.DaemonProbeRequests and nothing else, again after an internal
+// error (awaitDaemonReply), and no account, email,
 // plan or user agent leaves it: the result is the token and the flag only.
 func (app *App) askResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
 	credential credentialReader,
 ) daemonProbe {
-	return app.compareResidentDaemon(ctx, h, spec, credential, false)
+	return app.compareResidentDaemon(ctx, h, spec, credential, false, app.residentWaitLimit())
 }
 
+// compareResidentDaemon is askResidentDaemon within limit. compareCodexUser also
+// tells the users of one workspace apart.
 func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
-	credential credentialReader, compareCodexUser bool,
+	credential credentialReader, compareCodexUser bool, limit time.Duration,
 ) daemonProbe {
 	unknown := daemonProbe{observed: constants.ResidentObservedUnknown}
 	socket, observed := socketOf(spec, app.euid())
@@ -111,12 +131,15 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 
 	// The connection goes to the resolved path the owner check examined, which
 	// also keeps a long declared path from reaching the sun_path limit.
-	result, originated, answered := app.callDaemonProbe(ctx, app.unixDialer(), socket)
-	got := daemonProbe{observed: constants.ResidentObservedUnknown, originated: originated}
-	if !answered {
+	reply, observed := app.awaitDaemonReply(ctx, spec, socket, limit)
+	if observed != "" {
+		return daemonProbe{observed: observed, originated: reply.originated}
+	}
+	got := daemonProbe{observed: constants.ResidentObservedUnknown, originated: reply.originated}
+	if !reply.answered {
 		return got
 	}
-	held, ok := h.ParseDaemonAccount(result)
+	held, ok := h.ParseDaemonAccount(reply.result)
 	if !ok {
 		return got
 	}
@@ -125,7 +148,7 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 		got.observed = constants.ResidentObservedMatches
 		if ad, ok := h.(codex.Codex); compareCodexUser && ok {
 			target, targetKnown := ad.CapturedQuotaPrincipal(payload)
-			current, currentKnown := ad.ParseOfficialQuotaPrincipal(result)
+			current, currentKnown := ad.ParseOfficialQuotaPrincipal(reply.result)
 			if targetKnown && currentKnown && !current.Same(target) {
 				got.observed = constants.ResidentObservedDiffers
 			}
@@ -134,24 +157,66 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 	return got
 }
 
-// callDaemonProbe sends adapter.DaemonProbeRequests to socket over dial,
-// within residentProbeLimit. result is the account/read result, and answered
-// is false without one; originated is read from the answer to initialize
-// whenever one arrived, also when account/read then failed.
-func (app *App) callDaemonProbe(ctx context.Context, dial wsrpc.Dialer, socket string) (result json.RawMessage, originated, answered bool) {
-	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
+// daemonReply is what one probe connection read. result is the account/read
+// result, and answered is false without one; originated is read from the answer to
+// initialize whenever one arrived, also when account/read then failed. retry is
+// whether the daemon answered with an internal error, which can pass.
+type daemonReply struct {
+	result                      json.RawMessage
+	originated, answered, retry bool
+}
+
+// awaitDaemonReply waits for the daemon's answer within limit, and connects again
+// after an internal error. Every other ending settles it at once: an answer, another
+// error, a refused or closed connection. The socket is resolved and its owner
+// checked before each connection; observed is what it reads when it is no longer
+// the user's socket. A wait longer than residentProbeLimit is said once on stderr.
+func (app *App) awaitDaemonReply(ctx context.Context, spec adapter.DaemonSpec, socket string, limit time.Duration) (reply daemonReply, observed string) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	if quiet := app.residentProbeLimit(); quiet < limit {
+		said := make(chan struct{})
+		note := time.AfterFunc(quiet, func() {
+			defer close(said)
+			if ctx.Err() == nil {
+				notef("codex: waiting up to %d seconds for the managed daemon to say which account it uses", int(limit/time.Second))
+			}
+		})
+		defer func() {
+			if !note.Stop() {
+				<-said
+			}
+		}()
+	}
+	originated := false
+	for {
+		reply = callDaemonProbe(ctx, app.unixDialer(), socket)
+		originated = originated || reply.originated
+		reply.originated = originated
+		if !reply.retry || !pause(ctx, limit/10) {
+			return reply, ""
+		}
+		if socket, observed = socketOf(spec, app.euid()); observed != "" {
+			return reply, observed
+		}
+	}
+}
+
+// callDaemonProbe sends adapter.DaemonProbeRequests to socket over dial, once. ctx
+// must have a deadline.
+func callDaemonProbe(ctx context.Context, dial wsrpc.Dialer, socket string) (reply daemonReply) {
 	msgs, err := wsrpc.CallEach(ctx, dial, socket, adapter.DaemonProbeRequests(),
 		[]int{adapter.DaemonProbeInitializeID, adapter.DaemonProbeResponseID}, residentProbeMaxMsg)
 	// CallEach returns one entry per wanted id, whatever the error.
 	if init, ok := rpcResult(msgs[0]); ok {
-		originated = adapter.ProbeOriginated(init)
+		reply.originated = adapter.ProbeOriginated(init)
 	}
 	if err != nil {
-		return nil, originated, false
+		return reply
 	}
-	result, answered = rpcResult(msgs[1])
-	return result, originated, answered
+	reply.result, reply.answered = rpcResult(msgs[1])
+	reply.retry = !reply.answered && rpcErrorCode(msgs[1]) == rpcInternalError
+	return reply
 }
 
 // residentSocket is what a run that may not restart the daemon reads without
@@ -200,6 +265,19 @@ func rpcResult(msg []byte) (json.RawMessage, bool) {
 		return nil, false
 	}
 	return reply.Result, true
+}
+
+// rpcErrorCode returns the code of a JSON-RPC error response, 0 for anything else.
+func rpcErrorCode(msg []byte) int {
+	var reply struct {
+		Error struct {
+			Code int `json:"code"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(msg, &reply) != nil {
+		return 0
+	}
+	return reply.Error.Code
 }
 
 // resolveDeclaredSocket resolves the symlinks of a daemon's declared socket

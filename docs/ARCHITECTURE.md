@@ -628,7 +628,9 @@ They try the tool locks, and `run -s` the lifecycle reader before them, in the s
 order for five seconds in all, and each state lock for two. What they read before the
 locks may be stale by then, so they read it again under them (§ Switch Transaction).
 A bare rollback whose newest backup changed during the wait stops, because the
-undo target is no longer the one the user saw. `run -s` waits only before its
+undo target is no longer the one the user saw. What a switch and a rollback read again
+includes the managed daemon's account, for which they can wait ten seconds under the tool
+locks ([CLI.md](CLI.md) § kae use Semantics, step 1). `run -s` waits only before its
 backup, where an interrupt still ends it. A switch and a rollback also wait for the
 state lock when they record the result, for those two seconds at most: they have
 written the logins by then, so an interrupt does not end that wait. The hook

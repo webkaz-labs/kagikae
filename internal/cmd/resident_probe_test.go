@@ -192,7 +192,7 @@ func TestProbeResidentDaemonComparesUsersInTheSameWorkspace(t *testing.T) {
 	linkSocket(t, app, holder, d.socket)
 	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
 	target := func(context.Context) ([]byte, bool) { return payload, true }
-	if got := app.compareResidentDaemon(t.Context(), holder, holder.ResidentDaemon(app.Env), target, true); got.observed != constants.ResidentObservedDiffers {
+	if got := app.compareResidentDaemon(t.Context(), holder, holder.ResidentDaemon(app.Env), target, true, app.residentWaitLimit()); got.observed != constants.ResidentObservedDiffers {
 		t.Fatalf("different user in the same workspace: %s", got.observed)
 	}
 }
@@ -332,8 +332,13 @@ func TestProbeResidentDaemonStaleSocketIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	linkSocket(t, app, h, socket)
+	app.residentWaitTimeout = time.Minute
+	start := time.Now()
 	if got := probe(t, app, ad, h); got != constants.ResidentObservedUnknown {
 		t.Errorf("probe = %q, want unknown", got)
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Errorf("waited %v for a socket nobody listens on", elapsed)
 	}
 }
 
@@ -349,6 +354,7 @@ func TestProbeResidentDaemonNullErrorIsNoError(t *testing.T) {
 	}
 }
 
+// Asking again would not change these, so one connection settles them.
 func TestProbeResidentDaemonUnreadableAnswersAreUnknown(t *testing.T) {
 	t.Parallel()
 	for name, answer := range map[string]string{
@@ -374,6 +380,9 @@ func TestProbeResidentDaemonUnreadableAnswersAreUnknown(t *testing.T) {
 			if got := probe(t, app, ad, h); got != constants.ResidentObservedUnknown {
 				t.Errorf("probe = %q, want unknown", got)
 			}
+			if n := d.accepted.Load(); n != 1 {
+				t.Errorf("connected %d times, want once", n)
+			}
 		})
 	}
 }
@@ -396,31 +405,40 @@ func TestProbeResidentDaemonDeadlineIsUnknown(t *testing.T) {
 	}
 }
 
-// With no deadline from the caller, the probe's own bounds the wait.
-func TestProbeResidentDaemonBoundsASilentDaemon(t *testing.T) {
+// With no deadline from the caller, the probe's own bounds the wait, for a daemon
+// that says nothing and for one that only ever fails.
+func TestProbeResidentDaemonBoundsTheWait(t *testing.T) {
 	t.Parallel()
-	app, ad, h := probeFixture(t, probeAccount)
-	limit := 200 * time.Millisecond
-	app.residentProbeTimeout = limit
-	d := startFakeDaemon(t, "")
-	linkSocket(t, app, h, d.socket)
-	start := time.Now()
-	got := app.askResidentDaemon(context.Background(), h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed
-	elapsed := time.Since(start)
-	if got != constants.ResidentObservedUnknown {
-		t.Errorf("probe = %q, want unknown", got)
-	}
-	if elapsed < limit || elapsed > limit+time.Second {
-		t.Errorf("probe returned after %v, want about %v", elapsed, limit)
+	for _, answer := range []string{"", daemonInternalError} {
+		app, ad, h := probeFixture(t, probeAccount)
+		limit := 200 * time.Millisecond
+		app.residentWaitTimeout = limit
+		d := startFakeDaemon(t, answer)
+		linkSocket(t, app, h, d.socket)
+		start := time.Now()
+		got := app.askResidentDaemon(context.Background(), h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed
+		elapsed := time.Since(start)
+		if got != constants.ResidentObservedUnknown {
+			t.Errorf("answer %q: probe = %q, want unknown", answer, got)
+		}
+		if elapsed < limit || elapsed > limit+time.Second {
+			t.Errorf("answer %q: probe returned after %v, want about %v", answer, elapsed, limit)
+		}
+		if again := d.accepted.Load() > 1; again != (answer != "") {
+			t.Errorf("answer %q: connected %d times", answer, d.accepted.Load())
+		}
 	}
 }
 
-// The probe's own limit is 2 seconds unless a test shortens it
-// (docs/SECURITY.md § Resident processes).
-func TestResidentProbeLimitDefaultsToTwoSeconds(t *testing.T) {
+// The limits of docs/SECURITY.md § Resident processes, unless a test shortens them.
+func TestResidentProbeLimitDefaults(t *testing.T) {
 	t.Parallel()
-	if got := (&App{}).residentProbeLimit(); got != 2*time.Second {
+	app := &App{}
+	if got := app.residentProbeLimit(); got != 2*time.Second {
 		t.Errorf("residentProbeLimit = %v, want 2s", got)
+	}
+	if got := app.residentWaitLimit(); got != 10*time.Second {
+		t.Errorf("residentWaitLimit = %v, want 10s", got)
 	}
 }
 

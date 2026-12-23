@@ -261,14 +261,16 @@ func (app *App) codexAdoptionProbe(ctx context.Context, spec adapter.DaemonSpec)
 	}
 	started := app.Now().UTC()
 	var generation string
-	result, originated, answered := app.callDaemonProbe(ctx, runner.CaptureCodexAppServerPeer(app.unixDialer(), &generation), socket)
-	if originated {
+	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancel()
+	reply := callDaemonProbe(ctx, runner.CaptureCodexAppServerPeer(app.unixDialer(), &generation), socket)
+	if reply.originated {
 		warnMessage(probeOriginatorMessage(app.residentRestartCommand(codex.Codex{}, spec)))
 	}
-	if !answered || generation == "" {
+	if !reply.answered || generation == "" {
 		return nil
 	}
-	digest, ok := (codex.Codex{}).DaemonLoginDigest(result)
+	digest, ok := (codex.Codex{}).DaemonLoginDigest(reply.result)
 	if !ok {
 		return nil
 	}

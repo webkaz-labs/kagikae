@@ -86,6 +86,8 @@ type residentMode struct {
 	yes, json               bool
 	op                      residentOp
 	compareCodexUser        bool
+	// briefProbe keeps the probe within residentProbeLimit.
+	briefProbe bool
 }
 
 // residentStance is how a run treats the resident processes it finds: it acts on
@@ -201,7 +203,11 @@ func (app *App) planDaemon(ctx context.Context, tool string, target, previous cr
 	// Only a run that may restart the daemon connects to it (docs/CLI.md § kae use
 	// Semantics, step 1); the others read the socket alone.
 	if mode.stance() == stanceAct {
-		plan.probe = app.compareResidentDaemon(ctx, holder, plan.spec, target, mode.compareCodexUser)
+		limit := app.residentWaitLimit()
+		if mode.briefProbe {
+			limit = app.residentProbeLimit()
+		}
+		plan.probe = app.compareResidentDaemon(ctx, holder, plan.spec, target, mode.compareCodexUser, limit)
 	} else {
 		plan.probe.observed = app.residentSocket(plan.spec)
 	}
@@ -224,8 +230,11 @@ func (p daemonPlan) record(slot *residentSlot) {
 // replanResidentDaemon reads the daemon again after another one took its place
 // since residentsBeforeSwitch, and replaces the daemon entry and the restart owed.
 // The apps and sessions do not depend on the daemon and keep their entries. A
-// restart the first plan already announced is not announced twice.
+// restart the first plan already announced is not announced twice. Its probe is
+// brief: it runs within the deadline of the final turn check, and one that used it
+// up would refuse the switch instead of warning.
 func (app *App) replanResidentDaemon(ctx context.Context, tool string, target credentialReader, slot *residentSlot, mode residentMode) {
+	mode.briefProbe = true
 	plan, ok := app.planDaemon(ctx, tool, target, nil, mode)
 	if !ok {
 		return

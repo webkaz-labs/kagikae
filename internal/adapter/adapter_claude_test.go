@@ -12,7 +12,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 func TestClaudeArtifactsLinux(t *testing.T) {
@@ -172,25 +174,27 @@ func TestClaudeKeychainServiceNormalizesToNFC(t *testing.T) {
 	}
 }
 
-// TestClaudeKeychainAccountMirrorsUpstream pins claude's own rule
-// (`$USER || os.userInfo().username`, then validate, else the literal). The
-// account attribute is load-bearing: claude's reads are account-scoped, so an
-// item written under the wrong one is invisible to it even with the right
-// service name.
-func TestClaudeKeychainAccountMirrorsUpstream(t *testing.T) {
+// TestClaudeKeychainAccount pins the account attribute: claude's own rule for a
+// non-empty USER (validate, else the literal), and the OS username without one,
+// where claude uses a fixed name and kae keeps addressing the item of the user's
+// ordinary terminal. The attribute is load-bearing: claude's reads are
+// account-scoped, so an item written under the wrong one is invisible to it even
+// with the right service name.
+func TestClaudeKeychainAccount(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		user     string
+		vars     map[string]string
 		username string
 		want     string
 	}{
-		{"USER wins", "alice", "beta", "alice"},
-		{"OS username fills in for an unset USER", "", "beta", "beta"},
-		{"an invalid USER does not fall through to the OS name", "not a name", "beta", "claude-code-user"},
-		{"neither usable", "", "", "claude-code-user"},
+		{"USER wins", map[string]string{"USER": "alice"}, "beta", "alice"},
+		{"OS username without USER", nil, "beta", "beta"},
+		{"OS username for an empty USER", map[string]string{"USER": ""}, "beta", "beta"},
+		{"an invalid USER does not fall through to the OS name", map[string]string{"USER": "not a name"}, "beta", "claude-code-user"},
+		{"neither usable", nil, "", "claude-code-user"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := testEnv(t, "darwin", map[string]string{"USER": tc.user})
+			env := testEnv(t, "darwin", tc.vars)
 			env.Username = tc.username
 			specs, err := claudeAdapter.Artifacts(context.Background(), env)
 			if err != nil {
@@ -200,6 +204,25 @@ func TestClaudeKeychainAccountMirrorsUpstream(t *testing.T) {
 				t.Fatalf("KeychainAccount = %q, want %q", specs[0].KeychainAccount, tc.want)
 			}
 		})
+	}
+}
+
+// A claude started without kae where USER is missing reads another item, which
+// both surfaces say, but only where the credential is in the Keychain.
+func TestClaudeWarnsWhereUserWasMissing(t *testing.T) {
+	const want = "USER is not set"
+	env := testEnv(t, "darwin", map[string]string{"USER": "alice"})
+	env.Proc = &runnertest.SecurityFake{Stderr: keychain.NotFoundMarker, Code: 44}
+	if info, err := claudeAdapter.Detect(t.Context(), env); err != nil || len(info.Warnings) != 0 {
+		t.Fatalf("a shell with USER must stay silent: %+v %v", info.Warnings, err)
+	}
+	env.UserSupplied = true
+	wantEnvConflictWarningIn(t, env, claudeAdapter, want)
+
+	file := testEnv(t, "darwin", map[string]string{"USER": "alice", constants.EnvKaeClaudeDriver: constants.DriverValueFile})
+	file.UserSupplied = true
+	if info, err := claudeAdapter.Detect(t.Context(), file); err != nil || len(info.Warnings) != 0 {
+		t.Fatalf("the file driver has no account attribute: %+v %v", info.Warnings, err)
 	}
 }
 

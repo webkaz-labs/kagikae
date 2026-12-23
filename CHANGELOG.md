@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- On macOS, a kae started with `USER` absent or empty (`env -i`, a hook that clears the environment)
+  gives `USER` to the programs it starts, so a Claude that it starts uses the same Keychain item as
+  kae and as an ordinary terminal. Before, a Claude of `kae run` there looked at another item. A
+  Claude started there without kae still does; `kae status`, a switch and `kae doctor`
+  (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
+
 ## v0.29.0
 
 - Every codex account has the same conversations on this Mac: the apps of `kae app` and

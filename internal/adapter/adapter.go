@@ -58,12 +58,15 @@ type Env struct {
 	GOOS   string
 	Home   string
 	Getenv func(string) string
-	// Username is the OS account name, used only as the fallback a tool itself
-	// falls back to when $USER is unset (claude names its keychain item
-	// `$USER || os.userInfo().username`). Reading it from the environment view
-	// instead of os/user keeps adapters injectable; empty is allowed and each
-	// adapter decides what to do with it.
+	// Username is the OS account name, which kae uses where $USER is absent or
+	// empty (claude's keychain account; claude itself does not fall back to it).
+	// Reading it from the environment view instead of os/user keeps adapters
+	// injectable; empty is allowed and each adapter decides what to do with it.
 	Username string
+	// UserSupplied reports that kae was started with $USER absent or empty and
+	// set it to Username for itself and its children (cmd's supplyUser). A tool
+	// started from the same place without kae does not have that value.
+	UserSupplied bool
 	// LookupEnv reports a variable's value together with whether it is set at
 	// all, for the rare case where an explicitly empty value means something
 	// different from an absent one (claude's CLAUDE_SECURESTORAGE_CONFIG_DIR

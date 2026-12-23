@@ -1107,6 +1107,7 @@ Claude のログインを kae が自動で元に戻すことはありません�
 | Claude のユーザー設定がリンクで止まる | `~/.claude/settings.json` のリンクを、リンク先のファイルのコピーに置き換えてから再実行します。kae はリンク先へ書き込みません |
 | 管理ログインを使うアカウントの名前を変えたい | `kae account rename claude <old> <new>`。管理ログインは元の名前の場所に残り、固定ディレクトリは引き続きそれを使います。`kae relogin claude <new> --scope shared-config`、管理ログインを参照する固定ディレクトリでの `kae relogin`、またはスケジュールされたブラウザ更新で新しい名前の管理ログインができると移ります（`--renew-managed` はその場で更新し、移しません）。それまで起動・使用量・期限の確認も元の場所の管理ログインを使い、元の名前では保存できません。`kae add claude <old>` はバックアップとブラウザのログインの前に止まります（終了コードは [CLI.md](CLI.md) の `kae account rename`） |
 | macOS で `kae doctor` が Claude の `plaintext_fallback` を報告した | 表の下の「Claude の平文の認証ファイル」の手順に従います |
+| macOS で「USER が未設定か空のため…」と警告される | `env -i` や環境変数を消すフックなど、`USER` のない環境で kae を実行しています。kae と kae が起動する Claude は、普段の端末と同じキーチェーン項目を使います。そこから `claude` を直接起動する場合は、先に `export USER="$(id -un)"` を実行します |
 | kae にログイン機能がないツール | 公式ツールでログインし、対象ストアと本人のアカウントを確認して `--no-login` で保存 |
 | グローバル切替前の内容を戻したい | `kae backup list` で対象を確認し、`kae rollback --to <backup-id>` |
 | 元のストアに保全した認証を戻したい | `kae preservation list` の記録を確認し、`kae preservation restore <id>`。Claude の参照先が管理ログインのディレクトリには戻せません。管理ログインは `kae relogin claude` で更新し、認証ストアに戻すには `kae unpin` の後で `kae pin <profile>` を実行します |

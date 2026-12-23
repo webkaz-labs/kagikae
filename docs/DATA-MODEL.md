@@ -402,7 +402,8 @@ disk (docs/ADAPTERS.md) — so it is settable explicitly: `kae add
 column; the default tables leave that column out ([CLI.md](CLI.md) § Output Rules).
 
 A `keychain` artifact records no **account** — which item of the service the
-payload came from (claude `$USER`, cursor `cursor-user`, codex keyring's
+payload came from (claude `$USER` or, without it, the macOS user name, cursor
+`cursor-user`, codex keyring's
 `cli|<16 hex of sha256(CODEX_HOME)>`). Where a keychain item lives is the adapter's
 answer for the environment being *written*, while a snapshot can only hold the
 answer for the environment it was captured in, and applying the recorded one would

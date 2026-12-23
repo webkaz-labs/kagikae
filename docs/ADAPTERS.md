@@ -367,6 +367,19 @@ What kae reports about it, and where, is owned by [CLI.md](CLI.md) § `kae docto
 `keychain_interaction`), § Claude statusline input and § kae use Semantics (the switch warning); the observed case is in
 [ROADMAP.md](ROADMAP.md) § Account attribution and switch clarity.
 
+**Without `USER`, kae keeps the item of the macOS user name and gives `USER` to the
+Claude it starts.** Claude names the item's account after `USER`; with `USER` absent or
+empty it uses a fixed name instead (measured:
+[VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, the account-attribute
+row). A kae started that way (`env -i`, a hook or a job with a cleared environment) uses
+the macOS user name, so it finds the logins saved from an ordinary terminal, and sets
+`USER` to that name in its own environment, so a Claude it starts on the Keychain reads and
+writes the same item. It does not follow Claude to the fixed names: a login written there
+is one no ordinary terminal reads. Nor does it read or delete the items there. A Claude started from the same place without kae still uses a fixed
+name, which `kae doctor` (`env_conflict`) and the switch warning say; only the user can
+set `USER` for it. A non-empty `USER` is never changed. When macOS gives no name for the
+user, kae sets nothing and uses `claude-code-user`, without this warning.
+
 **Neither this formula nor codex's ports to the other tool.** codex hashes
 a canonicalized `CODEX_HOME` into the item's **account** under one shared service
 (§ Keyring item contract); claude hashes this variable, uncleaned and unresolved, into
@@ -600,7 +613,8 @@ Source-confirmed; **which release against** is [VALIDATION.md](VALIDATION.md)
 **Every** keychain artifact kae ships is identified by **service + account**, and
 kae derives the account from the environment rather than reading it off the live
 item: claude's is `$USER` (its own validated rule, falling back to
-`claude-code-user`), cursor's the build-time constant `cursor-user`, codex's the hash below.
+`claude-code-user`; without `USER`, the macOS user name, § Credential storage resolution),
+cursor's the build-time constant `cursor-user`, codex's the hash below.
 Preferring the live item's account would make one item created under a stale
 account capture every later write while the tool reads the account its rule names. `TestKeychainSpecsAreAccountScoped` refuses a spec that is not
 scoped.

@@ -8365,7 +8365,9 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
 prints the same text as a warning before it writes; the exit code is unchanged
-([ADAPTERS.md](ADAPTERS.md) § Plain-text token store).
+([ADAPTERS.md](ADAPTERS.md) § Plain-text token store). It likewise reports, for claude with
+the Keychain driver, that `USER` was absent or empty when kae started
+([ADAPTERS.md](ADAPTERS.md) § Credential storage resolution).
 
 A `(tool, code)` pair is **not** unique in one report: a code is emitted per subject,
 and several subjects can share a tool. `credential_stale` is reported once per account

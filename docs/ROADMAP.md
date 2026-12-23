@@ -3124,11 +3124,6 @@ Alongside the slices:
   when a login-backed measurement records where the token goes on both paths and the
   copilot adapter follows it, refuses it, or records why the warning is enough.
 
-- **Claude's Keychain account without `USER`.** With `USER` absent or empty, Claude does not use the
-  OS username as the account of its Keychain item, and kae does (`keychainAccount` in
-  `internal/adapter/claude`), so an item that kae writes there is invisible to Claude
-  ([VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions, the account-attribute row). Done
-  when kae follows the measured rule or refuses in that environment, with a test for both values.
 - **A Doctor test that load can fail.** `TestDoctorStaleSavedLoginNamesManagedLaunches` gives every
   read 50 ms, so under a loaded gate the managed read can run out as well. Done when only the slow
   saved read can exceed the limit.

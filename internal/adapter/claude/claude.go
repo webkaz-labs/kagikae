@@ -97,8 +97,8 @@ const (
 	EnvOAuthScopes       = "CLAUDE_CODE_OAUTH_SCOPES"
 )
 
-// fallbackKeychainAccount is the literal Claude Code uses when neither $USER
-// nor the OS username is a usable account attribute.
+// fallbackKeychainAccount is the literal Claude Code uses when $USER is not a
+// usable account attribute.
 const fallbackKeychainAccount = "claude-code-user"
 
 // A **relative** CLAUDE_CONFIG_DIR resolves against whichever process reads it,
@@ -135,6 +135,21 @@ func relativeConfigDirWarnings(env adapter.Env) []l10n.Msg {
 	warnings := adapter.RelativeEnvWarning(env, "CLAUDE_CONFIG_DIR", l10n.Msgf(relativeConfigDirWarning))
 	return append(warnings,
 		adapter.RelativeEnvWarning(env, EnvSecureStorageDir, l10n.Msgf(relativeSecureStorageDirWarning))...)
+}
+
+// missingUserWarning is about a claude kae does not start: it names its item
+// without the USER kae supplied to itself (adapter.Env.UserSupplied).
+const missingUserWarning = "USER is not set, so a Claude started here without kae does not read the Keychain item" +
+	" kae uses, that of your macOS user name; set USER to that name before you start it." +
+	" A Claude that kae starts gets USER from kae."
+
+// missingUserWarnings is the Detect/Doctor payload for a kae started without
+// USER, where the credential is a keychain item.
+func missingUserWarnings(env adapter.Env) []l10n.Msg {
+	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch || !env.UserSupplied {
+		return nil
+	}
+	return []l10n.Msg{l10n.Msgf(missingUserWarning)}
 }
 
 // keychainAccountPattern is the validation Claude Code applies to the account
@@ -190,9 +205,15 @@ func keychainService(env adapter.Env) (name string, dirScoped bool) {
 	return fmt.Sprintf("%s-%x", KeychainService, sum[:4]), true
 }
 
-// keychainAccount returns the account attribute Claude Code uses for its
-// keychain item: $USER, or the OS username when that is unset, and the
-// fallback literal when the result is not a valid attribute.
+// keychainAccount returns the account attribute of the keychain item kae uses:
+// $USER, or the OS username when that is absent or empty, and the fallback
+// literal when the result is not a valid attribute.
+//
+// For a non-empty $USER this is Claude Code's own rule. Without one claude does
+// not use the OS username (docs/VALIDATION.md § "Upstream Behaviour
+// Assumptions"); kae does on purpose, because that is the item of the user's
+// ordinary terminal, and gives the claude it starts the matching USER
+// (docs/ADAPTERS.md § Credential storage resolution).
 //
 // It has to match, not merely be plausible: claude's reads are account-scoped
 // (`find-generic-password -a <account> -s <service>`), so an item kae creates
@@ -645,6 +666,7 @@ func (c Claude) Detect(ctx context.Context, env adapter.Env) (adapter.Info, erro
 	info.AuthPresent = v.Present
 	info.Warnings = append(info.Warnings, adapter.EnvConflictWarnings(env, envConflicts)...)
 	info.Warnings = append(info.Warnings, relativeConfigDirWarnings(env)...)
+	info.Warnings = append(info.Warnings, missingUserWarnings(env)...)
 	return info, nil
 }
 
@@ -824,6 +846,7 @@ func (c Claude) Doctor(ctx context.Context, env adapter.Env) []adapter.Check {
 	})
 	checks = append(checks, adapter.EnvConflictChecks(env, tool, envConflicts)...)
 	checks = append(checks, adapter.EnvConflictChecksFrom(tool, relativeConfigDirWarnings(env))...)
+	checks = append(checks, adapter.EnvConflictChecksFrom(tool, missingUserWarnings(env))...)
 	// The macOS driver is keychain-based, but a stray plaintext credential
 	// file with loose permissions deserves the warning there too.
 	if check, ok := adapter.FileModeCheck(env, tool, credentialsPath(env)); ok {

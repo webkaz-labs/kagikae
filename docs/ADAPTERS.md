@@ -2800,8 +2800,8 @@ comparison reads the *month* as the minor: the first build of any new month is
 daily until a human edited the constant. A monthly nag is exactly what the silent
 patch bump exists to avoid — a false warning trains the user to ignore the real
 ones — so cursor returns `""` and doctor skips it. Its verified date stays
-recorded in [VALIDATION.md](VALIDATION.md), which is where the re-verification
-actually happens.
+recorded in [VALIDATION.md](VALIDATION.md). It is not re-verified while it is out of scope
+([PRODUCT.md](PRODUCT.md) § Tool Tiers).
 
 **Every other adapter must declare one**: `VerifiedVersion()` is a method of
 `adapter.Adapter`, so the compiler stops a new tool that omits it, and

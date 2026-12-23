@@ -640,7 +640,7 @@ another one of the account tries the account's shared-run lease for five seconds
 re-login and a launch that needs the lease alone fail at once (`acquireClaudeSharedRun`).
 Placing the copy of the user settings retries its lock for a shorter time (`retryWhile`). A Codex
 on a login copy tries its clients lock for two seconds and its setup lock for 15
-(`prepareCodexRunCopy`). Every wait has a limit and keeps the
+(`runCodexOnCopy`). Every wait has a limit and keeps the
 lock order, so two of them cannot deadlock. The holder of the state lock never
 waits for `claude-user-settings`, whose writers take the state lock inside it.
 

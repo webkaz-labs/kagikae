@@ -1,12 +1,14 @@
 #!/bin/sh
 umask 077
+# The ids name the owner of the credential, which a launch compares with the account.
+fixture_credential='{"claudeAiOauth":{"accessToken":"fixture","scopes":["user:inference"],"accountUuid":"fixture-account","organizationUuid":"fixture-org"}}'
 case "$*" in
     --version)
         printf '%s\n' '2.1.339 (Claude Code)'
         ;;
     'auth login --claudeai')
         [ -n "${CLAUDE_CONFIG_DIR:-}" ] && [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ] || exit 7
-        printf '%s\n' 'fixture credential' > "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 7
+        printf '%s\n' "$fixture_credential" > "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 7
         printf '%s\n' '{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"fixture-account","organizationUuid":"fixture-org"}}' > "$CLAUDE_CONFIG_DIR/.claude.json" || exit 7
         "$BROWSER" 'https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback'
         ;;
@@ -16,7 +18,7 @@ case "$*" in
     fixture-launch)
         [ "${KAE_ACCOUNT:-}" = claude/main ] && [ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ] || exit 7
         IFS= read -r credential < "$CLAUDE_CONFIG_DIR/.credentials.json" || exit 7
-        [ "$credential" = 'fixture credential' ] || exit 7
+        [ "$credential" = "$fixture_credential" ] || exit 7
         printf '%s\n' "$CLAUDE_CONFIG_DIR"
         ;;
     *) exit 7 ;;

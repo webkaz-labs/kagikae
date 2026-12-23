@@ -191,6 +191,14 @@ func (app *App) choose(ctx context.Context, tty *textui.Terminal, items []picker
 	return picker.Run(ctx, tty.TTY, tty.TTY, items, opts)
 }
 
+// chooseTable is choose for a picker.Table.
+func (app *App) chooseTable(ctx context.Context, tty *textui.Terminal, table picker.Table, opts picker.Options) (picker.Choice, bool, error) {
+	if app.pickTable != nil {
+		return app.pickTable(ctx, table, opts)
+	}
+	return picker.RunTable(ctx, tty.TTY, tty.TTY, table, opts)
+}
+
 // listCandidates lists, one per line, the command that reaches each candidate,
 // under a usage error whose reason is given the number listed. With none listed
 // it is not_found (noneError).

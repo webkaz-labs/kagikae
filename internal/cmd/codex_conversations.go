@@ -1103,3 +1103,97 @@ func keepCodexConversationPaths(parent *os.Root, name, original string) error {
 	}
 	return parent.Rename(kept, filepath.Join(home, codexKeptConversations))
 }
+
+// listCodexConversations is the conversations in the shared history.
+func (app *App) listCodexConversations(ctx context.Context) ([]codex.Conversation, error) {
+	binary, err := app.resolveCodexIndexer(ctx, []string{constants.ToolCodex})
+	if err != nil {
+		return nil, err
+	}
+	shared, err := app.codexSharedSourceHome()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	databases, err := app.codexSharedDatabases(ctx, shared)
+	if err != nil {
+		return nil, err
+	}
+	if app.unsafeCodexConversations() == "" {
+		// The list is that of the shared history also where the accounts keep theirs apart.
+		app = app.withCodexConversations(false)
+	}
+	if existing, err := filepath.Glob(filepath.Join(databases, codex.DatabasePattern)); err != nil {
+		return nil, err
+	} else if len(existing) == 0 {
+		// Codex would make a database, and only a Codex of the user is to do that.
+		root, err := openCodexRoot(shared)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		if _, err := root.Stat(codex.HistoryItem); errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if threads, _, err := codexConversationFiles(root, []string{codex.HistoryItem}); err != nil || len(threads) == 0 {
+			return nil, err
+		}
+		return nil, errf(constants.ExitError, "Codex has not made its list of conversations yet. Start codex resume once, then retry")
+	}
+	if !app.codexConversationsApart() {
+		warnMessages(app.indexCodexConversations(ctx, databases, []string{binary}))
+	}
+	defer app.waitForLocks()()
+	left := app.lockWait.tools
+	var index codexIndex
+	if _, err := app.retryBusy(ctx, &left, func() (err error) {
+		index, err = app.openCodexIndex()
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	defer index.close()
+	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
+	defer cancel()
+	indexer, sharedRoot, err := app.prepareCodexIndexer(ctx, index, []string{binary})
+	if err != nil {
+		return nil, err
+	}
+	defer sharedRoot.Close()
+	found, err := indexer.Conversations(ctx, databases)
+	if err != nil {
+		return nil, errf(constants.ExitError, "kae could not get the list of conversations from Codex (%v). To choose one in Codex, run: codex resume", l10n.Of(err))
+	}
+	// Codex reads the names of its older conversations from the home it runs on, and the
+	// index home has none.
+	if slices.ContainsFunc(found, func(c codex.Conversation) bool { return c.Name == "" }) {
+		names, err := codexThreadNames(sharedRoot)
+		if err != nil {
+			warnf("kae could not read the names of some conversations, so the list shows their first message: %v", err)
+		}
+		for i := range found {
+			if found[i].Name == "" {
+				found[i].Name = names[found[i].ID]
+			}
+		}
+	}
+	return found, nil
+}
+
+// codexConversationOpen reports whether a Codex has the conversation open.
+func (app *App) codexConversationOpen(id string) bool {
+	shared, err := app.codexSharedSourceHome()
+	if err != nil {
+		return false
+	}
+	root, err := openCodexRoot(shared)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	held, free, err := lockCodexThreads(root, map[string][]string{id: nil})
+	releaseLocks(held)
+	return err == nil && !free
+}

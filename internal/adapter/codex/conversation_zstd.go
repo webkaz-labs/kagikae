@@ -10,7 +10,6 @@ import (
 // decompressConversation reads a file that Codex compressed with zstd. The standard
 // library has a decoder but exports none: debug/elf uses it for a compressed section.
 // So the file gets the headers of an ELF object in front whose only section it is.
-// Replace this when compress/zstd or a dependency is there.
 func decompressConversation(file io.ReaderAt, size int64) (io.Reader, error) {
 	const (
 		fileHeader    = 64 // elf.Header64

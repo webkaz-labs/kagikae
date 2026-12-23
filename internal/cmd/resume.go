@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -95,50 +94,63 @@ func (app *App) resumeCodex(ctx context.Context, opts commonOpts, name string) i
 		}
 	}
 	if opts.Format != formatJSON {
-		tty, ok := app.terminal()
-		if !ok {
-			return finish(opts, errf(constants.ExitUsage, "kae resume codex needs a terminal to choose a conversation in. To print the list instead, run: kae resume codex --json"))
-		}
-		tty.Close()
-		if err := app.checkCodexResumeHome(name); err != nil {
-			return finish(opts, err)
-		}
+		return app.chooseCodexConversation(ctx, opts, name)
+	}
+	found, err := app.listCodexConversations(ctx)
+	if err != nil {
+		return finish(opts, err)
+	}
+	return encodeJSON(app.codexResumeReport(ctx, found, name))
+}
+
+func (app *App) chooseCodexConversation(ctx context.Context, opts commonOpts, name string) int {
+	tty, ok := app.terminal()
+	if !ok {
+		return finish(opts, errf(constants.ExitUsage, "kae resume codex needs a terminal to choose a conversation in. To print the list instead, run: kae resume codex --json"))
+	}
+	closeTerminal := sync.OnceFunc(func() { _ = tty.Close() })
+	defer closeTerminal()
+	if err := app.checkCodexResumeHome(ctx, name); err != nil {
+		return finish(opts, err)
 	}
 	found, err := app.listCodexConversations(ctx)
 	if err != nil {
 		return finish(opts, err)
 	}
 	report := app.codexResumeReport(ctx, found, name)
-	if opts.Format == formatJSON {
-		return encodeJSON(report)
-	}
 	if len(report.Conversations) == 0 {
 		reportf("There are no Codex conversations yet.")
 		return constants.ExitOK
 	}
-	choice, code := app.chooseConversation(ctx, opts, report, name)
-	if code != constants.ExitOK {
-		return code
+	choice, cancelled, err := app.chooseTable(ctx, tty, app.conversationTable(report, name), picker.Options{NoColor: noColorRequested(opts.NoColor)})
+	closeTerminal() // Codex gets it
+	if err != nil {
+		return finish(opts, errf(constants.ExitError, "%v", l10n.Of(err)))
+	}
+	if cancelled {
+		return constants.ExitCancelled
 	}
 	at := slices.IndexFunc(report.Conversations, func(c resumeConversation) bool { return c.ID == choice.Value })
 	if at < 0 || !codex.ConversationExists(report.Conversations[at].path) {
 		return finish(opts, errf(constants.ExitNotFound, "that conversation is no longer there; it may have been archived or deleted. Run kae resume codex again to see the current list"))
 	}
-	code = app.continueCodexConversation(ctx, opts, name, report.Conversations[at], choice.Alternate)
-	if code != constants.ExitOK && app.codexConversationOpen(choice.Value) {
+	code := app.continueCodexConversation(ctx, opts, name, report.Conversations[at], choice.Alternate)
+	// A copy starts beside a Codex that has the original open.
+	if code != constants.ExitOK && !choice.Alternate && !app.resumedInCopy && app.codexConversationOpen(choice.Value) {
 		warnf("Another Codex has this conversation open. Close it there, then run kae resume codex again.")
 	}
 	return code
 }
 
-// checkCodexResumeHome refuses a choice that the Codex to start could not open, before
-// the user makes it: one whose home does not have the shared conversations.
-func (app *App) checkCodexResumeHome(name string) error {
+// checkCodexResumeHome refuses a choice that could not be opened, before the user makes it:
+// the home of the Codex to start does not have the shared conversations, or the launch for
+// name would be refused whatever the conversation is.
+func (app *App) checkCodexResumeHome(ctx context.Context, name string) error {
 	if name != "" {
 		if app.codexConversationsApart() {
 			return errf(constants.ExitUnsupported, "the codex accounts keep their conversations apart, so codex/%s cannot open one of this list. For the current account, run: kae resume codex. For those of codex/%s, run: kae run codex %s -- codex resume", name, name, name)
 		}
-		return nil
+		return app.checkCodexSharedAccount(ctx, name)
 	}
 	if err := app.refuseInsideLoginCopy(constants.ToolCodex); err != nil {
 		return err
@@ -168,91 +180,27 @@ func (app *App) shellCodexHome() string {
 	return filepath.Join(app.Env.Home, ".codex")
 }
 
-// shellCodexLogin is the login of that Codex, or nil when kae cannot read one.
-func (app *App) shellCodexLogin(ctx context.Context) []byte {
+// shellCodexLogin is the login of that Codex, or nil without one. An error means that kae
+// cannot tell.
+func (app *App) shellCodexLogin(ctx context.Context) ([]byte, error) {
 	env := app.Env
 	if app.shellEnv != nil {
 		env = *app.shellEnv
 	}
 	specs, err := codex.Codex{}.Artifacts(ctx, env)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	values, present, err := readLiveValues(ctx, app.Env.Keychain(), specs)
-	if err != nil || !present {
-		return nil
+	values, _, err := readLiveValues(ctx, app.Env.Keychain(), specs)
+	if err != nil {
+		return nil, err
 	}
 	for i, value := range values {
 		if value.Present && !specs[i].IdentityOnly {
-			return value.Data
+			return value.Data, nil
 		}
 	}
-	return nil
-}
-
-// listCodexConversations is the conversations in the shared history.
-func (app *App) listCodexConversations(ctx context.Context) ([]codex.Conversation, error) {
-	binary, err := app.resolveCodexIndexer(ctx, []string{constants.ToolCodex})
-	if err != nil {
-		return nil, err
-	}
-	shared, err := app.codexSharedSourceHome()
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	databases, err := app.codexSharedDatabases(ctx, shared)
-	if err != nil {
-		return nil, err
-	}
-	if app.unsafeCodexConversations() == "" {
-		// The list is that of the shared history also where the accounts keep theirs apart.
-		app = app.withCodexConversations(false)
-	}
-	if existing, err := filepath.Glob(filepath.Join(databases, codex.DatabasePattern)); err != nil {
-		return nil, err
-	} else if len(existing) == 0 {
-		// Codex would make a database, and only a Codex of the user is to do that.
-		root, err := openCodexRoot(shared)
-		if err != nil {
-			return nil, err
-		}
-		defer root.Close()
-		if _, err := root.Stat(codex.HistoryItem); errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
-		}
-		if threads, _, err := codexConversationFiles(root, []string{codex.HistoryItem}); err != nil || len(threads) == 0 {
-			return nil, err
-		}
-		return nil, errf(constants.ExitError, "Codex has not made its list of conversations yet. Start codex resume once, then retry")
-	}
-	if !app.codexConversationsApart() {
-		warnMessages(app.indexCodexConversations(ctx, databases, []string{binary}))
-	}
-	defer app.waitForLocks()()
-	left := app.lockWait.tools
-	var index codexIndex
-	if _, err := app.retryBusy(ctx, &left, func() (err error) {
-		index, err = app.openCodexIndex()
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	defer index.close()
-	ctx, cancel := context.WithTimeout(ctx, codexIndexTimeout)
-	defer cancel()
-	indexer, sharedRoot, err := app.prepareCodexIndexer(ctx, index, []string{binary})
-	if err != nil {
-		return nil, err
-	}
-	defer sharedRoot.Close()
-	found, err := indexer.Conversations(ctx, databases)
-	if err != nil {
-		return nil, errf(constants.ExitError, "kae could not get the list of conversations from Codex. To choose one in Codex, run: codex resume")
-	}
-	return found, nil
+	return nil, nil
 }
 
 // codexLogins is whose the saved logins are.
@@ -305,8 +253,10 @@ func (app *App) codexResumeReport(ctx context.Context, found []codex.Conversatio
 	var current *string
 	if name != "" {
 		current = &name
-	} else if login, ok := codex.ReadLoginIdentity(app.shellCodexLogin(ctx)); ok {
-		current = named(func(other codex.LoginIdentity) bool { return other == login })
+	} else if payload, err := app.shellCodexLogin(ctx); err == nil {
+		if login, ok := codex.ReadLoginIdentity(payload); ok {
+			current = named(func(other codex.LoginIdentity) bool { return other == login })
+		}
 	} else if active != "" {
 		current = &active
 	}
@@ -314,7 +264,7 @@ func (app *App) codexResumeReport(ctx context.Context, found []codex.Conversatio
 	here := map[string]bool{}
 	report := resumeReport{
 		SchemaVersion: constants.SchemaVersion, OK: true, Tool: constants.ToolCodex, Account: current,
-		Folder: plainText(cwd), Conversations: make([]resumeConversation, len(found)),
+		Folder: plainPath(cwd), Conversations: make([]resumeConversation, len(found)),
 	}
 	creators := readConversationCreators(found)
 	for i, conversation := range found {
@@ -326,7 +276,7 @@ func (app *App) codexResumeReport(ctx context.Context, found []codex.Conversatio
 			title = plainText(conversation.Preview)
 		}
 		report.Conversations[i] = resumeConversation{
-			ID: conversation.ID, Name: title, Folder: plainText(conversation.Folder), InCurrentFolder: here[conversation.Folder],
+			ID: conversation.ID, Name: title, Folder: plainPath(conversation.Folder), InCurrentFolder: here[conversation.Folder],
 			UpdatedAt: conversation.Updated.UTC(), StartedAccount: named(creators[i].StartedBy), path: conversation.Path,
 		}
 	}
@@ -376,28 +326,15 @@ func plainText(text string) string {
 	return text
 }
 
-// chooseConversation puts the list to the user.
-func (app *App) chooseConversation(ctx context.Context, opts commonOpts, report resumeReport, name string) (picker.Choice, int) {
-	tty, ok := app.terminal()
-	if !ok {
-		return picker.Choice{}, finish(opts, errf(constants.ExitUsage, "kae resume codex needs a terminal to choose a conversation in. To print the list instead, run: kae resume codex --json"))
-	}
-	defer tty.Close()
-	table, options := app.conversationTable(report, name), picker.Options{NoColor: noColorRequested(opts.NoColor)}
-	choose := app.pickTable
-	if choose == nil {
-		choose = func(ctx context.Context, table picker.Table, options picker.Options) (picker.Choice, bool, error) {
-			return picker.RunTable(ctx, tty.TTY, tty.TTY, table, options)
+// plainPath is path with a ? for each character that a terminal acts on or that is not seen.
+// Everything else stays, so that the path is still the one that is there.
+func plainPath(path string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return '?'
 		}
-	}
-	choice, cancelled, err := choose(ctx, table, options)
-	switch {
-	case err != nil:
-		return choice, finish(opts, errf(constants.ExitError, "%v", l10n.Of(err)))
-	case cancelled:
-		return choice, constants.ExitCancelled
-	}
-	return choice, constants.ExitOK
+		return r
+	}, path)
 }
 
 // conversationTable is the list of the current folder and that of every folder.
@@ -411,8 +348,8 @@ func (app *App) conversationTable(report resumeReport, name string) picker.Table
 	if name != "" {
 		enter, with = l10n.Sprintf("Enter resume with %s", name), l10n.Sprintf("account to resume with: %s", name)
 	}
-	title := func(place string) string {
-		return strings.Join([]string{l10n.Sprintf("Codex conversations"), place, with}, usagelimit.Separator)
+	title := func(place string) picker.Title {
+		return picker.Title{Before: l10n.Sprintf("Codex conversations") + usagelimit.Separator, Path: place, After: usagelimit.Separator + with}
 	}
 	keys := func(tab string) []string {
 		// The arrows are the names of the keys (docs/L10N-JA.md).
@@ -488,105 +425,11 @@ func (app *App) continueCodexConversation(ctx context.Context, opts commonOpts, 
 		return runRun(ctx, app, opts, runModeSharedConfig, constants.ToolCodex, name, codexChildWithoutDaemon(child))
 	}
 	if !inCopy {
-		child = continueInCopy(ctx, child, conversation.path, conversation.ID, app.shellCodexLogin(ctx), nil)
-	}
-	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, nil, nil, child)
-}
-
-// codexConversationOpen reports whether a Codex has the conversation open.
-func (app *App) codexConversationOpen(id string) bool {
-	shared, err := app.codexSharedSourceHome()
-	if err != nil {
-		return false
-	}
-	root, err := openCodexRoot(shared)
-	if err != nil {
-		return false
-	}
-	defer root.Close()
-	held, free, err := lockCodexThreads(root, map[string][]string{id: nil})
-	releaseLocks(held)
-	return err == nil && !free
-}
-
-const (
-	codexResumeCommand = "resume"
-	codexForkCommand   = "fork"
-)
-
-// codexRefusesResume reports whether a Codex with login does not resume the
-// conversation id, whose file is at path, if it checks accounts.
-func codexRefusesResume(path, id string, login []byte) bool {
-	if path == "" {
-		return false
-	}
-	owner, ok := codex.ReadLoginIdentity(login)
-	if !ok {
-		return false
-	}
-	creator, err := codex.ReadConversationCreator(path, id)
-	return err == nil && creator.DiffersFrom(owner)
-}
-
-// continueInCopy makes child, a codex resume, a codex fork where that Codex would refuse
-// to resume the conversation of another account, and says so. env is that of child. Any
-// doubt leaves child as it is, so that the user sees what Codex says.
-func continueInCopy(ctx context.Context, child []string, path, id string, login []byte, env []string) []string {
-	if !codexRefusesResume(path, id, login) || !codex.ChecksResumeAccount(ctx, child[0], callerDir(), env) {
-		return child
-	}
-	notef("This conversation belongs to another account, so kae continues it in a copy. The original conversation stays.")
-	child = slices.Clone(child)
-	child[slices.Index(child, codexResumeCommand)] = codexForkCommand
-	return child
-}
-
-// resumeInCopy is continueInCopy for the short form kae run --resume on home.
-func resumeInCopy(ctx context.Context, opts commonOpts, child []string, home string, env []string) []string {
-	if opts.RunResume == "" {
-		return child
-	}
-	_, path := codex.ThreadRecord(home, opts.RunResume)
-	return continueInCopy(ctx, child, path, opts.RunResume, readCodexHomeLogin(ctx, home), env)
-}
-
-func readCodexHomeLogin(ctx context.Context, home string) []byte {
-	var file quotaSourceFile
-	login, err := file.read(ctx, filepath.Join(home, codexSharedAuthFile), true)
-	if err != nil {
-		return nil
-	}
-	return login
-}
-
-// previewCodexAction is what continueInCopy would decide for registered. It leaves the
-// home of the account alone, where Codex writes files as it starts: Codex answers on an
-// empty home with the same settings. So it does not see the policies of a managed
-// workspace, which come with the login.
-func (app *App) previewCodexAction(ctx context.Context, registered account.Account, path, id string) constants.ResumeAction {
-	login := app.readCodexSharedRunLogin(ctx, registered.Name)
-	if login == nil {
-		for _, payload := range app.capturedPayloads(ctx, []account.Account{registered}, constants.ToolCodex) {
-			login = payload
+		login, _ := app.shellCodexLogin(ctx) // without one it is a resume
+		if codexResumeAction(ctx, child[0], conversation.path, conversation.ID, login, nil) == constants.ResumeActionCopy {
+			app.noteResumeInCopy()
+			child = codexForkOf(child)
 		}
 	}
-	if !codexRefusesResume(path, id, login) {
-		return constants.ResumeActionResume
-	}
-	home, err := os.MkdirTemp("", "kae-codex-preview-")
-	if err != nil {
-		return constants.ResumeActionResume
-	}
-	defer os.RemoveAll(home)
-	settings := filepath.Join(app.codexSharedRunHome(registered.Name), codexSharedConfigFile)
-	if _, err := os.Stat(settings); err != nil {
-		settings = filepath.Join(app.realToolHome(constants.ToolCodex), codexSharedConfigFile)
-	}
-	if err := os.Symlink(settings, filepath.Join(home, codexSharedConfigFile)); err != nil {
-		return constants.ResumeActionResume
-	}
-	if !codex.ChecksResumeAccount(ctx, constants.ToolCodex, callerDir(), codexOwnLoginEnv(home)) {
-		return constants.ResumeActionResume
-	}
-	return constants.ResumeActionCopy
+	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, nil, nil, child)
 }

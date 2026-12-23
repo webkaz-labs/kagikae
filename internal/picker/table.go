@@ -24,7 +24,7 @@ type Table struct {
 
 // List is one of the lists of a Table.
 type List struct {
-	Title   string
+	Title   Title
 	Columns []Column
 	// Items are rows with Cells, one per column, a Value and a Filter.
 	Items []Item
@@ -33,6 +33,14 @@ type List struct {
 	Empty, NoMatch string
 	// Keys is the footer, part by part. A part is not broken over two lines.
 	Keys []string
+}
+
+// Title is the first line. Only Path is shortened, at its start, while the rest fits.
+type Title struct{ Before, Path, After string }
+
+func (t Title) fit(width int) string {
+	room := width - cells.StringWidth(t.Before+t.After)
+	return cells.Truncate(t.Before+fitLeft(t.Path, max(room, 1))+t.After, width, "…")
 }
 
 // Column is a column of a List. The last one takes the width that the others leave.
@@ -146,7 +154,7 @@ func (m Model) tableView() tea.View {
 	list, layout := m.table.Lists[m.list], m.tableLayout()
 	var lines []string
 	if layout.title {
-		lines = append(lines, m.style(lipgloss.NewStyle().Bold(true), cells.Truncate(list.Title, m.width, "…")))
+		lines = append(lines, m.style(lipgloss.NewStyle().Bold(true), list.Title.fit(m.width)))
 	}
 	filterAt := len(lines)
 	lines = append(lines, strings.TrimRight(m.input.View(), " "))

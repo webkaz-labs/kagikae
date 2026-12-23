@@ -102,11 +102,19 @@ func readRefreshToken(payload []byte) (string, bool) {
 // owner to compare; the conflict verdict handles that one.
 func ownerOf(payload []byte) (loginOwner, bool) {
 	tokens, ok := chatGPTLogin(payload)
-	if !ok || tokens.conflict() == adapter.ConflictDetected {
+	if !ok {
 		return loginOwner{}, false
 	}
-	owner := idTokenOwner(tokens.IDToken)
-	owner.workspace = cmp.Or(tokens.AccountID, owner.workspace)
+	return tokens.owner()
+}
+
+// owner is whose the tokens are. ok is false for those of two accounts.
+func (t chatGPTTokens) owner() (loginOwner, bool) {
+	if t.conflict() == adapter.ConflictDetected {
+		return loginOwner{}, false
+	}
+	owner := idTokenOwner(t.IDToken)
+	owner.workspace = cmp.Or(t.AccountID, owner.workspace)
 	return owner, true
 }
 

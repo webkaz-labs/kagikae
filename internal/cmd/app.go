@@ -95,6 +95,8 @@ type App struct {
 	pick func(ctx context.Context, items []picker.Item, opts picker.Options) (string, bool, error)
 	// pickTable is pick for a picker.Table.
 	pickTable func(ctx context.Context, table picker.Table, opts picker.Options) (picker.Choice, bool, error)
+	// resumedInCopy is whether noteResumeInCopy was said.
+	resumedInCopy bool
 	// dialUnix connects the resident-daemon probe to its Unix socket; nil means
 	// net.Dialer.DialContext (unixDialer). Tests leave it nil and serve a fake
 	// daemon on a real socket, so the WebSocket framing is exercised.

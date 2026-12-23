@@ -3,8 +3,8 @@ package codex
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
 	"io"
@@ -32,17 +32,29 @@ type LoginIdentity struct{ user, workspace string }
 // supplies (RunLoginCopy). ok is false for one that is no ChatGPT login, mixes two or does
 // not name both the user and the workspace.
 func ReadLoginIdentity(payload []byte) (identity LoginIdentity, ok bool) {
-	var doc struct {
-		AuthMode string        `json:"auth_mode"`
-		Tokens   chatGPTTokens `json:"tokens"`
-	}
-	if json.Unmarshal(payload, &doc) != nil || !slices.Contains([]string{"", authModeChatGPT, authModeExternal}, doc.AuthMode) ||
-		doc.Tokens.conflict() == adapter.ConflictDetected {
+	tokens, ok := loginTokens(payload, authModeChatGPT, authModeExternal)
+	if !ok || prefersOtherLogin(payload) {
 		return LoginIdentity{}, false
 	}
-	owner := idTokenOwner(doc.Tokens.IDToken)
-	identity = LoginIdentity{user: owner.user, workspace: cmp.Or(doc.Tokens.AccountID, owner.workspace)}
-	return identity, identity.user != "" && identity.workspace != ""
+	owner, ok := tokens.owner()
+	return LoginIdentity{user: owner.user, workspace: owner.workspace}, ok && owner.user != "" && owner.workspace != ""
+}
+
+// prefersOtherLogin reports whether Codex uses another login of payload than its tokens
+// because no auth_mode names one (AuthDotJson::resolved_mode, 0.179.0).
+func prefersOtherLogin(payload []byte) bool {
+	var doc struct {
+		AuthMode      *string        `json:"auth_mode"`
+		PersonalToken jsontext.Value `json:"personal_access_token"`
+		BedrockKey    jsontext.Value `json:"bedrock_api_key"`
+		BedrockKeys   jsontext.Value `json:"bedrock_access_keys"`
+		APIKey        jsontext.Value `json:"OPENAI_API_KEY"`
+	}
+	if json.Unmarshal(payload, &doc) != nil {
+		return true
+	}
+	return doc.AuthMode == nil && slices.ContainsFunc([]jsontext.Value{doc.PersonalToken, doc.BedrockKey, doc.BedrockKeys, doc.APIKey},
+		func(login jsontext.Value) bool { return len(login) > 0 && login.Kind() != 'n' })
 }
 
 // StartedBy reports whether the conversation began under login. Both IDs have to be

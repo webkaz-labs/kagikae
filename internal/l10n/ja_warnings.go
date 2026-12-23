@@ -10,6 +10,7 @@ var jaWarnings = map[string]string{
 	"This conversation belongs to another account, so kae continues it in a copy. The original conversation stays.": "別のアカウントの会話なので、コピーして続けます。元の会話は残ります。",
 	"Another Codex has this conversation open. Close it there, then run kae resume codex again.":                    "この会話はほかの Codex で開いています。そちらで閉じてから、kae resume codex をもう一度実行してください。",
 	"kae could not read the saved login of codex/%s, so its conversations show no account.":                         "codex/%s の保存済みのログインを読み取れないため、その会話の始めたアカウントは表示しません。",
+	"kae could not read the names of some conversations, so the list shows their first message: %v":                 "一部の会話の名前を読み取れないため、最初の発言を表示します: %v",
 	"kae could not read the registered accounts, so the list does not say who started a conversation: %v":           "登録済みのアカウントを読み取れないため、会話を始めたアカウントは表示しません: %v",
 	// ops.go: a tool left out of a profile-wide operation.
 	"skipping %s, which cannot be switched here (%v); the other tools are applied. To silence this, run: kae profile unset %s %s (or set enabled = false under [tools.%s])": "%[1]s はここでは切り替えられないため除外します（%[2]v）。ほかのツールは適用します。この警告を止めるには kae profile unset %[3]s %[4]s を実行してください（または [tools.%[5]s] に enabled = false を設定します）。",

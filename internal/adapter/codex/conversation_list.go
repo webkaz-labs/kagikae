@@ -3,8 +3,10 @@ package codex
 import (
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -25,6 +27,11 @@ type Conversation struct {
 // subagent.
 var resumableSources = []string{"cli", "vscode"}
 
+var (
+	errConversationList    = l10n.Errorf("Codex refused, or answered in a form that kae does not know")
+	errConversationTimeout = l10n.Errorf("Codex did not answer in time")
+)
+
 type conversationListResult struct {
 	Data []struct {
 		ID        string `json:"id"`
@@ -43,6 +50,7 @@ type conversationListResult struct {
 // conversation for it.
 func (x ConversationIndexer) Conversations(ctx context.Context, sqliteHome string) ([]Conversation, error) {
 	var found []Conversation
+	unknown := false
 	err := x.run(ctx, sqliteHome, func(wire *conversationWire) error {
 		seen, cursor := map[string]bool{}, ""
 		for {
@@ -58,7 +66,8 @@ func (x ConversationIndexer) Conversations(ctx context.Context, sqliteHome strin
 			}
 			var page conversationListResult
 			if reply.code != 0 || reply.tooLong || json.Unmarshal(reply.result, &page) != nil {
-				return errIndexConversations
+				unknown = true
+				return errConversationList
 			}
 			for _, thread := range page.Data {
 				// One that a Codex continues meanwhile moves to another page.
@@ -77,5 +86,13 @@ func (x ConversationIndexer) Conversations(ctx context.Context, sqliteHome strin
 			cursor = page.NextCursor
 		}
 	})
-	return found, err
+	switch {
+	case err == nil:
+		return found, nil
+	case unknown:
+		err = errConversationList
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		err = errConversationTimeout
+	}
+	return nil, err
 }

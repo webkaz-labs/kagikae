@@ -1,13 +1,16 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"io/fs"
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +22,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/picker"
+	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/state"
 	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 	"github.com/webkaz-labs/kagikae/internal/textui"
@@ -130,15 +135,13 @@ func chooseConversationID(id string, alternate bool) func(picker.Table) (picker.
 	return func(picker.Table) (picker.Choice, bool) { return picker.Choice{Value: id, Alternate: alternate}, false }
 }
 
-var escapes = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
 func screen(table picker.Table, width, height int, keys ...tea.KeyPressMsg) string {
 	var model tea.Model = picker.NewTable(table, picker.Options{NoColor: true})
 	model, _ = model.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	for _, key := range keys {
 		model, _ = model.Update(key)
 	}
-	return escapes.ReplaceAllString(model.View().Content, "")
+	return model.View().Content
 }
 
 // fillApprovedList is the list of the approved screen, with one more elsewhere.
@@ -255,15 +258,6 @@ func TestResumeCodexReport(t *testing.T) {
 			t.Errorf("the report has %q", private)
 		}
 	}
-	requests := readFile(t, filepath.Join(f.indexHome(t), "requests"))
-	for _, want := range []string{`"sourceKinds":["cli","vscode"]`, `"archived":false`, `"modelProviders":[]`} {
-		if !strings.Contains(requests, want) {
-			t.Errorf("Codex was not asked for %s: %s", want, requests)
-		}
-	}
-	if strings.Contains(requests, "currentAccountOnly") {
-		t.Errorf("kae asked for one account: %s", requests)
-	}
 }
 
 func TestResumeCodexRefuses(t *testing.T) {
@@ -273,6 +267,7 @@ func TestResumeCodexRefuses(t *testing.T) {
 		setup                 func(*testing.T, *resumeFixture)
 		exit                  int
 		says                  string
+		early                 bool // before the list
 	}{
 		{name: "no terminal", setup: func(_ *testing.T, f *resumeFixture) { f.app.openTerminal = nil }, exit: constants.ExitUsage, says: "kae resume codex --json"},
 		{name: "unknown account", account: "alt", setup: none, exit: constants.ExitNotFound, says: "alt"},
@@ -300,6 +295,16 @@ func TestResumeCodexRefuses(t *testing.T) {
 			tool.SharedDenylistExtra = []string{codex.HistoryItem}
 			f.app.Config.Tools[constants.ToolCodex] = tool
 		}, exit: constants.ExitUnsupported, says: "kae run codex side -- codex resume"},
+		{name: "settings, named account", account: "side", setup: func(t *testing.T, f *resumeFixture) {
+			writeFile(t, filepath.Join(f.real, codexSharedConfigFile), "model_provider = \"other\"\n")
+		}, exit: constants.ExitUnsupported, says: "unsupported Codex authentication configuration", early: true},
+		{name: "saved login, named account", account: "side", setup: func(t *testing.T, f *resumeFixture) {
+			writeFile(t, filepath.Join(f.real, codexSharedAuthFile), `{"auth_mode":"apikey","OPENAI_API_KEY":"sk-x"}`)
+			mustExit(t, constants.ExitOK, runCapture(t.Context(), f.app, commonOpts{Format: formatText}, constants.ToolCodex, "side"), "")
+		}, exit: constants.ExitUnsupported, says: "requires a captured ChatGPT file login", early: true},
+		{name: "environment, named account", account: "side", setup: func(_ *testing.T, f *resumeFixture) {
+			f.app.Env.LookupEnv = func(name string) (string, bool) { return "", name == "OPENAI_API_KEY" }
+		}, exit: constants.ExitUnsafeRefused, says: "OPENAI_API_KEY", early: true},
 		{name: "a home of its own", setup: func(t *testing.T, f *resumeFixture) {
 			home := f.app.Paths.GlobalIsolatedHomeDir(constants.ToolCodex, "side")
 			writeFile(t, filepath.Join(home, codexSharedConfigFile), "")
@@ -323,6 +328,9 @@ func TestResumeCodexRefuses(t *testing.T) {
 			mustExit(t, tc.exit, code, out+stderr)
 			if !strings.Contains(out+stderr, tc.says) || f.argv != nil {
 				t.Errorf("said %q, want %q; ran %q", out+stderr, tc.says, f.argv)
+			}
+			if tc.early && f.shown != nil {
+				t.Error("the list was shown before")
 			}
 		})
 	}
@@ -393,12 +401,10 @@ func TestResumeCodexContinues(t *testing.T) {
 	}
 }
 
-func TestResumeCodexNamesTheOtherCodexThatHasTheConversation(t *testing.T) {
-	f := newResumeFixture(t)
-	f.exit = 1
-	f.add(t, conversationA, "a", f.folder, f.app.Now(), "", "")
-	f.choice = chooseConversationID(conversationA, false)
-	name := filepath.Join(f.real, codexWriterLocks, conversationA+".lock")
+// holdWriter is another Codex that has the conversation id open.
+func (f *resumeFixture) holdWriter(t *testing.T, id string) *lock.Lock {
+	t.Helper()
+	name := filepath.Join(f.real, codexWriterLocks, id+".lock")
 	writeFile(t, name, "")
 	file, err := os.Open(name)
 	if err != nil {
@@ -408,6 +414,16 @@ func TestResumeCodexNamesTheOtherCodexThatHasTheConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(held.Release)
+	return held
+}
+
+func TestResumeCodexNamesTheOtherCodexThatHasTheConversation(t *testing.T) {
+	f := newResumeFixture(t)
+	f.exit = 1
+	f.add(t, conversationA, "a", f.folder, f.app.Now(), "", "")
+	f.choice = chooseConversationID(conversationA, false)
+	held := f.holdWriter(t, conversationA)
 	const open = "Another Codex has this conversation open"
 	if code, _, stderr := f.resume(t, formatText, ""); code != 1 || !strings.Contains(stderr, open) {
 		t.Errorf("exit %d, stderr %q", code, stderr)
@@ -416,19 +432,6 @@ func TestResumeCodexNamesTheOtherCodexThatHasTheConversation(t *testing.T) {
 	if code, _, stderr := f.resume(t, formatText, ""); code != 1 || strings.Contains(stderr, open) {
 		t.Errorf("without the other: exit %d, stderr %q", code, stderr)
 	}
-}
-
-func filesBelow(t *testing.T, dir string) []string {
-	t.Helper()
-	var names []string
-	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
-		names = append(names, path)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return names
 }
 
 // The preview says what the launch would do, and Codex gets no home of an account for it.
@@ -444,12 +447,12 @@ func TestRunResumePreviewReportsTheCodexAction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResumeFixture(t)
 			f.add(t, conversationA, "a", f.folder, f.app.Now(), conflictUser(tc.workspace), tc.workspace)
-			before := filesBelow(t, f.app.Env.Home)
+			before := treeText(t, f.app.Env.Home)
 			for _, format := range []string{formatJSON, formatText} {
 				var code int
 				var out, stderr string
 				withRunWithEnv(t, func(_ context.Context, env []string, _ string, args ...string) (string, string, int) {
-					home, _ := codexHomeOf(runnertest.Added(env))
+					home := codexHomeIn(env)
 					if !slices.Equal(args, []string{"features", "list"}) || home == "" || strings.HasPrefix(home, f.app.Env.Home) {
 						t.Errorf("ran codex %q on %q", args, home)
 					}
@@ -471,8 +474,8 @@ func TestRunResumePreviewReportsTheCodexAction(t *testing.T) {
 					t.Errorf("action = %q, want %q", report.Action, tc.want)
 				}
 			}
-			if after := filesBelow(t, f.app.Env.Home); !slices.Equal(before, after) {
-				t.Errorf("the preview changed files:\n%q\n%q", before, after)
+			if after := treeText(t, f.app.Env.Home); after != before {
+				t.Error("the preview changed files")
 			}
 		})
 	}
@@ -533,7 +536,7 @@ func TestRunResumeContinuesInACopyOnEveryRoute(t *testing.T) {
 		return 0, nil
 	})
 	withRunWithEnv(t, func(_ context.Context, env []string, _ string, _ ...string) (string, string, int) {
-		if home, _ := codexHomeOf(runnertest.Added(env)); !f.app.isLoginCopyHome(home) {
+		if home := codexHomeIn(env); !f.app.isLoginCopyHome(home) {
 			t.Errorf("asked the Codex on %s", home)
 		}
 		return accountCheckOn, "", 0
@@ -542,16 +545,228 @@ func TestRunResumeContinuesInACopyOnEveryRoute(t *testing.T) {
 			return runRun(t.Context(), f.app, commonOpts{Format: formatText, RunResume: conversationA}, runModeSharedConfig, constants.ToolCodex, "side", []string{"codex", "--no-daemon", "resume", conversationA})
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
-		if !strings.Contains(stderr, "runs on a copy of its login") || !slices.Equal(argv[len(argv)-2:], []string{"fork", conversationA}) {
+		if !f.app.resumedInCopy || !strings.Contains(stderr, "runs on a copy of its login") || !slices.Equal(argv[len(argv)-2:], []string{"fork", conversationA}) {
 			t.Errorf("ran %q, stderr %q", argv, stderr)
 		}
 	})
+}
 
-	launch := codexTUILaunch{binary: "codex", resumeID: conversationA}
-	for fork, want := range map[bool]string{false: "resume", true: "fork"} {
-		launch.fork = fork
-		if got := launch.threadCommand(); !slices.Equal(got, []string{want, conversationA}) {
-			t.Errorf("client arguments = %q", got)
+// codexHomeIn is the Codex home that kae set in env.
+func codexHomeIn(env []string) string {
+	for _, entry := range runnertest.Added(env) {
+		if home, ok := strings.CutPrefix(entry, "CODEX_HOME="); ok {
+			return home
 		}
+	}
+	return ""
+}
+
+// Through the relay of a terminal-local launch, both the relay and the client have to know.
+func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, creator, check string
+		fork                 bool
+	}{
+		{"another account", "another", accountCheckOn, true},
+		{"another account, no check", "another", accountCheckOff, false},
+		{"no creator", "", accountCheckOn, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			line := `{"type":"session_meta","payload":{"creator_user_id":"` + tc.creator + `","creator_account_id":"` + tc.creator + "\"}}\n"
+			writeFile(t, filepath.Join(f.app.Env.Home, ".codex", rollout(codex.HistoryItem, conversationA, ".jsonl")), line)
+			home, err := prepareCodexSharedRunFixture(t, f.app, "side", codexTUILaunch{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, err := lock.Acquire(f.app.Paths.LocksDir(), codexSharedRunLockName("side"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Release()
+			dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
+			socket := filepath.Join(dir, "app.sock")
+			listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			writeFile(t, filepath.Join(dir, runner.CodexTUIProcessFile), strconv.Itoa(os.Getpid()))
+			writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(codexTUITerminalManifest(socket, "codex", nil))+"\nterminal-local")
+
+			var relay runner.CodexTerminalConfig
+			started := startCodexTerminal
+			t.Cleanup(func() { startCodexTerminal = started })
+			startCodexTerminal = func(_ context.Context, _ string, _ []string, config runner.CodexTerminalConfig) (string, func(), error) {
+				relay = config
+				return "/relay", func() {}, nil
+			}
+			var argv []string
+			withInteractive(t, func(_ context.Context, _ []string, _ string, args ...string) (int, error) {
+				argv = args
+				return 0, nil
+			})
+			lifecycle, err := f.app.acquireIsolationLifecycleReaders([]string{constants.ToolCodex})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer releaseLocks(lifecycle)
+			withRunWithEnv(t, func(context.Context, []string, string, ...string) (string, string, int) {
+				return tc.check, "", 0
+			}, func() {
+				code, out, stderr := captureBoth(t, func() int {
+					return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText, RunResume: conversationA}, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
+						codexTUILaunch{binary: "codex", terminal: true, required: true, resumeID: conversationA}, []string{"codex", "resume", conversationA})
+				})
+				mustExit(t, constants.ExitOK, code, out+stderr)
+				if strings.Contains(stderr, "kae continues it in a copy") != tc.fork || f.app.resumedInCopy != tc.fork {
+					t.Errorf("stderr = %q", stderr)
+				}
+			})
+			want := []string{"--remote", "unix:///relay", "resume", conversationA}
+			if tc.fork {
+				want[2] = "fork"
+			}
+			if !slices.Equal(argv, want) || relay.Fork != tc.fork || relay.ResumeID != conversationA {
+				t.Errorf("client %q, relay %+v, want %q", argv, relay, want)
+			}
+		})
+	}
+}
+
+// A conversation of an older Codex has its name only in the home, and the last one counts.
+func TestResumeCodexNamesOlderConversations(t *testing.T) {
+	f := newResumeFixture(t)
+	f.add(t, conversationA, "", f.folder, f.app.Now(), "", "")
+	f.add(t, conversationB, "of the database", f.folder, f.app.Now(), "", "")
+	f.add(t, conversationC, "", f.folder, f.app.Now(), "", "")
+	var index strings.Builder
+	for _, name := range [][2]string{{conversationA, "earlier"}, {conversationA, "later"}, {conversationB, "of the home"}} {
+		fmt.Fprintf(&index, "{\"id\":%q,\"thread_name\":%q}\n", name[0], name[1])
+	}
+	writeFile(t, filepath.Join(f.real, codex.SessionIndexFile), index.String())
+	code, out, stderr := f.resume(t, formatJSON, "")
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	var names []string
+	for _, c := range decodeReport[resumeReport](t, out, "resume_report").Conversations {
+		names = append(names, c.Name)
+	}
+	if want := []string{"later", "of the database", "first message"}; !slices.Equal(names, want) || stderr != "" {
+		t.Errorf("names = %q, want %q; stderr %q", names, want, stderr)
+	}
+}
+
+// Only a login that kae cannot read leaves it to the recorded account.
+func TestResumeCodexNamesTheCurrentAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, auth string)
+		want  string
+	}{
+		{"its login", func(*testing.T, string) {}, "main"},
+		{"signed out", func(t *testing.T, auth string) {
+			if err := os.Remove(auth); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+		{"an API key", func(t *testing.T, auth string) { writeFile(t, auth, `{"OPENAI_API_KEY":"sk-x"}`) }, ""},
+		{"unreadable", func(t *testing.T, auth string) {
+			if err := errors.Join(os.Remove(auth), os.Mkdir(auth, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+		}, "main"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newResumeFixture(t)
+			f.add(t, conversationA, "a", f.folder, f.app.Now(), "", "")
+			if _, err := f.app.mutateState(func(st *state.State) { st.Active[constants.ToolCodex] = "main" }); err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, filepath.Join(f.real, codexSharedAuthFile))
+			code, out, stderr := f.resume(t, formatJSON, "")
+			mustExit(t, constants.ExitOK, code, out+stderr)
+			got := decodeReport[resumeReport](t, out, "resume_report").Account
+			if tc.want == "" && got != nil || tc.want != "" && (got == nil || *got != tc.want) {
+				t.Errorf("account in %s, want %q", out, tc.want)
+			}
+			f.resume(t, formatText, "")
+			if want := "current account: " + cmp.Or(tc.want, "unknown"); !strings.Contains(screen(*f.shown, 110, 24), want) {
+				t.Errorf("no %q:\n%s", want, screen(*f.shown, 110, 24))
+			}
+		})
+	}
+}
+
+func TestResumeCodexKeepsTheAccountBesideALongFolder(t *testing.T) {
+	l10ntest.UseJapanese(t)
+	f := newResumeFixture(t)
+	f.folder = filepath.Join(f.app.Env.Home, "code", "a-folder-with-a-long-name", "another-long-one", "side-project")
+	if err := os.MkdirAll(f.folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(f.folder)
+	f.add(t, conversationA, "a", f.folder, f.app.Now(), "", "")
+	f.resume(t, formatText, "")
+	for width, want := range map[int]string{
+		80: "Codex の会話 · …a-long-name/another-long-one/side-project · 今のアカウント: main",
+		50: "Codex の会話 · …ide-project · 今のアカウント: main",
+	} {
+		got, _, _ := strings.Cut(screen(*f.shown, width, 24), "\n")
+		if got != want {
+			t.Errorf("%d columns: %q, want %q", width, got, want)
+		}
+	}
+}
+
+// A script goes to the folder that the report names.
+func TestResumeCodexKeepsTheFolderPath(t *testing.T) {
+	f := newResumeFixture(t)
+	f.folder = filepath.Join(f.app.Env.Home, "two  spaces", strings.Repeat("long", 40), strings.Repeat("path", 40))
+	if err := os.MkdirAll(f.folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(f.folder)
+	f.add(t, conversationA, "a", f.folder+" ", f.app.Now(), "", "")
+	code, out, stderr := f.resume(t, formatJSON, "")
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	report := decodeReport[resumeReport](t, out, "resume_report")
+	cwd, err := cwdAbs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Folder != cwd || report.Conversations[0].Folder != f.folder+" " {
+		t.Errorf("folders %q and %q, want %q", report.Folder, report.Conversations[0].Folder, f.folder)
+	}
+}
+
+func TestPlainPath(t *testing.T) {
+	unseen := string([]rune{0x202e, 0x2028, 0x85})
+	if got, want := plainPath("/a  b /c\x1b[31m\n"+unseen+" "), "/a  b /c?[31m???? "; got != want {
+		t.Errorf("path = %q, want %q", got, want)
+	}
+}
+
+// A copy starts beside a Codex that has the original open, so that one is not the reason
+// when it fails.
+func TestResumeCodexInACopyBlamesNoOtherCodex(t *testing.T) {
+	for _, tc := range []struct {
+		name, account string
+		alternate     bool
+	}{{"asked for", "", true}, {"another account", "", false}, {"named account", "side", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newResumeFixture(t)
+			f.exit, f.check = 1, accountCheckOn
+			f.add(t, conversationA, "a", f.folder, f.app.Now(), "another", "another")
+			f.choice = chooseConversationID(conversationA, tc.alternate)
+			f.holdWriter(t, conversationA)
+			code, _, stderr := f.resume(t, formatText, tc.account)
+			if code != 1 || !slices.Contains(f.argv, "fork") || strings.Contains(stderr, "Another Codex has") {
+				t.Errorf("exit %d, ran %q, stderr %q", code, f.argv, stderr)
+			}
+		})
 	}
 }

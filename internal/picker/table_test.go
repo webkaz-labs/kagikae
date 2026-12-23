@@ -10,7 +10,7 @@ import (
 
 func tableFixture() Table {
 	here := List{
-		Title: "Conversations · here", NoMatch: "nothing matches", Empty: "nothing here; Tab for all",
+		Title: Title{Before: "Conversations · ", Path: "here"}, NoMatch: "nothing matches", Empty: "nothing here; Tab for all",
 		Columns: []Column{{Title: "Updated", Drop: 3}, {Title: "By", Gap: 3, Drop: 2}, {Title: "Conversation"}},
 		Items: []Item{
 			{Value: "a", Filter: "Fix the login", Cells: []string{"12m ago", "main", "Fix the login"}},
@@ -19,7 +19,7 @@ func tableFixture() Table {
 		Keys: []string{"up/down select", "Enter resume", "Ctrl-F copy", "Tab all", "Esc close"},
 	}
 	all := here
-	all.Title, all.Keys = "Conversations · all", []string{"Tab here"}
+	all.Title, all.Keys = Title{Before: "Conversations · ", Path: "all"}, []string{"Tab here"}
 	all.Columns = []Column{here.Columns[0], here.Columns[1], {Title: "Folder", FromLeft: true, Drop: 1}, here.Columns[2]}
 	all.Items = []Item{
 		{Value: "c", Filter: "other", Cells: []string{"1m ago", "main", "~/other", "other"}},
@@ -181,5 +181,19 @@ func TestTableKeysDoNothingElsewhere(t *testing.T) {
 	m := press(New(fixture(), Options{NoColor: true}), code(tea.KeyTab), ctrl('f'))
 	if _, _, done := m.Result(); done || m.alternate || m.input.Value() != "" {
 		t.Errorf("done %t, alternate %t, filter %q", done, m.alternate, m.input.Value())
+	}
+}
+
+func TestTitleKeepsWhatStandsAroundThePath(t *testing.T) {
+	title := Title{Before: "会話 · ", Path: "~/code/a-long-name/side-project", After: " · account: main"}
+	for width, want := range map[int]string{
+		80: "会話 · ~/code/a-long-name/side-project · account: main",
+		40: "会話 · …ame/side-project · account: main",
+		24: "会話 · … · account: main",
+		12: "会話 · … · …",
+	} {
+		if got := title.fit(width); got != want {
+			t.Errorf("%d columns: %q, want %q", width, got, want)
+		}
 	}
 }

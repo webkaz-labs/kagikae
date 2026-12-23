@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -63,6 +64,11 @@ type chatGPTTokens struct {
 // `auth_mode` of "chatgpt" or none at all, and a `tokens` object. ok is false
 // for any other mode and for a payload that does not decode as one.
 func chatGPTLogin(payload []byte) (chatGPTTokens, bool) {
+	return loginTokens(payload, authModeChatGPT)
+}
+
+// loginTokens is chatGPTLogin for the auth_mode values modes.
+func loginTokens(payload []byte, modes ...string) (chatGPTTokens, bool) {
 	var doc struct {
 		AuthMode *string        `json:"auth_mode"`
 		Tokens   *chatGPTTokens `json:"tokens"`
@@ -70,7 +76,7 @@ func chatGPTLogin(payload []byte) (chatGPTTokens, bool) {
 	if err := json.Unmarshal(payload, &doc); err != nil || doc.Tokens == nil {
 		return chatGPTTokens{}, false
 	}
-	if doc.AuthMode != nil && *doc.AuthMode != authModeChatGPT {
+	if doc.AuthMode != nil && !slices.Contains(modes, *doc.AuthMode) {
 		return chatGPTTokens{}, false
 	}
 	return *doc.Tokens, true

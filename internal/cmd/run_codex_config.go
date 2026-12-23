@@ -158,7 +158,10 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
-	child = resumeInCopy(ctx, opts, child, home, env)
+	if codexRunResumeAction(ctx, opts, child[0], home, env) == constants.ResumeActionCopy {
+		app.noteResumeInCopy()
+		child = codexForkOf(child)
+	}
 	locks := append(lifecycle, runLock, fence.lease)
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
@@ -833,6 +836,60 @@ func checkCodexSharedAuthLockAt(root *os.Root, home string) error {
 	return err
 }
 
+// savedCodexFileLogin is the saved login of the account, if a shared-config launch can use it.
+func (app *App) savedCodexFileLogin(ctx context.Context, accountName string) ([]byte, error) {
+	be, err := app.secretBackend()
+	if err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
+	_, saved, kind, err := app.snapshotCredential(ctx, be, constants.ToolCodex, accountName, credentialArtifactName(constants.ToolCodex))
+	if err != nil {
+		return nil, err
+	}
+	if (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(saved) {
+		return nil, errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
+	}
+	// The saved login is what kae moves into the shared home; the private home's own
+	// login is the user's, which kae does not move.
+	if (codex.Codex{}).HoldsOtherLogins(saved) {
+		return nil, errSavedOtherLogins(constants.ToolCodex, accountName)
+	}
+	return saved, nil
+}
+
+// checkCodexSharedAccount is what a shared-config launch of Codex for the account checks
+// that needs no lock and changes nothing. The launch checks it again.
+func (app *App) checkCodexSharedAccount(ctx context.Context, accountName string) error {
+	if _, err := app.checkCodexSharedLaunch([]string{constants.ToolCodex}); err != nil {
+		return err
+	}
+	if err := checkCodexProjectSettings(ctx); err != nil {
+		return err
+	}
+	if !slices.Contains(app.codexDeniedItems(), codexSharedConfigFile) {
+		// A file of the account's own stands in for the shared one.
+		home, err := filepath.EvalSymlinks(app.codexSharedRunHome(accountName))
+		if err == nil {
+			var info os.FileInfo
+			info, err = os.Lstat(filepath.Join(home, codexSharedConfigFile))
+			if err == nil && !info.Mode().IsRegular() {
+				err = fs.ErrNotExist
+			}
+		}
+		if err != nil {
+			if home, err = app.codexSharedSourceHome(); err != nil {
+				return err
+			}
+		}
+		if err := checkCodexSharedSettings(ctx, filepath.Join(home, codexSharedConfigFile)); err != nil {
+			return err
+		}
+	}
+	_, err := app.savedCodexFileLogin(ctx, accountName)
+	return err
+}
+
 func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, root *os.Root) error {
 	auth := filepath.Join(home, codexSharedAuthFile)
 	marker := filepath.Join(home, codexSharedSeededFile)
@@ -865,22 +922,9 @@ func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home stri
 			withReason(constants.RunReasonCodexSharedLoginRequired)
 	}
 
-	be, err := app.secretBackend()
+	saved, err := app.savedCodexFileLogin(ctx, accountName)
 	if err != nil {
 		return err
-	}
-	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
-	_, saved, kind, err := app.snapshotCredential(ctx, be, constants.ToolCodex, accountName, credentialArtifactName(constants.ToolCodex))
-	if err != nil {
-		return err
-	}
-	if (kind != "" && kind != constants.KindFile) || !codexSharedAuthAllowed(saved) {
-		return errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
-	}
-	// The saved login is what kae moves into the shared home; the private home's own
-	// login is the user's, which kae does not move.
-	if (codex.Codex{}).HoldsOtherLogins(saved) {
-		return errSavedOtherLogins(constants.ToolCodex, accountName)
 	}
 
 	ad := codex.Codex{}
@@ -957,12 +1001,17 @@ func (app *App) readCodexSharedRunLogin(ctx context.Context, name string) []byte
 	if err != nil {
 		return nil
 	}
+	return readCodexHomeLogin(ctx, app.codexSharedHomeAt(data, name))
+}
+
+// readCodexHomeLogin is the file login in home, or nil when kae cannot read one.
+func readCodexHomeLogin(ctx context.Context, home string) []byte {
 	var file quotaSourceFile
-	payload, err := file.read(ctx, filepath.Join(app.codexSharedHomeAt(data, name), codexSharedAuthFile), true)
+	login, err := file.read(ctx, filepath.Join(home, codexSharedAuthFile), true)
 	if err != nil {
 		return nil
 	}
-	return payload
+	return login
 }
 
 // readCodexSharedSourceLogin reads the ChatGPT file login in the user's own

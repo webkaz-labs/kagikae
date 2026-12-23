@@ -268,9 +268,11 @@ var jaErrors = map[string]string{
 	"it is not a file that only you can read and change. Run: chmod 600 %s; or remove it when you do not need that login. Then start Codex again":                                                                            "自分だけが読み書きできるファイルではありません。chmod 600 %s を実行するか、そのログインが不要ならファイルを削除してから、Codex を起動し直してください",
 	"Codex could not add them now": "Codex が今は追加できませんでした",
 	"another kae process is adding conversations to the shared Codex history; retry shortly": "別の kae プロセスが、共有の Codex の履歴に会話を追加しています。しばらくしてから再試行してください",
-	"kae cannot read %s":               "%s を読み取れません",
-	"Codex did not answer":             "Codex から応答がありません",
-	"kept the ChatGPT app of codex/%s": "codex/%s の ChatGPT アプリは削除しませんでした",
+	"kae cannot read %s":           "%s を読み取れません",
+	"Codex did not answer":         "Codex から応答がありません",
+	"Codex did not answer in time": "Codex から時間内に応答がありません",
+	"Codex refused, or answered in a form that kae does not know": "Codex が断ったか、kae の知らない形式で応答しました",
+	"kept the ChatGPT app of codex/%s":                            "codex/%s の ChatGPT アプリは削除しませんでした",
 	"could not remove all of the ChatGPT app of codex/%s: %s (%v). Close the programs that use it, then run kae app rm codex %s again.": "codex/%s の ChatGPT アプリを完全には削除できませんでした: %s (%v)。使っているプログラムを終了してから、もう一度 kae app rm codex %s を実行してください。",
 	"prepare the app's settings from %s: %w":          "%s からアプリの設定を用意できません: %w",
 	"kae could not leave out %s":                      "%s を除けませんでした",
@@ -1146,7 +1148,7 @@ var jaErrors = map[string]string{
 	"the codex accounts keep their conversations apart, so codex/%s cannot open one of this list. For the current account, run: kae resume codex. For those of codex/%s, run: kae run codex %s -- codex resume": "codex のアカウントごとに会話を分けているため、codex/%s ではこの一覧の会話を開けません。今のアカウントで再開する場合: kae resume codex。codex/%s の会話を選ぶ場合: kae run codex %s -- codex resume",
 	"Codex in this shell keeps its conversations in %s, apart from this list. For those, run: codex resume. To open one of this list, name an account: kae resume codex <account>":                              "このシェルの Codex は、この一覧とは別に %s へ会話を保存しています。その会話を選ぶ場合: codex resume。この一覧の会話を開く場合はアカウントを指定してください: kae resume codex <account>",
 	"Codex has not made its list of conversations yet. Start codex resume once, then retry":                                                                                                                     "Codex がまだ会話の一覧を作っていません。codex resume を一度起動してから、やり直してください",
-	"kae could not get the list of conversations from Codex. To choose one in Codex, run: codex resume":                                                                                                         "Codex から会話の一覧を取得できませんでした。Codex の画面で選ぶ場合: codex resume",
+	"kae could not get the list of conversations from Codex (%v). To choose one in Codex, run: codex resume":                                                                                                    "Codex から会話の一覧を取得できませんでした (%v)。Codex の画面で選ぶ場合: codex resume",
 
 	// The next step every Codex turn refusal ends with (resident_codex_turns.go).
 	"To switch now, run the same command with --no-restart; the managed daemon and the ChatGPT app keep running, and their sessions keep the previous account until they restart": "今すぐ切り替えるには、同じコマンドに --no-restart を付けて実行してください。管理デーモンと ChatGPT アプリはそのまま動き、そのセッションは再起動するまで元のアカウントのままです",

@@ -1646,6 +1646,10 @@ started them, and goes on with the chosen one.
   creator.
 - `--json` prints the list and starts nothing. There is no list for Claude yet.
 
+Open: `internal/adapter/codex/conversation_zstd.go` reads a compressed conversation through
+`debug/elf`. Replace that when the standard library exports a zstd decoder (`compress/zstd`) or
+kae has a dependency with one for another reason.
+
 ### Approval — several Codex at once (2026-12-17)
 
 **Approved (2026-12-17):** when the same codex account is in use, `kae run codex <account>`

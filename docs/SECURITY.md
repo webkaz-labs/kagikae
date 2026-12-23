@@ -2171,7 +2171,9 @@ Codex's `action` below:
   of `kae approve claude` for that one pair.
 - Codex's `action` reads more too, and only when a record is found: the creator in the first
   line of that file (§ Codex conversation list) and the account's saved login, for the comparison of
-  § Codex conversation list. The preview prints `resume` or `copy`.
+  § Codex conversation list. The preview prints `resume` or `copy`. The launch of
+  `kae run --resume <uuid> codex <account>` reads the same two before it starts Codex, to decide
+  whether to continue in a copy; it takes the login from the home that Codex starts on.
 - Record contents, other file names and paths are never printed. A failed or
   incomplete check gives `unknown` and does not fail the preview.
 
@@ -2181,14 +2183,19 @@ Codex's `action` below:
 
 - Codex gives the list: `codex app-server` on the index home, which has no login, answers
   `thread/list` from its database alone. kae opens no database.
+- For a conversation without a name in that list, kae looks in `session_index.jsonl` of the shared
+  home, where Codex keeps the names of its older conversations. It reads that file only then, and
+  takes the IDs and names from it.
 - From each listed file, kae reads the start: the first line, at most 1 MiB, of a regular file whose
   name has the ID of that conversation. It takes `creator_user_id` and `creator_account_id` from it
   and drops the rest. A compressed file is unpacked in memory, up to the same limit.
 - It compares them with the user and workspace of each saved codex login, and of the login that
   Codex in this shell has. Only the registered names leave that comparison.
 - The names and folders of conversations go to the terminal or to stdout alone, never to a log,
-  a cache or kae's state. Control characters, line breaks and characters that change the direction
-  of text are taken out before.
+  a cache or kae's state. In a name, control characters, line breaks and characters that change the
+  direction of text are taken out before; in a folder, a `?` takes the place of each.
+- When Codex does not give the list, kae says only whether it ran out of time, gave an answer that
+  kae does not know or none. What Codex wrote is not in the message.
 - `codex features list` runs with the environment of the `codex` to be started, and kae reads one
   line of its output. In a preview it runs on an empty temporary home without a login, which kae
   removes.

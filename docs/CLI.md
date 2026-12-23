@@ -6454,10 +6454,17 @@ Search:
 - **Nothing to choose.** When this folder has no conversation but others do, the list says to press
   Tab. Without any, kae says so and exits `0`. When Codex does not give the list, kae says that and
   exits `1`. Without `codex` it exits `5`. A conversation that is gone after you choose it gives `7`. When
-  another Codex has it open, Codex says so.
+  another Codex has it open, Codex says so; when it then fails, and kae did not start a copy, kae
+  adds that it has to be closed there.
 - **Where it cannot continue.** Where Codex in this shell, or the codex accounts by
   `shared_denylist_extra`, keep their conversations apart, the listed ones do not open there. kae
-  then exits `5` before the list, with the command that works.
+  then exits `5` before the list, with the command that works. In a shell on the home of an app of
+  `kae app` or of a copy of a login it exits `10`, because Codex there cannot renew the login.
+- **What it checks before the list for `<account>`.** What the launch would refuse for any
+  conversation and what takes no lock: an authentication variable in the environment (`10`),
+  settings of the shared home, the account or the project that shared-config does not support and
+  a saved login that is no ChatGPT login in a file (`5`). The rest comes when it starts, such as an
+  expired login that nothing can renew.
 - **Without a terminal** kae waits for nothing: it exits `64` and names `--json`.
 
 `kae resume claude` does not exist yet and is a usage error; Claude has its own list,
@@ -6465,10 +6472,12 @@ Search:
 
 `--json` prints the list of all folders, newest first, and starts nothing. It also works where
 kae could not continue a conversation. `account` is the one that a choice would continue with, or
-`null` for a login that is none of the registered accounts. `folder` is the current folder.
+`null` (`unknown` on the screen) when Codex has no login, one that is no ChatGPT login, or one of
+no registered account. Only when kae cannot read the login does it take the active account of its own
+record. `folder` is the current folder.
 `started_account` is `null` where the screen says `unknown`. `name` is the name of the
-conversation, or without one its first message. In it and in the folders, control characters and
-line breaks are spaces, and each has at most 300 characters. No email address and no account ID of
+conversation, or without one its first message, in one line of at most 300 characters. A folder is
+the path as it is, except that a `?` is there for each control or format character. No email address and no account ID of
 the provider is in the output, and kae keeps none of it: the names and folders go to the
 terminal alone.
 

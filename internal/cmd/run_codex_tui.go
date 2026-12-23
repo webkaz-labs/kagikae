@@ -32,7 +32,10 @@ import (
 
 const codexTUIReference = runner.CodexTUIReferenceFile
 
-var hasInitializedCodexServer = runner.HasInitializedCodexAppServer
+var (
+	hasInitializedCodexServer = runner.HasInitializedCodexAppServer
+	startCodexTerminal        = runner.StartCodexTerminal
+)
 
 func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, launch codexTUILaunch, child []string) int {
 	cwd, err := cwdAbs()
@@ -73,8 +76,10 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
-		if home, found := codexHomeOf(env); found {
-			launch.fork = slices.Contains(resumeInCopy(startup, opts, []string{launch.binary, codexResumeCommand, launch.resumeID}, home, env), codexForkCommand)
+		home, err := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
+		if err == nil && codexRunResumeAction(startup, opts, launch.binary, home, env) == constants.ResumeActionCopy {
+			app.noteResumeInCopy()
+			launch.fork = true
 		}
 		clientEnv, executorEnv := codexTUITerminalEnvs(ctx, env, launch.passEnv)
 		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv)
@@ -174,7 +179,7 @@ func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd st
 		AutoReview: launch.autoReview, WritableRoots: roots,
 		ResumeID: launch.resumeID, Fork: launch.fork, LockDir: scope.LockDir, ConnectionScope: scope,
 	}
-	local, stop, err := runner.StartCodexTerminal(ctx, launch.binary, env, config)
+	local, stop, err := startCodexTerminal(ctx, launch.binary, env, config)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, nil, err
@@ -472,16 +477,6 @@ func codexOwnLoginEnv(home string) []string {
 		env = append(env, codexRevokeURLEnv)
 	}
 	return env
-}
-
-// codexHomeOf is the home that env, one of codexOwnLoginEnv, points to.
-func codexHomeOf(env []string) (string, bool) {
-	for _, entry := range env {
-		if home, ok := strings.CutPrefix(entry, isolationEnvVar(constants.ToolCodex)+"="); ok {
-			return home, true
-		}
-	}
-	return "", false
 }
 
 func inheritsNoRevokeURL() bool { return os.Getenv(codexRevokeURLEnv) == codexAppNoRevokeURL }

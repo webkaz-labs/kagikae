@@ -1,12 +1,11 @@
 package codex
 
 import (
-	"bytes"
 	"context"
+	_ "embed"
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,17 +18,12 @@ import (
 
 const creatorLine = `{"type":"session_meta","payload":{"creator_user_id":"user-1","creator_account_id":"workspace-1","instructions":"`
 
-// rawZstd is content as a zstd file of blocks that are not compressed, 64 KiB each.
-func rawZstd(content []byte) []byte {
-	const block = 1 << 16
-	out := []byte{0x28, 0xb5, 0x2f, 0xfd, 0, 0x58} // no size, a window of 2 MiB
-	for chunk := range slices.Chunk(content, block) {
-		n := len(chunk) << 3
-		out = append(out, byte(n), byte(n>>8), byte(n>>16))
-		out = append(out, chunk...)
-	}
-	return append(out, 1, 0, 0) // the last block, empty
-}
+// zstdConversation is a conversation of threadA from zstd 1.6.0 (zstd -c), like Codex a
+// compressed frame: a first line of about 95 KB, which has the creator of creatorLine, and
+// 320 KB more.
+//
+//go:embed testdata/conversation.jsonl.zst
+var zstdConversation []byte
 
 func TestReadConversationCreator(t *testing.T) {
 	name := "rollout-2026-12-23T01-02-03-" + threadA + ".jsonl"
@@ -45,8 +39,8 @@ func TestReadConversationCreator(t *testing.T) {
 		{name: "plain", file: name, content: []byte(short), want: made},
 		{name: "long line", file: name, content: []byte(long), want: made},
 		{name: "one line that is still open", file: name, content: []byte(creatorLine + "\"}}"), want: made},
-		{name: "compressed", file: name + ".zst", recorded: name + ".zst", content: rawZstd([]byte(long)), want: made},
-		{name: "compressed since", file: name + ".zst", recorded: name, content: rawZstd([]byte(short)), want: made},
+		{name: "compressed", file: name + ".zst", recorded: name + ".zst", content: zstdConversation, want: made},
+		{name: "compressed since", file: name + ".zst", recorded: name, content: zstdConversation, want: made},
 		{name: "decompressed since", file: name, recorded: name + ".zst", content: []byte(short), want: made},
 		{name: "no creator", file: name, content: []byte("{\"type\":\"session_meta\",\"payload\":{}}\n")},
 		{name: "another first line", file: name, content: []byte("{\"type\":\"turn\",\"payload\":{\"creator_user_id\":\"user-1\"}}\n")},
@@ -87,28 +81,6 @@ func TestReadConversationCreator(t *testing.T) {
 	}
 	if got, err := ReadConversationCreator(filepath.Join(dir, name+".zst"), threadA); err == nil {
 		t.Errorf("a broken file: %+v", got)
-	}
-}
-
-// What zstd itself writes, where it is there.
-func TestReadConversationCreatorFromZstd(t *testing.T) {
-	zstd, err := exec.LookPath("zstd")
-	if err != nil {
-		t.Skip("no zstd")
-	}
-	compress := exec.Command(zstd, "-c")
-	compress.Stdin = strings.NewReader(creatorLine + strings.Repeat("some words ", 40_000) + "\"}}\n" + strings.Repeat("more\n", 100_000))
-	var out bytes.Buffer
-	compress.Stdout = &out
-	if err := compress.Run(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "rollout-2026-12-23T01-02-03-"+threadA+".jsonl.zst")
-	if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := ReadConversationCreator(path, threadA); err != nil || got != (ConversationCreator{user: "user-1", workspace: "workspace-1"}) {
-		t.Errorf("creator = %+v, %v", got, err)
 	}
 }
 
@@ -183,18 +155,32 @@ func TestConversations(t *testing.T) {
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("conversations = %+v, %v", got, err)
 	}
-	for name, reply := range map[string]string{
-		"an error": failureLine("2", "-32603"), "another shape": unvalidatedLine(`{"id":2,"result":{"data":{}}}`), "nothing": "exit 1",
+	for name, tc := range map[string]struct {
+		reply string
+		want  error
+	}{
+		"an error":      {failureLine("2", "-32603"), errConversationList},
+		"another shape": {unvalidatedLine(`{"id":2,"result":{"data":{}}}`), errConversationList},
+		"nothing":       {"exit 1", errIndexConversations},
+		"no answer":     {"read -r request", errConversationTimeout},
 	} {
-		x := conversationFixture(t, conversationScript(ask("", "100"), reply))
-		if got, err := x.Conversations(t.Context(), x.Dir); err == nil {
-			t.Errorf("%s: %+v", name, got)
+		ctx, cancel := t.Context(), func() {}
+		if name == "no answer" {
+			ctx, cancel = context.WithTimeout(ctx, time.Second)
 		}
+		x := conversationFixture(t, conversationScript(ask("", "100"), tc.reply))
+		if got, err := x.Conversations(ctx, x.Dir); got != nil || !errors.Is(err, tc.want) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+		cancel()
 	}
 }
 
 func TestReadLoginIdentity(t *testing.T) {
 	both := ownerClaims{workspace: "w", user: "u"}
+	withLogin := func(name, value string) []byte {
+		return []byte(strings.Replace(string(ownerLogin("", both, "w")), "{", `{"`+name+`":`+value+",", 1))
+	}
 	for name, tc := range map[string]struct {
 		payload []byte
 		want    LoginIdentity
@@ -203,6 +189,12 @@ func TestReadLoginIdentity(t *testing.T) {
 		"no mode":           {ownerLogin("", both, "w"), LoginIdentity{"u", "w"}},
 		"a copy of a login": {ownerLogin(authModeExternal, both, "w"), LoginIdentity{"u", "w"}},
 		"an API key":        {ownerLogin("apikey", both, "w"), LoginIdentity{}},
+		"an API key beside": {withLogin("OPENAI_API_KEY", "\"sk-x\""), LoginIdentity{}},
+		"no API key beside": {withLogin("OPENAI_API_KEY", "null"), LoginIdentity{"u", "w"}},
+		"a personal token":  {withLogin("personal_access_token", "\"at-x\""), LoginIdentity{}},
+		"a Bedrock key":     {withLogin("bedrock_api_key", "{}"), LoginIdentity{}},
+		"Bedrock keys":      {withLogin("bedrock_access_keys", "{}"), LoginIdentity{}},
+		"a mode of its own": {[]byte(strings.Replace(string(ownerLogin("chatgpt", both, "w")), "{", `{"OPENAI_API_KEY":"sk-x",`, 1)), LoginIdentity{"u", "w"}},
 		"two accounts":      {ownerLogin("chatgpt", both, "x"), LoginIdentity{}},
 		"no JSON":           {[]byte("no"), LoginIdentity{}},
 		"nothing":           {nil, LoginIdentity{}},

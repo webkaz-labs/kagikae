@@ -815,6 +815,9 @@ func (x codexIndex) note(ctx context.Context, ids []string, names map[string]str
 	if dir != "" && !slices.Contains(noted.Homes, dir) {
 		noted.Homes = append(noted.Homes, dir)
 	}
+	if filepath.Base(dir) == codexSplitRunDir {
+		delete(noted.Pages, dir) // another database than the last time it was apart
+	}
 	for _, id := range ids {
 		if noted.Threads[id] == "" {
 			noted.Threads[id] = names[id]
@@ -863,9 +866,9 @@ func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home s
 // which root is, and for that of the login copies while no Codex runs there. It returns
 // those to mark.
 func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root *os.Root, home string) (unmarked []string, err error) {
-	// A home that goes on keeping its conversations apart has a database for those alone.
-	stays := filepath.Base(home) == codexSplitRunDir && app.codexConversationsApart()
-	noted, err := app.noteCodexDatabaseHome(ctx, root, filepath.Join(filepath.Dir(home), codexSharedRunDir), stays)
+	// noteCodexSplitDatabase is for the database that a home which moved uses now.
+	split := filepath.Base(home) == codexSplitRunDir
+	noted, err := app.noteCodexDatabaseHome(ctx, root, filepath.Join(filepath.Dir(home), codexSharedRunDir), split)
 	if err != nil {
 		return nil, err
 	}
@@ -889,6 +892,22 @@ func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root 
 		unmarked = append(unmarked, copies)
 	}
 	return unmarked, err
+}
+
+// noteCodexSplitDatabase records home, which kept its conversations apart and is about to
+// share them, for indexCodexConversations: only its database can have their names. It does
+// so each time, whatever the mark says, which is about the databases from before.
+func (app *App) noteCodexSplitDatabase(ctx context.Context, root *os.Root, home string) error {
+	databases, err := fs.Glob(root.FS(), codex.DatabasePattern)
+	if err != nil || len(databases) == 0 {
+		return err
+	}
+	index, err := app.openCodexIndex()
+	if err != nil {
+		return err
+	}
+	defer index.close()
+	return index.note(ctx, nil, nil, home)
 }
 
 func markCodexDatabaseHomes(homes []string) error {
@@ -1051,17 +1070,18 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 // listCodexDatabase is ConversationIndexer.List for the database that home had when it was
 // noted, if it had one.
 func listCodexDatabase(ctx context.Context, indexer codex.ConversationIndexer, home string, at *codex.ListPosition, threads map[string]string) error {
-	homes := []string{home}
-	if filepath.Base(home) == codexSharedRunDir {
-		homes = append(homes, filepath.Join(filepath.Dir(home), codexSplitRunDir)) // see placeCodexRunHome
+	dirs := []string{filepath.Join(home, codexEarlierDatabases), home}
+	switch split := filepath.Join(filepath.Dir(home), codexSplitRunDir); filepath.Base(home) { // see placeCodexRunHome
+	case codexSharedRunDir:
+		dirs = append(dirs, filepath.Join(split, codexEarlierDatabases), split)
+	case codexSplitRunDir: // noteCodexSplitDatabase; joinCodexRunHome moves it
+		dirs = []string{home, filepath.Join(filepath.Dir(home), codexSharedRunDir)}
 	}
-	for _, home := range homes {
-		for _, dir := range []string{filepath.Join(home, codexEarlierDatabases), home} {
-			if databases, err := filepath.Glob(filepath.Join(dir, codex.DatabasePattern)); err != nil {
-				return err
-			} else if len(databases) > 0 {
-				return indexer.List(ctx, dir, at, threads)
-			}
+	for _, dir := range dirs {
+		if databases, err := filepath.Glob(filepath.Join(dir, codex.DatabasePattern)); err != nil {
+			return err
+		} else if len(databases) > 0 {
+			return indexer.List(ctx, dir, at, threads)
 		}
 	}
 	return nil

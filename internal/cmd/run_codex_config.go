@@ -399,6 +399,9 @@ func (app *App) prepareCodexSharedRun(ctx context.Context, accountName string, l
 		return "", err
 	}
 	defer joining.Release()
+	if joining != nil {
+		unmarked = append(unmarked, fence.home) // placeCodexRunHome noted its database
+	}
 	links, _, shareNotes, err := app.shareCodexConversations(ctx, fence.homeRoot, fence.home, sharedRoot, shared, codexSharedItems, []string{constants.ToolCodex})
 	if err != nil {
 		return "", err

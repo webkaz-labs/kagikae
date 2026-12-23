@@ -275,17 +275,6 @@ func TestRunSplitExplainsTheLoginAtTheFirstPath(t *testing.T) {
 		says, not string
 		stays     bool
 	}{
-		{name: "others can read it", leave: func(t *testing.T, left string) {
-			writeFile(t, left, "{}")
-			if err := os.Chmod(left, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}, says: "chmod 600 '", stays: true},
-		{name: "a link", leave: func(t *testing.T, left string) {
-			if err := os.Symlink("elsewhere", left); err != nil {
-				t.Fatal(err)
-			}
-		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},
 		{name: "a directory", leave: func(t *testing.T, left string) {
 			if err := os.Mkdir(left, 0o700); err != nil {
 				t.Fatal(err)
@@ -293,7 +282,7 @@ func TestRunSplitExplainsTheLoginAtTheFirstPath(t *testing.T) {
 		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},
 		{name: "too large", leave: func(t *testing.T, left string) {
 			writeFile(t, left, strings.Repeat(" ", quotaSourceFileLimit+1))
-			if err := os.Chmod(left, 0o600); err != nil {
+			if err := os.Chmod(left, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},

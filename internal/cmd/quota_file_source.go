@@ -408,8 +408,7 @@ func (file *quotaSourceFile) openAt(ctx context.Context, dir int, parent unix.St
 	}
 	file.exists = true
 	mode := file.file.Mode
-	if mode&unix.S_IFMT != unix.S_IFREG || int(file.file.Uid) != os.Geteuid() ||
-		file.file.Nlink != 1 || mode&0o022 != 0 || private && mode&0o7777 != 0o600 {
+	if !ownQuotaSourceFile(file.file) || mode&0o022 != 0 || private && mode&0o7777 != 0o600 {
 		return nil, quotaSourceUnsafe
 	}
 	if file.file.Size > file.byteLimit() {
@@ -442,11 +441,14 @@ func createQuotaSourceLock(dir int, leaf string) error {
 	return quotaSourceUnreadable
 }
 
-// onlyModeUnsafe reports whether the open file would have been read with the mode 0600.
-func (file quotaSourceFile) onlyModeUnsafe() bool {
-	mode := file.file.Mode
-	return file.exists && mode&unix.S_IFMT == unix.S_IFREG && int(file.file.Uid) == os.Geteuid() &&
-		file.file.Nlink == 1 && mode&0o7777 != 0o600
+// ownQuotaSourceFile reports whether info is a regular file of the user with one link.
+func ownQuotaSourceFile(info unix.Stat_t) bool {
+	return info.Mode&unix.S_IFMT == unix.S_IFREG && int(info.Uid) == os.Geteuid() && info.Nlink == 1
+}
+
+// onlyModeUnsafe reports whether a file that open refused is one it takes with the mode 0600.
+func (file *quotaSourceFile) onlyModeUnsafe() bool {
+	return file.exists && ownQuotaSourceFile(file.file) && file.file.Mode&0o7777 != 0o600 && file.file.Size <= file.byteLimit()
 }
 
 func (file quotaSourceFile) current(ctx context.Context) bool {

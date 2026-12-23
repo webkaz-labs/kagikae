@@ -39,7 +39,7 @@ while IFS= read -r line; do
     id=${id%%,*}
     case $line in
     *'"cursor":'*) [ ! -e "$here/hangs" ] || exit; printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id" ;;
-    *'"method":"thread/list"'*) printf '{"id":%s,"result":%s}\n' "$id" "$(/bin/cat "$here/listed")" ;;
+    *'"method":"thread/list"'*) /bin/cat argv >> listings; printf '{"id":%s,"result":%s}\n' "$id" "$(/bin/cat "$here/listed")" ;;
     *'"method":"thread/read"'*)
         if [ -e "$here/code" ]; then
             printf '{"id":%s,"error":{"code":%s,"message":"no"}}\n' "$id" "$(/bin/cat "$here/code")"
@@ -678,6 +678,39 @@ func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
 		denyCodexItems(f.app)
 		if run(t, f); !strings.Contains(readFile(t, requests), `"threadId":"`+conversationD) {
 			t.Error("the database is not read when the home shares its conversations again")
+		}
+	})
+	t.Run("kept apart after they were entered, and shared again", func(t *testing.T) {
+		f, _, requests := setup(t)
+		listings := filepath.Join(f.app.Paths.CodexIndexHome(), "listings")
+		run(t, f)
+		for _, busy := range []bool{false, true} {
+			denyCodexItems(f.app, codex.HistoryItem)
+			if warned := run(t, f); strings.Contains(warned, "Adding conversations") {
+				t.Errorf("kept apart: warnings = %q", warned)
+			}
+			split := f.app.codexSharedRunHome("side")
+			writeFile(t, filepath.Join(split, "state_5.sqlite"), "of the split home")
+			denyCodexItems(f.app)
+			if busy {
+				index := holdLock(t, f.app, "codex-index")
+				if warned := run(t, f); !strings.Contains(warned, "stay apart from those in") || f.app.codexSharedRunHome("side") != split {
+					t.Errorf("kae shares them without a note of the database: %q", warned)
+				}
+				index.Release()
+			}
+			asked, listed := readFile(t, requests), readFile(t, listings)
+			run(t, f)
+			asked, listed = strings.TrimPrefix(readFile(t, requests), asked), strings.TrimPrefix(readFile(t, listings), listed)
+			if !strings.Contains(asked, `"threadId":"`+conversationD) || !strings.Contains(listed, codexSplitRunDir+"\"") || strings.Contains(listed, codexEarlierDatabases) {
+				t.Errorf("shared again: the database is not read: %q, %q", asked, listed)
+			}
+			if filepath.Base(f.app.codexSharedRunHome("side")) != codexSharedRunDir {
+				t.Error("the home does not share its conversations again")
+			}
+			if warned := run(t, f); strings.Contains(warned, "Adding conversations") {
+				t.Errorf("the next launch did it again: %q", warned)
+			}
 		}
 	})
 	t.Run("a home that never shared them", func(t *testing.T) {

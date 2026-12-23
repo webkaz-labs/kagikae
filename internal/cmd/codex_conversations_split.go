@@ -113,6 +113,16 @@ func (app *App) placeCodexRunHome(ctx context.Context, account string, fence *co
 	if err != nil {
 		return fail(err)
 	}
+	if split {
+		if err := app.noteCodexSplitDatabase(ctx, fence.homeRoot, fence.home); err != nil {
+			clients.Release()
+			if exitOf(err) != constants.ExitLockBusy {
+				return fail(err)
+			}
+			note := msgf("The conversations in %s stay apart from those in %s for now: %v", app.displayPath(fence.home), app.displayPath(shared), err)
+			return app.withCodexConversations(true), nil, append(notes, note), nil
+		}
+	}
 	// The copies get another home as well, see codexRunCopyHome.
 	if err := app.removeCodexRunCopy(ctx, account); err != nil {
 		clients.Release()

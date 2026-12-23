@@ -2399,7 +2399,8 @@ keep the conversations apart does so too, before the home moves, unless the home
 ones. The same server then reads the IDs from that database with `thread/list` (`useStateDbOnly`),
 every source but subagents. `unindexed.json` keeps the cursor of the last page it read, and the next
 launch goes on there. With one that Codex does not take (`-32600`), kae starts again. The database
-that a moved home gets for its own conversations is not noted while they stay apart.
+that a moved home gets for its own conversations is noted each time the home is about to share them
+again, for the names that only it has, and not while they stay apart.
 
 What is still to do is in `unindexed.json`. Every launch goes on with it, also one that keeps its own
 conversations apart, unless kae does not share the directories because they are unsafe. It spends at

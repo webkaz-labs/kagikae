@@ -732,8 +732,8 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   refuses (a 401, a refused refresh) and a change of login or configuration meanwhile
   with an internal error (`-32603`). An invalid request (`-32600`) is a ChatGPT login
   without a plan, a Bedrock key it does not support, or a workspace that must be a
-  government one (`workspace_routing.rs` of the app server at 0.179.0, read
-  2026-12-24). On that day a daemon could not be read within two seconds about 6 seconds
+  government one (`workspace_routing.rs` of the app server and `provider.rs` of
+  the model provider at 0.179.0, read 2026-12-24). On that day a daemon could not be read within two seconds about 6 seconds
   after its restart, and could about 8 seconds later. [SECURITY.md](SECURITY.md)
   § Resident processes owns the limits.
 - **client name** `kae_probe`, the `clientInfo.name` of kae's `initialize`. In

@@ -8839,7 +8839,8 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   account is printed. Doctor never restarts anything. The socket half only reads
   codex's auth state, and kae itself connects to nothing but the socket.
   When the daemon contacts the network to answer `account/read` is in
-  [SECURITY.md](SECURITY.md) § Resident processes; an error answer reads `unknown`.
+  [SECURITY.md](SECURITY.md) § Resident processes; an error answer that
+  remains after its one repeat reads `unknown`.
 - `chatgpt_app`: an app home of `kae app` needs the user (§ kae app Semantics): one of
   kae's own files in it is open to other users, the app holds its own login, the app is
   open with an older copy than the account's login or with an expired one, a removal did

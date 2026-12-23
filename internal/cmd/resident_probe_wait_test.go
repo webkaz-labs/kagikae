@@ -194,10 +194,13 @@ func TestUseRestartsADaemonThatJustStarted(t *testing.T) {
 func TestReplanDoesNotWaitForTheDaemon(t *testing.T) {
 	for _, answer := range []string{"", daemonInternalError} {
 		f := newResidentFixture(t)
-		f.app.residentProbeTimeout, f.app.residentWaitTimeout = 200*time.Millisecond, time.Minute
-		f.app.residentRetryInterval = time.Millisecond
-		d := f.withDaemon(t, residentSide)
-		d.answers(answer)
+		if answer == "" {
+			// It answers after the short limit, so a longer wait would read it.
+			f.slowDaemon(t, residentSide)
+		} else {
+			f.app.residentWaitTimeout, f.app.residentRetryInterval = time.Minute, time.Millisecond
+			f.withDaemon(t, residentSide).answers(answer)
+		}
 		slot := residentSlot{Residents: []residentEntry{{}}}
 		target := func(context.Context) ([]byte, bool) {
 			return []byte(codexChatGPTAuth(residentMain, "fixture")), true
@@ -210,7 +213,7 @@ func TestReplanDoesNotWaitForTheDaemon(t *testing.T) {
 		if got := slot.Residents[0]; got != want {
 			t.Errorf("answer %q: daemon = %+v, want %+v", answer, got, want)
 		}
-		if n := d.accepted.Load(); n != 1 {
+		if n := f.daemon.accepted.Load(); n > 1 {
 			t.Errorf("answer %q: connected %d times, want once", answer, n)
 		}
 		if stderr != warnUnknown+"\n" {

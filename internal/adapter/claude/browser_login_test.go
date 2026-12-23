@@ -47,6 +47,17 @@ func TestClaudeBrowserLoginURL(t *testing.T) {
 	}
 }
 
+// loginWatched reports whether the watcher of group runs: its last argument is the
+// group, and pgrep exits 1 for no match.
+func loginWatched(t *testing.T, group int) bool {
+	t.Helper()
+	err := exec.Command("pgrep", "-f", fmt.Sprintf("read -r _.* sh %d$", group)).Run()
+	if exit := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
 func TestClaudeBrowserLoginHandoff(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -88,12 +99,8 @@ func TestClaudeBrowserLoginHandoff(t *testing.T) {
 			if tc.wantErr && !errors.Is(err, errBrowserLogin) {
 				t.Error("failure did not use the generic browser login error")
 			}
-			if calls > 0 {
-				// The watcher's last argument is the group; pgrep exits 1 for no match.
-				left, err := exec.Command("pgrep", "-f", fmt.Sprintf("read -r _.* sh %d$", group)).Output()
-				if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != 1 {
-					t.Errorf("the watcher of the ended login still runs: %q, %v", left, err)
-				}
+			if calls > 0 && loginWatched(t, group) {
+				t.Error("the watcher of the ended login still runs")
 			}
 		})
 	}
@@ -287,8 +294,7 @@ func browserLoginCaller(dir string) int {
 	return 1
 }
 
-// Claude waits for the approval even after its input ends, so a killed kae must
-// not leave it and its children running.
+// A killed kae must not leave the client and its children running.
 func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
 	dir := t.TempDir()
 	if err := unix.Mkfifo(filepath.Join(dir, "release"), 0o600); err != nil {
@@ -314,10 +320,14 @@ func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
 	}
 	var group int
 	_, err = fmt.Fscan(output, &group)
+	watched := loginWatched(t, group)
 	_ = unix.Kill(-caller.Process.Pid, unix.SIGKILL)
 	_ = caller.Wait()
 	if err != nil || group <= 1 {
 		t.Fatalf("the login did not reach its approval: group %d, %v", group, err)
+	}
+	if !watched {
+		t.Error("loginWatched does not find the watcher of a login that waits")
 	}
 	for deadline := time.Now().Add(10 * time.Second); !errors.Is(unix.Kill(-group, 0), unix.ESRCH); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {

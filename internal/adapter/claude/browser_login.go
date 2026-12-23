@@ -258,7 +258,7 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		return nil
 	})
 	if err != nil {
-		// Before the URL reader can go on: a run that failed opens no page.
+		// Before the URL reader can go on: a run that failed before its exchange opens no page.
 		cancel()
 	}
 	_ = hold.Close()

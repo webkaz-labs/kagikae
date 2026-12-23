@@ -11,7 +11,7 @@ func TestDiagnosticReportPredicates(t *testing.T) {
 	cases := []struct {
 		kind, good string
 		fields     []string
-	}{{"auto-report", `{"changed":false,"preserved":[{"tool":"claude","account":"side"}],"results":[]}`, []string{"changed", "preserved", "results"}}, {"backup-report", `{"complete":true,"backups":[{}],"issues":[]}`, []string{"complete", "backups", "issues"}}, {"config-warning-report", `{"complete":true,"warnings":["config_invalid"]}`, []string{"complete", "warnings"}}, {"incomplete-report", `{"complete":false,"backups":[{}],"issues":[{"code":"metadata_invalid"}]}`, []string{"complete", "backups", "issues"}}, {"preservation-report", `{"complete":true,"preservations":[],"warnings":["config_invalid"]}`, []string{"complete", "preservations", "warnings"}}}
+	}{{"auto-report", `{"changed":false,"preserved":[{"tool":"codex","account":"side"}],"results":[]}`, []string{"changed", "preserved", "results"}}, {"backup-report", `{"complete":true,"backups":[{}],"issues":[]}`, []string{"complete", "backups", "issues"}}, {"config-warning-report", `{"complete":true,"warnings":["config_invalid"]}`, []string{"complete", "warnings"}}, {"incomplete-report", `{"complete":false,"backups":[{}],"issues":[{"code":"metadata_invalid"}]}`, []string{"complete", "backups", "issues"}}, {"preservation-report", `{"complete":true,"preservations":[],"warnings":["config_invalid"]}`, []string{"complete", "preservations", "warnings"}}}
 	root := t.TempDir()
 	path := filepath.Join(root, "report.json")
 	for _, c := range cases {

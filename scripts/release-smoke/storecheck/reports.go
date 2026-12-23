@@ -19,7 +19,7 @@ func reportCheck(kind string, data []byte) error {
 	matches := false
 	switch kind {
 	case "auto-report":
-		matches = r["changed"] == false && reflect.DeepEqual(r["preserved"], []any{map[string]any{"tool": "claude", "account": "side"}}) && reflect.DeepEqual(r["results"], empty)
+		matches = r["changed"] == false && reflect.DeepEqual(r["preserved"], []any{map[string]any{"tool": "codex", "account": "side"}}) && reflect.DeepEqual(r["results"], empty)
 	case "backup-report":
 		backups, ok := r["backups"].([]any)
 		matches = r["complete"] == true && ok && len(backups) > 0 && reflect.DeepEqual(r["issues"], empty)

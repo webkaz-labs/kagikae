@@ -1017,19 +1017,17 @@ go build -o /tmp/kae .
 . scripts/smoke-env.sh
 export KAE_CLAUDE_DRIVER=file
 unset CLAUDE_CONFIG_DIR CLAUDE_SECURESTORAGE_CONFIG_DIR CODEX_HOME KAE_PROFILE
-mkdir -p "$XDG_CONFIG_HOME/kagikae" "$HOME/.claude"
+mkdir -p "$XDG_CONFIG_HOME/kagikae" "$HOME/.codex"
 printf 'version = 1\n[security]\nsecret_backend = "file"\n' > "$XDG_CONFIG_HOME/kagikae/config.toml"
-printf '{"claudeAiOauth":{"accessToken":"main-token","refreshToken":"main-refresh","expiresAt":9999999999999}}' > "$HOME/.claude/.credentials.json"
-printf '{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"main"}}' > "$HOME/.claude.json"
-/tmp/kae add --no-login claude main
-printf '{"claudeAiOauth":{"accessToken":"side-token","refreshToken":"side-refresh","expiresAt":9999999999999}}' > "$HOME/.claude/.credentials.json"
-printf '{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"side"}}' > "$HOME/.claude.json"
-/tmp/kae add --no-login claude side
-/tmp/kae profile set main claude main
+printf '{"auth_mode":"chatgpt","tokens":{"access_token":"main-token","refresh_token":"main-refresh","account_id":"main"}}' > "$HOME/.codex/auth.json"
+/tmp/kae add --no-login codex main
+printf '{"auth_mode":"chatgpt","tokens":{"access_token":"side-token","refresh_token":"side-refresh","account_id":"side"}}' > "$HOME/.codex/auth.json"
+/tmp/kae add --no-login codex side
+/tmp/kae profile set main codex main
 /tmp/kae profile default main
 printf '2\n' | /tmp/kae completion zsh --install
 cp "$XDG_CONFIG_HOME/mise/conf.d/kagikae.toml" "$HOME/completion-before"
-/tmp/kae use -i claude side
+/tmp/kae use -i codex side
 /tmp/kae use --auto --json > "$HOME/auto.json"
 go run ./scripts/release-smoke/storecheck auto-report "$HOME/auto.json"
 /tmp/kae use --auto --quiet

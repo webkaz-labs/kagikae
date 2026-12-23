@@ -27,6 +27,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 )
 
 const (
@@ -158,10 +159,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
-	if codexRunResumeAction(ctx, opts, child[0], home, env) == constants.ResumeActionCopy {
-		app.noteResumeInCopy()
-		child = codexForkOf(child)
-	}
+	child = app.codexChildFor(codexRunResumeAction(ctx, opts, child[0], home, env), child)
 	locks := append(lifecycle, runLock, fence.lease)
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
@@ -843,7 +841,7 @@ func (app *App) savedCodexFileLogin(ctx context.Context, accountName string) ([]
 		return nil, err
 	}
 	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
-	_, saved, kind, err := app.snapshotCredential(ctx, be, constants.ToolCodex, accountName, credentialArtifactName(constants.ToolCodex))
+	_, saved, kind, err := app.snapshotCredential(ctx, secret.Cached(be), constants.ToolCodex, accountName, credentialArtifactName(constants.ToolCodex))
 	if err != nil {
 		return nil, err
 	}
@@ -867,27 +865,37 @@ func (app *App) checkCodexSharedAccount(ctx context.Context, accountName string)
 	if err := checkCodexProjectSettings(ctx); err != nil {
 		return err
 	}
-	if !slices.Contains(app.codexDeniedItems(), codexSharedConfigFile) {
-		// A file of the account's own stands in for the shared one.
-		home, err := filepath.EvalSymlinks(app.codexSharedRunHome(accountName))
-		if err == nil {
-			var info os.FileInfo
-			info, err = os.Lstat(filepath.Join(home, codexSharedConfigFile))
-			if err == nil && !info.Mode().IsRegular() {
-				err = fs.ErrNotExist
-			}
-		}
-		if err != nil {
-			if home, err = app.codexSharedSourceHome(); err != nil {
-				return err
-			}
-		}
-		if err := checkCodexSharedSettings(ctx, filepath.Join(home, codexSharedConfigFile)); err != nil {
+	settings, err := app.codexRunConfig(accountName)
+	if err != nil {
+		return err
+	}
+	if settings != "" {
+		if err := checkCodexSharedSettings(ctx, settings); err != nil {
 			return err
 		}
 	}
-	_, err := app.savedCodexFileLogin(ctx, accountName)
+	_, err = app.savedCodexFileLogin(ctx, accountName)
 	return err
+}
+
+// codexRunConfig is the config.toml that a shared-config launch of the account would use
+// (resolveCodexItem), or "" when it would have none: a file of the account's own stands in
+// for the shared one. The shared one does not have to be there.
+func (app *App) codexRunConfig(accountName string) (string, error) {
+	if home, err := filepath.EvalSymlinks(app.codexSharedRunHome(accountName)); err == nil {
+		own := filepath.Join(home, codexSharedConfigFile)
+		if info, err := os.Lstat(own); err == nil && info.Mode().IsRegular() {
+			return own, nil
+		}
+	}
+	if slices.Contains(app.codexDeniedItems(), codexSharedConfigFile) {
+		return "", nil
+	}
+	shared, err := app.codexSharedSourceHome()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	return filepath.Join(shared, codexSharedConfigFile), err
 }
 
 func (app *App) checkCodexSharedAuth(ctx context.Context, accountName, home string, root *os.Root) error {

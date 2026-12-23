@@ -135,10 +135,7 @@ func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runT
 	if err != nil {
 		return finish(opts, err)
 	}
-	if codexRunResumeAction(ctx, opts, child[0], home, env) == constants.ResumeActionCopy {
-		app.noteResumeInCopy()
-		child = codexForkOf(child)
-	}
+	child = app.codexChildFor(codexRunResumeAction(ctx, opts, child[0], home, env), child)
 	locks := append(slices.Clone(lifecycle), client)
 	ctx = runner.WithCodexConnection(runner.WithRunLocks(ctx, locks...), app.codexRunCopyScope(target.Account), constants.RunConnectionDirect, "", locks...)
 	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, env, locks, child)

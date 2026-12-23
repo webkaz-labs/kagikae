@@ -2345,6 +2345,11 @@ provider, no real login):
   signed-in account and the configured model provider. `thread/list` without `currentAccountOnly`
   and with an empty `modelProviders` has those of all.
 
+Codex compresses older conversations. The feature for it, `local_thread_store_compression`, is under
+development and off by default in the source, but in a `~/.codex` in daily use the conversations that
+are about a week old were `.jsonl.zst`, with the same content (seen 2026-12-23, where codex 0.179.0
+and 0.180.0-alpha.5 are in use). So whatever reads these files takes both forms.
+
 **Continuing a conversation of another account.** The first line of a conversation's file can
 have `creator_user_id` and `creator_account_id`. Codex has a feature for its terminal clients,
 `cli_resume_account_check`, that refuses `thread/resume` of a conversation when either differs from

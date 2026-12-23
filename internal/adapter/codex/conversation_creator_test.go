@@ -166,7 +166,7 @@ func TestConversations(t *testing.T) {
 	} {
 		ctx, cancel := t.Context(), func() {}
 		if name == "no answer" {
-			ctx, cancel = context.WithTimeout(ctx, time.Second)
+			ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 		}
 		x := conversationFixture(t, conversationScript(ask("", "100"), tc.reply))
 		if got, err := x.Conversations(ctx, x.Dir); got != nil || !errors.Is(err, tc.want) {

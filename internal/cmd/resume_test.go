@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -213,6 +212,17 @@ func TestResumeCodexSaysWhereTheConversationsAre(t *testing.T) {
 	if got := screen(*f.shown, 100, 24); !strings.Contains(got, "No conversations in this folder. Tab shows those of all folders.") {
 		t.Errorf("no way to the other folders:\n%s", got)
 	}
+	if err := os.RemoveAll(f.real); err != nil {
+		t.Fatal(err)
+	}
+	for _, account := range []string{"", "side"} {
+		f.shown = nil
+		code, out, stderr := f.resume(t, formatText, account)
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if f.shown != nil || !strings.Contains(out, "There are no Codex conversations yet.") {
+			t.Errorf("without a Codex home, account %q: %q, a list %t", account, out+stderr, f.shown != nil)
+		}
+	}
 }
 
 // Both IDs have to be those of an account for the list to name it.
@@ -297,6 +307,10 @@ func TestResumeCodexRefuses(t *testing.T) {
 		}, exit: constants.ExitUnsupported, says: "kae run codex side -- codex resume"},
 		{name: "settings, named account", account: "side", setup: func(t *testing.T, f *resumeFixture) {
 			writeFile(t, filepath.Join(f.real, codexSharedConfigFile), "model_provider = \"other\"\n")
+		}, exit: constants.ExitUnsupported, says: "unsupported Codex authentication configuration", early: true},
+		{name: "own settings kept apart, named account", account: "side", setup: func(t *testing.T, f *resumeFixture) {
+			denyCodexItems(f.app, codexSharedConfigFile)
+			writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), codexSharedConfigFile), "model_provider = \"other\"\n")
 		}, exit: constants.ExitUnsupported, says: "unsupported Codex authentication configuration", early: true},
 		{name: "saved login, named account", account: "side", setup: func(t *testing.T, f *resumeFixture) {
 			writeFile(t, filepath.Join(f.real, codexSharedAuthFile), `{"auth_mode":"apikey","OPENAI_API_KEY":"sk-x"}`)
@@ -481,6 +495,52 @@ func TestRunResumePreviewReportsTheCodexAction(t *testing.T) {
 	}
 }
 
+// A launch that keeps the settings apart has none until the account does.
+func TestRunResumePreviewAsksWithoutDeniedSettings(t *testing.T) {
+	f := newResumeFixture(t)
+	path := f.add(t, conversationA, "a", f.folder, f.app.Now(), "another", "another")
+	denyCodexItems(f.app, codexSharedConfigFile)
+	registered, err := f.app.readAccountMetadata(t.Context(), constants.ToolCodex, "side")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withRunWithEnv(t, func(_ context.Context, env []string, _ string, _ ...string) (string, string, int) {
+		if _, err := os.Lstat(filepath.Join(codexHomeIn(env), codexSharedConfigFile)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Codex was asked with settings: %v", err)
+		}
+		return accountCheckOn, "", 0
+	}, func() {
+		if got := f.app.previewCodexAction(t.Context(), registered, path, conversationA); got != constants.ResumeActionCopy {
+			t.Errorf("action = %q", got)
+		}
+	})
+}
+
+// The check and the list share one read of the saved login. What changes while the list is
+// open counts for the launch.
+func TestResumeCodexReadsTheSavedLoginAgainAfterTheChoice(t *testing.T) {
+	f := newResumeFixture(t)
+	f.add(t, conversationA, "a", f.folder, f.app.Now(), "", "")
+	counter := &countingBackend{Backend: testBackend(t, f.app), gets: map[string]int{}}
+	f.app.backendForTest = counter
+	ref := account.SecretRef(constants.ToolCodex, "side", credentialArtifactName(constants.ToolCodex))
+	renewed := codexChatGPTLogin("chatgpt", workspaceToken(residentSide), jwtWithExp(f.app.Now().Add(2*time.Hour)), "fixture-renewed", residentSide)
+	f.choice = func(picker.Table) (picker.Choice, bool) {
+		if got := counter.gets[ref]; got != 1 {
+			t.Errorf("kae read the saved login %d times before the choice", got)
+		}
+		if err := counter.Set(t.Context(), ref, []byte(renewed)); err != nil {
+			t.Fatal(err)
+		}
+		return picker.Choice{Value: conversationA}, false
+	}
+	code, out, stderr := f.resume(t, formatText, "side")
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if got := readFile(t, filepath.Join(f.app.codexSharedRunHome("side"), codexSharedAuthFile)); got != renewed {
+		t.Error("the launch used the login from before the choice")
+	}
+}
+
 func TestConversationTime(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 30, 0, 0, time.FixedZone("", 9*3600))
 	for ago, want := range map[time.Duration]string{
@@ -523,9 +583,8 @@ func TestResumeCodexSaysWhichLoginItCannotRead(t *testing.T) {
 	}
 }
 
-// The other two launches of kae run --resume: on a copy of the login, while another Codex
-// has the login, and through a relay to a server.
-func TestRunResumeContinuesInACopyOnEveryRoute(t *testing.T) {
+// kae run --resume while another Codex has the login, which puts it on a copy of the login.
+func TestRunResumeOnALoginCopyContinuesInACopy(t *testing.T) {
 	f := newCodexCopyFixture(t)
 	f.hold(t, "side")
 	line := `{"type":"session_meta","payload":{"creator_user_id":"another","creator_account_id":"another"}}` + "\n"
@@ -575,28 +634,11 @@ func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 			f := newCodexCopyFixture(t)
 			line := `{"type":"session_meta","payload":{"creator_user_id":"` + tc.creator + `","creator_account_id":"` + tc.creator + "\"}}\n"
 			writeFile(t, filepath.Join(f.app.Env.Home, ".codex", rollout(codex.HistoryItem, conversationA, ".jsonl")), line)
-			home, err := prepareCodexSharedRunFixture(t, f.app, "side", codexTUILaunch{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			held, err := lock.Acquire(f.app.Paths.LocksDir(), codexSharedRunLockName("side"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer held.Release()
-			dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.RemoveAll(dir) })
-			socket := filepath.Join(dir, "app.sock")
-			listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
+			listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", startingCodexEngine(t, f.app, "side"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			writeFile(t, filepath.Join(dir, runner.CodexTUIProcessFile), strconv.Itoa(os.Getpid()))
-			writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(codexTUITerminalManifest(socket, "codex", nil))+"\nterminal-local")
 
 			var relay runner.CodexTerminalConfig
 			started := startCodexTerminal

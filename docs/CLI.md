@@ -6463,7 +6463,8 @@ Search:
 - **What it checks before the list for `<account>`.** What the launch would refuse for any
   conversation and what takes no lock: an authentication variable in the environment (`10`),
   settings of the shared home, the account or the project that shared-config does not support and
-  a saved login that is no ChatGPT login in a file (`5`). The rest comes when it starts, such as an
+  a saved login that is no ChatGPT login in a file (`5`). Any other of these refusals has the exit
+  code that it has when the launch starts. The rest comes when it starts, such as an
   expired login that nothing can renew.
 - **Without a terminal** kae waits for nothing: it exits `64` and names `--json`.
 

@@ -18,6 +18,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/picker"
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/usagelimit"
 )
 
@@ -110,14 +111,17 @@ func (app *App) chooseCodexConversation(ctx context.Context, opts commonOpts, na
 	}
 	closeTerminal := sync.OnceFunc(func() { _ = tty.Close() })
 	defer closeTerminal()
-	if err := app.checkCodexResumeHome(ctx, name); err != nil {
+	// The check and the list read the same saved login. The launch, after a choice that can
+	// take long, reads it again.
+	before := secret.WithReadCache(ctx)
+	if err := app.checkCodexResumeHome(before, name); err != nil {
 		return finish(opts, err)
 	}
 	found, err := app.listCodexConversations(ctx)
 	if err != nil {
 		return finish(opts, err)
 	}
-	report := app.codexResumeReport(ctx, found, name)
+	report := app.codexResumeReport(before, found, name)
 	if len(report.Conversations) == 0 {
 		reportf("There are no Codex conversations yet.")
 		return constants.ExitOK
@@ -426,10 +430,7 @@ func (app *App) continueCodexConversation(ctx context.Context, opts commonOpts, 
 	}
 	if !inCopy {
 		login, _ := app.shellCodexLogin(ctx) // without one it is a resume
-		if codexResumeAction(ctx, child[0], conversation.path, conversation.ID, login, nil) == constants.ResumeActionCopy {
-			app.noteResumeInCopy()
-			child = codexForkOf(child)
-		}
+		child = app.codexChildFor(codexResumeAction(ctx, child[0], conversation.path, conversation.ID, login, nil), child)
 	}
 	return launchSharedConfigChild(ctx, opts, constants.ToolCodex, nil, nil, child)
 }

@@ -56,8 +56,13 @@ func (app *App) noteResumeInCopy() {
 	notef("This conversation belongs to another account, so kae continues it in a copy. The original conversation stays.")
 }
 
-// codexForkOf is child, a codex resume, as a codex fork.
-func codexForkOf(child []string) []string {
+// codexChildFor is child, a codex resume, as action has it: for a copy it says so and
+// returns a codex fork.
+func (app *App) codexChildFor(action constants.ResumeAction, child []string) []string {
+	if action != constants.ResumeActionCopy {
+		return child
+	}
+	app.noteResumeInCopy()
 	child = slices.Clone(child)
 	child[slices.Index(child, codexResumeCommand)] = codexForkCommand
 	return child
@@ -82,12 +87,12 @@ func (app *App) previewCodexAction(ctx context.Context, registered account.Accou
 		return constants.ResumeActionResume
 	}
 	defer os.RemoveAll(home)
-	settings := filepath.Join(app.codexSharedRunHome(registered.Name), codexSharedConfigFile)
-	if _, err := os.Stat(settings); err != nil {
-		settings = filepath.Join(app.realToolHome(constants.ToolCodex), codexSharedConfigFile)
+	settings, err := app.codexRunConfig(registered.Name)
+	if err == nil && settings != "" {
+		err = os.Symlink(settings, filepath.Join(home, codexSharedConfigFile))
 	}
-	if err := os.Symlink(settings, filepath.Join(home, codexSharedConfigFile)); err != nil {
+	if err != nil || !codex.ChecksResumeAccount(ctx, constants.ToolCodex, callerDir(), codexOwnLoginEnv(home)) {
 		return constants.ResumeActionResume
 	}
-	return codexResumeAction(ctx, constants.ToolCodex, path, id, login, codexOwnLoginEnv(home))
+	return constants.ResumeActionCopy
 }

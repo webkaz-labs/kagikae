@@ -350,24 +350,7 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	target := runTarget{Tool: constants.ToolCodex, Account: "side"}
 	writeFile(t, filepath.Join(app.Env.Home, ".codex", "auth.json"), codexChatGPTAuth(residentSide, "fixture-token"))
 	mustExit(t, constants.ExitOK, runCapture(t.Context(), app, commonOpts{Format: formatText}, target.Tool, target.Account), "")
-	home, err := prepareCodexSharedRunFixture(t, app, target.Account, codexTUILaunch{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, err := lock.Acquire(app.Paths.LocksDir(), codexSharedRunLockName(target.Account))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer held.Release()
-
-	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	socket := filepath.Join(dir, "app.sock")
-	writeFile(t, filepath.Join(dir, runner.CodexTUIProcessFile), strconv.Itoa(os.Getpid()))
-	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(codexTUITerminalManifest(socket, "codex", nil))+"\nterminal-local")
+	socket := startingCodexEngine(t, app, target.Account)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	type result struct {
@@ -413,6 +396,26 @@ func TestCodexSharedLaunchJoinsStartingEngine(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("join did not observe the published listener")
 	}
+}
+
+// startingCodexEngine makes this test process the terminal-local server of account, which
+// holds the login and does not listen yet on the socket it returns.
+func startingCodexEngine(t *testing.T, app *App, account string) (socket string) {
+	t.Helper()
+	home, err := prepareCodexSharedRunFixture(t, app, account, codexTUILaunch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdLock(t, app, codexSharedRunLockName(account))
+	dir, err := os.MkdirTemp("/tmp", "kae-codex-tui-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket = filepath.Join(dir, "app.sock")
+	writeFile(t, filepath.Join(dir, runner.CodexTUIProcessFile), strconv.Itoa(os.Getpid()))
+	writeFile(t, filepath.Join(home, codexTUIReference), socket+"\n"+codexTUIHash(codexTUITerminalManifest(socket, "codex", nil))+"\nterminal-local")
+	return socket
 }
 
 func prepareCodexSharedRunFixture(t *testing.T, app *App, name string, launch codexTUILaunch) (string, error) {

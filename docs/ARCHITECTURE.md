@@ -635,10 +635,12 @@ written the logins by then, so an interrupt does not end that wait. The hook
 (`kae use --auto`) and the status line do not wait.
 
 Some other paths retry one lock of their own for a bounded time. `kae resume codex` tries
-the lock of the Codex index home for five seconds. A Claude launch or bind that shares the
-account's configuration tries the account's shared-run lease for five seconds
-(`acquireClaudeSharedRun`). Placing the copy of the user settings and starting a Codex on a
-login copy retry their lock for a shorter time (`retryWhile`). Every wait has a limit and keeps the
+the lock of the Codex index home for five seconds. A Claude launch that can run beside
+another one of the account tries the account's shared-run lease for five seconds; a bind, a
+re-login and a launch that needs the lease alone fail at once (`acquireClaudeSharedRun`).
+Placing the copy of the user settings retries its lock for a shorter time (`retryWhile`). A Codex
+on a login copy tries its clients lock for two seconds and its setup lock for 15
+(`prepareCodexRunCopy`). Every wait has a limit and keeps the
 lock order, so two of them cannot deadlock. The holder of the state lock never
 waits for `claude-user-settings`, whose writers take the state lock inside it.
 

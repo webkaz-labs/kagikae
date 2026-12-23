@@ -2408,8 +2408,9 @@ most 20 seconds, only half of them on the databases when conversations wait, and
 failed least, then for the conversation that began last. An answer `-32600` is final, as for a file
 Codex cannot read. After any other failure the conversation or database stays there for a later
 launch; after three launches in a row that entered nothing, kae waits an hour, and twice as long
-after each further one, up to a day. Not carried over: the names of archived conversations, and
-the memories and goals in a home's earlier databases.
+after each further one, up to a day. Not carried over: the names of archived conversations, the
+memories and goals in a home's earlier databases, and the names that only the database of a home
+has when the home is split again before that database was read to the end.
 
 **Keeping apart what was shared.** The links at a path that Codex recorded have to stay, so a home
 that is to keep its own conversations moves instead, before its next Codex starts. An app home gets

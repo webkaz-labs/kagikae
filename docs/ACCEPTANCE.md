@@ -335,7 +335,7 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 | `mise run naming-agreement` (needs the reviewed Claude binary) | not run |
 | `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | not run |
 | A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | not run |
-| [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor's are due every time. Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | not run |
+| [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor is out of scope ([PRODUCT.md](PRODUCT.md) § Tool Tiers). Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | not run |
 
 ### Checks that need the operator
 

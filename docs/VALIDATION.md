@@ -2660,8 +2660,8 @@ Two offline `doctor` checks watch the table between releases:
   were trialed on (docs/ADAPTERS.md "Verified Upstream Versions"),
   and **cursor is exempt**: its date version would make every new build month look
   like a minor bump, so its adapter declares `""` and doctor never reports it
-  (docs/ADAPTERS.md "Verified Upstream Versions"). Cursor's rows are therefore due
-  on the release acceptance run, not on a doctor warning.
+  (docs/ADAPTERS.md "Verified Upstream Versions"). Its rows are not
+  re-verified while cursor is out of scope ([PRODUCT.md](PRODUCT.md) § Tool Tiers).
 
 A warning from either means: work that tool's rows below, then update the
 adapter's `VerifiedVersion()`, its `VerifiedOn()` and the version recorded here

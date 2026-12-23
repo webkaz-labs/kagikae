@@ -319,22 +319,22 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 
 | Check | Result |
 |---|---|
-| `mise run check` (with the Desktop module) and `git diff --check` | passed at `d1933bf87` |
-| `mise run audit` (network for the vulnerability data; reads the installed tools) | passed at `d1933bf87` |
-| `mise run goreleaser-check` | passed at `d1933bf87` |
-| `mise run release-evidence` | passed at `1d93d04ed` |
-| `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | passed at `d1933bf87` |
-| `mise run tui-e2e`, every scenario | passed at `d1933bf87` |
-| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | passed at `06cf9c145`; the automatic-selection section at `d5baaeee9`, after its fixture moved to codex accounts |
+| `mise run check` (with the Desktop module) and `git diff --check` | passed at `6e31b85bb` |
+| `mise run audit` (network for the vulnerability data; reads the installed tools) | passed at `6e31b85bb` |
+| `mise run goreleaser-check` | passed at `6e31b85bb` |
+| `mise run release-evidence` | passed at `6e31b85bb` |
+| `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | passed at `6e31b85bb` |
+| `mise run tui-e2e`, every scenario | passed at `6e31b85bb` |
+| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | passed at `6e31b85bb` |
 | After the push of `main`, before the tag: CI on that commit, `check.yml` and both arm64 jobs of `platforms.yml` | not run |
 
 ### Checks on this Mac, without a login or a switch
 
 | Check | Result |
 |---|---|
-| `mise run naming-agreement` (needs the reviewed Claude binary) | passed at `d1933bf87` |
-| `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | passed at `1d93d04ed` with codex 0.179.0 |
-| A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | passed at `06cf9c145`: each exited 0 |
+| `mise run naming-agreement` (needs the reviewed Claude binary) | passed at `6e31b85bb` |
+| `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | passed at `6e31b85bb` with codex 0.179.0 |
+| A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | passed at `6e31b85bb`: each exited 0 |
 | [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor is out of scope ([PRODUCT.md](PRODUCT.md) § Tool Tiers). Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | claude was due and is recorded on 2.1.355 at `0e92ee5cc`; its rows that need a login were not run |
 
 ### Checks that need the operator
@@ -343,17 +343,17 @@ Accounts and session protections are those of § Real-Machine Acceptance (releas
 
 | Check | Passes when | Result |
 |---|---|---|
-| Claude with two accounts: the numbered steps of § Real-Machine Acceptance (release only) | A fresh `claude -p` answers as the expected account after each switch and the rollback, and `~/.claude.json` changes only in `/oauthAccount` | not run |
-| Copilot with one account: the numbered steps of the same section | A fresh prompt answers, only `/lastLoggedInUser` changes, and the comments of `config.json` survive the rollback | not run |
-| The two-account pin of § Bound-directory credential store (macOS, no login needed) on the real Keychain | `claude` in the pinned directory reports the account kae bound | not run |
-| § Original-store preservation with a bound Claude login | The restored login has the digest recorded before the re-login, and the latest login is live at the end | not run |
-| `kae use codex <account>` with the shared daemon, once idle and once during a turn | The idle switch applies; the other waits until the turn ends and does not interrupt it; a fresh Codex then uses the new account | not run |
-| `kae relogin claude <account>` for an account with settings of its own | It is not stopped by them, they are in the new store, and `kae ls` shows the new deadline at once | not run |
-| Ctrl-C during `kae run -s codex <account>` and during the login of `kae add --restore` | The previous login is live again and works in a fresh process | not run |
-| ChatGPT app of another account: the list, a message in another account's conversation, then `kae app rm` | The app lists the shared conversations and gets an answer, and after the removal the shared app still lists and opens them | not run |
-| Menu-bar app: a shared Claude switch, a switch during a Codex turn and a stopped switch | The first two end on the chosen account; the stopped one names its reason, what it left and the next step | not run |
+| Claude with two accounts: the numbered steps of § Real-Machine Acceptance (release only) | A fresh `claude -p` answers as the expected account after each switch and the rollback, and `~/.claude.json` changes only in `/oauthAccount` | in part, at `1edb78ab3`: a switch and the switch back each exited 0, `claude auth status` was signed in after both, and the only changes were `/oauthAccount` and the settings reference, which returned to their first values. By the operator's decision no message was sent, so no fresh `claude -p`; the rollback was not run |
+| Copilot with one account: the numbered steps of the same section | A fresh prompt answers, only `/lastLoggedInUser` changes, and the comments of `config.json` survive the rollback | left out by the operator, 2026-12-24 |
+| The two-account pin of § Bound-directory credential store (macOS, no login needed) on the real Keychain | `claude` in the pinned directory reports the account kae bound | left out by the operator, 2026-12-24 |
+| § Original-store preservation with a bound Claude login | The restored login has the digest recorded before the re-login, and the latest login is live at the end | left out by the operator, 2026-12-24 |
+| `kae use codex <account>` with the shared daemon, once idle and once during a turn | The idle switch applies; the other waits until the turn ends and does not interrupt it; a fresh Codex then uses the new account | in part, at `47b26777b`: an idle switch and the switch back seconds later each restarted the daemon, which then used the first account again. At `1edb78ab3` the switch back had left it on the other account with a warning, fixed since. No message was sent and no turn was running |
+| `kae relogin claude <account>` for an account with settings of its own | It is not stopped by them, they are in the new store, and `kae ls` shows the new deadline at once | left out by the operator, 2026-12-24 |
+| Ctrl-C during `kae run -s codex <account>` and during the login of `kae add --restore` | The previous login is live again and works in a fresh process | left out by the operator, 2026-12-24 |
+| ChatGPT app of another account: the list, a message in another account's conversation, then `kae app rm` | The app lists the shared conversations and gets an answer, and after the removal the shared app still lists and opens them | left out by the operator, 2026-12-24 |
+| Menu-bar app: a shared Claude switch, a switch during a Codex turn and a stopped switch | The first two end on the chosen account; the stopped one names its reason, what it left and the next step | left out by the operator, 2026-12-24 |
 
 | Approval | Given |
 |---|---|
-| The version v0.29.0 and the push of `main` | no |
-| The tag, after the checks above and CI | no |
+| The version v0.29.0 and the push of `main` | 2026-12-24 |
+| The tag, after the checks above and CI | 2026-12-24 |

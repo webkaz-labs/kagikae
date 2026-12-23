@@ -442,6 +442,13 @@ func createQuotaSourceLock(dir int, leaf string) error {
 	return quotaSourceUnreadable
 }
 
+// onlyModeUnsafe reports whether the open file would have been read with the mode 0600.
+func (file quotaSourceFile) onlyModeUnsafe() bool {
+	mode := file.file.Mode
+	return file.exists && mode&unix.S_IFMT == unix.S_IFREG && int(file.file.Uid) == os.Geteuid() &&
+		file.file.Nlink == 1 && mode&0o7777 != 0o600
+}
+
 func (file quotaSourceFile) current(ctx context.Context) bool {
 	dir, parent, err := file.openParent(ctx, file.path)
 	sameParent := parent.Dev == file.dir.Dev && parent.Ino == file.dir.Ino

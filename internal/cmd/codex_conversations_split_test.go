@@ -266,6 +266,73 @@ func TestRunSplitAfterSharingKeepsThePaths(t *testing.T) {
 	leads("shared again")
 }
 
+// What a kae from before the move left at the first path, and what the notice says of it.
+func TestRunSplitExplainsTheLoginAtTheFirstPath(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		leave     func(t *testing.T, left string)
+		signedOut bool
+		says, not string
+		stays     bool
+	}{
+		{name: "others can read it", leave: func(t *testing.T, left string) {
+			writeFile(t, left, "{}")
+			if err := os.Chmod(left, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "chmod 600 '", stays: true},
+		{name: "a link", leave: func(t *testing.T, left string) {
+			if err := os.Symlink("elsewhere", left); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},
+		{name: "a directory", leave: func(t *testing.T, left string) {
+			if err := os.Mkdir(left, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},
+		{name: "too large", leave: func(t *testing.T, left string) {
+			writeFile(t, left, strings.Repeat(" ", quotaSourceFileLimit+1))
+			if err := os.Chmod(left, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "kae cannot read it as a file with a login", not: "chmod", stays: true},
+		{name: "no login in use", signedOut: true, leave: func(t *testing.T, left string) {
+			writeFile(t, left, "{}")
+			if err := os.Chmod(left, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "now has no login. To use the moved one there, run: kae preservation restore ", not: "until now"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCodexCopyFixture(t)
+			useFakeCodexIndexer(t, f.app)
+			first := f.app.codexSharedRunHome("side")
+			writeFile(t, filepath.Join(first, rollout(codex.HistoryItem, conversationA, ".jsonl")), "of side")
+			f.launchAlone(t, "side", "codex", "exec", "hi")
+			denyCodexItems(f.app, codex.HistoryItem)
+			f.launchAlone(t, "side", "codex", "exec", "hi")
+			if f.app.codexSharedRunHome("side") == first {
+				t.Fatal("the home did not move")
+			}
+			left := filepath.Join(first, codexSharedAuthFile)
+			tc.leave(t, left)
+			if tc.signedOut {
+				if err := os.Remove(f.store("side")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, warned := f.launchAlone(t, "side", "codex", "exec", "hi")
+			if !strings.Contains(warned, tc.says) || tc.not != "" && strings.Contains(warned, tc.not) {
+				t.Errorf("warnings = %s", warned)
+			}
+			if _, err := os.Lstat(left); (err == nil) != tc.stays {
+				t.Errorf("at the first path: %v", err)
+			}
+		})
+	}
+}
+
 func TestPreservedLoginFollowsTheRunHome(t *testing.T) {
 	origin := func(dir string) preservation.Origin {
 		return preservation.Origin{

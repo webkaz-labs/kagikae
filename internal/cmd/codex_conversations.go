@@ -104,10 +104,11 @@ func (u *codexUnindexed) attempted(entered bool, now time.Time) {
 	}
 }
 
-// fewestTries is ids in the order in which to ask Codex for them.
-func (u codexUnindexed) fewestTries(ids []string) []string {
+// fewestTries is ids in the order in which to ask Codex for them. Of those that failed
+// equally often, the one with the latest in started goes first.
+func (u codexUnindexed) fewestTries(ids []string, started map[string]string) []string {
 	slices.SortFunc(ids, func(a, b string) int {
-		return cmp.Or(cmp.Compare(u.Tries[a], u.Tries[b]), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(u.Tries[a], u.Tries[b]), cmp.Compare(started[b], started[a]), cmp.Compare(a, b))
 	})
 	return ids
 }
@@ -830,14 +831,17 @@ const codexSharedDatabasesFile = ".kae-shared-databases"
 // noteCodexDatabaseHome records home, one of an account's kae run codex, for
 // indexCodexConversations when it has a database of its own: an earlier kae shared the
 // files alone. The names are in home, and only the database says which files are of its
-// conversations. root is home.
-func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home string) (noted bool, err error) {
+// conversations. root is home. With onlyEarlier, the database that home uses now is not
+// one of those, only what setAsideCodexDatabases took.
+func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home string, onlyEarlier bool) (noted bool, err error) {
 	if _, err := root.Lstat(codexSharedDatabasesFile); !errors.Is(err, fs.ErrNotExist) {
 		return false, err
 	}
-	databases, err := fs.Glob(root.FS(), codex.DatabasePattern)
-	earlier, earlierErr := fs.Glob(root.FS(), codexEarlierDatabases+"/"+codex.DatabasePattern)
-	if err = cmp.Or(err, earlierErr); err != nil || len(databases)+len(earlier) == 0 {
+	databases, err := fs.Glob(root.FS(), codexEarlierDatabases+"/"+codex.DatabasePattern)
+	if err == nil && len(databases) == 0 && !onlyEarlier {
+		databases, err = fs.Glob(root.FS(), codex.DatabasePattern)
+	}
+	if err != nil || len(databases) == 0 {
 		return false, err
 	}
 	names, err := codexThreadNames(root)
@@ -859,7 +863,9 @@ func (app *App) noteCodexDatabaseHome(ctx context.Context, root *os.Root, home s
 // which root is, and for that of the login copies while no Codex runs there. It returns
 // those to mark.
 func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root *os.Root, home string) (unmarked []string, err error) {
-	noted, err := app.noteCodexDatabaseHome(ctx, root, filepath.Join(filepath.Dir(home), codexSharedRunDir))
+	// A home that goes on keeping its conversations apart has a database for those alone.
+	stays := filepath.Base(home) == codexSplitRunDir && app.codexConversationsApart()
+	noted, err := app.noteCodexDatabaseHome(ctx, root, filepath.Join(filepath.Dir(home), codexSharedRunDir), stays)
 	if err != nil {
 		return nil, err
 	}
@@ -879,7 +885,7 @@ func (app *App) noteCodexRunDatabases(ctx context.Context, account string, root 
 		return nil, err
 	}
 	defer copiesRoot.Close()
-	if noted, err = app.noteCodexDatabaseHome(ctx, copiesRoot, copies); noted {
+	if noted, err = app.noteCodexDatabaseHome(ctx, copiesRoot, copies, false); noted {
 		unmarked = append(unmarked, copies)
 	}
 	return unmarked, err
@@ -983,7 +989,7 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 		listing, stop = context.WithTimeout(ctx, codexIndexTimeout/2)
 	}
 	defer stop()
-	for _, home := range noted.fewestTries(slices.Clone(noted.Homes)) {
+	for _, home := range noted.fewestTries(slices.Clone(noted.Homes), nil) {
 		if listing.Err() != nil {
 			break
 		}
@@ -1018,16 +1024,20 @@ func (app *App) runCodexIndexer(ctx context.Context, index codexIndex, sqliteHom
 	if err != nil {
 		return done, err
 	}
+	started := map[string]string{}
 	for id := range noted.Threads {
 		if present[id] == nil {
 			delete(noted.Threads, id)
 			delete(noted.Tries, id)
 		}
+		for _, file := range present[id] {
+			started[id] = max(started[id], path.Base(file)) // begins with the time
+		}
 	}
 	if len(noted.Threads) == 0 {
 		return done, failed
 	}
-	done, err = indexer.Index(ctx, sqliteHome, noted.fewestTries(slices.Collect(maps.Keys(noted.Threads))), noted.Threads)
+	done, err = indexer.Index(ctx, sqliteHome, noted.fewestTries(slices.Collect(maps.Keys(noted.Threads)), started), noted.Threads)
 	for _, id := range done.Done {
 		delete(noted.Threads, id)
 		delete(noted.Tries, id)

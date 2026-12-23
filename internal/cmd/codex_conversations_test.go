@@ -276,7 +276,7 @@ func TestCodexIndexerWaits(t *testing.T) {
 		t.Errorf("a success leaves %+v", noted)
 	}
 	noted.failed("a")
-	if order := noted.fewestTries([]string{"a", "c", "b"}); !slices.Equal(order, []string{"b", "c", "a"}) {
+	if order := noted.fewestTries([]string{"a", "c", "b"}, nil); !slices.Equal(order, []string{"b", "c", "a"}) {
 		t.Errorf("order = %q", order)
 	}
 }
@@ -658,6 +658,28 @@ func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
 			t.Error("kae does not start again")
 		}
 	})
+	t.Run("a database of a home that was kept apart since", func(t *testing.T) {
+		f, _, requests := setup(t)
+		for _, home := range []string{f.app.codexSharedRunHome("side"), f.app.codexRunCopyHome("side")} {
+			if err := os.Remove(filepath.Join(home, "state_5.sqlite")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		denyCodexItems(f.app, codex.HistoryItem)
+		run(t, f)
+		writeFile(t, filepath.Join(f.app.codexSharedRunHome("side"), "state_5.sqlite"), "")
+		if warned := run(t, f); strings.Contains(warned, "Adding conversations") {
+			t.Errorf("warnings = %q", warned)
+		}
+		if _, err := os.Lstat(requests); !os.IsNotExist(err) {
+			t.Errorf("kae asked Codex: %v", err)
+		}
+		// Once they are shared, that database has names that are nowhere else.
+		denyCodexItems(f.app)
+		if run(t, f); !strings.Contains(readFile(t, requests), `"threadId":"`+conversationD) {
+			t.Error("the database is not read when the home shares its conversations again")
+		}
+	})
 	t.Run("a home that never shared them", func(t *testing.T) {
 		f, _, requests := setup(t)
 		home := f.app.codexSharedRunHome("side")
@@ -724,6 +746,27 @@ func TestRunConversationsOfAnEarlierKaeAreListed(t *testing.T) {
 			t.Errorf("something is still to do: %v", err)
 		}
 	})
+}
+
+// Those that are not entered in time are the ones the user needs least.
+func TestCodexConversationsAreEnteredLatestFirst(t *testing.T) {
+	f := newCodexConversationsFixture(t)
+	for id, name := range map[string]string{
+		conversationA: filepath.Join(codex.HistoryItem, "2026", "12", "21", "rollout-2026-12-21T01-02-03-"+conversationA+".jsonl"),
+		conversationB: rollout(codex.HistoryItem, conversationB, ".jsonl"),
+		conversationC: filepath.Join(codex.ArchivedItem, "rollout-2026-12-22T01-02-03-"+conversationC+".jsonl.zst"),
+	} {
+		writeFile(t, filepath.Join(f.home.home(), name), id)
+	}
+	f.open(t)
+	asked := readFile(t, filepath.Join(f.indexHome(t), "requests"))
+	var order []int
+	for _, id := range []string{conversationB, conversationC, conversationA} {
+		order = append(order, strings.Index(asked, `"threadId":"`+id))
+	}
+	if order[0] < 0 || !slices.IsSorted(order) {
+		t.Errorf("requests = %s", asked)
+	}
 }
 
 // While one kae moves conversations, another one that adds them to the list finds

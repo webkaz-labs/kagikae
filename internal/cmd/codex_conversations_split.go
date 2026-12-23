@@ -149,11 +149,20 @@ func (app *App) preserveCodexLoginAt(ctx context.Context, account string, fence 
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	if err != nil {
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case errors.Is(err, quotaSourceBindingChanged):
+		return nil, errPreservationCredentialChanged
+	case file.onlyModeUnsafe():
 		return nil, errf(constants.ExitUnsafeRefused, "it is not a file that only you can read and change. Run: chmod 600 %s; or remove it when you do not need that login. Then start Codex again", shellSingleQuote(path))
+	default:
+		return nil, errf(constants.ExitUnsafeRefused, "kae cannot read it as a file with a login. Check it, or remove it when you do not need that login. Then start Codex again")
 	}
 	opened, err = own.openInRoot(ctx, fence.homeRoot, filepath.Join(fence.home, codexSharedAuthFile), true, false)
-	if used, err := own.readOpened(ctx, opened, err); err == nil && bytes.Equal(used, login) {
+	used, ownErr := own.readOpened(ctx, opened, err)
+	if ownErr == nil && bytes.Equal(used, login) {
 		if !file.current(ctx) {
 			return nil, errPreservationCredentialChanged
 		}
@@ -179,6 +188,9 @@ func (app *App) preserveCodexLoginAt(ctx context.Context, account string, fence 
 	}
 	if err := root.Remove(codexSharedAuthFile); err != nil {
 		return nil, err
+	}
+	if errors.Is(ownErr, fs.ErrNotExist) {
+		return []message{msgf("%s had a login of codex/%s, from an earlier kae. kae moved it to preservation %s. The home that kae uses for this account now has no login. To use the moved one there, run: kae preservation restore %s", app.displayPath(path), account, saved.Record.ID, saved.Record.ID)}, nil
 	}
 	return []message{msgf("%s had another login of codex/%s, from an earlier kae. kae moved it to preservation %s and goes on with the login it used until now. To use the other one instead, run: kae preservation restore %s", app.displayPath(path), account, saved.Record.ID, saved.Record.ID)}, nil
 }

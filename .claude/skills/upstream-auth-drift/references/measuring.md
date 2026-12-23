@@ -107,7 +107,7 @@ Traps, all hit for real:
   far in. A literal that appears both in the pool and in code will give you
   several useless hits before a useful one — read them all.
 
-**JS shipped as Bun bytecode** (claude: 2.1.346, 2.1.347 and 2.1.353, ~320-340 MB).
+**JS shipped as Bun bytecode** (claude: 2.1.346, 2.1.347 and 2.1.353 to 2.1.355, ~320-340 MB).
 The `__BUN` segments hold bytecode and a deduplicated string table, not source.
 The offsets-plus-`dd` read above still runs, but every hit lands among
 concatenated strings: `process.env.CLAUDE_CONFIG_DIR` and `86400000` occur 0
@@ -121,7 +121,7 @@ branch, the `claude-code-user` fallback, and whether an unapproved
 Record which code reads that leaves without a re-executor. Literal counts on these
 builds come from the string table; docs/VALIDATION.md § Upstream Literal
 Fingerprints says what they still show. A string-table window can still help: on
-2.1.353 both `/usr/bin/security` hits are help text: one tells the user to check that
+2.1.353 to 2.1.355 both `/usr/bin/security` hits are help text: one tells the user to check that
 `PATH` finds it first, the other names it as the normal Keychain tool. That is
 consistent with the shim log filling.
 

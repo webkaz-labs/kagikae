@@ -249,10 +249,10 @@ func (Claude) CredentialOverrideWarnings(env adapter.Env) []l10n.Msg {
 // assumptions hang on a version whose only offline signal is this string, so a
 // newer minor is worth re-measuring, and the procedures that need no login at all
 // are marked as such there.
-func (Claude) VerifiedVersion() string { return "2.1.353" }
+func (Claude) VerifiedVersion() string { return "2.1.355" }
 
 // VerifiedOn is when those assumptions were last checked (docs/VALIDATION.md).
-func (Claude) VerifiedOn() string { return "2026-12-19" }
+func (Claude) VerifiedOn() string { return "2026-12-23" }
 
 // configDir honors CLAUDE_CONFIG_DIR as the live base path when already set.
 // Auth mode never sets it.

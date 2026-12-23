@@ -2710,7 +2710,7 @@ half-done. Do not reformat the rows without updating that test.
 
 | Tool | `VerifiedVersion()` | `VerifiedOn()` | `--version` output shape |
 |------|---------------------|----------------|--------------------------|
-| claude | `2.1.353` | `2026-12-19` | `2.1.353 (Claude Code)` |
+| claude | `2.1.355` | `2026-12-23` | `2.1.355 (Claude Code)` |
 | codex | `0.179.0` | `2026-12-19` | `codex-cli 0.179.0` |
 | agy | `1.2.12` | `2026-10-05` | not re-run; last executed shape was `1.1.24` |
 | opencode | `1.18.32` | `2026-09-29` | `1.18.32` |

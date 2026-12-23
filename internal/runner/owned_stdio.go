@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -145,6 +146,35 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 		return failure
 	}
 	return nil
+}
+
+// StopGroupWithCaller starts a watcher that kills process group when kae ends
+// without stopping it, as after SIGKILL or a closed terminal: no code of kae runs
+// then, and a client in a group of its own can wait forever. The caller calls
+// release once the group has stopped, which ends the watcher without a signal to
+// the group. Do not use it for a client that may be renewing a login.
+func StopGroupWithCaller(group int) (release func(), err error) {
+	if group <= 1 {
+		return nil, ownedStdioError{}
+	}
+	lifetime, owner, err := os.Pipe()
+	if err != nil {
+		return nil, ownedStdioError{}
+	}
+	defer lifetime.Close()
+	// Only kae holds the other end, so the read ends when kae does.
+	watcher := exec.Command("/bin/sh", "-c", `read -r _; kill -s KILL -- "-$1"`, "sh", strconv.Itoa(group))
+	watcher.Dir, watcher.Env, watcher.Stdin = SystemDir, []string{}, lifetime
+	watcher.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if watcher.Start() != nil {
+		_ = owner.Close()
+		return nil, ownedStdioError{}
+	}
+	return func() {
+		_ = watcher.Process.Kill()
+		_ = watcher.Wait()
+		_ = owner.Close()
+	}, nil
 }
 
 func ownedStdioGroupStopped(pid int) bool {

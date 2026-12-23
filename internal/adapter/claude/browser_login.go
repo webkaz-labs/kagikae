@@ -247,8 +247,18 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		}
 		opened <- ok
 	}()
+	release := func() {}
 	err = runner.RunOwnedStdioGroup(ctx, binary, work, env, []string{"auth", "login", "--claudeai"}, func(_ io.WriteCloser, out io.Reader) error {
-		groups <- runner.OwnedOutputProcessGroup(out)
+		group := runner.OwnedOutputProcessGroup(out)
+		if group > 0 {
+			// Claude keeps waiting for the approval after its input ends.
+			stop, err := runner.StopGroupWithCaller(group)
+			if err != nil {
+				return errBrowserLogin
+			}
+			release = stop
+		}
+		groups <- group
 		// CLI can keep a manual-code prompt open during browser approval.
 		written, err := io.Copy(io.Discard, io.LimitReader(out, officialQuotaOutputLimit+1))
 		if err != nil || written > officialQuotaOutputLimit {
@@ -256,6 +266,7 @@ printf '%s\000' "$1" > "$KAE_CLAUDE_BROWSER_PIPE"
 		}
 		return nil
 	})
+	release()
 	close(groups)
 	_ = hold.Close()
 	if err != nil {

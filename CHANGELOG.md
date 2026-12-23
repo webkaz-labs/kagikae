@@ -7,6 +7,8 @@
   kae and as an ordinary terminal. Before, a Claude of `kae run` there looked at another item. A
   Claude started there without kae still does; `kae status`, a switch and `kae doctor`
   (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
+- The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
+  is killed or its terminal closes while the approval page is open.
 
 ## v0.29.0
 

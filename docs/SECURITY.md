@@ -1085,6 +1085,12 @@ owned process group before sending request data. For Codex, the same check
 covers the success page at the original loopback address. Chrome receives an
 empty response, and the official client owns the exchange and stores the login.
 
+`claude auth login` keeps waiting for the approval after kae and its input are gone
+(measured with 2.1.355 on macOS), so a small watcher in a session of its own stops the
+client's process group when kae ends without stopping it, as after `SIGKILL` or a
+closed terminal (`StopGroupWithCaller` in `internal/runner`). kae then runs no cleanup:
+the private directory of the login stays.
+
 A prepared Codex browser login stores one credential and the target and capture
 fingerprints in kae's configured secret backend per managed account. With the
 file backend, each approval operation uses a handle to the verified parent

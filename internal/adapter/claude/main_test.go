@@ -16,6 +16,9 @@ func TestMain(m *testing.M) {
 	if code, handled := runner.ExecLockGuard(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if dir := os.Getenv(browserLoginCallerEnv); dir != "" {
+		os.Exit(browserLoginCaller(dir))
+	}
 	if code, handled := testProcess(); handled {
 		os.Exit(code)
 	}

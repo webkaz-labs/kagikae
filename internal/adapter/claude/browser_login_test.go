@@ -3,8 +3,10 @@ package claude
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 const fixtureBrowserAuthorize = "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A43123%2Fcallback"
@@ -229,6 +232,60 @@ read -r line
 	if err := unix.Kill(writerPID, 0); err != unix.ESRCH {
 		_ = unix.Kill(writerPID, unix.SIGKILL)
 		t.Fatalf("writer can outlive cancellation: %v", err)
+	}
+}
+
+// browserLoginCallerEnv makes the test binary a caller of the login in the named
+// directory, which a test can kill.
+const browserLoginCallerEnv = "KAE_TEST_BROWSER_LOGIN_CALLER"
+
+// browserLoginCaller prints the client's process group once the approval page is
+// open and then waits for the approval.
+func browserLoginCaller(dir string) int {
+	_ = runClaudeBrowserLogin(context.Background(), filepath.Join(dir, "claude"), dir, []string{"PATH=/usr/bin:/bin"}, func(ctx context.Context, _ string) error {
+		fmt.Println(runner.OwnedLoginGroup(ctx))
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	return 1
+}
+
+// Claude waits for the approval even after its input ends, so a killed kae must
+// not leave it and its children running.
+func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
+	dir := t.TempDir()
+	if err := unix.Mkfifo(filepath.Join(dir, "release"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n\"$BROWSER\" '" + fixtureBrowserAuthorize + "'\nread -r line < release\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := exec.Command(self)
+	caller.Dir, caller.Env = dir, []string{browserLoginCallerEnv + "=" + dir}
+	output, err := caller.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := caller.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var group int
+	_, err = fmt.Fscan(output, &group)
+	_ = caller.Process.Kill()
+	_ = caller.Wait()
+	if err != nil || group <= 1 {
+		t.Fatalf("the login did not reach its approval: group %d, %v", group, err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); !errors.Is(unix.Kill(-group, 0), unix.ESRCH); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = unix.Kill(-group, unix.SIGKILL)
+			t.Fatal("the client outlived its caller")
+		}
 	}
 }
 

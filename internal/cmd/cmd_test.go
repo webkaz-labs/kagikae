@@ -46,7 +46,7 @@ func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 
 func TestBuildVersionReport(t *testing.T) {
 	report := buildVersionReport()
-	if report.Major != 0 || report.Minor != 28 || report.Patch != 0 || report.Contract != "pre_stable" {
+	if report.Major != 0 || report.Minor != 29 || report.Patch != 0 || report.Contract != "pre_stable" {
 		t.Fatalf("unexpected version semantics: %+v", report)
 	}
 }

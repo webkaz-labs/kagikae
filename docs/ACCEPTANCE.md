@@ -319,23 +319,23 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 
 | Check | Result |
 |---|---|
-| `mise run check` (with the Desktop module) and `git diff --check` | not run |
-| `mise run audit` (network for the vulnerability data; reads the installed tools) | not run |
-| `mise run goreleaser-check` | not run |
-| `mise run release-evidence` | not run |
-| `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | not run |
-| `mise run tui-e2e`, every scenario | not run |
-| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | not run |
+| `mise run check` (with the Desktop module) and `git diff --check` | passed at `d1933bf87` |
+| `mise run audit` (network for the vulnerability data; reads the installed tools) | passed at `d1933bf87` |
+| `mise run goreleaser-check` | passed at `d1933bf87` |
+| `mise run release-evidence` | passed at `1d93d04ed` |
+| `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | passed at `d1933bf87` |
+| `mise run tui-e2e`, every scenario | passed at `d1933bf87` |
+| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | passed at `06cf9c145`; the automatic-selection section at `d5baaeee9`, after its fixture moved to codex accounts |
 | After the push of `main`, before the tag: CI on that commit, `check.yml` and both arm64 jobs of `platforms.yml` | not run |
 
 ### Checks on this Mac, without a login or a switch
 
 | Check | Result |
 |---|---|
-| `mise run naming-agreement` (needs the reviewed Claude binary) | not run |
-| `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | not run |
-| A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | not run |
-| [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor is out of scope ([PRODUCT.md](PRODUCT.md) § Tool Tiers). Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | not run |
+| `mise run naming-agreement` (needs the reviewed Claude binary) | passed at `d1933bf87` |
+| `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | passed at `1d93d04ed` with codex 0.179.0 |
+| A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | passed at `06cf9c145`: each exited 0 |
+| [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor is out of scope ([PRODUCT.md](PRODUCT.md) § Tool Tiers). Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | claude was due and is recorded on 2.1.355 at `0e92ee5cc`; its rows that need a login were not run |
 
 ### Checks that need the operator
 

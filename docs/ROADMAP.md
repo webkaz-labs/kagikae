@@ -3124,6 +3124,12 @@ Alongside the slices:
   when a login-backed measurement records where the token goes on both paths and the
   copilot adapter follows it, refuses it, or records why the warning is enough.
 
+- **Two tests that fail only under `go test -race`** (seen 2026-12-24; not urgent, since the full gate
+  runs without `-race`). `TestUpstreamVersionAndAgeChecksSkipRefusedTools` shares one
+  `runnertest.Fake` among the parallel probes of a doctor round, and `Fake.Run` writes its fields
+  without a lock. `TestStoreQuotaWorkerKeepsAGroupMemberRenewalAfterTheChildExits` fails in its last
+  step, the next read, with `quota unavailable`; the cause is unknown. Done when both pass with
+  `go test -race -count=5`.
 
 ## Command-system expansion
 

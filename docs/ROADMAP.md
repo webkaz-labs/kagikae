@@ -1659,8 +1659,7 @@ The CLI is in place ([CLI.md](CLI.md) § kae app Semantics). Open, in this order
    26.1212.32238); whether the app writes a bundled marketplace again; whether
    dot's permission stays with a place; the renewal replacing the copy of an open
    app, with the watch and after a re-login; the shared conversations in the app: the list, continuing
-   one of another account and the list after `kae app rm` (the merge of a separate history and
-   continuing one through `kae resume codex` worked on 2026-12-23); sign-out inside the app;
+   one of another account and the list after `kae app rm`; sign-out inside the app;
    `kae app rm`; the refusal in a terminal inside the app; an update that
    restarts the app by itself; `kae app open codex` bringing the regular app to
    the front while both are open; and `kae use` with such an app open.

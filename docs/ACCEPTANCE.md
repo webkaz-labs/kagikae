@@ -310,9 +310,9 @@ lists only the version literal in `fixtures.go`), so the signer checks of
 
 On the operator's Mac on 2026-12-23, with builds before the version bump:
 
-- An earlier separate Codex history was merged into the shared one, and every
-  conversation file matched.
-- `kae resume codex` showed the list. The operator chose a conversation that another
+- At `9564410d5`, an earlier separate Codex history was merged into the shared one, and
+  every conversation file matched.
+- At `b2575cdce`, `kae resume codex` showed the list. The operator chose a conversation that another
   account had started, sent a message and got an answer.
 
 ### Checks by machine, without an account
@@ -325,8 +325,8 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 | `mise run release-evidence` | not run |
 | `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | not run |
 | `mise run tui-e2e`, every scenario | not run |
-| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview` | not run |
-| CI on the pushed commit: `check.yml` and both arm64 jobs of `platforms.yml` | not run |
+| `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | not run |
+| After the push of `main`, before the tag: CI on that commit, `check.yml` and both arm64 jobs of `platforms.yml` | not run |
 
 ### Checks on this Mac, without a login or a switch
 
@@ -335,20 +335,25 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 | `mise run naming-agreement` (needs the reviewed Claude binary) | not run |
 | `KAE_CODEX_UPSTREAM=<absolute path of codex> go test -count=1 -run '^TestUpstreamActiveTurnCount$' ./internal/adapter/codex` (temporary home, no login) | not run |
 | A candidate build reads the live accounts: `kae ls`, `kae status`, `kae doctor`, `kae resume codex --json` | not run |
+| [VALIDATION.md](VALIDATION.md) § Upstream Behaviour Assumptions: `kae doctor` names a tool with `upstream_version` when its rows are due; cursor's are due every time. Work those rows and record them again in one commit. A row that needs a login belongs to the operator's checks | not run |
 
 ### Checks that need the operator
 
 Accounts and session protections are those of § Real-Machine Acceptance (release only).
 
-| Check | Result |
+| Check | Passes when | Result |
+|---|---|---|
+| Claude with two accounts: the numbered steps of § Real-Machine Acceptance (release only) | A fresh `claude -p` answers as the expected account after each switch and the rollback, and `~/.claude.json` changes only in `/oauthAccount` | not run |
+| Copilot with one account: the numbered steps of the same section | A fresh prompt answers, only `/lastLoggedInUser` changes, and the comments of `config.json` survive the rollback | not run |
+| The two-account pin of § Bound-directory credential store (macOS, no login needed) on the real Keychain | `claude` in the pinned directory reports the account kae bound | not run |
+| § Original-store preservation with a bound Claude login | The restored login has the digest recorded before the re-login, and the latest login is live at the end | not run |
+| `kae use codex <account>` with the shared daemon, once idle and once during a turn | The idle switch applies; the other waits until the turn ends and does not interrupt it; a fresh Codex then uses the new account | not run |
+| `kae relogin claude <account>` for an account with settings of its own | It is not stopped by them, they are in the new store, and `kae ls` shows the new deadline at once | not run |
+| Ctrl-C during `kae run -s codex <account>` and during the login of `kae add --restore` | The previous login is live again and works in a fresh process | not run |
+| ChatGPT app of another account: the list, a message in another account's conversation, then `kae app rm` | The app lists the shared conversations and gets an answer, and after the removal the shared app still lists and opens them | not run |
+| Menu-bar app: a shared Claude switch, a switch during a Codex turn and a stopped switch | The first two end on the chosen account; the stopped one names its reason, what it left and the next step | not run |
+
+| Approval | Given |
 |---|---|
-| Claude: capture two accounts, switch there and back, roll back, and a fresh `claude -p` after each | not run |
-| Copilot: capture, switch and roll back with one account; the comments of `config.json` survive | not run |
-| The two-account pin of § Bound-directory credential store (macOS, no login needed) on the real Keychain | not run |
-| § Original-store preservation with a bound Claude login | not run |
-| Codex: `kae use codex` with the shared daemon, during a turn and idle | not run |
-| `kae relogin claude <account>` with private settings: they are in the new store and `kae ls` shows the new deadline | not run |
-| Ctrl-C during `kae run -s codex <account>` and during the login of `kae add --restore`: the previous login is back | not run |
-| ChatGPT app of another account: the shared list, a message in another account's conversation, and the list after `kae app rm` | not run |
-| Menu-bar app: a shared Claude switch, a switch during a Codex turn and the result of a stopped switch | not run |
-| Approval of the version, the push of `main` and the tag | not given |
+| The version v0.29.0 and the push of `main` | no |
+| The tag, after the checks above and CI | no |

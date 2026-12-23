@@ -3,12 +3,18 @@
 ## v0.29.0
 
 - Every codex account has the same conversations on this Mac: the apps of `kae app` and
-  `kae run codex` use those of the real Codex home, with its databases. What an app kept for
-  itself moves there when it is next opened, and earlier conversations of `kae run codex` enter
-  the shared list. `kae app rm` no longer deletes conversations. `sessions` in
-  `shared_denylist_extra` of codex keeps them apart ([CLI.md](docs/CLI.md) § Open an account's
-  app). kae has no command that moves shared conversations back. A conversation that is open in
-  one Codex, the ChatGPT app included, is refused in another until the first lets it go.
+  `kae run codex` use those of the real Codex home, with its databases, so memories and goals are
+  shared from now on too. The conversations an app kept for itself move there when it is next
+  opened, and earlier conversations of `kae run codex` enter the shared list. The memories and
+  goals in the earlier databases and the names of archived conversations are not carried over.
+  `sessions` in `shared_denylist_extra` of codex keeps the conversations apart
+  ([CLI.md](docs/CLI.md) § Open an account's app). kae has no command that moves shared
+  conversations back. A conversation that is open in one Codex, the ChatGPT app included, is
+  refused in another until the first lets it go.
+- `kae app rm` keeps the shared conversations, and first moves there those that the app still has
+  for itself. When it cannot, it removes nothing and exits `10`. Only an app that
+  `shared_denylist_extra` keeps apart loses the conversations that it alone has, which the
+  question says.
 - `kae resume codex [<account>]` lists the Codex conversations of every account, with the account
   that started each, and continues the chosen one; Ctrl-F continues it in a copy. `--json` prints
   the list ([CLI.md](docs/CLI.md) § kae resume Semantics).
@@ -17,18 +23,19 @@
   copy. The JSON of `kae run --resume --dry-run` says so for codex in the new field `action`.
 - `kae <command> --help` (or `-h`) and `kae help <command>` print that command's lines, examples
   and flags on stdout and exit `0`. Before, the first printed the flags on stderr and exited `64`,
-  and the second printed the whole help. A wrong flag or argument still exits `64`
-  ([CLI.md](docs/CLI.md) § Help).
+  and the second printed the whole help. `kae help` with an unknown command now exits `64` instead
+  of `0`; a wrong flag or argument still exits `64` ([CLI.md](docs/CLI.md) § Help).
 - `kae use`, `kae rollback` and `kae run -s` wait for another kae process, up to five seconds for a
-  tool and two for the state, before they exit `4` (`lock_busy`). `kae use --auto` and every other
-  command still fail at once. A bare `kae rollback` also exits `4` when the newest backup changed
-  while it waited.
+  tool and two for the state, before they exit `4` (`lock_busy`). `kae use --auto` still fails at
+  once. A bare `kae rollback` also exits `4` when the newest backup changed while it waited.
 - Ctrl-C, SIGTERM and a closed terminal no longer leave the wrong login live. `kae run -s` waits for
   its child and puts the previous login back; `kae add` and the global `kae relogin` finish the
-  capture or the restore; `kae use` and `kae rollback` finish once they have written a login. A
-  signal before the child or the login starts exits `128` plus its number, and so does a `kae run -s`
-  whose child a signal ended. A login flow that ends with no login live restores the previous one
-  without `--restore` too ([CLI.md](docs/CLI.md) § kae run Semantics and § kae add Semantics).
+  capture or the restore, except that a Ctrl-C during the official login of
+  `kae relogin claude <account> --scope global` ends that login and captures nothing; `kae use`
+  and `kae rollback` finish once they have written a login. A signal before the child or the login
+  starts exits `128` plus its number, and so does a `kae run -s` with a login to put back whose
+  child a signal ended; in other runs such a child still gives `255`. A login flow that ends with
+  no login live restores the previous one without `--restore` too ([CLI.md](docs/CLI.md) § kae run Semantics and § kae add Semantics).
 - The error report of a failed shared `kae use` adds `live_state`: `unchanged`, or `restored` from
   the backup. Without it kae cannot tell; check with `kae status`.
 - On macOS, a shared `kae use`, `kae run -s` and `kae run claude <account>` check whose credential the

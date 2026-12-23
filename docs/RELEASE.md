@@ -16,7 +16,8 @@ additions (`live_state`, `recapture`, `uncarried_settings`, `orphan_keys`,
 `config.toml`, `state.json` and saved accounts need no migration, and
 `state_version` is unchanged. Codex conversations that an app or an account kept
 for itself move to the real Codex home at the next open or launch, without a
-command and without a way back in kae
+command and without a way back in kae; the memories and goals in their earlier
+databases and the names of archived conversations are not carried over
 ([ADAPTERS.md](ADAPTERS.md) § Codex conversations). Candidate assessment:
 [ACCEPTANCE.md](ACCEPTANCE.md) § v0.29.0 candidate.
 

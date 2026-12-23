@@ -244,8 +244,9 @@ tool, the message says that a login may be in progress or a `kae run -s` open; f
 state, that another kae process is recording state. A Ctrl-C ends the wait. State is
 recorded once more after the logins are written: when that wait runs out, `kae use` puts
 the logins back, and `kae rollback` keeps them and names the command that undoes it. A bare `kae rollback` also exits `4` when the newest backup changed while
-it waited: run it again to undo the newer change. Every other command, `--auto`
-included, fails at once.
+it waited: run it again to undo the newer change. `kae use --auto` fails at once. Other
+commands wait only where their own section or [ARCHITECTURE.md](ARCHITECTURE.md) § Locking
+says so.
 
 **Interrupting a switch.** From the first write to a current login until the switch is
 recorded, or the logins are back after a failure, SIGINT, SIGTERM and SIGHUP do not end
@@ -2943,8 +2944,8 @@ the app and waits up to 15 seconds for it to run. The account must be saved
   and open it again.
 - **Conversations of an earlier `kae run codex <account>`** are in the shared directory
   already, but not in its list. The first launch of the account enters them with their names.
-  Entering takes at most 20 seconds of a launch and goes on at the next one, so a long history
-  needs several. It goes on also after you keep the conversations apart. What Codex fails on
+  Entering takes at most 20 seconds of a launch, begins with the conversations that began last
+  and goes on at the next launch, so a long history needs several. It goes on also after you keep the conversations apart. What Codex fails on
   stays for a later launch, after three failures in a row only after a wait of an hour up to a
   day; its file stays, and `codex resume <session-id>` can open it. Conversations of subagents
   are not entered.

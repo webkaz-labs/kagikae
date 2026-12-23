@@ -138,6 +138,9 @@ func TestRunResumePreviewReportsTheAccountChoice(t *testing.T) {
 			if choice == nil {
 				t.Fatalf("no account_choice: %s", out)
 			}
+			if strings.Contains(out, `"action"`) {
+				t.Errorf("a Codex action for Claude: %s", out)
+			}
 			if got := fmt.Sprintf("%s %s %s", choice.Stop, choicePairs(&claudeAccountChoice{Pairs: choice.Pairs}), strings.Join(choice.ApproveCommand, " ")); got != tc.want {
 				t.Errorf("account_choice = %q, want %q", got, tc.want)
 			}

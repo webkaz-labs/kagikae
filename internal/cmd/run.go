@@ -197,8 +197,8 @@ type runResumePreview struct {
 	NoPrompt           bool   `json:"no_prompt"`
 	ConversationStore  string `json:"conversation_store"`
 	ConversationRecord string `json:"conversation_record"`
-	// Action is always resume for Claude.
-	Action constants.ResumeAction `json:"action"`
+	// Action is set for Codex.
+	Action constants.ResumeAction `json:"action,omitempty"`
 	// AccountChoice is set for Claude.
 	AccountChoice *claudeResumeChoice `json:"account_choice,omitempty"`
 }
@@ -237,7 +237,7 @@ func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagV
 		answer := app.resumeAccountChoice(ctx, name, transcript)
 		choice = &answer
 	}
-	action := constants.ResumeActionResume
+	var action constants.ResumeAction
 	if tool == constants.ToolCodex {
 		action = app.previewCodexAction(ctx, registered, transcript, conversationID)
 	}

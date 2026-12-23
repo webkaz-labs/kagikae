@@ -61,6 +61,16 @@ func OwnedLoginGroup(ctx context.Context) int {
 	return group
 }
 
+type groupEndsWithCallerKey struct{}
+
+// WithGroupEndingWithCaller makes RunOwnedStdioGroup and RunOwnedProtocolPipeGroup
+// kill the child's process group also when kae ends without running its own code, as
+// after SIGKILL or a hangup. When that cannot be arranged, the run fails before its
+// exchange starts. Do not use it for a client that may be renewing a login.
+func WithGroupEndingWithCaller(ctx context.Context) context.Context {
+	return context.WithValue(ctx, groupEndsWithCallerKey{}, true)
+}
+
 type ownedGroupRunningError struct{}
 
 func (ownedGroupRunningError) Error() string { return "owned process group did not stop" }
@@ -106,6 +116,14 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 	if cmd.Start() != nil {
 		return failure
 	}
+	var watchErr error
+	if on, _ := ctx.Value(groupEndsWithCallerKey{}).(bool); on && group {
+		var release func()
+		if release, watchErr = stopGroupWithCaller(cmd.Process.Pid); watchErr == nil {
+			// Deferred first, so it runs once the group has been stopped.
+			defer release()
+		}
+	}
 	_ = childInput.Close()
 	_ = childOutput.Close()
 	// Cancellation interrupts I/O even when a descendant inherits a pipe.
@@ -128,7 +146,9 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 	if group && !protocolPipe {
 		ownedOutput = ownedGroupOutput{output, cmd.Process.Pid}
 	}
-	err = exchange(input, ownedOutput)
+	if err = watchErr; err == nil {
+		err = exchange(input, ownedOutput)
+	}
 	if err != nil && protocolPipe {
 		// Stop the browser before EOF can detach the DevTools session and
 		// allow an intercepted request to continue.
@@ -148,27 +168,22 @@ func runOwnedStdioProcess(parent context.Context, binary, dir string, env, args 
 	return nil
 }
 
-// StopGroupWithCaller starts a watcher that kills process group when kae ends
-// without stopping it, as after SIGKILL or a closed terminal: no code of kae runs
-// then, and a client in a group of its own can wait forever. The caller calls
-// release once the group has stopped, which ends the watcher without a signal to
-// the group. Do not use it for a client that may be renewing a login.
-func StopGroupWithCaller(group int) (release func(), err error) {
-	if group <= 1 {
-		return nil, ownedStdioError{}
-	}
+// stopGroupWithCaller starts the watcher of WithGroupEndingWithCaller. release ends
+// it without a signal to the group.
+func stopGroupWithCaller(group int) (release func(), err error) {
 	lifetime, owner, err := os.Pipe()
 	if err != nil {
-		return nil, ownedStdioError{}
+		return nil, err
 	}
 	defer lifetime.Close()
 	// Only kae holds the other end, so the read ends when kae does.
 	watcher := exec.Command("/bin/sh", "-c", `read -r _; kill -s KILL -- "-$1"`, "sh", strconv.Itoa(group))
 	watcher.Dir, watcher.Env, watcher.Stdin = SystemDir, []string{}, lifetime
+	// A signal to kae's whole process group must not end the watcher as well.
 	watcher.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if watcher.Start() != nil {
+	if err := watcher.Start(); err != nil {
 		_ = owner.Close()
-		return nil, ownedStdioError{}
+		return nil, err
 	}
 	return func() {
 		_ = watcher.Process.Kill()

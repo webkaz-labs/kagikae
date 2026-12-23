@@ -1088,8 +1088,10 @@ empty response, and the official client owns the exchange and stores the login.
 `claude auth login` keeps waiting for the approval after kae and its input are gone
 (measured with 2.1.355 on macOS), so a small watcher in a session of its own stops the
 client's process group when kae ends without stopping it, as after `SIGKILL` or a
-closed terminal (`StopGroupWithCaller` in `internal/runner`). kae then runs no cleanup:
-the private directory of the login stays.
+closed terminal (`WithGroupEndingWithCaller` in `internal/runner`). kae then runs no
+cleanup: the private temporary directory of the login stays. For a managed login the
+candidate configuration directory stays too, and with it the candidate Keychain item if
+the client had already written it.
 
 A prepared Codex browser login stores one credential and the target and capture
 fingerprints in kae's configured secret backend per managed account. With the

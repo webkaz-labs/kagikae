@@ -183,7 +183,7 @@ func tuple(res Result) (string, string, int) {
 // directory cannot fail the call. This is the one list of those tools:
 // security (by name and /usr/bin/security), secret-tool, osascript, launchctl,
 // open (open -b, open -n -a and open with a URL), getconf, ps (through
-// /usr/bin/env), pgrep and lsof.
+// /usr/bin/env), pgrep, lsof and the /bin/sh of WithGroupEndingWithCaller.
 const SystemDir = "/"
 
 // Command is the Request for name with args, run in dir with kae's whole

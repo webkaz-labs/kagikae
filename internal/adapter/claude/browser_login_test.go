@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -65,9 +68,10 @@ func TestClaudeBrowserLoginHandoff(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
-			calls := 0
+			calls, group := 0, 0
 			err := runClaudeBrowserLogin(ctx, binary, dir, []string{"PATH=/usr/bin:/bin"}, func(browserCtx context.Context, got string) error {
 				calls++
+				group = runner.OwnedLoginGroup(browserCtx)
 				start, ok := browserCtx.Deadline()
 				if !ok || time.Until(start) < 22*time.Second {
 					t.Error("official opener does not allow the full background browser observation")
@@ -83,6 +87,13 @@ func TestClaudeBrowserLoginHandoff(t *testing.T) {
 			}
 			if tc.wantErr && !errors.Is(err, errBrowserLogin) {
 				t.Error("failure did not use the generic browser login error")
+			}
+			if calls > 0 {
+				// The watcher's last argument is the group; pgrep exits 1 for no match.
+				left, err := exec.Command("pgrep", "-f", fmt.Sprintf("read -r _.* sh %d$", group)).Output()
+				if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+					t.Errorf("the watcher of the ended login still runs: %q, %v", left, err)
+				}
 			}
 		})
 	}
@@ -235,6 +246,32 @@ read -r line
 	}
 }
 
+// A run that fails before its exchange, as when the watcher cannot start, must not
+// open the approval page even if Claude has already sent its URL.
+func TestClaudeBrowserLoginOpensNoPageAfterAFailedStart(t *testing.T) {
+	original := runner.RunOwnedStdioGroup
+	t.Cleanup(func() { runner.RunOwnedStdioGroup = original })
+	runner.RunOwnedStdioGroup = func(_ context.Context, _, _ string, env, _ []string, _ func(io.WriteCloser, io.Reader) error) error {
+		for _, entry := range env {
+			if pipe, ok := strings.CutPrefix(entry, "KAE_CLAUDE_BROWSER_PIPE="); ok {
+				if err := os.WriteFile(pipe, []byte(fixtureBrowserAuthorize+"\x00"), 0o600); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return errors.New("fixture start failure")
+	}
+	for range 100 {
+		err := runClaudeBrowserLogin(t.Context(), "/fixture/claude", t.TempDir(), nil, func(context.Context, string) error {
+			t.Error("the approval page was opened")
+			return nil
+		})
+		if !errors.Is(err, errBrowserLogin) {
+			t.Fatalf("error = %v", err)
+		}
+	}
+}
+
 // browserLoginCallerEnv makes the test binary a caller of the login in the named
 // directory, which a test can kill.
 const browserLoginCallerEnv = "KAE_TEST_BROWSER_LOGIN_CALLER"
@@ -267,6 +304,7 @@ func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
 	}
 	caller := exec.Command(self)
 	caller.Dir, caller.Env = dir, []string{browserLoginCallerEnv + "=" + dir}
+	caller.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	output, err := caller.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -276,7 +314,7 @@ func TestClaudeBrowserLoginEndsWithItsCaller(t *testing.T) {
 	}
 	var group int
 	_, err = fmt.Fscan(output, &group)
-	_ = caller.Process.Kill()
+	_ = unix.Kill(-caller.Process.Pid, unix.SIGKILL)
 	_ = caller.Wait()
 	if err != nil || group <= 1 {
 		t.Fatalf("the login did not reach its approval: group %d, %v", group, err)

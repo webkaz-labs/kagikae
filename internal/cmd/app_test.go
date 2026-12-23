@@ -15,8 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/textui"
 )
 
-// setUser gives the test's process USER=value, or no USER for nil, and forgets
-// what an earlier App supplied.
+// setUser gives the test's process USER=value, or no USER for nil.
 func setUser(t *testing.T, value *string) {
 	t.Helper()
 	t.Setenv("USER", "") // restores the original after the test
@@ -27,12 +26,10 @@ func setUser(t *testing.T, value *string) {
 	} else if err := os.Setenv("USER", *value); err != nil {
 		t.Fatal(err)
 	}
-	saved := userSupplied.Swap(false)
-	t.Cleanup(func() { userSupplied.Store(saved) })
 }
 
 func TestSupplyUser(t *testing.T) {
-	empty, set, invalid := "", "side", "not a name"
+	empty, set := "", "side"
 	for _, tc := range []struct {
 		name, goos, osName string
 		user               *string
@@ -42,8 +39,6 @@ func TestSupplyUser(t *testing.T) {
 		{"absent", "darwin", "main", nil, "main", true},
 		{"empty", "darwin", "main", &empty, "main", true},
 		{"set", "darwin", "main", &set, "side", false},
-		// Claude applies its own fallback to such a value, and so does kae.
-		{"set to a name claude refuses", "darwin", "main", &invalid, "not a name", false},
 		{"OS name unknown", "darwin", "", nil, "", false},
 		{"no keychain", "linux", "main", nil, "", false},
 	} {
@@ -55,40 +50,40 @@ func TestSupplyUser(t *testing.T) {
 			if got := os.Getenv("USER"); got != tc.want {
 				t.Errorf("USER = %q, want %q", got, tc.want)
 			}
-			// A later App of the same process finds USER set and still knows.
-			if got := supplyUser(tc.goos, tc.osName); got != tc.supplied {
-				t.Errorf("second call: supplied = %v, want %v", got, tc.supplied)
-			}
 		})
 	}
 }
 
 // A kae started without USER addresses the item it always has, that of the OS
 // user, and hands its children the USER that makes claude address the same one.
-func TestAppWithoutUserAgreesWithTheClaudeItStarts(t *testing.T) {
+func TestRootWithoutUserAgreesWithTheClaudeItStarts(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the account attribute belongs to the macOS Keychain")
 	}
-	empty := ""
-	for name, value := range map[string]*string{"absent": nil, "empty": &empty} {
-		t.Run(name, func(t *testing.T) {
-			setUser(t, value)
-			app := testNewApp("")
-			specs, err := claudeadapter.Claude{}.Artifacts(t.Context(), app.Env)
-			if err != nil {
-				t.Fatal(err)
-			}
-			// The names are not printed: they are the developer's own.
-			if specs[0].KeychainAccount != osUsername() {
-				t.Error("kae does not address the OS user's keychain item")
-			}
-			if !slices.Contains(runner.Environ(), "USER="+specs[0].KeychainAccount) {
-				t.Error("a child of kae does not get the USER that names kae's keychain item")
-			}
-			if !app.Env.UserSupplied {
-				t.Error("the App does not record that USER was missing")
-			}
+	setUser(t, nil)
+	var app *App
+	captureBoth(t, func() int {
+		return root([]string{"companion", "list"}, func(configPath string) *App {
+			app = testNewApp(configPath)
+			return app
 		})
+	})
+	if app == nil {
+		t.Fatal("the command built no App")
+	}
+	specs, err := claudeadapter.Claude{}.Artifacts(t.Context(), app.Env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The names are not printed: they are the developer's own.
+	if specs[0].KeychainAccount != osUsername() {
+		t.Error("kae does not address the OS user's keychain item")
+	}
+	if !slices.Contains(runner.Environ(), "USER="+specs[0].KeychainAccount) {
+		t.Error("a child of kae does not get the USER that names kae's keychain item")
+	}
+	if !app.Env.UserSupplied {
+		t.Error("the App does not record that USER was missing")
 	}
 }
 

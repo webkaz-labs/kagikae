@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 	}
 	// kae's claude entry runs the test binary as kae (run_claude_entry_test.go).
 	if len(os.Args) > 1 && os.Args[1] == claudeRunEntryCommand {
-		os.Exit(cmdClaudeRunEntry(os.Args[2:]))
+		os.Exit(root(os.Args[1:], testNewApp))
 	}
 	// These variables select a repository independently of the process cwd. Clear
 	// them for the process, not only for the probe below: ensureGitExcluded uses

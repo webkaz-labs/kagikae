@@ -208,16 +208,23 @@ func TestClaudeKeychainAccount(t *testing.T) {
 }
 
 // A claude started without kae where USER is missing reads another item, which
-// both surfaces say, but only where the credential is in the Keychain.
+// both surfaces say, but only where the credential is in the Keychain and the
+// supplied name is the account of kae's item.
 func TestClaudeWarnsWhereUserWasMissing(t *testing.T) {
-	const want = "USER is not set"
-	env := testEnv(t, "darwin", map[string]string{"USER": "alice"})
+	const want = "USER is not set or empty"
+	vars := map[string]string{"USER": "alice"}
+	env := testEnv(t, "darwin", vars)
 	env.Proc = &runnertest.SecurityFake{Stderr: keychain.NotFoundMarker, Code: 44}
 	if info, err := claudeAdapter.Detect(t.Context(), env); err != nil || len(info.Warnings) != 0 {
 		t.Fatalf("a shell with USER must stay silent: %+v %v", info.Warnings, err)
 	}
 	env.UserSupplied = true
 	wantEnvConflictWarningIn(t, env, claudeAdapter, want)
+
+	vars["USER"] = "not a name"
+	if info, err := claudeAdapter.Detect(t.Context(), env); err != nil || len(info.Warnings) != 0 {
+		t.Fatalf("kae uses the literal for a name claude refuses: %+v %v", info.Warnings, err)
+	}
 
 	file := testEnv(t, "darwin", map[string]string{"USER": "alice", constants.EnvKaeClaudeDriver: constants.DriverValueFile})
 	file.UserSupplied = true

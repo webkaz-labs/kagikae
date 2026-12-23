@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -59,6 +60,14 @@ func RootWithProc(args []string, run proc.Runner) int {
 // root is Root with an injectable App factory. Commands that build no App keep
 // their exported names.
 func root(args []string, newApp func(string) *App) int {
+	if supplyUser(runtime.GOOS, osUsername()) {
+		build := newApp
+		newApp = func(configPath string) *App {
+			app := build(configPath)
+			app.Env.UserSupplied = true
+			return app
+		}
+	}
 	ctx, closeProgress := operationStageContext(context.Background())
 	defer closeProgress()
 	selectLanguage(args)

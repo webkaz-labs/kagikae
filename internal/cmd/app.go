@@ -14,7 +14,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -223,8 +222,6 @@ func newAppWithProc(configPath string, run proc.Runner) *App {
 	if cfg == nil {
 		cfg = config.Default()
 	}
-	username := osUsername()
-	userSupplied := supplyUser(runtime.GOOS, username)
 	app := &App{
 		Paths:          p,
 		Config:         cfg,
@@ -232,15 +229,14 @@ func newAppWithProc(configPath string, run proc.Runner) *App {
 		ConfigWarnings: warnings,
 		ConfigErr:      cfgErr,
 		Env: adapter.Env{
-			GOOS:         runtime.GOOS,
-			Home:         home,
-			Getenv:       claudeDriverGetenv(os.Getenv, cfg),
-			Username:     username,
-			UserSupplied: userSupplied,
-			LookupEnv:    os.LookupEnv,
-			LookPath:     exec.LookPath,
-			WorkDir:      callerDir(),
-			Proc:         run,
+			GOOS:      runtime.GOOS,
+			Home:      home,
+			Getenv:    claudeDriverGetenv(os.Getenv, cfg),
+			Username:  osUsername(),
+			LookupEnv: os.LookupEnv,
+			LookPath:  exec.LookPath,
+			WorkDir:   callerDir(),
+			Proc:      run,
 		},
 		Now:         time.Now,
 		usageClient: newUsageClient(),
@@ -275,22 +271,15 @@ func osUsername() string {
 	return u.Username
 }
 
-// userSupplied is supplyUser's answer for the life of the process: a command
-// that builds a second App finds the USER the first one set.
-var userSupplied atomic.Bool
-
 // supplyUser sets USER to name in kae's own environment when macOS kae was
-// started with it absent or empty, and reports whether this process did so.
+// started with it absent or empty, and reports whether it did.
 // Claude names its keychain item after USER alone and, without it, uses a fixed
 // name instead of the OS one, so a claude that kae starts would miss the item
 // kae and a claude of an ordinary terminal use (docs/ADAPTERS.md § Credential
-// storage resolution). Setting it here reaches every child, whichever way its
-// environment is built.
+// storage resolution). root calls it before anything else, so it reaches every
+// child, also of a command that builds no App (the claude entry).
 func supplyUser(goos, name string) bool {
-	if goos == "darwin" && name != "" && os.Getenv("USER") == "" && os.Setenv("USER", name) == nil {
-		userSupplied.Store(true)
-	}
-	return userSupplied.Load()
+	return goos == "darwin" && name != "" && os.Getenv("USER") == "" && os.Setenv("USER", name) == nil
 }
 
 // claudeDriverGetenv wraps a Getenv so the persisted [tools.claude] driver

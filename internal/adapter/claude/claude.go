@@ -139,14 +139,17 @@ func relativeConfigDirWarnings(env adapter.Env) []l10n.Msg {
 
 // missingUserWarning is about a claude kae does not start: it names its item
 // without the USER kae supplied to itself (adapter.Env.UserSupplied).
-const missingUserWarning = "USER is not set, so a Claude started here without kae does not read the Keychain item" +
-	" kae uses, that of your macOS user name; set USER to that name before you start it." +
+const missingUserWarning = "USER is not set or empty, so a Claude started here without kae does not read the" +
+	" Keychain item kae uses, that of your macOS user name; run export USER=\"$(id -un)\" before you start it." +
 	" A Claude that kae starts gets USER from kae."
 
 // missingUserWarnings is the Detect/Doctor payload for a kae started without
-// USER, where the credential is a keychain item.
+// USER, where the credential is a keychain item. A user name claude refuses as an
+// account is left out: kae's item is not that name's then, and setting USER to it
+// changes nothing the message says.
 func missingUserWarnings(env adapter.Env) []l10n.Msg {
-	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch || !env.UserSupplied {
+	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch ||
+		!env.UserSupplied || keychainAccount(env) == fallbackKeychainAccount {
 		return nil
 	}
 	return []l10n.Msg{l10n.Msgf(missingUserWarning)}
@@ -209,11 +212,8 @@ func keychainService(env adapter.Env) (name string, dirScoped bool) {
 // $USER, or the OS username when that is absent or empty, and the fallback
 // literal when the result is not a valid attribute.
 //
-// For a non-empty $USER this is Claude Code's own rule. Without one claude does
-// not use the OS username (docs/VALIDATION.md § "Upstream Behaviour
-// Assumptions"); kae does on purpose, because that is the item of the user's
-// ordinary terminal, and gives the claude it starts the matching USER
-// (docs/ADAPTERS.md § Credential storage resolution).
+// For a non-empty $USER this is Claude Code's own rule. The OS username is kae's
+// own choice (docs/ADAPTERS.md § Credential storage resolution).
 //
 // It has to match, not merely be plausible: claude's reads are account-scoped
 // (`find-generic-password -a <account> -s <service>`), so an item kae creates

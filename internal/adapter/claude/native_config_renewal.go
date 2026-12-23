@@ -178,14 +178,7 @@ func NativeConfigRenewal(ctx context.Context, binary string, env adapter.Env, ho
 			os.RemoveAll(work)
 		}
 	}()
-	session := env
-	session.Getenv = func(key string) string {
-		if key == "USER" {
-			return keychainAccount(env)
-		}
-		return env.Getenv(key)
-	}
-	child := appendClaudeSessionEnv(claudeBrowserChildEnv(work, env.Home, home, ""), session)
+	child := appendClaudeSessionEnv(claudeBrowserChildEnv(work, env.Home, home, ""), env)
 	if err := checkNativeRenewalVersion(ctx, binary, work, child); err != nil {
 		return false, err
 	}

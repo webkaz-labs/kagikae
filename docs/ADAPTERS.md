@@ -375,10 +375,13 @@ row). A kae started that way (`env -i`, a hook or a job with a cleared environme
 the macOS user name, so it finds the logins saved from an ordinary terminal, and sets
 `USER` to that name in its own environment, so a Claude it starts on the Keychain reads and
 writes the same item. It does not follow Claude to the fixed names: a login written there
-is one no ordinary terminal reads. Nor does it read or delete the items there. A Claude started from the same place without kae still uses a fixed
-name, which `kae doctor` (`env_conflict`) and the switch warning say; only the user can
-set `USER` for it. A non-empty `USER` is never changed. When macOS gives no name for the
-user, kae sets nothing and uses `claude-code-user`, without this warning.
+is one no ordinary terminal reads. Nor does it read or delete the items there. A Claude
+started from the same place without kae still uses a fixed name, which `kae doctor`
+(`env_conflict`) and the switch warning say; only the user can set `USER` for it. A
+non-empty `USER` is never changed. Two cases give no warning, and kae uses
+`claude-code-user` in both: macOS gives no name for the user, where kae sets nothing, and
+a user name that Claude does not accept as an account, where kae sets `USER` to it and the
+Claude it starts falls back the same way.
 
 **Neither this formula nor codex's ports to the other tool.** codex hashes
 a canonicalized `CODEX_HOME` into the item's **account** under one shared service

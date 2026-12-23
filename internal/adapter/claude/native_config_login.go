@@ -307,8 +307,10 @@ func stageNativeConfigLogin(ctx context.Context, binary string, env adapter.Env,
 		}
 	}
 
-	// Match Claude's account derivation even when the isolated user home
-	// changes a runtime's fallback lookup.
+	// The client gets the account kae checks and cleans up as its USER. Where
+	// macOS gives no name for the user, kae has none in its own environment, and a
+	// client without USER would save the login under a fixed name of its own, out
+	// of the cleanup's reach.
 	account := keychainAccount(env)
 	storeEnv := env
 	storeEnv.Getenv = func(key string) string {

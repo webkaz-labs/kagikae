@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,8 +27,8 @@ import (
 const testClaudeRecordEnv = "KAE_TEST_CLAUDE_RECORD"
 
 // standInClaude is a directory holding a claude that appends each start to the
-// file named by testClaudeRecordEnv: its arguments, its credential variable and
-// its CLAUDE_CONFIG_DIR.
+// file named by testClaudeRecordEnv: its arguments, its credential variable, its
+// CLAUDE_CONFIG_DIR and its USER.
 type standInClaude struct {
 	bin, record string
 }
@@ -35,7 +36,7 @@ type standInClaude struct {
 // claudeStart is one recorded start of the stand-in.
 type claudeStart struct {
 	args               []string
-	cred, config       string
+	cred, config, user string
 	configSet, credSet bool
 }
 
@@ -50,7 +51,7 @@ func newStandInClaude(t *testing.T) standInClaude {
 	script := "#!/bin/sh\n{ echo '--call'; for a in \"$@\"; do printf 'arg:%s\\n' \"$a\"; done; " +
 		"[ -n \"$" + "{" + cred + "+set}\" ] && printf 'cred:%s\\n' \"$" + cred + "\"; " +
 		"[ -n \"$" + "{" + config + "+set}\" ] && printf 'config:%s\\n' \"$" + config + "\"; " +
-		"true; } >> \"$" + testClaudeRecordEnv + "\"\n"
+		"printf 'user:%s\\n' \"$USER\"; } >> \"$" + testClaudeRecordEnv + "\"\n"
 	writeExecutable(t, filepath.Join(s.bin, "claude"), script)
 	t.Setenv(testClaudeRecordEnv, s.record)
 	return s
@@ -82,6 +83,8 @@ func (s standInClaude) starts(t *testing.T) []claudeStart {
 			last.cred, last.credSet = v, true
 		} else if v, ok := strings.CutPrefix(line, "config:"); ok {
 			last.config, last.configSet = v, true
+		} else if v, ok := strings.CutPrefix(line, "user:"); ok {
+			last.user = v
 		}
 	}
 	return starts
@@ -303,6 +306,25 @@ func TestClaudeRunEntryWithoutARunPassesThrough(t *testing.T) {
 				starts[0].credSet != (tc.want != "") || starts[0].cred != tc.want ||
 				starts[0].configSet != (tc.wantConfig != "") || starts[0].config != tc.wantConfig {
 				t.Errorf("claude started as %+v, want the arguments unchanged, %s=%q and %s=%q", starts, cred, tc.want, config, tc.wantConfig)
+			}
+		})
+	}
+}
+
+// A child of the run that cleared USER still gets, through the entry, the claude
+// that names kae's keychain item (supplyUser).
+func TestClaudeRunEntrySuppliesUser(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the account attribute belongs to the macOS Keychain")
+	}
+	for name, user := range map[string][]string{"absent": nil, "empty": {"USER="}} {
+		t.Run(name, func(t *testing.T) {
+			_, entry, claude := entryFixture(t)
+			code, out := startEntry(t, entry, markEnv(entry, claude.path(), t.TempDir(), filepath.Join(claude.bin, "claude"), os.Getpid(), user...))
+			mustExit(t, constants.ExitOK, code, out)
+			// The name is not printed: it is the developer's own.
+			if starts := claude.starts(t); len(starts) != 1 || starts[0].user == "" || starts[0].user != osUsername() {
+				t.Error("claude did not get the OS user's name as USER")
 			}
 		})
 	}

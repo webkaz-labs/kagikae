@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/secret"
@@ -35,7 +37,6 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 		{"slow saved read, managed login valid", 25 * 24 * time.Hour, false, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
 			app, capture, home := selectedClaudeDeadlineFixture(t)
 			now := app.Now().UTC()
 			app.Now = func() time.Time { return now }
@@ -54,10 +55,14 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 			}
 			be := app.backendForTest
 			if tc.slowRead {
-				app.residentProbeTimeout = 50 * time.Millisecond
-				be = slowGetBackend{Backend: be, delay: 200 * time.Millisecond}
+				be = slowGetBackend{Backend: be, delay: 2 * app.residentProbeLimit()}
 			}
-			checks, _ := app.credentialHealthChecks(ctx, be, constants.ToolClaude)
+			var checks []adapter.Check
+			// The bubble's clock moves only in slowGetBackend's sleep, so a loaded
+			// machine cannot use up the limit of the managed read.
+			synctest.Test(t, func(t *testing.T) {
+				checks, _ = app.credentialHealthChecks(t.Context(), be, constants.ToolClaude)
+			})
 			check, ok := findCheckMessage(checks, constants.CheckCredentialStale)
 			if !ok {
 				t.Fatalf("no credential_stale check: %+v", checks)

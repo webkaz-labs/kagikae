@@ -326,7 +326,8 @@ On the operator's Mac on 2026-12-23, with builds before the version bump:
 | `mise run release-smoke` ([VALIDATION.md](VALIDATION.md) § Completion real-machine smoke (required before release) and § Real-machine smoke for the per-account store (required before release)) | passed at `6e31b85bb` |
 | `mise run tui-e2e`, every scenario | passed at `6e31b85bb` |
 | `bash scripts/smoke-run.sh` for the changed surfaces: `## Smoke Checks`, `## Lead time`, `## Harvesting a credential`, `## Conversation resume preview`, ``## `kae relogin` and``, `## Automatic selection and diagnostic lists`, `## Due-account relogin preview` | passed at `6e31b85bb` |
-| After the push of `main`, before the tag: CI on that commit, `check.yml` and both arm64 jobs of `platforms.yml` | not run |
+| After the push of `main`, before the tag: CI on that commit, `check.yml` and both arm64 jobs of `platforms.yml` | passed at `79ab8cbdd` |
+| After the tag: `KAE_RELEASE_VERIFY_FRESH=1 mise run release-verify -- v0.29.0` | passed on 2026-12-24 with a zero minimum release age, which is not a default-policy pass |
 
 ### Checks on this Mac, without a login or a switch
 

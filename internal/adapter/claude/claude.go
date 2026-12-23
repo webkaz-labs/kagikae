@@ -139,14 +139,13 @@ func relativeConfigDirWarnings(env adapter.Env) []l10n.Msg {
 
 // missingUserWarning is about a claude kae does not start: it names its item
 // without the USER kae supplied to itself (adapter.Env.UserSupplied).
-const missingUserWarning = "USER is not set or empty, so a Claude started here without kae does not read the" +
+const missingUserWarning = "USER is unset or empty, so a Claude started here without kae does not read the" +
 	" Keychain item kae uses, that of your macOS user name; run export USER=\"$(id -un)\" before you start it." +
 	" A Claude that kae starts gets USER from kae."
 
 // missingUserWarnings is the Detect/Doctor payload for a kae started without
 // USER, where the credential is a keychain item. A user name claude refuses as an
-// account is left out: kae's item is not that name's then, and setting USER to it
-// changes nothing the message says.
+// account is left out: kae's item is not that name's then, as the message says.
 func missingUserWarnings(env adapter.Env) []l10n.Msg {
 	if drv, err := driver(env); err != nil || drv != constants.DriverClaudeKeychainPatch ||
 		!env.UserSupplied || keychainAccount(env) == fallbackKeychainAccount {

@@ -381,7 +381,8 @@ started from the same place without kae still uses a fixed name, which `kae doct
 non-empty `USER` is never changed. Two cases give no warning, and kae uses
 `claude-code-user` in both: macOS gives no name for the user, where kae sets nothing, and
 a user name that Claude does not accept as an account, where kae sets `USER` to it and the
-Claude it starts falls back the same way.
+Claude it starts falls back the same way (one started without kae uses `unknown` when
+`USER` is absent).
 
 **Neither this formula nor codex's ports to the other tool.** codex hashes
 a canonicalized `CODEX_HOME` into the item's **account** under one shared service

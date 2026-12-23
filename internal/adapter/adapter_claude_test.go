@@ -211,7 +211,7 @@ func TestClaudeKeychainAccount(t *testing.T) {
 // both surfaces say, but only where the credential is in the Keychain and the
 // supplied name is the account of kae's item.
 func TestClaudeWarnsWhereUserWasMissing(t *testing.T) {
-	const want = "USER is not set or empty"
+	const want = "USER is unset or empty"
 	vars := map[string]string{"USER": "alice"}
 	env := testEnv(t, "darwin", vars)
 	env.Proc = &runnertest.SecurityFake{Stderr: keychain.NotFoundMarker, Code: 44}

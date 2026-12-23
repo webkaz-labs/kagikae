@@ -326,8 +326,10 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 		for i, plan := range plans {
 			app.residentsBeforeSwitch(probeCtx, plan.Tool, snapshotCredential(be, plan), &report.Results[i].residentSlot, mode)
 		}
-		if ctx.Err() == nil {
-			return codexTurnWaitError(probeCtx)
+		if ctx.Err() == nil && probeCtx.Err() != nil {
+			// The reason is the one Native knows for a wait it has canceled.
+			return errf(constants.ExitUnsafeRefused, "Canceled the wait for the managed Codex daemon's account. %v.", codexNoRestartRemedy()).
+				withReason(constants.CodexTurnWaitCanceled)
 		}
 		return nil
 	}

@@ -1387,13 +1387,13 @@ other runs only check that the socket exists. Every limit below governs the cred
   state — `account/logout`, `account/login/*`, `refreshToken: true` — and
   `getAuthStatus`, which can return a token, are never sent. kae answers no request
   the server sends.
-- The probe before a switch, a rollback or after a login flow, and that of
-  `doctor --yes`, wait up to ten seconds for a daemon that has just started. An internal
-  error (`-32603`) is the only answer after which kae sends the same sequence again: one
-  second later, on a new connection, after checking the socket and its owner anew. The
-  probe inside the final check of running turns does so too, every 0.2 seconds and for two
-  seconds at most. The probe after a switch and that of `kae sessions codex` are sent
-  once, for two seconds at most. Each message is limited to 1 MiB.
+- The probe before a switch or a rollback, the one after a login flow and that of
+  `doctor --yes` wait up to ten seconds, because a daemon that has just started answers
+  late. After an internal error (`-32603`), and no other answer, kae sends the same
+  sequence once more: one second later, on a new connection, after checking the socket
+  and its owner anew. The other probes (inside the final check of running turns, after a
+  switch, and that of `kae sessions codex`) are sent once, for two seconds at most. Each
+  message is limited to 1 MiB.
 - The answer's email, account id and plan are PII. kae compares the account id in
   memory. A manual shared switch also compares the opaque user digests when the
   daemon supplies its first-party user ID and the saved login proves the same
@@ -1412,10 +1412,10 @@ other runs only check that the socket exists. Every limit below governs the cred
   starts. On a 401 the daemon reloads its own stored login and, if that still
   meets a 401, refreshes it, only while the stored login names the account it
   holds, as it does for any client. A failing discovery makes `account/read` answer with an
-  internal error. kae asks again within its wait, which can make the daemon send the discovery
-  again, then reads `unknown` and does not restart on it
-  (observed on codex 0.160.1 in an isolated home, 2026-10-06). The probe carries no credential; the daemon
-  sends its own.
+  error (observed on codex 0.160.1 in an isolated home, 2026-10-06), which kae reads as
+  `unknown` and does not restart on. The repeat after an internal error can make the
+  daemon send its discovery request once more. The probe carries no credential; the
+  daemon sends its own.
 
 **The restart runs outside the per-tool locks.** The locks serialize kae's own
 read-modify-write of the credential store (§ Mutation Safety Rules); restarting the

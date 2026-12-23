@@ -41,6 +41,7 @@ func TestResidentsArePlannedAgainAfterALockWait(t *testing.T) {
 		use      string
 		opts     commonOpts
 		daemon   string // the account the daemon holds before the wait
+		slow     bool   // the daemon has just started (slowDaemon)
 		chatGPT  bool
 		during   func(*testing.T, *residentFixture)
 		want     []residentEntry
@@ -61,6 +62,16 @@ func TestResidentsArePlannedAgainAfterALockWait(t *testing.T) {
 			name: "use, nothing changed", use: "main", daemon: residentSide, during: func(*testing.T, *residentFixture) {},
 			want: []residentEntry{daemonEntry(observed, constants.ResidentOutcomeRestarted), sessionEntry},
 			says: []string{noticeRestart, warnSession, noteRestarted}, restarts: 1,
+		},
+		{
+			name: "use, daemon just started", use: "main", daemon: residentSide, slow: true, during: func(*testing.T, *residentFixture) {},
+			want: []residentEntry{daemonEntry(observed, constants.ResidentOutcomeRestarted), sessionEntry},
+			says: []string{noteDaemonWait, noticeRestart, warnSession, noteRestarted}, restarts: 1,
+		},
+		{
+			name: "rollback, daemon just started", rollback: true, daemon: residentMain, slow: true, during: func(*testing.T, *residentFixture) {},
+			want: []residentEntry{daemonEntry(observed, constants.ResidentOutcomeRestarted), sessionEntry},
+			says: []string{noteDaemonWait, rbNoticeRestart, rbWarnSession, rbNoteRestarted}, restarts: 1,
 		},
 		{
 			name: "use --no-restart, live account changed", use: "side", opts: commonOpts{NoRestart: true}, daemon: residentSide, during: live(residentMain),
@@ -99,7 +110,10 @@ func TestResidentsArePlannedAgainAfterALockWait(t *testing.T) {
 			} else {
 				f = newResidentFixture(t)
 			}
-			if tc.daemon != "" {
+			switch {
+			case tc.slow:
+				f.slowDaemon(t, tc.daemon)
+			case tc.daemon != "":
 				f.withDaemon(t, tc.daemon)
 			}
 			var app *fakeChatGPT

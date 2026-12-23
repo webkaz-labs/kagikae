@@ -111,6 +111,9 @@ type App struct {
 	// residentWaitTimeout bounds the daemon probe that a person waits for; zero means
 	// the default (residentWaitLimit).
 	residentWaitTimeout time.Duration
+	// residentRetryInterval is the pause before that probe is repeated; zero means the
+	// default (residentProbeRetryInterval).
+	residentRetryInterval time.Duration
 	// The codexTurn fields change the waits of the Codex turn check in tests; zero
 	// means the default (resident_codex_turns.go). codexTurnPollInterval replaces
 	// the interval of both the wait and the final check.

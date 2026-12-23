@@ -726,14 +726,16 @@ The adapter implements `ResidentHolder` ([ARCHITECTURE.md](ARCHITECTURE.md)
   own token refresh failed also answers no account with `requiresOpenaiAuth` true;
   kae then restarts it, and does not ask the restarted daemon whether it now
   holds the account (step 4 of [CLI.md](CLI.md) § kae use Semantics); the next
-  switch or `doctor --yes` would read it as `differs` again. A daemon without a cached answer asks its backend for the workspace before it answers
-  `account/read`. Upstream gives that question 15 seconds and turns its timeout, a
-  failure, and a change of login or configuration meanwhile into an internal error
-  (`-32603`); a login it does not accept is an invalid request (`-32600`)
-  (`workspace_routing.rs` of the app server at 0.179.0, read 2026-12-24). On that day a daemon could
-  not be read within two seconds about 6 seconds after its restart, and could about 8
-  seconds later. kae waits ten seconds and asks again after an internal error alone. [SECURITY.md](SECURITY.md) § Resident
-  processes owns the limits.
+  switch or `doctor --yes` would read it as `differs` again. A daemon without a cached answer
+  asks its backend for the workspace before it answers `account/read`. Upstream gives
+  that question 15 seconds and answers its timeout or failure, a login the backend
+  refuses (a 401, a refused refresh) and a change of login or configuration meanwhile
+  with an internal error (`-32603`). An invalid request (`-32600`) is a ChatGPT login
+  without a plan, a Bedrock key it does not support, or a workspace that must be a
+  government one (`workspace_routing.rs` of the app server at 0.179.0, read
+  2026-12-24). On that day a daemon could not be read within two seconds about 6 seconds
+  after its restart, and could about 8 seconds later. [SECURITY.md](SECURITY.md)
+  § Resident processes owns the limits.
 - **client name** `kae_probe`, the `clientInfo.name` of kae's `initialize`. In
   upstream's source a daemon takes the originator of the threads it creates from
   the first client that initializes it under a name other than its reserved ones,

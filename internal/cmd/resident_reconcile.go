@@ -44,6 +44,8 @@ type residentSlot struct {
 	// said is the notices printed so far. The residents are planned again after a wait,
 	// and a notice that still holds is not repeated.
 	said []residentLine
+	// saidWait is whether a probe has said that it waits for the daemon's answer.
+	saidWait bool
 }
 
 // say prints line, unless slot has said it before.
@@ -86,8 +88,7 @@ type residentMode struct {
 	yes, json               bool
 	op                      residentOp
 	compareCodexUser        bool
-	// briefProbe keeps the probe within residentProbeLimit.
-	briefProbe bool
+	probeWait               probeWait
 }
 
 // residentStance is how a run treats the resident processes it finds: it acts on
@@ -203,11 +204,7 @@ func (app *App) planDaemon(ctx context.Context, tool string, target, previous cr
 	// Only a run that may restart the daemon connects to it (docs/CLI.md § kae use
 	// Semantics, step 1); the others read the socket alone.
 	if mode.stance() == stanceAct {
-		limit := app.residentWaitLimit()
-		if mode.briefProbe {
-			limit = app.residentProbeLimit()
-		}
-		plan.probe = app.compareResidentDaemon(ctx, holder, plan.spec, target, mode.compareCodexUser, limit)
+		plan.probe = app.compareResidentDaemon(ctx, holder, plan.spec, target, mode.compareCodexUser, mode.probeWait)
 	} else {
 		plan.probe.observed = app.residentSocket(plan.spec)
 	}
@@ -234,7 +231,7 @@ func (p daemonPlan) record(slot *residentSlot) {
 // brief: it runs within the deadline of the final turn check, and one that used it
 // up would refuse the switch instead of warning.
 func (app *App) replanResidentDaemon(ctx context.Context, tool string, target credentialReader, slot *residentSlot, mode residentMode) {
-	mode.briefProbe = true
+	mode.probeWait = probeBrief
 	plan, ok := app.planDaemon(ctx, tool, target, nil, mode)
 	if !ok {
 		return
@@ -265,10 +262,14 @@ func (app *App) planResidents(ctx context.Context, tool string, target, previous
 	slot *residentSlot, mode residentMode,
 ) {
 	slot.Residents = []residentEntry{}
+	if slot.saidWait {
+		mode.probeWait = probePatientSaid
+	}
 	plan, ok := app.planDaemon(ctx, tool, target, previous, mode)
 	if !ok {
 		return
 	}
+	slot.saidWait = slot.saidWait || plan.probe.saidWait
 	holder, spec, observed := plan.holder, plan.spec, plan.probe.observed
 	residents := []residentEntry{plan.entry}
 	// The desktop apps matter only to a command that changes the account: one

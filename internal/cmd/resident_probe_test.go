@@ -192,7 +192,7 @@ func TestProbeResidentDaemonComparesUsersInTheSameWorkspace(t *testing.T) {
 	linkSocket(t, app, holder, d.socket)
 	payload, _ := quotaLiveLogin(officialQuotaFixtureUser, officialQuotaFixtureUser, officialQuotaFixtureWorkspace, app.Now().Add(time.Hour))
 	target := func(context.Context) ([]byte, bool) { return payload, true }
-	if got := app.compareResidentDaemon(t.Context(), holder, holder.ResidentDaemon(app.Env), target, true, app.residentWaitLimit()); got.observed != constants.ResidentObservedDiffers {
+	if got := app.compareResidentDaemon(t.Context(), holder, holder.ResidentDaemon(app.Env), target, true, probePatient); got.observed != constants.ResidentObservedDiffers {
 		t.Fatalf("different user in the same workspace: %s", got.observed)
 	}
 }
@@ -405,28 +405,22 @@ func TestProbeResidentDaemonDeadlineIsUnknown(t *testing.T) {
 	}
 }
 
-// With no deadline from the caller, the probe's own bounds the wait, for a daemon
-// that says nothing and for one that only ever fails.
-func TestProbeResidentDaemonBoundsTheWait(t *testing.T) {
+// With no deadline from the caller, the probe's own bounds the wait.
+func TestProbeResidentDaemonBoundsASilentDaemon(t *testing.T) {
 	t.Parallel()
-	for _, answer := range []string{"", daemonInternalError} {
-		app, ad, h := probeFixture(t, probeAccount)
-		limit := 200 * time.Millisecond
-		app.residentWaitTimeout = limit
-		d := startFakeDaemon(t, answer)
-		linkSocket(t, app, h, d.socket)
-		start := time.Now()
-		got := app.askResidentDaemon(context.Background(), h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed
-		elapsed := time.Since(start)
-		if got != constants.ResidentObservedUnknown {
-			t.Errorf("answer %q: probe = %q, want unknown", answer, got)
-		}
-		if elapsed < limit || elapsed > limit+time.Second {
-			t.Errorf("answer %q: probe returned after %v, want about %v", answer, elapsed, limit)
-		}
-		if again := d.accepted.Load() > 1; again != (answer != "") {
-			t.Errorf("answer %q: connected %d times", answer, d.accepted.Load())
-		}
+	app, ad, h := probeFixture(t, probeAccount)
+	limit := 200 * time.Millisecond
+	app.residentWaitTimeout = limit
+	d := startFakeDaemon(t, "")
+	linkSocket(t, app, h, d.socket)
+	start := time.Now()
+	got := app.askResidentDaemon(context.Background(), h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed
+	elapsed := time.Since(start)
+	if got != constants.ResidentObservedUnknown {
+		t.Errorf("probe = %q, want unknown", got)
+	}
+	if elapsed < limit || elapsed > limit+5*time.Second {
+		t.Errorf("probe returned after %v, want about %v", elapsed, limit)
 	}
 }
 

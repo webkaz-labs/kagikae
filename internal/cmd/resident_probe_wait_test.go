@@ -19,7 +19,7 @@ import (
 // before an account/read failed or was overtaken by a change of its login.
 const daemonInternalError = `{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"` + probeEmail + `"}}`
 
-const noteDaemonWait = "kae: note: codex: waiting up to 60 seconds for the managed daemon to say which account it uses\n"
+const noteDaemonWait = "kae: note: codex: waiting up to 60 seconds for the managed daemon to say which account it uses"
 
 func isAccountRead(msg string) bool { return strings.Contains(msg, `"method":"account/read"`) }
 
@@ -56,13 +56,13 @@ func TestProbeResidentDaemonWaitsForADaemonThatJustStarted(t *testing.T) {
 		if n := d.accepted.Load(); n != 1 {
 			t.Errorf("connected %d times, want once", n)
 		}
-		if stdout != "" || stderr != noteDaemonWait {
+		if stdout != "" || stderr != noteDaemonWait+"\n" {
 			t.Errorf("said %q and %q, want the note on stderr", stdout, stderr)
 		}
 	})
 	t.Run("internal error first", func(t *testing.T) {
 		app, ad, h := probeFixture(t, probeAccount)
-		app.residentWaitTimeout = time.Second
+		app.residentWaitTimeout, app.residentRetryInterval = time.Minute, time.Millisecond
 		var reads atomic.Int32
 		var d *fakeDaemon
 		d = startFakeDaemonWithTurns(t, accountReadReply(probeOtherAcct), func(p *wsrpctest.Peer, msg string) bool {
@@ -94,16 +94,33 @@ func TestProbeResidentDaemonWaitsForADaemonThatJustStarted(t *testing.T) {
 	})
 }
 
+// A daemon that keeps failing, as offline, is asked twice and not until the limit.
+func TestProbeResidentDaemonAsksOnceMoreAfterAnInternalError(t *testing.T) {
+	t.Parallel()
+	app, ad, h := probeFixture(t, probeAccount)
+	app.residentWaitTimeout, app.residentRetryInterval = time.Minute, time.Millisecond
+	d := startFakeDaemon(t, daemonInternalError)
+	linkSocket(t, app, h, d.socket)
+	if got := probe(t, app, ad, h); got != constants.ResidentObservedUnknown {
+		t.Errorf("probe = %q, want unknown", got)
+	}
+	if n := d.accepted.Load(); n != 2 {
+		t.Errorf("connected %d times, want twice", n)
+	}
+}
+
 // The daemon can exit after an internal error, or its socket become another's: kae
 // checks both before it connects again.
 func TestProbeResidentDaemonChecksTheSocketBeforeAskingAgain(t *testing.T) {
 	t.Parallel()
 	for want, change := range map[string]func(app *App, declared string){
-		constants.ResidentObservedAbsent:  func(_ *App, declared string) { _ = os.Remove(declared) },
-		constants.ResidentObservedUnknown: func(app *App, _ string) { app.euidForTest = func() int { return os.Geteuid() + 1 } },
+		constants.ResidentObservedAbsent: func(_ *App, declared string) { _ = os.Remove(declared) },
+		constants.ResidentObservedUnknown: func(app *App, _ string) {
+			app.euidForTest = func() int { return os.Geteuid() + 1 }
+		},
 	} {
 		app, ad, h := probeFixture(t, probeAccount)
-		app.residentWaitTimeout = time.Second
+		app.residentWaitTimeout, app.residentRetryInterval = time.Minute, time.Millisecond
 		var declared string
 		d := startFakeDaemonWithTurns(t, "", func(p *wsrpctest.Peer, msg string) bool {
 			if isAccountRead(msg) {
@@ -122,30 +139,27 @@ func TestProbeResidentDaemonChecksTheSocketBeforeAskingAgain(t *testing.T) {
 	}
 }
 
-// The end of ctx ends the wait, on an open connection and between two.
-func TestProbeResidentDaemonWaitEndsWithItsContext(t *testing.T) {
+// The end of ctx also ends the pause between two connections.
+func TestProbeResidentDaemonPauseEndsWithItsContext(t *testing.T) {
 	t.Parallel()
-	for _, answer := range []string{"", daemonInternalError} {
-		app, ad, h := probeFixture(t, probeAccount)
-		app.residentWaitTimeout = time.Minute
-		ctx, cancel := context.WithCancel(t.Context())
-		d := startFakeDaemonWithTurns(t, "", func(p *wsrpctest.Peer, msg string) bool {
-			if isAccountRead(msg) {
-				if answer != "" {
-					_ = p.Send(wsrpctest.Text(answer))
-				}
-				cancel()
-			}
-			return true
-		})
-		linkSocket(t, app, h, d.socket)
-		start := time.Now()
-		if got := app.askResidentDaemon(ctx, h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed; got != constants.ResidentObservedUnknown {
-			t.Errorf("answer %q: probe = %q, want unknown", answer, got)
+	app, ad, h := probeFixture(t, probeAccount)
+	app.residentWaitTimeout, app.residentRetryInterval = time.Minute, time.Minute
+	ctx, cancel := context.WithCancel(t.Context())
+	d := startFakeDaemonWithTurns(t, "", func(p *wsrpctest.Peer, msg string) bool {
+		if isAccountRead(msg) {
+			_ = p.Send(wsrpctest.Text(daemonInternalError))
+			cancel()
 		}
-		if elapsed := time.Since(start); elapsed > 3*time.Second {
-			t.Errorf("answer %q: the probe went on for %v", answer, elapsed)
-		}
+		return true
+	})
+	linkSocket(t, app, h, d.socket)
+	start := time.Now()
+	got := app.askResidentDaemon(ctx, h, h.ResidentDaemon(app.Env), liveCredential(ad, app.Env)).observed
+	if got != constants.ResidentObservedUnknown {
+		t.Errorf("probe = %q, want unknown", got)
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the probe went on for %v", elapsed)
 	}
 }
 
@@ -168,28 +182,40 @@ func TestUseRestartsADaemonThatJustStarted(t *testing.T) {
 	f.slowDaemon(t, residentSide)
 	f.stubRestart(t, f.restartTo(t))
 	stdout, stderr := f.use(t, t.Context(), commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
-	wantCodexResidents(t, stdout, "switch_report", daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
-	if strings.Count(stderr, noteDaemonWait) != 1 || strings.Contains(stderr, warnUnknown) {
+	wantCodexResidents(t, stdout, "switch_report",
+		daemonEntry(constants.ResidentObservedDiffers, constants.ResidentOutcomeRestarted), sessionEntry)
+	if strings.Count(stderr, noteDaemonWait+"\n") != 1 || strings.Contains(stderr, warnUnknown) {
 		t.Errorf("stderr = %s", stderr)
 	}
 }
 
-// The probe inside the final turn check keeps the short limit: waiting out that
+// The probe inside the final turn check is brief and not repeated: waiting out that
 // check's deadline would refuse the switch.
-func TestReplanDoesNotWaitForASlowDaemon(t *testing.T) {
-	f := newResidentFixture(t)
-	f.slowDaemon(t, residentSide)
-	slot := residentSlot{Residents: []residentEntry{{}}}
-	target := func(context.Context) ([]byte, bool) { return []byte(codexChatGPTAuth(residentMain, "fixture")), true }
-	_, _, stderr := captureBoth(t, func() int {
-		f.app.replanResidentDaemon(t.Context(), constants.ToolCodex, target, &slot, residentMode{})
-		return 0
-	})
-	if got, want := slot.Residents[0], daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned); got != want {
-		t.Errorf("daemon = %+v, want %+v", got, want)
-	}
-	if stderr != warnUnknown+"\n" {
-		t.Errorf("stderr = %s", stderr)
+func TestReplanDoesNotWaitForTheDaemon(t *testing.T) {
+	for _, answer := range []string{"", daemonInternalError} {
+		f := newResidentFixture(t)
+		f.app.residentProbeTimeout, f.app.residentWaitTimeout = 200*time.Millisecond, time.Minute
+		f.app.residentRetryInterval = time.Millisecond
+		d := f.withDaemon(t, residentSide)
+		d.answers(answer)
+		slot := residentSlot{Residents: []residentEntry{{}}}
+		target := func(context.Context) ([]byte, bool) {
+			return []byte(codexChatGPTAuth(residentMain, "fixture")), true
+		}
+		_, _, stderr := captureBoth(t, func() int {
+			f.app.replanResidentDaemon(t.Context(), constants.ToolCodex, target, &slot, residentMode{})
+			return 0
+		})
+		want := daemonEntry(constants.ResidentObservedUnknown, constants.ResidentOutcomeWarned)
+		if got := slot.Residents[0]; got != want {
+			t.Errorf("answer %q: daemon = %+v, want %+v", answer, got, want)
+		}
+		if n := d.accepted.Load(); n != 1 {
+			t.Errorf("answer %q: connected %d times, want once", answer, n)
+		}
+		if stderr != warnUnknown+"\n" {
+			t.Errorf("answer %q: stderr = %s", answer, stderr)
+		}
 	}
 }
 
@@ -230,7 +256,8 @@ func TestNativeInterruptEndsTheWaitForTheDaemonsAccount(t *testing.T) {
 		return runSwitch(t.Context(), f.app, commonOpts{Format: formatJSON}, constants.ToolCodex, "main")
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, stdout+stderr)
-	if !strings.Contains(stdout, constants.CodexTurnWaitCanceled) {
+	if !strings.Contains(stdout, constants.CodexTurnWaitCanceled) ||
+		!strings.Contains(stdout, "managed Codex daemon's account") {
 		t.Errorf("report = %s", stdout)
 	}
 	if got := f.liveAccountID(t); got != residentSide {

@@ -28,6 +28,8 @@ const (
 	// backend for the workspace before it answers its first account/read
 	// (docs/ADAPTERS.md § Resident processes, protocol).
 	defaultResidentWaitTimeout = 10 * time.Second
+	// residentProbeRetryInterval is the pause before the one repeat after an internal error.
+	residentProbeRetryInterval = time.Second
 	residentProbeMaxMsg        = 1 << 20
 
 	// rpcInternalError is JSON-RPC's code for a failure inside the server, which the
@@ -46,6 +48,19 @@ func (app *App) residentProbeLimit() time.Duration {
 	}
 	return defaultResidentProbeTimeout
 }
+
+// probeWait is how a probe waits for a daemon that has just started.
+type probeWait int
+
+const (
+	// probePatient waits residentWaitLimit, repeats the probe once after an internal
+	// error, and says so once the wait is longer than residentProbeLimit.
+	probePatient probeWait = iota
+	// probePatientSaid is probePatient for a run that has said so already.
+	probePatientSaid
+	// probeBrief is one connection within residentProbeLimit.
+	probeBrief
+)
 
 // residentWaitLimit bounds the probes of askResidentDaemon and of the plan of a run
 // that may restart the daemon, which a person waits for:
@@ -73,10 +88,10 @@ func (app *App) euid() int {
 // daemonProbe is what askResidentDaemon read: observed, one of the
 // constants.ResidentObserved* tokens, and originated, whether the daemon's
 // answer to initialize says the probe became its first client
-// (adapter.ProbeOriginated).
+// (adapter.ProbeOriginated). saidWait is whether it said that it waits.
 type daemonProbe struct {
-	observed   string
-	originated bool
+	observed             string
+	originated, saidWait bool
 }
 
 // askResidentDaemon asks the managed daemon spec describes which account it
@@ -92,8 +107,8 @@ type daemonProbe struct {
 //     the credential names no account — the resolved socket is not a socket or
 //     not owned by the current user (no connection is made then), the
 //     connection is refused (a socket left behind by a daemon that exited), the
-//     exchange failed, no answer but an internal error came within
-//     residentWaitLimit, the answer is unreadable, or the credential is an
+//     exchange failed, no answer came within residentWaitLimit or both were an
+//     internal error, the answer is unreadable, or the credential is an
 //     API-key login;
 //   - matches / differs: the credential's account was read and the daemon
 //     answered; a daemon that answers it holds no account differs.
@@ -101,19 +116,19 @@ type daemonProbe struct {
 // originated is read from the answer to initialize whenever one arrived, also
 // when account/read then failed.
 //
-// It sends adapter.DaemonProbeRequests and nothing else, again after an internal
+// It sends adapter.DaemonProbeRequests and nothing else, once more after an internal
 // error (awaitDaemonReply), and no account, email,
 // plan or user agent leaves it: the result is the token and the flag only.
 func (app *App) askResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
 	credential credentialReader,
 ) daemonProbe {
-	return app.compareResidentDaemon(ctx, h, spec, credential, false, app.residentWaitLimit())
+	return app.compareResidentDaemon(ctx, h, spec, credential, false, probePatient)
 }
 
-// compareResidentDaemon is askResidentDaemon within limit. compareCodexUser also
-// tells the users of one workspace apart.
+// compareResidentDaemon is askResidentDaemon with the wait of choice. compareCodexUser
+// also tells the users of one workspace apart.
 func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHolder, spec adapter.DaemonSpec,
-	credential credentialReader, compareCodexUser bool, limit time.Duration,
+	credential credentialReader, compareCodexUser bool, wait probeWait,
 ) daemonProbe {
 	unknown := daemonProbe{observed: constants.ResidentObservedUnknown}
 	socket, observed := socketOf(spec, app.euid())
@@ -131,11 +146,7 @@ func (app *App) compareResidentDaemon(ctx context.Context, h adapter.ResidentHol
 
 	// The connection goes to the resolved path the owner check examined, which
 	// also keeps a long declared path from reaching the sun_path limit.
-	reply, observed := app.awaitDaemonReply(ctx, spec, socket, limit)
-	if observed != "" {
-		return daemonProbe{observed: observed, originated: reply.originated}
-	}
-	got := daemonProbe{observed: constants.ResidentObservedUnknown, originated: reply.originated}
+	reply, got := app.awaitDaemonReply(ctx, spec, socket, wait)
 	if !reply.answered {
 		return got
 	}
@@ -166,39 +177,54 @@ type daemonReply struct {
 	originated, answered, retry bool
 }
 
-// awaitDaemonReply waits for the daemon's answer within limit, and connects again
-// after an internal error. Every other ending settles it at once: an answer, another
-// error, a refused or closed connection. The socket is resolved and its owner
-// checked before each connection; observed is what it reads when it is no longer
-// the user's socket. A wait longer than residentProbeLimit is said once on stderr.
-func (app *App) awaitDaemonReply(ctx context.Context, spec adapter.DaemonSpec, socket string, limit time.Duration) (reply daemonReply, observed string) {
+// awaitDaemonReply asks the daemon at socket, as wait says. A patient one waits for a
+// slow answer on its one connection, and connects a second time after an internal
+// error, once it has resolved the socket and checked its owner again. Every other
+// ending settles it at once: an answer, another error, a refused or closed
+// connection. got is what the probe read when reply is not answered: unknown, or what
+// the socket reads when it is no longer the user's.
+func (app *App) awaitDaemonReply(ctx context.Context, spec adapter.DaemonSpec, socket string, wait probeWait) (
+	reply daemonReply, got daemonProbe,
+) {
+	limit := app.residentWaitLimit()
+	if wait == probeBrief {
+		limit = app.residentProbeLimit()
+	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	if quiet := app.residentProbeLimit(); quiet < limit {
-		said := make(chan struct{})
-		note := time.AfterFunc(quiet, func() {
-			defer close(said)
-			if ctx.Err() == nil {
-				notef("codex: waiting up to %d seconds for the managed daemon to say which account it uses", int(limit/time.Second))
-			}
-		})
-		defer func() {
-			if !note.Stop() {
-				<-said
-			}
-		}()
+	stopNote := func() bool { return false }
+	if wait == probePatient {
+		stopNote = sayDaemonWait(app.residentProbeLimit(), limit)
 	}
-	originated := false
-	for {
-		reply = callDaemonProbe(ctx, app.unixDialer(), socket)
-		originated = originated || reply.originated
-		reply.originated = originated
-		if !reply.retry || !pause(ctx, limit/10) {
-			return reply, ""
+	got.observed = constants.ResidentObservedUnknown
+	reply = callDaemonProbe(ctx, app.unixDialer(), socket)
+	got.originated = reply.originated
+	if reply.retry && wait != probeBrief && pause(ctx, cmp.Or(app.residentRetryInterval, residentProbeRetryInterval)) {
+		if again, observed := socketOf(spec, app.euid()); observed != "" {
+			got.observed = observed
+		} else {
+			reply = callDaemonProbe(ctx, app.unixDialer(), again)
+			got.originated = got.originated || reply.originated
 		}
-		if socket, observed = socketOf(spec, app.euid()); observed != "" {
-			return reply, observed
+	}
+	got.saidWait = stopNote()
+	return reply, got
+}
+
+// sayDaemonWait says on stderr, after the given time, that kae waits up to limit for
+// the daemon. stop ends that and reports whether it was said.
+func sayDaemonWait(after, limit time.Duration) (stop func() (said bool)) {
+	done := make(chan struct{})
+	timer := time.AfterFunc(after, func() {
+		defer close(done)
+		notef("codex: waiting up to %d seconds for the managed daemon to say which account it uses", int(limit/time.Second))
+	})
+	return func() bool {
+		if timer.Stop() {
+			return false
 		}
+		<-done
+		return true
 	}
 }
 

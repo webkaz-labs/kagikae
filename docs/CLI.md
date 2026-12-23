@@ -591,10 +591,10 @@ check unreadable and which answers end it at once.
 Under the switch lock kae checks the daemon and its turns again before creating a
 backup, for up to ten seconds in all. A daemon that replaced the first one or
 started since passes on its own answers, and kae plans its restart from the
-account it holds, for which it waits two seconds at most. An interrupt stops a switch that Native runs with its progress
-pipe only until this final check ends. The switch ignores a later interrupt,
-which therefore cannot stop it between the backup and the last write. Hooks,
-previews, isolated switches and `--no-restart` skip both checks.
+account it holds. An interrupt stops a switch that Native runs with its progress pipe
+only until this final check ends, also while kae waits for that account. The switch
+ignores a later interrupt, which therefore cannot stop it between the backup and the
+last write. Hooks, previews, isolated switches and `--no-restart` skip both checks.
 
 These refusals stop the entire switch, including the other tools in a profile,
 before backup, credential or state writes.
@@ -637,12 +637,11 @@ the terminal session once the turn ends, then run
    daemon's answer, which includes `account` null without `requiresOpenaiAuth` true,
    or the credential it is compared with names no account, as an API-key login does,
    whatever the daemon answers; [ADAPTERS.md](ADAPTERS.md) § Resident processes has
-   the shapes). A daemon that has just started answers late, or first with an internal
-   error: such a run waits up to ten seconds for a readable answer, asking again after
-   an internal error, and after two seconds it says so once on stderr. Any other
-   answer, and a refused or closed connection, settles it at once. A run that cannot restart the daemon connects to nothing and reads
-   `absent`, `present` (the socket exists; kae did not ask the daemon anything) or
-   `unknown` (the declared path resolves to something other than a socket owned by
+   the shapes). A daemon that has just started can answer late: such a run waits up to
+   ten seconds, and after two it says so once on stderr
+   ([SECURITY.md](SECURITY.md) § Resident processes has the rules). A run that cannot
+   restart the daemon connects to nothing and reads `absent`, `present` (the socket
+   exists; kae did not ask the daemon anything) or `unknown` (the declared path resolves to something other than a socket owned by
    the current user, or cannot be resolved). It also asks whether this command
    changes codex's account at all: it does when the live credential and the target's
    name different accounts. When either names none or cannot be read,
@@ -8813,9 +8812,9 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
     the requests [SECURITY.md](SECURITY.md) § Resident processes allows, which
     only read auth state. Connecting has the side effects
     [ADAPTERS.md](ADAPTERS.md) § Resident processes (client name) describes; that is
-    what `--yes` consents to here, and doctor does not warn about them. It waits for a
-    daemon that has just started as a switch does (§ kae use Semantics, step 1). A readable `differs`
-    warns and names the manual restart as § kae use Semantics gives it (**The
+    what `--yes` consents to here, and doctor does not warn about them.
+    It waits for the answer as a switch does (§ kae use Semantics, step 1). A readable
+    `differs` warns and names the manual restart as § kae use Semantics gives it (**The
     manual step**);
     `unknown` warns that the
     daemon's answer could not be read — doctor is where a protocol change has to
@@ -8840,8 +8839,7 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   account is printed. Doctor never restarts anything. The socket half only reads
   codex's auth state, and kae itself connects to nothing but the socket.
   When the daemon contacts the network to answer `account/read` is in
-  [SECURITY.md](SECURITY.md) § Resident processes; an error answer that does not pass
-  within the wait reads `unknown`.
+  [SECURITY.md](SECURITY.md) § Resident processes; an error answer reads `unknown`.
 - `chatgpt_app`: an app home of `kae app` needs the user (§ kae app Semantics): one of
   kae's own files in it is open to other users, the app holds its own login, the app is
   open with an older copy than the account's login or with an expired one, a removal did

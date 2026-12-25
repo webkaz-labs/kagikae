@@ -16,6 +16,7 @@ var jaWarnings = map[string]string{
 	"skipping %s, which cannot be switched here (%v); the other tools are applied. To silence this, run: kae profile unset %s %s (or set enabled = false under [tools.%s])": "%[1]s はここでは切り替えられないため除外します（%[2]v）。ほかのツールは適用します。この警告を止めるには kae profile unset %[3]s %[4]s を実行してください（または [tools.%[5]s] に enabled = false を設定します）。",
 	"skipping %s in backup %s, which cannot be restored here (%v); the other tools are restored":                                                                            "バックアップ %[2]s の %[1]s はここでは復元できないため除外します（%[3]v）。ほかのツールは復元します。",
 	// switch_target_store.go.
+	"the login of claude/%s is renewed, but kae could not remove the temporary store it signed in with; nothing uses that store": "claude/%s のログインを更新しましたが、サインインに使った一時ストアを削除できませんでした。このストアを使うものはありません",
 	// claude_credential_source.go.
 	"kae could not update its record of the managed Claude login %s uses: %v":                                                                              "%s が使う管理対象の Claude ログインの記録を kae は更新できませんでした: %v",
 	"could not update the bindings that use the managed Claude login of claude/%s: %v":                                                                     "claude/%s の管理対象のログインを指す固定の内容を更新できませんでした: %v",

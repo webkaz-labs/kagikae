@@ -798,6 +798,12 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	if err := app.dropClaudeLoginPlace(account); err != nil {
 		warnf("kae could not record that claude/%s now uses the managed login under its own name: %v; to record it, run: %s", account, err, claudeReloginCommand(account))
 	}
+	app.rerenderClaudeManagedLogin(account, selected)
+}
+
+// rerenderClaudeManagedLogin points account's opted-in bindings at the selected
+// generation and warns about each one it could not update.
+func (app *App) rerenderClaudeManagedLogin(account, selected string) {
 	stale, err := app.rerenderClaudeManagedBindings(account, selected)
 	if err != nil {
 		warnf("could not update the bindings that use the managed Claude login of claude/%s: %v", account, err)

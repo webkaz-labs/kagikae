@@ -26,6 +26,9 @@ type claudeBrowserSchedule struct {
 	// deadline, or the recorded rejection still bound to it, which the
 	// check record reports (claudeAutomaticCheck).
 	observed scheduledClaudeDeadline
+	// signedOut: the pass read the selected item under the leases and Claude Code
+	// had emptied it, so a rejection needs no official status to stand.
+	signedOut bool
 }
 
 func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
@@ -128,7 +131,7 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		}
 	}
 	wasRejected := app.claudeLoginRejected(name, proof.owner, proof.revision)
-	if wasRejected && !app.claudeRejectionFromStatus(name) {
+	if wasRejected && (schedule.signedOut || !app.claudeRejectionFromStatus(name)) {
 		return rejected(currentSince(app.Now().UTC()))
 	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)

@@ -718,7 +718,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					if _, _, err := other.claudeManagedAdoption(ctx, name); exitOf(err) != constants.ExitLockBusy {
 						t.Fatalf("a reference can be written during enrollment: %v", err)
 					}
-					if _, _, err := other.checkManagedClaudeRelogin(ctx, name, true); exitOf(err) != constants.ExitLockBusy {
+					if _, _, err := other.checkManagedClaudeRelogin(ctx, name, true, true); exitOf(err) != constants.ExitLockBusy {
 						t.Fatalf("a second relogin can start from another runtime: %v", err)
 					}
 				}
@@ -938,7 +938,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					return claude.LoginDeadline{Reported: true, Latest: newDeadline}, nil
 				}
 				if !wantSuccess {
-					err = app.reloginManagedClaude(ctx, name, stage, tc.firstProfile)
+					_, err = app.reloginManagedClaude(ctx, name, stage, tc.firstProfile)
 					return
 				}
 				scope := constants.ReloginScopeSharedRun

@@ -592,6 +592,9 @@ var jaErrors = map[string]string{
 	"render %s config: %w":         "%s の設定ファイルを生成できません: %w",
 	"companion token %s/%s/%s is not stored; run: kae companion add %s %s %s": "周辺ツールのトークン %s/%s/%s が保存されていません。kae companion add %s %s %s を実行してください",
 
+	// Targeted relogin.
+	"kae wrote the new login of claude/%s but could not confirm it, and removed its temporary copy; run again: %s": "claude/%s の新しいログインを書き込みましたが、確認できませんでした。一時的な写しは削除しました。もう一度実行してください: %s",
+
 	// Targeted relogin preview.
 	"run: kae relogin <claude|codex> <account> --verify-browser without --dry-run or --scope":                "--dry-run と --scope は指定せず、kae relogin <claude|codex> <account> --verify-browser を実行してください",
 	"could not remove the temporary Claude browser store":                                                    "Claude の一時ブラウザー認証ストアを削除できませんでした",

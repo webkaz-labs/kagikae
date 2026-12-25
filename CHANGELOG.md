@@ -9,10 +9,14 @@
   (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
 - `kae relogin claude <account>` and the Desktop app log a Claude account in again while its
   `kae run` conversations are open; before, they stopped with `lock_busy` until every one was closed.
-  An open conversation keeps its previous login, and the next one uses the new login; close and start
-  again one whose login has expired. The preview can report `apply_supported` together with
-  `in_use`. The scheduled browser login still waits until no conversation of the account is open
+  An open conversation keeps its previous login while that login works, and the next one uses the new
+  login. The preview can report `apply_supported` together with `in_use`
   ([CLI.md](docs/CLI.md) § Claude shared-config relogin).
+- When a managed Claude login is signed out and its conversations stop with `Login expired`,
+  `kae relogin claude <account>` and the Desktop app put the new login into the same store, so those
+  conversations continue about a minute later without being reopened (`login_replaced_in_place`). The
+  scheduled browser login renews such a login while conversations are open; for a login that still
+  works it waits until none is open ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
   is killed or its terminal closes while the approval page is open.
 

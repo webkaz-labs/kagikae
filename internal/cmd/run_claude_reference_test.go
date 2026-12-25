@@ -168,7 +168,7 @@ func TestClaudeReloginBesideAnOpenConversation(t *testing.T) {
 
 		opts := commonOpts{Format: formatText}
 		code, out, stderr, _ := f.run(t, opts, []string{"claude"}, func() {
-			if err := f.app.reloginManagedClaude(context.Background(), "main", stage, true); err != nil {
+			if _, err := f.app.reloginManagedClaude(context.Background(), "main", stage, true); err != nil {
 				t.Errorf("the relogin beside the open conversation: %v", err)
 			}
 			if readFile(t, credential(opened)) != before {

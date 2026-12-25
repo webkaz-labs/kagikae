@@ -192,7 +192,7 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		saved, valid := app.claudeBrowserCapture(ctx, name)
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
-			_, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, true)
+			_, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, true, true)
 			// The Desktop app takes any stderr of a JSON preview for a failed one, so
 			// the report itself carries them there.
 			if opts.Format == formatJSON {
@@ -328,7 +328,7 @@ func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	if report.Occupancy == constants.ReloginOccupancyInUse {
 		reportf("Relogin preview for %s/%s — %s store in use", report.Tool, report.Account, report.Scope)
 		if report.Tool == constants.ToolClaude && report.Scope == constants.ReloginScopeSharedRun && report.ApplySupported {
-			reportf("The relogin can run now: open conversations keep their previous login")
+			reportf("The relogin can run now: open conversations do not have to be closed")
 		}
 	} else {
 		reportf("Relogin preview for %s/%s — use of the %s store is unknown", report.Tool, report.Account, report.Scope)

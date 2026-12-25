@@ -581,7 +581,7 @@ var jaReports = map[string]string{
 	"The browser login email matched claude/%s. The temporary login was discarded.":                      "ブラウザーログインのメールアドレスが claude/%s と一致しました。一時認証を破棄しました。",
 	"Approve the Claude login in the selected Chrome profile.":                                           "選択した Chrome プロファイルで Claude のログインを承認してください。",
 	"Approve the Codex login in the selected Chrome profile.":                                            "選択した Chrome プロファイルで Codex のログインを承認してください。",
-	"The relogin can run now: open conversations keep their previous login":                              "このまま再ログインできます。開いている会話は以前のログインのまま続きます",
+	"The relogin can run now: open conversations do not have to be closed":                               "このまま再ログインできます。開いている会話を閉じる必要はありません",
 	"Relogin preview for %s/%s — %s store in use":                                                        "%s/%s の再ログインプレビュー。%s ストアは使用中です",
 	"Relogin preview for %s/%s — use of the %s store is unknown":                                         "%s/%s の再ログインプレビュー。%s ストアの使用状況は不明です",
 
@@ -618,7 +618,9 @@ var jaReports = map[string]string{
 	"Would apply profile %s and its companion bindings":                               "プロファイル %s とその周辺ツールの設定を反映する予定です",
 	"Selected the new Claude shared-config login for claude/%s.":                      "claude/%s の共有起動で使う新しいログインを選択しました。",
 	"Claude conversations already open from kae run keep their previous login; the next one you start uses the new login. If an open one says its login expired, close it and start it again.": "開いている kae run の Claude の会話は以前のログインのまま続き、次に起動する会話から新しいログインを使います。ログインの期限切れと表示された会話は、閉じて開き直してください。",
-	"Ordinary Claude terminals now use the managed login of claude/%s (backup %s).":                                                                                                            "通常の Claude の端末は claude/%s の管理ログインを使うようになりました（バックアップ %s）。",
+	"Renewed the signed-out Claude shared-config login of claude/%s.": "claude/%s の共有起動で使うログインを更新しました。",
+	"Open Claude conversations that use it continue: wait about a minute, then send your next message. If one still says its login expired, close it and start it again.": "このログインを使う開いている会話は、1 分ほど待ってから次の入力で続けられます。それでもログインの期限切れと表示された会話は、閉じて開き直してください。",
+	"Ordinary Claude terminals now use the managed login of claude/%s (backup %s).":                                                                                       "通常の Claude の端末は claude/%s の管理ログインを使うようになりました（バックアップ %s）。",
 
 	// kae approve claude (internal/cmd/approve.go) and its adapter writer.
 	"Write these approvals to Claude's configuration? [y/N]: ": "これらの許可を Claude の設定に書き込む場合は y を入力してください [y/N]: ",

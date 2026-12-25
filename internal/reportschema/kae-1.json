@@ -4223,6 +4223,10 @@
         "managed_renewal_rejected": {
           "$ref": "#/$defs/claude_renewal_rejection"
         },
+        "login_replaced_in_place": {
+          "description": "the new login went into the signed-out store that was already selected, so open conversations on it continue",
+          "const": true
+        },
         "user_settings_reference_written": {
           "description": "the relogin pointed the real Claude user settings, which had no credential directory entry, at the new managed login",
           "const": true

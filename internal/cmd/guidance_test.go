@@ -355,7 +355,7 @@ func TestManagedLoginRequiredWithoutAnIdentityNamesTheCaptureFirst(t *testing.T)
 				withRunWithEnv(t, func(context.Context, []string, string, ...string) (string, string, int) {
 					return "", keychain.NotFoundMarker, 44
 				}, func() {
-					err = app.reloginManagedClaude(ctx, "side", func(_ context.Context, _ string, _ adapter.Env, home string, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+					_, err = app.reloginManagedClaude(ctx, "side", func(_ context.Context, _ string, _ adapter.Env, home string, _ func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
 						writeFile(t, filepath.Join(home, claudeRunConfigName), claudeIdentityFile("side-uuid"))
 						writeFile(t, filepath.Join(home, ".credentials.json"), attributedClaudeCredential(refreshedToken, "side-uuid", later))
 						return claude.BrowserLoginIdentity{Email: "side-uuid@example.com", WorkspaceDigest: claude.OAuthIdentityDigest([]byte(record))}, func(context.Context) error { return nil }, nil

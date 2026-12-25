@@ -108,7 +108,10 @@ func newInPlaceFixture(t *testing.T) *inPlaceFixture {
 	f.fake = &claudeItemsFake{t: t, base: app.Now().Add(-time.Hour), items: map[string]claudeItemFake{}}
 	f.fake.set(f.item, signedOutClaude)
 	useProc(app, f.fake)
-	app.claudeRenewal = &claudeRenewalStores{managedLogin: func(_ context.Context, service, _ string) ([]byte, bool, error) {
+	app.claudeRenewal = &claudeRenewalStores{managedLogin: func(ctx context.Context, service, _ string) ([]byte, bool, error) {
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
 		if f.fake.readError != nil {
 			if err := f.fake.readError(service); err != nil {
 				return nil, false, err
@@ -459,6 +462,21 @@ func TestClaudeReloginInPlaceWarnsOfAStagedStoreThatStays(t *testing.T) {
 	if f.selected(t) != f.home || !strings.Contains(f.fake.items[f.item].raw, inPlaceNewAccess) {
 		t.Fatal("the renewed login is not the selected one")
 	}
+}
+
+// A relogin stopped while it writes still reads the item back and removes the staged
+// login, so the login lives in one store.
+func TestClaudeReloginInPlaceFinishesAWriteThatAStopInterrupts(t *testing.T) {
+	f := newInPlaceFixture(t)
+	stores := f.stores(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	f.fake.afterWrite = func(string) { stop() }
+	inPlace, err := f.app.reloginManagedClaude(ctx, f.capture.Name, f.stage(t, "org-1", nil), false)
+	if err != nil || !inPlace || f.fake.writes != 1 {
+		t.Fatalf("in place %t after %d writes, %v", inPlace, f.fake.writes, err)
+	}
+	f.checkReplaced(t, stores)
 }
 
 // An account renamed after its login keeps the place its login lives in: the store did

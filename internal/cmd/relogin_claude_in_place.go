@@ -5,8 +5,12 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
@@ -17,8 +21,16 @@ import (
 const (
 	claudeInPlaceWriteLimit = 6 * time.Second
 	// claudeInPlaceLimit bounds the write, the wait for its second to end and the
-	// reads after it, which run to their end when the caller's context ends.
+	// reads after it, which run to their end when the caller's context ends. Within it
+	// kae reads the item again every claudeInPlacePoll, for claudeInPlacePolls waits.
 	claudeInPlaceLimit = 20 * time.Second
+	claudeInPlacePoll  = 2 * time.Second
+	claudeInPlacePolls = 5
+	// claudeMovingLoginPrefix and the name of a staged generation name the empty file
+	// beside the selector that marks a login moving into the selected item. While it
+	// exists no process uses that generation (docs/CREDENTIAL-RULES.md § Moving an
+	// approved login into a signed-out one).
+	claudeMovingLoginPrefix = "moving-"
 )
 
 // signedOutClaudeLogin is the selected managed login whose Keychain item Claude Code
@@ -86,6 +98,23 @@ func (app *App) readClaudeManagedItem(ctx context.Context, home, service, user s
 // signed out and its directory names the registered account, and nil otherwise,
 // also when kae cannot tell. The caller holds the account's relogin lease.
 func (app *App) readSignedOutClaudeLogin(ctx context.Context, name string) *signedOutClaudeLogin {
+	login := app.selectedClaudeLoginItem(ctx, name)
+	if login == nil {
+		return nil
+	}
+	raw, revision, err := app.readClaudeManagedItem(ctx, login.generation.path, login.service, login.user)
+	defer clear(raw)
+	if err != nil || !claude.NativeRenewalGrantCleared(raw) {
+		return nil
+	}
+	login.revision = revision
+	return login
+}
+
+// selectedClaudeLoginItem is name's selected managed login at the current revision of
+// its item, without reading what the item holds, and nil when its directory does not
+// name the registered account or kae cannot tell.
+func (app *App) selectedClaudeLoginItem(ctx context.Context, name string) *signedOutClaudeLogin {
 	loginHome, generation, err := app.selectedClaudeLoginGeneration(name)
 	if err != nil || generation.path == "" {
 		return nil
@@ -102,8 +131,8 @@ func (app *App) readSignedOutClaudeLogin(ctx context.Context, name string) *sign
 	if !ok {
 		return nil
 	}
-	raw, revision, err := app.readClaudeManagedItem(ctx, generation.path, service, user)
-	if err != nil || !claude.NativeRenewalGrantCleared(raw) {
+	revision, err := selectedClaudeBrowserRevision(ctx, app, generation.path)
+	if err != nil || revision.Modified.IsZero() {
 		return nil
 	}
 	return &signedOutClaudeLogin{
@@ -130,6 +159,27 @@ func (login *signedOutClaudeLogin) repaired(ctx context.Context, app *App) bool 
 	return err == nil && login.usable(app, raw)
 }
 
+// current reports whether a scheduled relogin may still replace login: the job is
+// allowed, login is still the selection of owner, and nothing signed it in. An item
+// written again while still signed out moves login.revision.
+func (login *signedOutClaudeLogin) current(ctx context.Context, app *App, schedule *claudeBrowserSchedule, owner string) bool {
+	if ctx.Err() != nil || !schedule.allowed(ctx) || app.checkClaudeConfiguredData(schedule.configuredData) != nil ||
+		!login.selected(app) || app.claudeDeadlineOwner(ctx, schedule.capture, login.generation.path) != owner {
+		return false
+	}
+	revision, err := selectedClaudeBrowserRevision(ctx, app, login.generation.path)
+	if err != nil || revision == login.revision {
+		return err == nil
+	}
+	raw, revision, err := app.readClaudeManagedItem(ctx, login.generation.path, login.service, login.user)
+	defer clear(raw)
+	if err != nil || !claude.NativeRenewalGrantCleared(raw) {
+		return false
+	}
+	login.revision = revision
+	return true
+}
+
 // usable reports whether raw is an unexpired login of the registered account.
 func (login *signedOutClaudeLogin) usable(app *App, raw []byte) bool {
 	grant, valid := claude.ReadNativeRenewalGrant(raw)
@@ -137,11 +187,39 @@ func (login *signedOutClaudeLogin) usable(app *App, raw []byte) bool {
 		claude.NativeConfigCredentialOwner(login.generation.path, login.workspace, raw) == adapter.OwnerSame
 }
 
+// renewFrom moves the approved login of the staged directory into the signed-out item
+// and then discards that directory. inPlace says that the login lives in the item. When
+// it does not and err is nil, the staged login can go into a new generation. repaired
+// says that a scheduled relogin ended because the item holds a login again.
+func (login *signedOutClaudeLogin) renewFrom(ctx context.Context, app *App, staged string, authorize func(context.Context) bool, scheduled bool, discard func() error) (inPlace, repaired bool, err error) {
+	switch login.replaceWith(ctx, app, staged, authorize) {
+	case claudeInPlaceReplaced:
+		// At once: the login now lives in the selected store.
+		if discard() != nil {
+			warnClaudeMovedLoginStays(login.account, staged)
+		}
+		return true, false, nil
+	case claudeInPlaceUnconfirmed:
+		return false, false, errf(constants.ExitAuthMissing, "kae wrote the new login of claude/%s but could not confirm it, and removed its temporary copy; run again: %s", login.account, claudeReloginCommand(login.account)).
+			withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
+	case claudeInPlaceRepaired:
+		if scheduled {
+			return false, true, claudeBrowserNotDue{}
+		}
+	}
+	// Before the new generation can be selected: a mark that stayed would name a store
+	// in use as one to remove.
+	if app.unmarkMovingClaudeLogin(login.account, staged) != nil {
+		return false, false, errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
+			withReason(constants.ReloginReasonUnavailable)
+	}
+	return false, false, nil
+}
+
 // replaceWith moves the approved login of the staged directory into the signed-out
-// item and moves login.revision to what it wrote. authorize, when not nil, runs right
-// before each write; again says that it is the second one, after a client emptied the
-// item over the first.
-func (login *signedOutClaudeLogin) replaceWith(ctx context.Context, app *App, staged string, authorize func(ctx context.Context, again bool) bool) claudeInPlaceResult {
+// item and moves login.revision to what it wrote. authorize, when not nil, runs before
+// each write; a client that empties the item over the first one gets a second.
+func (login *signedOutClaudeLogin) replaceWith(ctx context.Context, app *App, staged string, authorize func(context.Context) bool) claudeInPlaceResult {
 	home := login.generation.path
 	service, user, ok := app.claudeManagedItem(ctx, staged)
 	if !ok {
@@ -153,7 +231,8 @@ func (login *signedOutClaudeLogin) replaceWith(ctx context.Context, app *App, st
 		claude.NativeConfigCredentialOwner(staged, login.workspace, approved) != adapter.OwnerSame {
 		return claudeInPlaceNotWritten
 	}
-	// The writer resolves security on PATH; these are the checks of a new selection.
+	// The checks a new selection makes before it is published. They include that
+	// PATH names the system's security, which the writer below starts by name.
 	if app.checkClaudeNativeLaunchEnvironment() != nil {
 		return claudeInPlaceNotWritten
 	}
@@ -167,24 +246,31 @@ func (login *signedOutClaudeLogin) replaceWith(ctx context.Context, app *App, st
 		}
 		defer configLease.Release()
 	}
-	for _, again := range []bool{false, true} {
-		if !app.awaitClaudeUpstreamRefresh(ctx, home) || authorize != nil && !authorize(ctx, again) || !login.selected(app) {
+	if app.markMovingClaudeLogin(ctx, login.account, staged) != nil {
+		return claudeInPlaceNotWritten
+	}
+	for range 2 {
+		if !app.awaitClaudeUpstreamRefresh(ctx, home) || authorize != nil && !authorize(ctx) || !login.selected(app) {
 			return claudeInPlaceNotWritten
 		}
+		// Nothing runs between this read and the write. An item that is still signed out
+		// loses nothing, whether or not a client wrote it again since the approval.
 		raw, revision, err := app.readClaudeManagedItem(ctx, home, login.service, login.user)
 		switch {
 		case err != nil:
 			return claudeInPlaceNotWritten
 		case login.usable(app, raw):
 			return claudeInPlaceRepaired
-		case !claude.NativeRenewalGrantCleared(raw) || revision != login.revision:
+		case !claude.NativeRenewalGrantCleared(raw):
 			return claudeInPlaceNotWritten
 		}
+		login.revision = revision
 		updated, err := claude.ReplaceNativeLogin(raw, approved)
 		if err != nil || ctx.Err() != nil {
 			return claudeInPlaceNotWritten
 		}
 		result, emptied := login.write(ctx, app, updated)
+		clear(updated)
 		if !emptied {
 			return result
 		}
@@ -193,45 +279,140 @@ func (login *signedOutClaudeLogin) replaceWith(ctx context.Context, app *App, st
 }
 
 // write stores updated and reads the item back once its modification second has
-// ended. emptied reports that the item is signed out at another revision than before,
-// so a client wrote the old login back over it.
+// ended, again while the read fails. emptied reports that the write went through and
+// the item is signed out all the same, so a client wrote the old login back over it.
 func (login *signedOutClaudeLogin) write(ctx context.Context, app *App, updated []byte) (result claudeInPlaceResult, emptied bool) {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), claudeInPlaceLimit)
 	defer stop()
-	home := login.generation.path
+	home, before, started := login.generation.path, login.revision, app.Now()
 	writing, written := context.WithTimeout(ctx, claudeInPlaceWriteLimit)
-	// The read below decides, whatever the command reported.
-	_ = app.Env.Keychain().WriteItem(writing, login.service, login.user, updated)
+	failed := app.Env.Keychain().WriteItem(writing, login.service, login.user, updated) != nil
+	// A command stopped at its limit can still have handed its item over.
+	late := failed && writing.Err() != nil
 	written()
-	_, _ = observeSettledClaudeRevision(ctx, app, home, func(ctx context.Context, _ adapter.Env, home string) (keychain.LoginItemRevision, error) {
-		return selectedClaudeBrowserRevision(ctx, app, home)
-	})
-	raw, revision, err := app.readClaudeManagedItem(ctx, home, login.service, login.user)
-	switch {
-	case err != nil:
-		if current, err := selectedClaudeBrowserRevision(ctx, app, home); err == nil && current == login.revision {
-			return claudeInPlaceNotWritten, false
+	for polls := 0; ; polls++ {
+		_, _ = observeSettledClaudeRevision(ctx, app, home, func(ctx context.Context, _ adapter.Env, home string) (keychain.LoginItemRevision, error) {
+			return selectedClaudeBrowserRevision(ctx, app, home)
+		})
+		raw, revision, err := app.readClaudeManagedItem(ctx, home, login.service, login.user)
+		last := polls == claudeInPlacePolls || ctx.Err() != nil
+		switch {
+		case err != nil:
+			if current, err := selectedClaudeBrowserRevision(ctx, app, home); !late && err == nil && current == before && revisionSettledBefore(before, started) {
+				return claudeInPlaceNotWritten, false
+			}
+			if last {
+				return claudeInPlaceUnconfirmed, false
+			}
+		case login.usable(app, raw):
+			clear(raw)
+			login.revision = revision
+			return claudeInPlaceReplaced, false
+		case !claude.NativeRenewalGrantCleared(raw):
+			clear(raw)
+			return claudeInPlaceUnconfirmed, false
+		case !late || last:
+			login.revision = revision
+			return claudeInPlaceNotWritten, !failed
 		}
-		return claudeInPlaceUnconfirmed, false
-	case claude.NativeRenewalGrantCleared(raw):
-		emptied = revision != login.revision
-		login.revision = revision
-		return claudeInPlaceNotWritten, emptied
-	case !login.usable(app, raw):
-		return claudeInPlaceUnconfirmed, false
+		app.sleep(ctx, claudeInPlacePoll)
 	}
-	login.revision = revision
-	return claudeInPlaceReplaced, false
+}
+
+// claudeLoginRoot opens the private directory of shared's managed login generations.
+func (app *App) claudeLoginRoot(shared string) (*os.File, error) {
+	dataRoot, relative, err := app.claudeNativeRootLocation(shared)
+	if err != nil {
+		return nil, err
+	}
+	return app.openClaudeNativeRoot(dataRoot, relative, false)
+}
+
+// markMovingClaudeLogin records durably that the generation staged is a copy to
+// remove, before its login also exists in the selected item. The clients that signed
+// it in have ended by now, and only a selection starts others.
+func (app *App) markMovingClaudeLogin(ctx context.Context, account, staged string) error {
+	root, err := app.claudeLoginRoot(app.Paths.ClaudeSharedRunDir(account))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := publishClaudePrivateFile(ctx, root, claudeMovingLoginPrefix+filepath.Base(staged), "", func() error { return nil }); err != nil {
+		return err
+	}
+	return root.Sync()
+}
+
+func (app *App) unmarkMovingClaudeLogin(account, staged string) error {
+	root, err := app.claudeLoginRoot(app.Paths.ClaudeSharedRunDir(account))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := unix.Unlinkat(int(root.Fd()), claudeMovingLoginPrefix+filepath.Base(staged), 0); err != nil {
+		if errors.Is(err, unix.ENOENT) {
+			return nil
+		}
+		return err
+	}
+	return root.Sync()
+}
+
+// removeMovedClaudeLogins removes the staged copies that earlier relogins marked and
+// then left, stopped or unable to remove them. The caller holds the account's exclusive
+// relogin lease, so those relogins have ended.
+func (app *App) removeMovedClaudeLogins(ctx context.Context, account string) {
+	shared := app.Paths.ClaudeSharedRunDir(account)
+	dataRoot, relative, err := app.claudeNativeRootLocation(shared)
+	if err != nil {
+		return
+	}
+	root, err := os.OpenRoot(filepath.Join(dataRoot, relative))
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	marks, err := fs.Glob(root.FS(), claudeMovingLoginPrefix+claudeNativeStorePrefix+"*")
+	if err != nil || len(marks) == 0 {
+		return
+	}
+	selected, err := app.selectedClaudeNativeHome(shared)
+	if err != nil {
+		return
+	}
+	for _, mark := range marks {
+		generation := strings.TrimPrefix(mark, claudeMovingLoginPrefix)
+		if !validClaudeNativeStoreName(generation) || filepath.Base(selected) == generation {
+			continue
+		}
+		staged := filepath.Join(dataRoot, relative, generation)
+		if removeStagedClaudeItem(ctx, app, staged) != nil || root.RemoveAll(generation) != nil {
+			warnClaudeMovedLoginStays(account, staged)
+			continue
+		}
+		_ = app.unmarkMovingClaudeLogin(account, staged)
+	}
+}
+
+// removeStagedClaudeItem deletes the Keychain item of the staged login in home. A
+// variable so tests replace the Keychain.
+var removeStagedClaudeItem = func(ctx context.Context, app *App, home string) error {
+	login, err := app.ordinaryClaudeLoginUser(ordinaryLoginUID, user.LookupId)
+	if err != nil {
+		return err
+	}
+	return claude.RemoveNativeConfigLogin(ctx, app.Env, home, ordinaryLoginKeychainPath(login))
+}
+
+func warnClaudeMovedLoginStays(account, staged string) {
+	warnf("kae could not remove the temporary copy of a new login of claude/%s; nothing uses it, and the next re-login of the account tries again. To remove it yourself, delete the Keychain item %q and the directory %s",
+		account, claude.NativeConfigKeychainNamespace(staged), staged)
 }
 
 // republish writes the unchanged selection again: its time is the login time that
 // listings show. Without it the login works and only that time is old.
 func (login *signedOutClaudeLogin) republish(ctx context.Context, app *App) {
-	dataRoot, relative, err := app.claudeNativeRootLocation(login.loginHome)
-	if err != nil {
-		return
-	}
-	root, err := app.openClaudeNativeRoot(dataRoot, relative, false)
+	root, err := app.claudeLoginRoot(login.loginHome)
 	if err != nil {
 		return
 	}

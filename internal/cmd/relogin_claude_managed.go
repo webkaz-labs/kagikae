@@ -326,8 +326,7 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, fore
 // reloginManagedClaude is a person's relogin. inPlace reports that the login went into
 // the signed-out store already selected, so what uses that store continues.
 func (app *App) reloginManagedClaude(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool) (inPlace bool, err error) {
-	var outcome claudeReloginOutcome
-	err = app.applyManagedClaudeRelogin(ctx, name, stage, enroll, nil, true, &outcome)
+	outcome, err := app.applyManagedClaudeRelogin(ctx, name, stage, enroll, nil, true)
 	return outcome.inPlace, err
 }
 
@@ -335,8 +334,7 @@ func (app *App) reloginManagedClaude(ctx context.Context, name string, stage cla
 // account alone, except that a signed-out login, which no conversation can use, is
 // renewed beside open ones (docs/CLI.md § Automatic login maintenance).
 func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule) error {
-	var outcome claudeReloginOutcome
-	err := app.applyManagedClaudeRelogin(ctx, name, stage, enroll, scheduled, false, &outcome)
+	outcome, err := app.applyManagedClaudeRelogin(ctx, name, stage, enroll, scheduled, false)
 	if outcome.leased || exitOf(err) != constants.ExitLockBusy {
 		return err
 	}
@@ -348,7 +346,8 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if !scheduled.observed.rejected || !canonical.scheduledClaudeProfileCurrent(canonical.reloginChromeProfile(constants.ToolClaude, name)) {
 		return err
 	}
-	return app.applyManagedClaudeRelogin(ctx, name, stage, enroll, scheduled, true, &outcome)
+	_, err = app.applyManagedClaudeRelogin(ctx, name, stage, enroll, scheduled, true)
+	return err
 }
 
 // claudeReloginOutcome is what a relogin did beside its error: leased, that it held
@@ -360,12 +359,12 @@ type claudeReloginOutcome struct {
 // applyManagedClaudeRelogin runs one relogin. shared takes the account's leases beside
 // open conversations; a scheduled relogin may then only renew a signed-out login and
 // otherwise returns lock_busy.
-func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule, shared bool, outcome *claudeReloginOutcome) (err error) {
+func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stage claudeNativeLoginStage, enroll bool, scheduled *claudeBrowserSchedule, shared bool) (outcome claudeReloginOutcome, err error) {
 	if err := app.requireConfig(); err != nil {
-		return err
+		return outcome, err
 	}
 	if err := app.checkReloginPreviewAccount(ctx, constants.ToolClaude, name); err != nil {
-		return err
+		return outcome, err
 	}
 	configuredData := app.Paths.DataDir
 	if scheduled != nil {
@@ -374,23 +373,23 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	legacy := app.credStoreDir(constants.ToolClaude, name)
 	app, err = app.withCanonicalClaudeData(ctx)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	replaced, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, scheduled == nil, shared)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	// Before the Chrome profile, which needs the identity too and whose setup would
 	// not supply it. A scheduled renewal has nobody to show the capture to and keeps
 	// its own identity checks.
 	if scheduled == nil {
 		if err := app.checkClaudeIdentityRecorded(ctx, name); err != nil {
-			return err
+			return outcome, err
 		}
 	}
 	lifecycle, err := app.acquireIsolationLifecycleReaders([]string{constants.ToolClaude})
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer releaseLocks(lifecycle)
 	// A shared relogin runs beside open conversations: it writes a new generation, and
@@ -402,27 +401,27 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	}
 	runtimeLease, err := acquireRuntime(claudeSharedRunLockName(name), claudeSharedRunBusy, name)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer runtimeLease.Release()
 	reloginLease, err := app.acquireClaudeReloginLease(ctx, name, false, false)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer reloginLease.Release()
 	native, err := app.acquireClaudeNativeLease(ctx, name, shared, false)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer native.Release()
 	outcome.leased = true
 	ownHome := app.Paths.ClaudeSharedRunDir(name)
 	loginHome, current, err := app.selectedClaudeLoginHome(name)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	if current != replaced {
-		return errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
+		return outcome, errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
 			withReason(constants.ReloginReasonUnavailable)
 	}
 	// The selector the new generation is published into is the account's own;
@@ -430,42 +429,51 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	base := claudeActivationBase{OwnSelected: replaced, Replaced: replaced}
 	if loginHome != ownHome {
 		if base.OwnSelected, err = app.selectedClaudeNativeHome(ownHome); err != nil {
-			return err
+			return outcome, err
 		}
 	}
 	// signedOut is the selected login when nothing can use it, which the approved one
-	// may then replace in place. A scheduled relogin reads the item only for a recorded
-	// rejection, which is also what lets it run beside open conversations.
+	// may then replace in place. It is also what lets a scheduled relogin run beside open
+	// conversations.
 	var signedOut *signedOutClaudeLogin
-	if shared {
-		signedOut = app.readSignedOutClaudeLogin(ctx, name)
-	}
-	if scheduled == nil && signedOut == nil {
-		warnMessages(uncarried.warnings())
-	}
 	var profile *reloginChromeProfile
 	var observed scheduledClaudeDeadline
-	if scheduled != nil {
-		if shared && signedOut == nil {
-			return errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
+	if scheduled == nil {
+		if signedOut = app.readSignedOutClaudeLogin(ctx, name); signedOut == nil {
+			warnMessages(uncarried.warnings())
 		}
-		scheduled.signedOut = signedOut != nil
+	} else {
 		profile = app.reloginChromeProfile(constants.ToolClaude, name)
+		if shared {
+			signedOut, err = app.scheduledSignedOutClaudeLogin(ctx, name, scheduled, func(home string, revision keychain.LoginItemRevision) error {
+				return app.claudeBrowserHold(ctx, name, home, profile, revision)
+			})
+			if err != nil {
+				return outcome, err
+			}
+			if signedOut == nil {
+				return outcome, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
+			}
+		}
 		browserEligible := app.scheduledClaudeProfileCurrent(profile)
 		observed, err = app.observeScheduledClaudeDeadline(ctx, name, replaced, scheduled)
 		if err != nil {
-			return err
+			return outcome, err
 		}
 		if !browserEligible {
-			return claudeBrowserNotDue{}
+			return outcome, claudeBrowserNotDue{}
 		}
-		if observed.rejected && signedOut == nil {
-			signedOut = app.readSignedOutClaudeLogin(ctx, name)
+		unchanged, owner := observed.current, app.claudeDeadlineOwner(ctx, scheduled.capture, replaced)
+		observed.current = func(ctx context.Context) bool {
+			if signedOut != nil {
+				return signedOut.current(ctx, app, scheduled, owner)
+			}
+			return unchanged(ctx)
 		}
 	}
 	browserLease, err := app.acquireNamedLock(claudeBrowserLoginLock, claudeBrowserLoginBusy)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer browserLease.Release()
 
@@ -536,7 +544,11 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		if !candidateCurrent() {
 			return os.ErrInvalid
 		}
-		return dir.RemoveAll(generation)
+		if err := dir.RemoveAll(generation); err != nil {
+			return err
+		}
+		_ = app.unmarkMovingClaudeLogin(name, candidateHome)
+		return nil
 	}
 	cleanupFailure := func() error {
 		return errf(constants.ExitUnsafeRefused, "could not remove the temporary Claude browser store").
@@ -596,24 +608,24 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 			reviewedBase, reviewedSelector = app.reloginReviewTargetParts(ctx, constants.ToolClaude, name)
 			reviewedTarget = reloginReviewTargetID(reviewedBase, reviewedSelector)
 			if reviewedTarget == "" {
-				return errReviewedChromeProfileChanged()
+				return outcome, errReviewedChromeProfileChanged()
 			}
 		}
 		if err := app.checkReviewedChromeProfile(ctx, constants.ToolClaude, name); err != nil {
-			return err
+			return outcome, err
 		}
 	}
 	if scheduled == nil {
 		profile = app.reloginChromeProfile(constants.ToolClaude, name)
 		if expected := app.Env.Getenv(reviewedChromeProfileEnv); expected != "" && profile != nil && app.chromeReviewID(ctx, profile) != expected {
-			return errReviewedChromeProfileChanged()
+			return outcome, errReviewedChromeProfileChanged()
 		}
 	}
 	var reviewedProfile string
 	if scheduled == nil && (enroll || profile != nil) {
 		profile, reviewedProfile, err = app.prepareReviewedDedicatedChrome(ctx, constants.ToolClaude, name, profile, reviewedTarget)
 		if err != nil {
-			return err
+			return outcome, err
 		}
 	}
 	if reviewedTarget != "" {
@@ -626,13 +638,21 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	var authorize func(context.Context) bool
 	var previousDeadline time.Time
 	if scheduled != nil {
-		browserSchedule, err = app.prepareScheduledClaudeBrowser(ctx, name, replaced, profile, observed)
+		browserSchedule, uncarried, err = app.prepareScheduledClaudeBrowser(ctx, name, replaced, profile, observed)
 		if err != nil {
-			return err
+			return outcome, err
+		}
+		if observed.rejected && signedOut == nil {
+			// Past the retry wait and the pending approval, and once for a revision.
+			signedOut, _ = app.scheduledSignedOutClaudeLogin(ctx, name, scheduled, nil)
+		}
+		if signedOut == nil {
+			warnMessages(uncarried.warnings())
 		}
 		authorize = browserSchedule.authorize
 		previousDeadline = observed.latest
 	}
+	app.removeMovedClaudeLogins(ctx, name)
 	status, err := app.verifyClaudeBrowserRelogin(ctx, name, profile, verify, true, nil, browserSchedule, reviewCurrent)
 	if errors.Is(err, headlessReloginHandoff{}) && ctx.Err() == nil && !preserveCandidate {
 		// Reap and remove the first isolated store before the official client
@@ -641,21 +661,21 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		dir, generation, workspace, cleanup = nil, "", "", nil
 		candidate, candidateInfo = nil, nil
 		if discardErr != nil {
-			return cleanupFailure()
+			return outcome, cleanupFailure()
 		}
 		if !app.reloginProfileStillSelected(profile) {
-			return reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
+			return outcome, reloginChromeProfileUnavailable(constants.ToolClaude, name, profile)
 		}
 		status, err = app.verifyClaudeBrowserRelogin(ctx, name, profile, verify, false, nil, nil, reviewCurrent)
 	}
 	if errors.Is(err, headlessReloginHandoff{}) {
-		return claudeBrowserVerificationFailure()
+		return outcome, claudeBrowserVerificationFailure()
 	}
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	if status != constants.ReloginStatusVerified || cleanup == nil {
-		return errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace").
+		return outcome, errf(constants.ExitUnsafeRefused, "could not verify the saved Claude account and workspace").
 			withReason(constants.ReloginReasonOwnershipUnverified)
 	}
 	var successorDeadline claudeadapter.LoginDeadline
@@ -665,35 +685,35 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		successorCapture, _ = app.claudeBrowserCapture(ctx, name)
 		binary, err := app.claudeBrowserExecutable(ctx)
 		if err != nil || !authorize(ctx) {
-			return claudeBrowserVerificationFailure()
+			return outcome, claudeBrowserVerificationFailure()
 		}
 		guarded := adapter.WithBrowserLoginAuthorization(ctx, func(context.Context) error {
 			return checkCandidatePath()
 		})
 		if err := checkCandidatePath(); err != nil {
-			return err
+			return outcome, err
 		}
 		revision, err := scheduled.observeRevision(guarded, app, candidateHome)
 		if err != nil {
 			preserveCandidate = true
-			return cleanupFailure()
+			return outcome, cleanupFailure()
 		}
 		approvedRevision = &revision
 		if err := checkCandidatePath(); err != nil {
-			return err
+			return outcome, err
 		}
 		observed, err := scheduled.deadline(guarded, binary, app.Env, candidateHome)
 		deadline := observed.Latest
 		successorDeadline, successorCheckedAt = observed, app.Now()
 		if errors.Is(err, runner.ErrOwnedGroupStillRunning) {
 			preserveCandidate = true
-			return cleanupFailure()
+			return outcome, cleanupFailure()
 		}
 		if exitOf(err) == constants.ExitUnsafeRefused {
-			return err
+			return outcome, err
 		}
 		if err != nil || !deadline.After(previousDeadline) || !deadline.After(app.Now()) || !authorize(ctx) {
-			return claudeBrowserVerificationFailure()
+			return outcome, claudeBrowserVerificationFailure()
 		}
 		stillAuthorized := authorize
 		authorize = func(ctx context.Context) bool {
@@ -711,38 +731,15 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	if reviewCurrent != nil {
 		authorize = reviewCurrent
 		if !authorize(ctx) {
-			return errReviewedChromeProfileChanged()
+			return outcome, errReviewedChromeProfileChanged()
 		}
 	}
 	if signedOut != nil {
-		var writable func(context.Context, bool) bool
-		if authorize != nil {
-			writable = func(ctx context.Context, again bool) bool {
-				if scheduled == nil || !again {
-					return authorize(ctx)
-				}
-				// The first write moved the item from the revision authorize compares.
-				return scheduled.allowed(ctx) && app.scheduledClaudeProfileCurrent(profile) && checkCandidatePath() == nil &&
-					successorDeadline.Latest.After(app.Now())
-			}
+		outcome.inPlace, repaired, err = signedOut.renewFrom(ctx, app, candidateHome, authorize, scheduled != nil, discardCandidate)
+		if err != nil {
+			return outcome, err
 		}
-		switch signedOut.replaceWith(ctx, app, candidateHome, writable) {
-		case claudeInPlaceReplaced:
-			outcome.inPlace = true
-			// At once: the login now lives in the selected store.
-			if discardCandidate() != nil {
-				warnf("the login of claude/%s is renewed, but kae could not remove the temporary store it signed in with; nothing uses that store", name)
-			}
-			applied = true
-		case claudeInPlaceUnconfirmed:
-			return errf(constants.ExitAuthMissing, "kae wrote the new login of claude/%s but could not confirm it, and removed its temporary copy; run again: %s", name, claudeReloginCommand(name)).
-				withReason(constants.ReloginReasonManagedRefreshUnconfirmed)
-		case claudeInPlaceRepaired:
-			if scheduled != nil {
-				repaired = true
-				return claudeBrowserNotDue{}
-			}
-		}
+		applied = outcome.inPlace
 	}
 	// The store that now holds the login, and the check that it is still this one.
 	liveHome, checkLivePath := candidateHome, checkCandidatePath
@@ -759,11 +756,11 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		// The references already name this store, unless an earlier relogin left one behind.
 		bindings.rerenderClaudeManagedLogin(name, liveHome)
 	} else {
-		if scheduled == nil && signedOut != nil {
+		if signedOut != nil {
 			warnMessages(uncarried.warnings())
 		}
 		if err := app.activateClaudeNativeHome(ctx, configuredData, name, base, generation, workspace, candidateInfo, authorize); err != nil {
-			return err
+			return outcome, err
 		}
 		applied = true
 		// Still under the exclusive relogin lease: bindings that opted into the
@@ -797,7 +794,7 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		owner := app.claudeDeadlineOwner(ctx, successorCapture, liveHome)
 		app.saveClaudeLoginDeadline(ctx, successorCapture, liveHome, liveRevision, successorDeadline, checkedAt, owner, constants.ClaudeRevisionObserverRelogin, verifySelected)
 	}
-	return nil
+	return outcome, nil
 }
 
 // reloginClaudeDeadline reads the official sign-in deadline of the managed

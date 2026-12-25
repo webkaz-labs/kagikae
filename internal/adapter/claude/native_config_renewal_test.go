@@ -40,8 +40,6 @@ func TestNativeRenewalComparisonTokens(t *testing.T) {
 	}
 }
 
-// Only the shape Claude Code writes after the provider rejects the grant
-// counts as signed out; a partial or malformed item is a different change.
 // Only the claudeAiOauth member of the item changes; an approved item without one
 // changes nothing.
 func TestReplaceNativeLogin(t *testing.T) {
@@ -57,6 +55,8 @@ func TestReplaceNativeLogin(t *testing.T) {
 	}
 }
 
+// Only the shape Claude Code writes after the provider rejects the grant
+// counts as signed out; a partial or malformed item is a different change.
 func TestNativeRenewalGrantCleared(t *testing.T) {
 	for _, tc := range []struct {
 		raw     string

@@ -193,6 +193,10 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		// Older captures may require reading the secret backend to resolve identity.
 		if valid && saved.ClaudeIdentityDigest != "" {
 			_, uncarried, err := app.checkManagedClaudeRelogin(ctx, name, true, true)
+			if app.claudeSelectedLoginKnownSignedOut(ctx, saved) {
+				// The new login goes into the same store, whose settings stay.
+				uncarried = claudeReloginUncarried{}
+			}
 			// The Desktop app takes any stderr of a JSON preview for a failed one, so
 			// the report itself carries them there.
 			if opts.Format == formatJSON {

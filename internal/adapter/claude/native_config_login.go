@@ -490,6 +490,16 @@ func nativeConfigKeychainCleanup(env []string, service, account, loginKeychain s
 	}
 }
 
+// RemoveNativeConfigLogin deletes the Keychain item of a staged login in home that no
+// client uses any more, without a provider logout. An item already gone is not an error.
+func RemoveNativeConfigLogin(ctx context.Context, env adapter.Env, home, loginKeychain string) error {
+	if env.GOOS != "darwin" || loginKeychain == "" {
+		return errBrowserLogin
+	}
+	securityEnv := appendClaudeSessionEnv([]string{"HOME=" + env.Home, "LANG=en_US.UTF-8"}, env)
+	return nativeConfigKeychainCleanup(securityEnv, NativeConfigKeychainNamespace(home), keychainAccount(env), loginKeychain)(ctx)
+}
+
 func blockedNativeConfigCleanup(context.Context) error {
 	return ErrBrowserLoginCleanup
 }

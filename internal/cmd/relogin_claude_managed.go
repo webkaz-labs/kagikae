@@ -343,6 +343,9 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	canonical.observeBusyScheduledClaudeDeadline(ctx, name, scheduled)
+	if scheduled.observed.latest.After(app.Now().Add(reloginLeadTime)) {
+		return claudeBrowserNotDue{}
+	}
 	if !scheduled.observed.rejected || !canonical.scheduledClaudeProfileCurrent(canonical.reloginChromeProfile(constants.ToolClaude, name)) {
 		return err
 	}

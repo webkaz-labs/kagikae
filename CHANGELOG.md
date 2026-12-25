@@ -17,9 +17,9 @@
   conversations continue about a minute later without being reopened (`login_replaced_in_place`). The
   scheduled browser login renews such a login while conversations are open; for a login that still
   works it waits until none is open ([CLI.md](docs/CLI.md) § Automatic login maintenance).
-- On a loaded Mac, the scheduled Claude check no longer reads `unavailable` or `retry_later` for a
-  login it could not read within 200 ms, which also kept a due login from being renewed. A login that
-  is not due reads `not_due` also while conversations of the account are open.
+- The scheduled Claude check waits up to 2 s, not 200 ms, for each read of a login's revision. On a
+  loaded Mac the shorter limit could give `unavailable` or `retry_later` and keep a due login from
+  being renewed. A login that is not due reads `not_due` also while conversations of the account are open.
 - The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
   is killed or its terminal closes while the approval page is open.
 - Automatic login maintenance that is on keeps working without a command. The Codex job waits while

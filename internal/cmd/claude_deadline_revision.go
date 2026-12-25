@@ -23,10 +23,11 @@ const (
 	claudeDeadlineRequestLimit    = 8192
 )
 
-// claudeScheduledRevisionLimit bounds one revision worker exchange of a scheduled
-// pass. launchd runs the job at a low priority, where the start of the worker alone
-// can take several times claudeDeadlineRevisionBudget on a loaded machine.
-const claudeScheduledRevisionLimit = 5 * time.Second
+// claudeScheduledRevisionBudget bounds one revision worker exchange of a scheduled
+// pass. At a low priority on a loaded machine, the start of the worker alone can take
+// several times claudeDeadlineRevisionBudget. The pass can hold the account's leases
+// during three exchanges, and kae run waits only a few seconds for them.
+const claudeScheduledRevisionBudget = 2 * time.Second
 
 // claudeDeadlineRevisionBudget bounds one revision worker exchange. A variable
 // only so a test that runs the exchange in process can outlast a loaded host.
@@ -59,7 +60,7 @@ func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name
 	if observe {
 		budget = time.Second
 	}
-	budget = cmp.Or(app.claudeRevisionLimit, budget)
+	budget = cmp.Or(app.claudeRevisionBudget, budget)
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	if ctx.Err() != nil {

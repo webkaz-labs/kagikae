@@ -836,6 +836,32 @@ func TestClaudeReloginPreviewOfASignedOutLogin(t *testing.T) {
 	}
 }
 
+// Open conversations defer nothing for a login that is not due.
+func TestScheduledClaudePassBesideOpenConversationsReadsTheDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		left time.Duration
+		want string
+	}{
+		{"not due", reloginLeadTime + time.Hour, constants.ReloginWatchNotDue},
+		{"due", reloginLeadTime - time.Hour, constants.ReloginWatchRetryLater},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newInPlaceFixture(t)
+			f.fake.set(f.item, inPlaceClaudeItem(inPlaceOtherAccess, "org-1", f.app))
+			f.openConversation(t)
+			latest := f.app.Now().Add(tc.left)
+			schedule := f.schedule(func() (claude.LoginDeadline, error) {
+				return claude.LoginDeadline{Reported: true, Latest: latest}, nil
+			})
+			err := f.app.reloginManagedClaudeWithSchedule(t.Context(), f.capture.Name, f.stage(t, "org-1", nil), false, schedule)
+			if got := claudeScheduledBrowserStatus(err); got != tc.want || !schedule.observed.latest.Equal(latest) || len(f.staged) != 0 {
+				t.Fatalf("status %s, want %s; deadline %v, %d approvals: %v", got, tc.want, schedule.observed.latest, len(f.staged), err)
+			}
+		})
+	}
+}
+
 // A failed approval waits for the retry time and one that needs a person asks once.
 // Until then, and while the item does not change, no pass reads the item again.
 func TestScheduledClaudeReloginOfASignedOutLoginAsksOnce(t *testing.T) {

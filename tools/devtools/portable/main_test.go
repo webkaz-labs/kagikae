@@ -22,6 +22,17 @@ func TestForeignProject(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The build below reuses the caches that moving HOME would hide.
+	caches, err := (commandrun.Command{Name: "go", Args: []string{"env", "GOCACHE", "GOMODCACHE"}, Dir: source, Timeout: time.Minute}).Run(context.Background())
+	if err != nil || caches.ExitCode != 0 {
+		t.Fatalf("go env: exit %d, %v", caches.ExitCode, err)
+	}
+	paths := strings.Split(strings.TrimSpace(caches.Stdout), "\n")
+	if len(paths) != 2 {
+		t.Fatalf("go env printed %q", caches.Stdout)
+	}
+	t.Setenv("GOCACHE", paths[0])
+	t.Setenv("GOMODCACHE", paths[1])
 	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"} {
 		t.Setenv(key, t.TempDir())
 	}

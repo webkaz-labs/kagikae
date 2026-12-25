@@ -34,7 +34,8 @@ import (
 const (
 	storeWorkerProcessEnv = "KAE_TEST_STORE_WORKER"
 	storeCallerProcessEnv = "KAE_TEST_STORE_CALLER"
-	storeWorkerShortEnv   = "KAE_TEST_STORE_WORKER_SHORT"
+	// storeWorkerExitLimitEnv shortens the worker's waits and sets its exit limit.
+	storeWorkerExitLimitEnv = "KAE_TEST_STORE_WORKER_EXIT_LIMIT"
 	// storeWorkerTeardownEnv names a fixture's teardown marker to the worker.
 	storeWorkerTeardownEnv = "KAE_TEST_STORE_TEARDOWN"
 	storeFixtureTeardown   = "teardown"
@@ -693,7 +694,7 @@ func TestStoreQuotaWorkerEndsAClientThatOutlivesItsInput(t *testing.T) {
 			r := newFakeStoreRoot(t, tc.mode)
 			_ = os.WriteFile(r.path("eof"), []byte(tc.eof), 0o600)
 			storeQuotaWorkerArgs = []string{"-test.run=^$"}
-			storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerShortEnv + "=1"}
+			storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerExitLimitEnv + "=200ms"}
 			t.Cleanup(func() { storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{StoreQuotaWorkerCommand}, nil })
 			if tc.release > 0 {
 				go func() {
@@ -806,21 +807,24 @@ func TestStoreQuotaWorkerKeepsItsWorkWhenTheGroupDidNotStop(t *testing.T) {
 // group cleanup end the member before it saves; the next read uses the
 // renewed login.
 func TestStoreQuotaWorkerKeepsAGroupMemberRenewalAfterTheChildExits(t *testing.T) {
+	// The member starts after the input closed, so the limit must outlast the start of
+	// a process on a loaded machine.
+	const exitLimit = 2 * time.Second
+	storeQuotaWorkerArgs = []string{"-test.run=^$"}
+	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerExitLimitEnv + "=" + exitLimit.String()}
+	t.Cleanup(func() { storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{StoreQuotaWorkerCommand}, nil })
 	for _, tc := range []struct{ name, mode, eof string }{
 		{name: "renewal before the reply", mode: "member"},
 		{name: "renewal after the input closed", mode: "plain", eof: "member"},
 		{name: "renewal lock without an owner record", mode: "plain", eof: "member-no-owner"},
 	} {
-		t.Run(tc.name, func(t *testing.T) { testGroupMemberRenewal(t, tc.mode, tc.eof) })
+		t.Run(tc.name, func(t *testing.T) { testGroupMemberRenewal(t, tc.mode, tc.eof, exitLimit) })
 	}
 }
 
-func testGroupMemberRenewal(t *testing.T, mode, eof string) {
+func testGroupMemberRenewal(t *testing.T, mode, eof string, exitLimit time.Duration) {
 	r := newFakeStoreRoot(t, mode)
 	_ = os.WriteFile(r.path("eof"), []byte(eof), 0o600)
-	storeQuotaWorkerArgs = []string{"-test.run=^$"}
-	storeQuotaWorkerExtraEnv = []string{storeWorkerProcessEnv + "=1", storeWorkerShortEnv + "=1"}
-	t.Cleanup(func() { storeQuotaWorkerArgs, storeQuotaWorkerExtraEnv = []string{StoreQuotaWorkerCommand}, nil })
 	type readResult struct {
 		quota StoreQuota
 		err   error
@@ -847,11 +851,11 @@ func testGroupMemberRenewal(t *testing.T, mode, eof string) {
 		const zombie = 5 // XNU SZOMB
 		return err == nil && int(proc.Proc.P_pid) == pid && proc.Proc.P_stat == zombie
 	})
-	// Keep the renewal in flight past the shortened exit limit (200ms).
+	// Keep the renewal in flight past the exit limit.
 	select {
 	case early := <-result:
 		t.Fatalf("read returned while the member was renewing: %+v, %v", early.quota, early.err)
-	case <-time.After(400 * time.Millisecond):
+	case <-time.After(exitLimit + 200*time.Millisecond):
 	}
 	if err := os.WriteFile(r.path("provider-release"), nil, 0o600); err != nil {
 		t.Fatal(err)

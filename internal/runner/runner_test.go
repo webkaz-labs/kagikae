@@ -128,10 +128,16 @@ func TestLaunchWithEnv(t *testing.T) {
 	if out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", "echo report; echo noise >&2"}, Dir: testWorkingDir(t), Env: Environ()}); code != 0 || err != nil || out != "report\n" {
 		t.Fatalf("stdout = %q %d %v, want only the report", out, code, err)
 	}
-	// The background child keeps the stdout file open and writes into it after
-	// the program has exited: kae waits for neither, so the output read holds
-	// the program's line and not the child's later one.
-	if out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", "(sleep 1; echo late) & echo first; exit 0"}, Dir: testWorkingDir(t), Env: Environ()}); code != 0 || err != nil || out != "first\n" {
+	// The background child keeps the stdout file open and writes into it only once
+	// kae has returned, or after a limit: kae waits for neither, so the output read
+	// holds the program's line and not the child's later one.
+	returned := filepath.Join(t.TempDir(), "returned")
+	late := `(n=0; while [ ! -e "$0" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done; echo late) & echo first; exit 0`
+	out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", late, returned}, Dir: testWorkingDir(t), Env: Environ()})
+	if writeErr := os.WriteFile(returned, nil, 0o600); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	if code != 0 || err != nil || out != "first\n" {
 		t.Fatalf("stdout = %q, code = %d, err = %v", out, code, err)
 	}
 	if out, code, err := LaunchWithEnv(ctx, Request{Name: "/nonexistent/kae-restart", Dir: testWorkingDir(t), Env: Environ()}); code == 0 || err == nil || errors.Is(err, ErrStillRunning) || out != "" {

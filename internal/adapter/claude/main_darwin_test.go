@@ -13,8 +13,8 @@ func testProcess() (int, bool) {
 		return fakeClaudeClient(os.Args[1:]), true
 	}
 	if os.Getenv(storeWorkerProcessEnv) == "1" {
-		if os.Getenv(storeWorkerShortEnv) == "1" {
-			storeRefreshSettle, storeRefreshPoll, storeQuotaReplyLimit, storeQuotaExitLimit = 100*time.Millisecond, 10*time.Millisecond, 5*time.Second, 200*time.Millisecond
+		if limit, err := time.ParseDuration(os.Getenv(storeWorkerExitLimitEnv)); err == nil {
+			storeRefreshSettle, storeRefreshPoll, storeQuotaReplyLimit, storeQuotaExitLimit = 100*time.Millisecond, 10*time.Millisecond, 5*time.Second, limit
 		}
 		exitOnTeardown(os.Getenv(storeWorkerTeardownEnv))
 		return ServeStoreQuotaWorker(os.Stdin, os.Stdout), true

@@ -445,9 +445,7 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 	} else {
 		profile = app.reloginChromeProfile(constants.ToolClaude, name)
 		if shared {
-			signedOut, err = app.scheduledSignedOutClaudeLogin(ctx, name, scheduled, func(home string, revision keychain.LoginItemRevision) error {
-				return app.claudeBrowserHold(ctx, name, home, profile, revision)
-			})
+			signedOut, err = app.scheduledSignedOutClaudeLogin(ctx, name, scheduled, app.claudeItemHold(ctx, name, profile))
 			if err != nil {
 				return outcome, err
 			}
@@ -918,6 +916,21 @@ func (app *App) claudeNativeRootLocation(shared string) (string, string, error) 
 	return dataRoot, relative, nil
 }
 
+// openPinnedRoot opens path as a root and requires it to be the directory dir holds.
+func openPinnedRoot(dir *os.File, path string) (*os.Root, error) {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	pinned, pinErr := dir.Stat()
+	current, statErr := root.Stat(".")
+	if pinErr != nil || statErr != nil || !os.SameFile(pinned, current) {
+		root.Close()
+		return nil, os.ErrInvalid
+	}
+	return root, nil
+}
+
 type claudeLoginCandidate struct {
 	parent                     *os.Root
 	dir                        *os.File
@@ -956,14 +969,8 @@ func (app *App) createClaudeLoginGeneration(shared, legacy, reviewedSelector str
 	if reviewedSelector != "" && reviewedSelector != claudeReloginSelectorAbsent && selector != reviewedSelector {
 		return claudeLoginCandidate{}, errReviewedChromeProfileChanged()
 	}
-	parent, err := os.OpenRoot(canonical)
+	parent, err := openPinnedRoot(check, canonical)
 	if err != nil {
-		return claudeLoginCandidate{}, refused
-	}
-	pinned, pinErr := check.Stat()
-	current, statErr := parent.Stat(".")
-	if pinErr != nil || statErr != nil || !os.SameFile(pinned, current) {
-		parent.Close()
 		return claudeLoginCandidate{}, refused
 	}
 	var nonce [16]byte

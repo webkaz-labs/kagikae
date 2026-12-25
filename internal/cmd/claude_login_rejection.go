@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
-	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -105,13 +104,15 @@ func (app *App) claudeItemSignedOut(ctx context.Context, name, home, owner strin
 	if !ok {
 		return false, nil
 	}
-	raw, read, err := app.readClaudeManagedItem(ctx, home, service, user)
-	defer clear(raw)
-	if err == nil && read != revision {
+	signedOut, read, err := app.claudeItemEmptied(ctx, home, service, user)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		// The pass ended, which says nothing about the item.
+		return false, ctx.Err()
+	case err == nil && read != revision:
 		return false, nil
 	}
-	check := state.ClaudeSignedOutCheck{At: app.Now().UTC(), Binding: binding, Unread: err != nil}
-	check.SignedOut = err == nil && claude.NativeRenewalGrantCleared(raw)
+	check := state.ClaudeSignedOutCheck{At: app.Now().UTC(), Binding: binding, SignedOut: signedOut, Unread: err != nil}
 	if _, err := app.mutateState(func(st *state.State) {
 		if st.ClaudeSignedOutChecks == nil {
 			st.ClaudeSignedOutChecks = map[string]state.ClaudeSignedOutCheck{}

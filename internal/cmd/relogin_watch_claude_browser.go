@@ -174,9 +174,7 @@ func (app *App) observeScheduledClaudeSignOut(ctx context.Context, name, home st
 	if !confirmed {
 		// The item decides by itself, whatever the records lack.
 		profile := app.reloginChromeProfile(constants.ToolClaude, name)
-		emptied, err := app.claudeItemSignedOut(ctx, name, home, proof.owner, proof.revision, func(home string, revision keychain.LoginItemRevision) error {
-			return app.claudeBrowserHold(ctx, name, home, profile, revision)
-		})
+		emptied, err := app.claudeItemSignedOut(ctx, name, home, proof.owner, proof.revision, app.claudeItemHold(ctx, name, profile))
 		if err != nil {
 			schedule.observed = scheduledClaudeDeadline{signedOutUnverified: true}
 			return scheduledClaudeDeadline{}, err
@@ -216,6 +214,13 @@ func (app *App) claudeBrowserHold(ctx context.Context, name, previous string, pr
 		return errReloginWatchPending
 	}
 	return nil
+}
+
+// claudeItemHold is claudeBrowserHold for name and profile, as a read of the item asks it.
+func (app *App) claudeItemHold(ctx context.Context, name string, profile *reloginChromeProfile) claudeItemHold {
+	return func(home string, revision keychain.LoginItemRevision) error {
+		return app.claudeBrowserHold(ctx, name, home, profile, revision)
+	}
 }
 
 func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previous string,

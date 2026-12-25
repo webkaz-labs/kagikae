@@ -354,6 +354,12 @@ func TestClaudeReloginIntoASignedOutStore(t *testing.T) {
 		{name: "signed in again during the approval", want: newStore, moved: true, during: func(f *inPlaceFixture, _ string) {
 			f.fake.set(f.item, inPlaceClaudeItem(inPlaceOtherAccess, "org-1", f.app))
 		}},
+		{name: "another organization signed in during the approval", want: newStore, moved: true, during: func(f *inPlaceFixture, _ string) {
+			f.fake.set(f.item, inPlaceClaudeItem(inPlaceOtherAccess, "org-2", f.app))
+		}},
+		{name: "partly empty during the approval", want: newStore, moved: true, during: func(f *inPlaceFixture, _ string) {
+			f.fake.set(f.item, strings.Replace(signedOutClaude, `"refreshToken": ""`, `"refreshToken": "fixture-other-refresh"`, 1))
+		}},
 		{name: "written again empty during the approval", want: inPlace, writes: 1, during: func(f *inPlaceFixture, _ string) {
 			f.fake.set(f.item, signedOutClaude)
 		}},
@@ -875,6 +881,25 @@ func TestScheduledClaudeReloginOfASignedOutLoginAsksOnce(t *testing.T) {
 				t.Fatalf("%d approvals, %d writes and %d reads", attempts, f.fake.writes, f.fake.reads[f.item])
 			}
 		})
+	}
+}
+
+// A pass that ends during the read learned nothing about the item, so the next one
+// reads it at once.
+func TestScheduledClaudePassThatEndsLeavesNoAnswer(t *testing.T) {
+	f := newInPlaceFixture(t)
+	owner := f.app.claudeDeadlineOwner(t.Context(), f.capture, f.home)
+	check := func(ctx context.Context) (bool, error) {
+		return f.app.claudeItemSignedOut(ctx, f.capture.Name, f.home, owner, f.fake.items[f.item].revision, nil)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	f.fake.readError = func(string) error { stop(); return ctx.Err() }
+	if signedOut, err := check(ctx); signedOut || !errors.Is(err, context.Canceled) {
+		t.Fatalf("signed out %t, %v", signedOut, err)
+	}
+	f.fake.readError = nil
+	if signedOut, err := check(t.Context()); err != nil || !signedOut {
+		t.Fatalf("the next pass: signed out %t, %v", signedOut, err)
 	}
 }
 

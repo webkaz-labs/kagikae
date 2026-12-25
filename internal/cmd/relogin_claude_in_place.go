@@ -94,6 +94,14 @@ func (app *App) readClaudeManagedItem(ctx context.Context, home, service, user s
 	return raw, after, nil
 }
 
+// claudeItemEmptied reads that item and reports whether Claude Code emptied it, and at
+// which revision.
+func (app *App) claudeItemEmptied(ctx context.Context, home, service, user string) (bool, keychain.LoginItemRevision, error) {
+	raw, revision, err := app.readClaudeManagedItem(ctx, home, service, user)
+	defer clear(raw)
+	return err == nil && claude.NativeRenewalGrantCleared(raw), revision, err
+}
+
 // readSignedOutClaudeLogin returns name's selected managed login when its item is
 // signed out and its directory names the registered account, and nil otherwise,
 // also when kae cannot tell. The caller holds the account's relogin lease.
@@ -102,9 +110,8 @@ func (app *App) readSignedOutClaudeLogin(ctx context.Context, name string) *sign
 	if login == nil {
 		return nil
 	}
-	raw, revision, err := app.readClaudeManagedItem(ctx, login.generation.path, login.service, login.user)
-	defer clear(raw)
-	if err != nil || !claude.NativeRenewalGrantCleared(raw) {
+	emptied, revision, err := app.claudeItemEmptied(ctx, login.generation.path, login.service, login.user)
+	if err != nil || !emptied {
 		return nil
 	}
 	login.revision = revision
@@ -171,9 +178,8 @@ func (login *signedOutClaudeLogin) current(ctx context.Context, app *App, schedu
 	if err != nil || revision == login.revision {
 		return err == nil
 	}
-	raw, revision, err := app.readClaudeManagedItem(ctx, login.generation.path, login.service, login.user)
-	defer clear(raw)
-	if err != nil || !claude.NativeRenewalGrantCleared(raw) {
+	emptied, revision, err := app.claudeItemEmptied(ctx, login.generation.path, login.service, login.user)
+	if err != nil || !emptied {
 		return false
 	}
 	login.revision = revision
@@ -367,7 +373,12 @@ func (app *App) removeMovedClaudeLogins(ctx context.Context, account string) {
 	if err != nil {
 		return
 	}
-	root, err := os.OpenRoot(filepath.Join(dataRoot, relative))
+	dir, err := app.claudeLoginRoot(shared)
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	root, err := openPinnedRoot(dir, filepath.Join(dataRoot, relative))
 	if err != nil {
 		return
 	}

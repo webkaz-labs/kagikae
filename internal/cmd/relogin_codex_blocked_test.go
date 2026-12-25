@@ -132,8 +132,9 @@ func TestCodexStoreInUseStepsLetTheNextCheckRenew(t *testing.T) {
 			app.codexSocketUnusedForTest = func(context.Context, string, string) bool { return restarted }
 			return func() { restarted = true }
 		}},
-		{"a runtime directory that outlives the restart", restart, true, func(t *testing.T, _ *App, home string) func() {
+		{"a runtime directory that outlives the restart", restart, true, func(t *testing.T, app *App, home string) func() {
 			pidFile := runtimeOf(t, home)
+			app.codexSocketUnusedForTest = func(context.Context, string, string) bool { return true }
 			return func() {
 				// Another process has the recorded process ID after the restart.
 				before := time.Now().Add(-24 * time.Hour)

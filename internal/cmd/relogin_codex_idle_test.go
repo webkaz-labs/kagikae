@@ -149,7 +149,7 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			}
 
 			// What kae app open says about the login agrees with what the watch does,
-			// but a leftover reference counts against it until a pass removed it.
+			// but a leftover reference counts against a due login until a pass removed it.
 			blocked := slices.Contains([]string{"copied grant", "unknown grant", "unmarked saved copy", "unmarked ordinary copy", "stale socket reference", "unconfirmed socket reference", "competing daemon"}, tc.name)
 			if got := app.codexLoginRenewable(ctx, "main", app.codexLoginRenewal(ctx, "main", capture)); got == blocked {
 				t.Errorf("renewable = %v", got)

@@ -278,8 +278,14 @@ func (app *App) codexLoginRenewable(ctx context.Context, name string, renewal ma
 	if app.hasRunningCodexReference(name) && lock.ExistingBusy(app.Paths.LocksDir(), codexSharedRunLockName(name)) {
 		return true
 	}
-	_, _, err := app.codexSharedPreservationOrigin(ctx, name)
-	return err == nil
+	origin, _, err := app.codexSharedStoreOrigin(ctx, name)
+	if err != nil || codexQuotaResidentWriter(codex.Codex{}, origin.ConfigDir) {
+		return false
+	}
+	// The watch removes the reference of a server that ended once a renewal is due, so
+	// one that is still there then may be one it cannot confirm.
+	return checkCodexSharedCredentialIdle(origin.ConfigDir) == nil ||
+		(codex.Codex{}).ManagedLoginRefreshStart(app.readCodexSharedRunLogin(ctx, name)).After(app.Now())
 }
 
 // codexApprovedLoginRenewable reports whether the login watch can renew the login

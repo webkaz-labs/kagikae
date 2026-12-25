@@ -1038,8 +1038,10 @@ through the held directory and refuses dispatch if the selected path no
 longer reaches that directory. When the runtime directory is missing, a new
 launch retires the unchanged reference only if the local process check
 confirms that the recorded server is absent. When the directory is still there, the server
-counts as gone if no process has its recorded process ID, or one of another user or, on macOS,
-one that started after the ID was recorded has it. Scheduled renewal does the same
+counts as gone if no process has its recorded process ID. On macOS it also does if the process
+with that ID started after the ID was recorded and the local process check finds none that uses
+the socket or the home. A refused signal is no evidence, and a process whose start kae cannot read keeps the
+reference. Scheduled renewal does the same
 before it uses an idle store. Inconclusive evidence blocks launch and renewal. The data-root lease serializes managed launches, idle credential
 writers, and reference recovery across runtime directories.
 Device-code login and restore leave that reference in place. A direct launch outside kae

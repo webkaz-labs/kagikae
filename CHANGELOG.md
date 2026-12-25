@@ -18,7 +18,8 @@
 - Login maintenance removes the reference of an earlier Codex server, as one that a restart of the
   Mac left, once it confirms that the server is gone. Before, renewal waited for a new
   `kae run codex <account>`. It keeps a reference that it cannot confirm. On macOS, a later process
-  with the process ID of that server no longer keeps the reference, for a launch too.
+  with the process ID of that server no longer keeps the reference, for a launch too, if none uses
+  the server's socket or the account's home.
 - When login maintenance cannot renew a Codex login, `kae relogin --automatic status`, `kae doctor`
   (new check `login_not_renewed`) and the desktop app say what prevents it and what to do. In
   JSON, the check has one of the new `reason` values `ownership_unverified`, `store_in_use`,

@@ -4337,7 +4337,10 @@ close. A reference from an earlier launch that ended without that, as when the
 Mac restarted, is removed by the watch under the same lease when a renewal is due and
 the local process check confirms that its server is gone, and the idle route goes on. Its
 runtime directory counts as left behind when no process has the recorded process ID, or, on
-macOS, one that started after the server did. Without
+macOS, when a process that started later has it and none uses the server's socket or the
+account's home. Until a renewal is due, a leftover reference changes nothing: the watch leaves it, and
+what `kae app open` and a login copy of `kae run codex` say about the login does not count
+it. Without
 that confirmation the reference stays and the row is `unavailable`. Both renewal
 routes verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. A direct shared-config

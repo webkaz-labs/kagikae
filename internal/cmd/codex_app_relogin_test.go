@@ -236,16 +236,38 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 	}
 }
 
-// A login that a running shared server uses is renewed through that server.
+// A login that a running shared server uses is renewed through that server. The
+// reference of one that ended counts against the login only once a renewal is due.
 func TestCodexLoginRenewableWhileServed(t *testing.T) {
 	app, _ := codexAppFixture(t)
-	shareCodexLogin(t, app, "own", app.Now().Add(time.Hour))
-	seedMissingCodexRuntime(t, app.codexSharedRunHome("side"))
+	home := app.codexSharedRunHome("side")
 	renewable := func() bool {
 		return app.codexLoginRenewable(t.Context(), "side", app.codexLoginRenewal(t.Context(), "side", app.sharedCodexCapture(t.Context(), "side")))
 	}
+	shareCodexLogin(t, app, "own", app.Now().Add(9*24*time.Hour))
+	seedMissingCodexRuntime(t, home)
+	app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
+		t.Error("a login that is not due looked for the server's processes")
+		return false
+	}
+	next := 0
+	if report, err := app.foregroundReloginWatchPass(t.Context(), &next); err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != constants.ReloginWatchNotDue {
+		t.Fatalf("report = %+v, error = %v", report, err)
+	}
+	if !app.hasRunningCodexReference("side") || !renewable() {
+		t.Error("the reference of a server that ended keeps a login that is not due from being renewable")
+	}
+	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
+	writeFile(t, socket, "")
 	if renewable() {
-		t.Error("a login with a server that ended counts as renewable")
+		t.Error("a login with the socket of a daemon counts as renewable")
+	}
+	if err := os.Remove(socket); err != nil {
+		t.Fatal(err)
+	}
+	shareCodexLogin(t, app, "own", app.Now().Add(time.Minute))
+	if renewable() {
+		t.Error("a due login with a leftover reference counts as renewable")
 	}
 	held, err := lock.AcquireShared(app.Paths.LocksDir(), codexSharedRunLockName("side"))
 	if err != nil {

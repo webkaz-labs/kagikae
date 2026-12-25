@@ -641,7 +641,7 @@ func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
 		socket := parseCodexTUIReference(raw).socket
 		switch err := validateCodexTUIDir(socket); {
 		case err == nil:
-			if source.current(ctx) && fence.current(ctx) && recoverCodexTUIDir(socket) &&
+			if source.current(ctx) && fence.current(ctx) && fence.recoverCodexTUIDir(ctx, socket) &&
 				fence.removeReferenceAfterRuntimeGone(ctx, socket, &source, fence.current) {
 				return nil
 			}
@@ -660,8 +660,9 @@ const codexTUIPIDReuseMargin = 10 * time.Second
 
 // A dead guard can leave its credential writer running. Only retire its socket
 // directory when the recorded writer is gone: no process has its PID, or one that
-// started later has. An unknown PID stays fenced.
-func recoverCodexTUIDir(socket string) bool {
+// started later has and no process uses the socket or the home. An unknown PID stays
+// fenced. A refused signal says nothing: a sandbox refuses it for any process.
+func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string) bool {
 	dir := filepath.Dir(socket)
 	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
 	pid, err := readCodexTUIEnginePID(socket)
@@ -671,7 +672,7 @@ func recoverCodexTUIDir(socket string) bool {
 	// The guard writes the file right after the writer started.
 	written, err := os.Lstat(pidPath)
 	if err != nil || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) &&
-		!runner.ProcessStartedAfter(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) {
+		(!runner.ProcessIDReused(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) || !f.socketUnused(ctx, socket, f.home)) {
 		return false
 	}
 	entries, err := os.ReadDir(dir)

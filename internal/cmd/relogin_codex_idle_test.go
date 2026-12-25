@@ -281,6 +281,19 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				if err != nil || len(report.Accounts) != 1 || report.Accounts[0].Status != tc.wantStatus {
 					t.Fatalf("watch report = %+v, error = %v", report, err)
 				}
+				wantBlocked := map[string]constants.ReloginAutomaticCheckReason{
+					"ancestor sync failure":        constants.ReloginAutomaticRetryRecordUnusable,
+					"directory sync failure":       constants.ReloginAutomaticRetryRecordUnusable,
+					"copied grant":                 constants.ReloginAutomaticStoreUnverified,
+					"unknown grant":                constants.ReloginAutomaticOwnershipUnverified,
+					"unmarked saved copy":          constants.ReloginAutomaticOwnershipUnverified,
+					"unmarked ordinary copy":       constants.ReloginAutomaticOwnershipUnverified,
+					"unconfirmed socket reference": constants.ReloginAutomaticStoreInUse,
+					"competing daemon":             constants.ReloginAutomaticStoreInUse,
+				}
+				if got := report.Accounts[0].blocked; got != wantBlocked[tc.name] {
+					t.Errorf("blocked = %q, want %q", got, wantBlocked[tc.name])
+				}
 				switch {
 				case tc.name == "cooldown", tc.name == "directory sync failure":
 					if _, err := os.Stat(retryPath); err != nil {

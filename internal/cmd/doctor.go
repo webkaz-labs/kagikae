@@ -314,6 +314,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 
 	if toolFilter == "" || toolFilter == constants.ToolCodex {
 		report.Checks = append(report.Checks, app.codexAppChecks(ctx)...)
+		report.Checks = append(report.Checks, app.codexRenewalBlockedChecks(ctx, toolFilter)...)
 	}
 
 	// companion binding health (config-level). Companions are not tools, so

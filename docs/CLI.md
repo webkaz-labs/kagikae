@@ -4145,6 +4145,17 @@ A row carries one reason, in this order: `login_rejected`,
 An `unavailable` row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
 recorded.
+For Codex, `reason` says why an `unavailable` row's login was not renewed. The text
+status, while the job runs, and `kae doctor` (`login_not_renewed`) then say in one
+sentence what prevents it and what to do:
+
+| `reason` | What prevents the renewal |
+|---|---|
+| `ownership_unverified` | kae cannot tell the login apart from the saved login or the ordinary one, or cannot confirm whose it is |
+| `store_in_use` | a direct client or a daemon uses the store, an earlier App Server is not confirmed stopped, or another kae command holds it. A login that is not due yet reads `not_due` instead |
+| `store_unverified` | the store, its login or the Codex executable could not be verified |
+| `retry_record_unusable` | the record that spaces the attempts cannot be read or written |
+
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals
@@ -8365,7 +8376,8 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`managed_login_missing`, `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
+`managed_login_missing`, `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`,
+`login_not_renewed`.
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
 prints the same text as a warning before it writes; the exit code is unchanged
@@ -8853,6 +8865,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   not finish, or the records cannot be read. A healthy app has no entry, and neither has a
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
+- `login_not_renewed`: automatic login maintenance is on for Codex, and its last check, at most
+  ten minutes old, could not renew an account's login. The message says what prevents it and what
+  to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
+  reads the check record, in the full report and for `kae doctor codex`.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that

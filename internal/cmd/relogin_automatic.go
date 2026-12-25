@@ -121,6 +121,7 @@ func runAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, action 
 		return encodeJSON(report)
 	}
 	report.printCodex()
+	app.printCodexRenewalBlocked(ctx, report)
 	return constants.ExitOK
 }
 

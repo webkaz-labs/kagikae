@@ -775,7 +775,8 @@
         "managed_login_missing",
         "claude_acknowledgement",
         "current_login_other_account",
-        "chatgpt_app"
+        "chatgpt_app",
+        "login_not_renewed"
       ]
     },
     "check_status": {
@@ -3971,7 +3972,11 @@
             "browser_profile_not_ready",
             "login_rejected",
             "signed_out_unverified",
-            "reference_stale"
+            "reference_stale",
+            "ownership_unverified",
+            "store_in_use",
+            "store_unverified",
+            "retry_record_unusable"
           ]
         },
         "login_expires_at": {

@@ -48,6 +48,9 @@ type reloginWatchRow struct {
 	// ManagedRenewalRejected accompanies a relogin_needed renewal that the
 	// provider rejected.
 	ManagedRenewalRejected *claudeRenewalRejection `json:"managed_renewal_rejected,omitempty"`
+	// blocked is why an unavailable Codex row was not renewed, for the automatic
+	// job's record.
+	blocked constants.ReloginAutomaticCheckReason
 }
 
 var errReloginWatchPending = l10n.Errorf("manual Codex login operation is in progress")
@@ -105,7 +108,7 @@ func (app *App) recordCodexAutomaticChecks(ctx context.Context, report reloginWa
 			continue
 		}
 		registered = append(registered, row.Account)
-		checks = append(checks, automaticAccountCheck{Account: row.Account, CheckedAt: report.CheckedAt, Result: constants.ReloginAutomaticCheckResult(row.Status)})
+		checks = append(checks, automaticAccountCheck{Account: row.Account, CheckedAt: report.CheckedAt, Result: constants.ReloginAutomaticCheckResult(row.Status), Reason: row.blocked})
 	}
 	app.recordAutomaticChecks(ctx, constants.ToolCodex, registered, checks)
 }
@@ -488,6 +491,7 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 		due := (codex.Codex{}).ManagedLoginRefreshStart(live)
 		switch {
 		case due.IsZero():
+			row.blocked = constants.ReloginAutomaticStoreUnverified
 			return false
 		case due.After(now):
 			row.Status = constants.ReloginWatchNotDue
@@ -504,6 +508,9 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 	switch {
 	case deferred != "":
 		row.Status = deferred
+		if deferred == constants.ReloginWatchUnavailable {
+			row.blocked = constants.ReloginAutomaticRetryRecordUnusable
+		}
 	case err == nil:
 		row.Status = constants.ReloginWatchRefreshed
 	case errors.Is(err, errScheduledBrowserApproval):
@@ -516,7 +523,11 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 	case errors.As(err, &refused) && refused.reason == constants.ReloginReasonManagedRefreshUnconfirmed:
 		row.Status = constants.ReloginWatchRefreshUnconfirmed
 	default:
-		row.Status = constants.ReloginWatchUnavailable
+		row.Status, row.blocked = constants.ReloginWatchUnavailable, codexRenewalBlocked(err)
+		if row.blocked == constants.ReloginAutomaticStoreInUse &&
+			(codex.Codex{}).ManagedLoginRefreshStart(app.readCodexSharedRunLogin(ctx, name)).After(app.Now()) {
+			row.Status, row.blocked = constants.ReloginWatchNotDue, ""
+		}
 	}
 	return row
 }

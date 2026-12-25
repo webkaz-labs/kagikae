@@ -315,6 +315,7 @@ var checkCodes = []CheckCode{
 	CheckClaudeAcknowledgement,
 	CheckCurrentLoginOtherAccount,
 	CheckChatGPTApp,
+	CheckLoginNotRenewed,
 }
 
 // Doctor check codes.
@@ -422,6 +423,9 @@ const (
 	// open to other users, a login made inside the app, an old copy in an open
 	// app, or a removal that did not finish. Offline.
 	CheckChatGPTApp CheckCode = "chatgpt_app"
+	// CheckLoginNotRenewed: automatic login maintenance is on, but its last check
+	// could not renew an account's Codex login.
+	CheckLoginNotRenewed CheckCode = "login_not_renewed"
 )
 
 // Credential freshness states, the `credential` field of a `kae ls` /

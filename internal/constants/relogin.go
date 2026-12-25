@@ -67,9 +67,27 @@ const ReloginAutomaticSignedOutUnverified ReloginAutomaticCheckReason = "signed_
 // other than the selected one.
 const ReloginAutomaticReferenceStale ReloginAutomaticCheckReason = "reference_stale"
 
+// Why an unavailable Codex check did not renew the login.
+const (
+	// ReloginAutomaticOwnershipUnverified: kae cannot tell the login apart from
+	// the saved login or the ordinary one, or cannot read whose it is.
+	ReloginAutomaticOwnershipUnverified ReloginAutomaticCheckReason = ReloginReasonOwnershipUnverified
+	// ReloginAutomaticStoreInUse: a client, a daemon or an earlier server that
+	// is not confirmed gone can still use the login.
+	ReloginAutomaticStoreInUse ReloginAutomaticCheckReason = "store_in_use"
+	// ReloginAutomaticStoreUnverified: kae could not verify the store, its
+	// login or the Codex executable.
+	ReloginAutomaticStoreUnverified ReloginAutomaticCheckReason = "store_unverified"
+	// ReloginAutomaticRetryRecordUnusable: the record that spaces renewal
+	// attempts cannot be read or written.
+	ReloginAutomaticRetryRecordUnusable ReloginAutomaticCheckReason = "retry_record_unusable"
+)
+
 func (ReloginAutomaticCheckReason) Tokens() []string {
 	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected,
-		ReloginAutomaticSignedOutUnverified, ReloginAutomaticReferenceStale)
+		ReloginAutomaticSignedOutUnverified, ReloginAutomaticReferenceStale,
+		ReloginAutomaticOwnershipUnverified, ReloginAutomaticStoreInUse,
+		ReloginAutomaticStoreUnverified, ReloginAutomaticRetryRecordUnusable)
 }
 
 // ReloginAutomaticCheckResult is the watch status a scheduled pass recorded

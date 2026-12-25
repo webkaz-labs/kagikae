@@ -16,6 +16,10 @@
 - Login maintenance removes the reference of an earlier Codex server, as one that a restart of the
   Mac left, once it confirms that the server is gone. Before, renewal waited for a new
   `kae run codex <account>`. It keeps a reference that it cannot confirm.
+- When login maintenance cannot renew a Codex login, `kae relogin --automatic status`, `kae doctor`
+  (new check `login_not_renewed`) and the desktop app say what prevents it and what to do. In
+  JSON, the check has one of the new `reason` values `ownership_unverified`, `store_in_use`,
+  `store_unverified` and `retry_record_unusable` ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 
 ## v0.29.0
 

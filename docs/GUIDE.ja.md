@@ -1576,6 +1576,7 @@ Claude では、kae はログインの期限の 7 日前から、各アカウン
 更新で、有効にしたときの kae・Codex・Claude の実行ファイルが消えると、ジョブは止まります。
 状態表示は止まっていること（`--json` では `job_binding_stale`）と再開のコマンドを示します。
 Codex のジョブは止まると再起動されないので、あとで Codex を入れ直しても、再開するまで止まったことと再開のコマンドを示し続けます。ジョブの次の確認（Codex のアカウントが無くても）か `kae relogin --automatic enable` で、この表示は消えます。
+Codex のジョブは、それ以外の理由（kae の入れ替え、シグナル、設定を読めない、Codex が更新中で一時的に見つからない）で終わったときは、macOS が自動で起動し直します。
 Codex は `kae relogin --automatic enable` で再開します。Claude は
 `kae relogin --automatic disable claude` のあとに `kae relogin --automatic enable claude` を実行します。
 アップデートで Codex や Claude の版が変わっても、ジョブは有効にしたときと同じ場所（`PATH`、`~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin`、Claude は mise も）を毎回探し直し、有効にしたときと同じ信頼の検査を通ったものだけを使うので、登録し直す必要はありません。止まるのは、kae 自体が移動したときか、検査を通る実行ファイルが見つからないときだけです。

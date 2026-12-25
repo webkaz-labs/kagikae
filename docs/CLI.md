@@ -4100,7 +4100,9 @@ new version.
 A worker that finds its binding stale records `job_binding_stale` in its check
 record, writes one line to standard error and exits. The Codex worker exits 0:
 launchd restarts it only after a failed exit, and a restart cannot repair the
-binding. The Claude pass exits 5 (`unsupported`): its fixed interval starts no
+binding. It also exits 0 when the choice is off. Whatever else ends it (a
+replaced kae image, a signal, a config it cannot read, a Codex that is missing
+for one check and back at the next) is a failed exit, so launchd starts it again. The Claude pass exits 5 (`unsupported`): its fixed interval starts no
 extra runs, and launchd keeps the failure as the job's last exit status. An in-place kae update restarts the worker after its current
 renewal settles. The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,

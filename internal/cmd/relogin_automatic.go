@@ -203,7 +203,9 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 	}
 	app := newApp("")
 	if !app.automaticReloginSupported() {
-		return constants.ExitOK
+		// enable registers the job only in a supported environment, so a
+		// lookup that failed for a moment must not end the job for good.
+		return constants.ExitUnsupported
 	}
 	executable, _ := os.Executable()
 	return app.runCodexAutomaticService(ctx, args[0], executable)
@@ -212,15 +214,18 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 // runCodexAutomaticService runs the Codex worker bound to toolPath from the
 // kae image at executable.
 func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executable string) int {
-	consented := func() bool {
+	enabled := func() (bool, error) {
 		cfg, _, err := config.Load(app.ConfigPath)
 		if err != nil || cfg.AutomaticLoginMaintenance == nil || !*cfg.AutomaticLoginMaintenance {
-			return false
+			return false, err
 		}
 		app.Config = cfg
-		return true
+		return true, nil
 	}
-	if !consented() {
+	switch on, err := enabled(); {
+	case err != nil:
+		return constants.ExitInvalidConfig
+	case !on:
 		return constants.ExitOK
 	}
 	agent := newAutomaticReloginAgent(app.Env.Home)
@@ -241,10 +246,7 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
 	}
 	initialKae, err := os.Stat(binding.kae)
-	if err != nil {
-		return constants.ExitOK
-	}
-	if installation.VerifyRunningImage(initialKae) != nil {
+	if err != nil || installation.VerifyRunningImage(initialKae) != nil {
 		return constants.ExitError
 	}
 	app.Env.LookPath = func(name string) (string, error) {
@@ -264,19 +266,36 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 	defer stop()
 	ticker := time.NewTicker(reloginWatchInterval)
 	defer ticker.Stop()
-	imageCurrent := func() bool {
-		currentKae, err := os.Stat(binding.kae)
-		return err == nil && os.SameFile(initialKae, currentKae)
-	}
-	code := runReloginWatchWithConsent(ctx, app, commonOpts{}, ticker.C, func() bool {
-		return imageCurrent() && codexNow() != "" && consented()
+	return app.runCodexAutomaticWatch(ctx, binding.kae, initialKae, ticker.C, codexNow, enabled)
+}
+
+// runCodexAutomaticWatch runs passes with the kae image at kae until they
+// cannot go on and returns the job's exit code. launchd starts the job again
+// only after a failed exit, so 0 is left to the two ends that should last: a
+// choice that is off, and a missing Codex, which it records. Every other end
+// fails, and the next start reads kae, Codex and the choice again: a replaced
+// kae image, a signal, or a check that failed only for a moment.
+func (app *App) runCodexAutomaticWatch(ctx context.Context, kae string, image os.FileInfo, ticks <-chan time.Time,
+	codexNow func() string, enabled func() (bool, error),
+) int {
+	code := runReloginWatchWithConsent(ctx, app, commonOpts{}, ticks, func() bool {
+		current, err := os.Stat(kae)
+		if err != nil || !os.SameFile(image, current) || codexNow() == "" {
+			return false
+		}
+		on, err := enabled()
+		return err == nil && on
 	})
-	if code == constants.ExitOK && ctx.Err() == nil && codexNow() != "" && !imageCurrent() && consented() {
-		// launchd starts the new image after the previous watch released its lease.
-		return constants.ExitError
+	if code != constants.ExitOK {
+		return code
 	}
-	if code == constants.ExitOK && ctx.Err() == nil && codexNow() == "" && consented() {
+	switch on, err := enabled(); {
+	case err != nil:
+		return constants.ExitInvalidConfig
+	case !on:
+		return constants.ExitOK
+	case ctx.Err() == nil && codexNow() == "":
 		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
 	}
-	return code
+	return constants.ExitError
 }

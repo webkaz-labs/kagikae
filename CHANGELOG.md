@@ -9,6 +9,10 @@
   (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
 - The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
   is killed or its terminal closes while the approval page is open.
+- The background job of automatic Codex login maintenance starts again after a signal, after a config
+  that could not be read, and after Codex was missing for a moment, as during its update. Before, it
+  could end as if it had finished, and macOS never started it again. A job that is already stopped
+  starts again with `kae relogin --automatic enable`.
 
 ## v0.29.0
 

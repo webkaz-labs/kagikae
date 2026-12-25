@@ -211,7 +211,7 @@ var messages = map[string][2]string{
 	"automaticCheckSignedOut":                {"The login may be signed out; kae could not confirm it.", "ログインはサインアウトした可能性があります（kae は確かめられていません）。"},
 	"automaticCheckReferenceStale":           {"The Claude settings still name an earlier login; run kae use claude %s.", "Claude の設定が前のログインを指したままです。kae use claude %s を実行してください。"},
 	"automaticCheckOwnership":                {"kae could not verify that the login is separate from the others.", "ほかのログインと別のものか確かめられません。"},
-	"automaticCheckStoreInUse":               {"Codex still uses the login, or an earlier server is not confirmed stopped; quit Codex for this account.", "Codex が使用中か、以前のサーバーの停止を確かめられません。このアカウントの Codex を終了してください。"},
+	"automaticCheckStoreInUse":               {"Codex or kae still uses the login, or an earlier server is not confirmed stopped; for what to do, run kae relogin --automatic status.", "Codex か kae が使用中か、以前のサーバーの停止を確かめられません。次にすることは kae relogin --automatic status で確かめてください。"},
 	"automaticCheckStoreUnverified":          {"kae could not verify the login or its store; run kae relogin codex %s.", "ログインまたは認証ストアを確かめられません。再ログイン: kae relogin codex %s"},
 	"automaticCheckRetryRecord":              {"kae could not use its retry record; run kae relogin --automatic status.", "再試行の記録を使えません。kae relogin --automatic status を実行してください。"},
 	"renewalAttentionStopped:codex":          {"Codex automatic renewal stopped · kae relogin --automatic enable", "Codex の自動更新が停止中、kae relogin --automatic enable"},

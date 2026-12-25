@@ -284,8 +284,8 @@ func (app *App) codexLoginRenewable(ctx context.Context, name string, renewal ma
 
 // codexApprovedLoginRenewable reports whether the login watch can renew the login
 // that a new approval gives codex/name. It cannot while the saved login, capture, or
-// the ordinary one records neither its grant nor its sign-in time: the new login cannot be
-// told apart from that one either.
+// the ordinary one is the same user's and records neither its grant nor its sign-in time:
+// the new login cannot be told apart from that one either.
 func (app *App) codexApprovedLoginRenewable(ctx context.Context, name string, capture []byte) bool {
 	ad, next := codex.Codex{}, codex.NextManagedLogin(capture)
 	return ad.CompareManagedLoginGrants(next, capture) == codex.ManagedLoginGrantIndependent &&

@@ -103,8 +103,10 @@ func parseQuotaLogin(payload []byte) (quotaLogin, bool) {
 		strings.ContainsFunc(doc.Tokens.AccountID, invalidUsageHeaderRune) {
 		return quotaLogin{}, false
 	}
-	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry,
-		issued: bearer.seconds("iat", bearer.Issued), signedIn: id.seconds("auth_time", id.SignedIn)}, true
+	return quotaLogin{
+		owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry,
+		issued: bearer.seconds("iat", bearer.Issued), signedIn: id.seconds("auth_time", id.SignedIn),
+	}, true
 }
 
 type quotaTokenClaims struct {

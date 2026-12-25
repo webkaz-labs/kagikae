@@ -848,7 +848,7 @@ kae app rm codex side      # side のアプリを設定ごと削除（会話は�
   `kae add` で登録しただけのアカウントは対象になりません。
 - 保存済みのログインと、普段の `~/.codex/auth.json`（ある場合）のどちらとも別のログインだと確かめられることも
   条件です。`login_owner_id` の記録が無いファイルとは、ユーザーかサインインの時刻の違いで見分けます。
-  どちらの記録も読み取れない場合は、再ログインしても自動では更新されないので、期限が切れるたびに再ログインが必要です。
+  同じユーザーのファイルからどちらの記録も読み取れない場合は、再ログインしても自動では更新されないので、期限が切れるたびに再ログインが必要です。
 - kae が更新しない場合、`kae app open codex side` が期限と、そのアカウントの状態に合った再ログインの
   コマンドを表示します。登録しただけなら、`kae run codex side` を一度実行して Codex を終了してから
   `kae relogin codex side --browser-login prepare` と `kae relogin codex side --browser-login apply` を

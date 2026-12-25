@@ -13,13 +13,17 @@
   `~/.codex/auth.json` has no `login_owner_id`, as files from an earlier Codex do, if it names
   another user or another sign-in time. Before, such a login expired with the check result
   `unavailable`. The same rule lets `kae relogin codex <account>` renew it without the browser.
+  `--scope global --browser-login prepare`, and applying an approval while the Codex of the account
+  is open, go on next to such files where they refused.
 - Login maintenance removes the reference of an earlier Codex server, as one that a restart of the
   Mac left, once it confirms that the server is gone. Before, renewal waited for a new
-  `kae run codex <account>`. It keeps a reference that it cannot confirm.
+  `kae run codex <account>`. It keeps a reference that it cannot confirm. On macOS, a later process
+  with the process ID of that server no longer keeps the reference, for a launch too.
 - When login maintenance cannot renew a Codex login, `kae relogin --automatic status`, `kae doctor`
   (new check `login_not_renewed`) and the desktop app say what prevents it and what to do. In
   JSON, the check has one of the new `reason` values `ownership_unverified`, `store_in_use`,
-  `store_unverified` and `retry_record_unusable` ([CLI.md](docs/CLI.md) § Automatic login maintenance).
+  `store_unverified` and `retry_record_unusable`. A login that is not due reads `not_due` also while
+  something would prevent its renewal ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 
 ## v0.29.0
 

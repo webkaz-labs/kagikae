@@ -67,17 +67,28 @@ func (ad Codex) CompareManagedLoginGrants(current, source []byte) ManagedLoginGr
 	return ManagedLoginGrantUnverified
 }
 
+// signInTimeTolerance is the most, in seconds, by which the sign-in times of two copies
+// of one login may differ, in case the provider rounds the time.
+const signInTimeTolerance = 60
+
 // separateSignIns reports whether two coherent ChatGPT logins come from different
-// sign-ins: they name different users, or both carry the sign-in time and it differs.
+// sign-ins: they name different users, or both carry the sign-in time and it differs
+// by more than signInTimeTolerance.
 func separateSignIns(a, b []byte) bool {
 	left, leftOK := parseQuotaLogin(a)
 	right, rightOK := parseQuotaLogin(b)
-	return leftOK && rightOK && (left.owner.ChatGPTUserID != right.owner.ChatGPTUserID ||
-		left.signedIn > 0 && right.signedIn > 0 && left.signedIn != right.signedIn)
+	if !leftOK || !rightOK {
+		return false
+	}
+	apart := max(left.signedIn, right.signedIn) - min(left.signedIn, right.signedIn)
+	return left.owner.ChatGPTUserID != right.owner.ChatGPTUserID ||
+		left.signedIn > 0 && right.signedIn > 0 && apart > signInTimeTolerance
 }
 
 // NextManagedLogin stands in for the login that the next approval gives the owner of
 // saved, which has a grant, a refresh token, a refresh time and a sign-in time of its own.
+// The provider can give an approval the sign-in time of the browser session, so the login
+// itself can still turn out to be one that cannot be told apart.
 // CompareManagedLoginGrants says with it, before the approval, whether another login can
 // be told apart from that one.
 func NextManagedLogin(saved []byte) []byte {

@@ -485,6 +485,12 @@ func runningCodexWatchRow(name, status string) reloginWatchRow {
 
 func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCodexRefresh) reloginWatchRow {
 	row := runningCodexWatchRow(name, constants.ReloginWatchUnavailable)
+	// A login that is not due needs nothing, whatever would keep it from being
+	// renewed now.
+	if (codex.Codex{}).ManagedLoginRefreshStart(app.readCodexSharedRunLogin(ctx, name)).After(app.Now()) {
+		row.Status = constants.ReloginWatchNotDue
+		return row
+	}
 	var deferred string
 	eligible := func(live []byte) bool {
 		now := app.Now()
@@ -524,10 +530,10 @@ func (app *App) watchCodex(ctx context.Context, name string, refresh watchedCode
 		row.Status = constants.ReloginWatchRefreshUnconfirmed
 	default:
 		row.Status, row.blocked = constants.ReloginWatchUnavailable, codexRenewalBlocked(err)
-		if row.blocked == constants.ReloginAutomaticStoreInUse &&
-			(codex.Codex{}).ManagedLoginRefreshStart(app.readCodexSharedRunLogin(ctx, name)).After(app.Now()) {
-			row.Status, row.blocked = constants.ReloginWatchNotDue, ""
-		}
+	}
+	if row.Status == constants.ReloginWatchUnavailable && ctx.Err() != nil {
+		// The pass ran out of time, which says nothing about the store.
+		row.Status, row.blocked = constants.ReloginWatchRetryLater, ""
 	}
 	return row
 }

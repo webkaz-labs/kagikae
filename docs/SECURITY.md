@@ -1037,7 +1037,9 @@ verifies the private store under the data-root credential lease. It writes
 through the held directory and refuses dispatch if the selected path no
 longer reaches that directory. When the runtime directory is missing, a new
 launch retires the unchanged reference only if the local process check
-confirms that the recorded server is absent. Scheduled renewal does the same
+confirms that the recorded server is absent. When the directory is still there, the server
+counts as gone if no process has its recorded process ID, or one of another user or, on macOS,
+one that started after the ID was recorded has it. Scheduled renewal does the same
 before it uses an idle store. Inconclusive evidence blocks launch and renewal. The data-root lease serializes managed launches, idle credential
 writers, and reference recovery across runtime directories.
 Device-code login and restore leave that reference in place. A direct launch outside kae

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -34,7 +35,11 @@ func (app *App) codexRenewalBlockedMessage(ctx context.Context, name string, rea
 		step := app.codexAppReloginStep(name, app.codexLoginRenewal(ctx, name, app.sharedCodexCapture(ctx, name)))
 		return msgf("kae does not renew the login of codex/%s because it could not verify that it is separate from the saved login and the ordinary Codex login; to renew it, %s", name, step), true
 	case constants.ReloginAutomaticStoreInUse:
-		return msgf("kae could not renew the login of codex/%s because Codex still uses it, or an earlier Codex server is not confirmed stopped; quit Codex for that account, or if none is open, run kae run codex %s and quit it", name, name), true
+		if home := app.codexSharedRunHome(name); codexQuotaResidentWriter(codex.Codex{}, home) {
+			return msgf("kae could not renew the login of codex/%s because the socket of a Codex daemon is at %s; stop that daemon, or if none runs, delete that socket", name,
+				app.displayPath(codexDaemonSocket(codex.Codex{}, home))), true
+		}
+		return msgf("kae could not renew the login of codex/%s because Codex or another kae command still uses it, or an earlier Codex server is not confirmed stopped; quit Codex for that account, or if none is open and this remains, restart the Mac", name), true
 	case constants.ReloginAutomaticStoreUnverified:
 		return msgf("kae could not renew the login of codex/%s because it could not verify the login or its store; for the cause or a new sign-in, run: kae relogin codex %s", name, name), true
 	case constants.ReloginAutomaticRetryRecordUnusable:
@@ -44,9 +49,10 @@ func (app *App) codexRenewalBlockedMessage(ctx context.Context, name string, rea
 	return message{}, false
 }
 
-// printCodexRenewalBlocked follows the text status of a job that is on.
+// printCodexRenewalBlocked follows the text status of a job that runs. The last checks
+// of a job that does not are no news.
 func (app *App) printCodexRenewalBlocked(ctx context.Context, report automaticReloginReport) {
-	if report.Status != constants.ReloginAutomaticEnabled || report.Reason != "" {
+	if report.Status != constants.ReloginAutomaticEnabled || !report.Running {
 		return
 	}
 	for _, check := range report.LastChecks {

@@ -3022,10 +3022,12 @@ the two `--browser-login` commands.
 Whether login maintenance renews the new login from then on depends on the saved login
 and on the one in the real Codex home, when there is one. kae must be able to tell each
 apart from the new one by the rule of
-[Codex shared-config relogin](#codex-shared-config-relogin). While one of them records
-neither `login_owner_id` nor its sign-in time, nothing renews the new login
+[Codex shared-config relogin](#codex-shared-config-relogin). While one of them is the same
+user's and records neither `login_owner_id` nor its sign-in time, nothing renews the new login
 automatically: the warning then says that the commands are needed each time a login
-expires. The same holds in the last state of the table.
+expires. The same holds in the last state of the table. An approval in a browser that is
+still signed in can carry the sign-in time of an earlier login; nothing renews the new login
+then either, although no warning said so before the approval.
 
 ### Open the shared app
 
@@ -4142,7 +4144,7 @@ only reports it and changes no settings; the text status names
 `kae use claude <account>`, which points the settings at the selected login.
 A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
-An `unavailable` row is the exception: it carries only
+An `unavailable` Claude row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
 recorded.
 For Codex, `reason` says why an `unavailable` row's login was not renewed. The text
@@ -4152,9 +4154,12 @@ sentence what prevents it and what to do:
 | `reason` | What prevents the renewal |
 |---|---|
 | `ownership_unverified` | kae cannot tell the login apart from the saved login or the ordinary one, or cannot confirm whose it is |
-| `store_in_use` | a direct client or a daemon uses the store, an earlier App Server is not confirmed stopped, or another kae command holds it. A login that is not due yet reads `not_due` instead |
+| `store_in_use` | a direct client or a daemon uses the store, an earlier App Server is not confirmed stopped, or another kae command holds it |
 | `store_unverified` | the store, its login or the Codex executable could not be verified |
 | `retry_record_unusable` | the record that spaces the attempts cannot be read or written |
+
+A readable login that is not due yet reads `not_due` whatever would prevent its renewal, and a
+check that ran out of time reads `retry_later`; neither has a `reason`.
 
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
@@ -4329,8 +4334,10 @@ store is idle, kae holds its exclusive credential lease and runs a short-lived
 official App Server on standard input and output. A normal managed App Server
 shutdown clears its reference so the idle route can run after the clients
 close. A reference from an earlier launch that ended without that, as when the
-Mac restarted, is removed by the watch under the same lease once the local process
-check confirms that its server is gone, and the idle route goes on. Without
+Mac restarted, is removed by the watch under the same lease when a renewal is due and
+the local process check confirms that its server is gone, and the idle route goes on. Its
+runtime directory counts as left behind when no process has the recorded process ID, or, on
+macOS, one that started after the server did. Without
 that confirmation the reference stays and the row is `unavailable`. Both renewal
 routes verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. A direct shared-config
@@ -4976,8 +4983,8 @@ even when the account is also used globally or in a bound directory.
   App Server and the same managed store. A login counts as independent when it
   records `login_owner_id` and differs from both the saved capture and the ordinary
   `auth.json`: in `login_owner_id`, or, against one that lacks it, in the user or in the
-  sign-in time of the ID token (`auth_time`). An equal or unreadable sign-in time of the
-  same user is no evidence; the command then refuses with `ownership_unverified`
+  sign-in time of the ID token (`auth_time`). A sign-in time of the same user that is
+  unreadable or at most 60 seconds apart is no evidence; the command then refuses with `ownership_unverified`
   and `--browser-login prepare` followed by `--browser-login apply` renews the
   store. The command waits up to 75 seconds for the renewal. If it is still
   running then, or you press Ctrl-C, kae leaves the server to finish and save
@@ -5123,7 +5130,9 @@ global login, saved capture and reviewed Chrome profile. With an explicit
 Chrome review, the approval must have been saved for that profile, and a
 configuration that leaves it during the check refuses with
 `browser_profile_changed` before Chrome opens. Its credential must
-belong to the same user and workspace, with a grant independent of both logins.
+belong to the same user and workspace, with a grant independent of both logins by the
+rule of [Codex shared-config relogin](#codex-shared-config-relogin), which also accepts one
+without `login_owner_id` when the sign-in time differs.
 The report returns the original `prepared_id` and `expires_at`; the deadline
 is not extended. Otherwise, `prepare` asks for a new browser approval and
 replaces the saved approval only after it succeeds. That includes an approval

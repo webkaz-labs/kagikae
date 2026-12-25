@@ -654,15 +654,26 @@ func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
 	return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 }
 
+// codexTUIPIDReuseMargin keeps a small clock step between the start of a writer and the
+// write of its PID from making the writer look like a later process.
+const codexTUIPIDReuseMargin = 10 * time.Second
+
 // A dead guard can leave its credential writer running. Only retire its socket
-// directory when the recorded writer is gone. An unknown PID stays fenced.
+// directory when the recorded writer is gone: no process has its PID, or one that
+// started later has. An unknown PID stays fenced.
 func recoverCodexTUIDir(socket string) bool {
 	dir := filepath.Dir(socket)
+	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
 	pid, err := readCodexTUIEnginePID(socket)
-	if err != nil || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+	if err != nil {
 		return false
 	}
-	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
+	// The guard writes the file right after the writer started.
+	written, err := os.Lstat(pidPath)
+	if err != nil || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) &&
+		!runner.ProcessStartedAfter(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) {
+		return false
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil || slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
 		return entry.Name() != runner.CodexTUIProcessFile && entry.Name() != filepath.Base(socket)

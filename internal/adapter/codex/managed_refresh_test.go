@@ -21,6 +21,9 @@ func TestCompareManagedLoginGrantsWithoutOwnerID(t *testing.T) {
 	}{
 		{"another sign-in", managed, login("fixture-user", other, "", "source-refresh"), ManagedLoginGrantIndependent},
 		{"the same sign-in, rotated apart", managed, login("fixture-user", signedIn, "", "source-refresh"), ManagedLoginGrantUnverified},
+		{"a sign-in time one minute apart", managed, login("fixture-user", `"auth_time":1800000060,`, "", "source-refresh"), ManagedLoginGrantUnverified},
+		{"a sign-in time one minute earlier", managed, login("fixture-user", `"auth_time":1799999940,`, "", "source-refresh"), ManagedLoginGrantUnverified},
+		{"a sign-in time over a minute apart", managed, login("fixture-user", `"auth_time":1800000061,`, "", "source-refresh"), ManagedLoginGrantIndependent},
 		{"another sign-in with the same refresh token", managed, login("fixture-user", other, "", "managed-refresh"), ManagedLoginGrantShared},
 		{"another user", managed, login("other-user", "", "", "source-refresh"), ManagedLoginGrantIndependent},
 		{"source without a sign-in time", managed, login("fixture-user", "", "", "source-refresh"), ManagedLoginGrantUnverified},

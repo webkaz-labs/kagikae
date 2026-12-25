@@ -85,6 +85,19 @@ func TestCodexReferenceWithAReusedProcessID(t *testing.T) {
 	}
 }
 
+// The recorded process can be a wrapper that ended while the server it started runs on.
+func TestCodexReferenceWithAnEndedProcess(t *testing.T) {
+	ended := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^$")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	for _, unused := range []bool{true, false} {
+		if got := retiresCodexServerRecord(t, ended.Process.Pid, time.Now(), unused); got != unused {
+			t.Errorf("retired = %v with the socket and home unused = %v", got, unused)
+		}
+	}
+}
+
 // A sandbox answers EPERM for a process of the same user too, so that is no evidence
 // that the server ended.
 func TestCodexReferenceWithAProcessItMayNotSignal(t *testing.T) {

@@ -4336,9 +4336,9 @@ shutdown clears its reference so the idle route can run after the clients
 close. A reference from an earlier launch that ended without that, as when the
 Mac restarted, is removed by the watch under the same lease when a renewal is due and
 the local process check confirms that its server is gone, and the idle route goes on. Its
-runtime directory counts as left behind when no process has the recorded process ID, or, on
-macOS, when a process that started later has it and none uses the server's socket or the
-account's home. Until a renewal is due, a leftover reference changes nothing: the watch leaves it, and
+runtime directory counts as left behind when no process has the recorded process ID or, on
+macOS, one that started later has it, and no process uses the server's socket or the
+account's home. Until a renewal is due, a leftover reference does not affect scheduled renewal: the watch leaves it, and
 what `kae app open` and a login copy of `kae run codex` say about the login does not count
 it. Without
 that confirmation the reference stays and the row is `unavailable`. Both renewal

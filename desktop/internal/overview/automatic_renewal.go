@@ -59,6 +59,11 @@ const (
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
+// codexRenewalBlockedReasons say why a running job did not renew a Codex login.
+var codexRenewalBlockedReasons = []string{
+	automaticCheckOwnership, automaticCheckStoreInUse, automaticCheckStoreUnverified, automaticCheckRetryRecord,
+}
+
 // automaticCheckReasons maps each check reason the app explains to its text.
 // A reason missing here still decodes: its row shows without the reason, so a
 // token a newer CLI adds does not hide the job's status.
@@ -487,6 +492,12 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		report.lastChecks = wire.LastChecks
 		if report.stopped {
 			report.stoppedAt = wire.JobStoppedAt
+			// Why the job did not renew a Codex login is no news once it stopped.
+			for i, check := range report.lastChecks {
+				if slices.Contains(codexRenewalBlockedReasons, check.Reason) {
+					report.lastChecks[i].Reason = ""
+				}
+			}
 		}
 		report.ordinaryReloginAccount = ordinaryAccount
 		report.ordinaryReloginGeneration = ordinaryGeneration

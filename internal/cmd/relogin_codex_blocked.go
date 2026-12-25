@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
@@ -64,10 +65,14 @@ func (app *App) printCodexRenewalBlocked(ctx context.Context, report automaticRe
 
 // codexRenewalBlockedChecks is doctor's login_not_renewed finding: automatic login
 // maintenance is on, and its last check could not renew an account's login. An old
-// check says nothing, because the login can have changed since.
-func (app *App) codexRenewalBlockedChecks(ctx context.Context, toolFilter string) []adapter.Check {
+// check says nothing, because the login can have changed since, and neither does the
+// check of a job that reported, doctor's earlier findings, has as stopped.
+func (app *App) codexRenewalBlockedChecks(ctx context.Context, toolFilter string, reported []adapter.Check) []adapter.Check {
 	if toolFilter != "" && toolFilter != constants.ToolCodex ||
-		app.Config.AutomaticLoginMaintenance == nil || !*app.Config.AutomaticLoginMaintenance {
+		app.Config.AutomaticLoginMaintenance == nil || !*app.Config.AutomaticLoginMaintenance ||
+		slices.ContainsFunc(reported, func(check adapter.Check) bool {
+			return check.Tool == constants.ToolCodex && check.Code == constants.CheckLoginMaintenanceStopped
+		}) {
 		return nil
 	}
 	var checks []adapter.Check

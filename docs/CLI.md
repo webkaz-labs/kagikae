@@ -4186,7 +4186,7 @@ An `unavailable` Claude row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
 recorded.
 For Codex, `reason` says why an `unavailable` row's login was not renewed. The text
-status, while the job runs, and `kae doctor` (`login_not_renewed`) then say in one
+status and `kae doctor` (`login_not_renewed`) then say, while the job runs, in one
 sentence what prevents it and what to do:
 
 | `reason` | What prevents the renewal |
@@ -4375,9 +4375,9 @@ shutdown clears its reference so the idle route can run after the clients
 close. A reference from an earlier launch that ended without that, as when the
 Mac restarted, is removed by the watch under the same lease when a renewal is due and
 the local process check confirms that its server is gone, and the idle route goes on. Its
-runtime directory counts as left behind when no process has the recorded process ID or, on
-macOS, one that started later has it, and no process uses the server's socket or the
-account's home. Until a renewal is due, a leftover reference does not affect scheduled renewal: the watch leaves it, and
+runtime directory counts as left behind when no process has the recorded process ID and none
+listens on the server's socket or, on macOS, when a process that started later has that ID and
+none uses the socket or the account's home. Until a renewal is due, a leftover reference does not affect scheduled renewal: the watch leaves it, and
 what `kae app open` and a login copy of `kae run codex` say about the login does not count
 it. Without
 that confirmation the reference stays and the row is `unavailable`. Both renewal
@@ -8932,6 +8932,7 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
 - `login_not_renewed`: automatic login maintenance is on for Codex, and its last check, at most
   ten minutes old, could not renew an account's login. The message says what prevents it and what
   to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
+  is left out while `login_maintenance_stopped` reports the Codex job. It
   reads the check record, in the full report and for `kae doctor codex`.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified

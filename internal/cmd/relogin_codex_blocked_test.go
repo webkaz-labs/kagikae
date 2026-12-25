@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -42,7 +43,8 @@ func TestCodexRenewalBlockedIsExplained(t *testing.T) {
 			report := automaticReloginReport{Status: constants.ReloginAutomaticEnabled, Running: true}
 			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolCodex))
 			_, text := captureStdout(t, func() int { app.printCodexRenewalBlocked(t.Context(), report); return 0 })
-			checks := app.codexRenewalBlockedChecks(t.Context(), "")
+			claudeStopped := adapter.Check{Tool: constants.ToolClaude, Code: constants.CheckLoginMaintenanceStopped}
+			checks := app.codexRenewalBlockedChecks(t.Context(), "", []adapter.Check{claudeStopped})
 			if tc.step == "" {
 				if text != "" || len(checks) != 0 {
 					t.Fatalf("a login that needs nothing is reported: %q %+v", text, checks)
@@ -56,16 +58,20 @@ func TestCodexRenewalBlockedIsExplained(t *testing.T) {
 				!strings.Contains(text, checks[0].Message.Error()) {
 				t.Errorf("doctor = %+v, status = %q", checks, text)
 			}
-			if got := app.codexRenewalBlockedChecks(t.Context(), constants.ToolClaude); len(got) != 0 {
+			if got := app.codexRenewalBlockedChecks(t.Context(), constants.ToolClaude, nil); len(got) != 0 {
 				t.Errorf("the tool filter let %+v through", got)
 			}
 			report.Running = false
 			if _, got := captureStdout(t, func() int { app.printCodexRenewalBlocked(t.Context(), report); return 0 }); got != "" {
 				t.Errorf("a job that does not run explains its last check: %q", got)
 			}
+			codexStopped := adapter.Check{Tool: constants.ToolCodex, Code: constants.CheckLoginMaintenanceStopped}
+			if got := app.codexRenewalBlockedChecks(t.Context(), "", []adapter.Check{codexStopped}); len(got) != 0 {
+				t.Errorf("a stopped job explains its last check: %+v", got)
+			}
 			later := app.Now().Add(automaticCheckCurrent + time.Second)
 			app.Now = func() time.Time { return later }
-			if got := app.codexRenewalBlockedChecks(t.Context(), ""); len(got) != 0 {
+			if got := app.codexRenewalBlockedChecks(t.Context(), "", nil); len(got) != 0 {
 				t.Errorf("an old check is reported: %+v", got)
 			}
 		})

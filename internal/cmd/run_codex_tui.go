@@ -651,7 +651,7 @@ func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
 			}
 		}
 	}
-	return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
+	return errf(constants.ExitLockBusy, "the previous Codex shared app-server is not confirmed stopped; quit Codex for that account, or if none is open and this remains, restart the computer")
 }
 
 // codexTUIPIDReuseMargin keeps a small clock step between the start of a writer and the
@@ -659,10 +659,11 @@ func ensureCodexTUIStopped(ctx context.Context, fence *codexStoreFence) error {
 const codexTUIPIDReuseMargin = 10 * time.Second
 
 // A dead guard can leave its credential writer running. Only retire its socket
-// directory when the recorded writer is gone (no process has its PID, or one that
-// started later has) and no process uses the socket or the home, as the server would
-// that a wrapper with the recorded PID left behind. An unknown PID stays fenced. A
-// refused signal says nothing: a sandbox refuses it for any process.
+// directory when the recorded writer is gone. Either no process has its PID and
+// nothing listens on the socket, as the child of a wrapper that ended would. Or a
+// process that started later has the PID and none uses the socket or the home. An
+// unknown PID stays fenced. A refused signal says nothing: a sandbox refuses it for
+// any process.
 func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string) bool {
 	dir := filepath.Dir(socket)
 	pidPath := filepath.Join(dir, runner.CodexTUIProcessFile)
@@ -672,8 +673,14 @@ func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string)
 	}
 	// The guard writes the file right after the writer started.
 	written, err := os.Lstat(pidPath)
-	if err != nil || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) &&
-		!runner.ProcessIDReused(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) || !f.socketUnused(ctx, socket, f.home) {
+	if err != nil {
+		return false
+	}
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		if codexSocketAnswers(ctx, socket) {
+			return false
+		}
+	} else if !runner.ProcessIDReused(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) || !f.socketUnused(ctx, socket, f.home) {
 		return false
 	}
 	entries, err := os.ReadDir(dir)
@@ -686,6 +693,16 @@ func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string)
 		return false
 	}
 	return os.Remove(pidPath) == nil && os.Remove(dir) == nil
+}
+
+// codexSocketAnswers reports whether a process listens on socket.
+func codexSocketAnswers(ctx context.Context, socket string) bool {
+	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 func readCodexTUIEnginePID(socket string) (int, error) {

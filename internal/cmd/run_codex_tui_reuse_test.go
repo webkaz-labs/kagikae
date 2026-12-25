@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,9 +27,15 @@ const codexServerHolderEnv = "KAE_TEST_CODEX_SERVER_PID"
 // written for gone, and checks that it removes everything or nothing.
 func retiresCodexServerRecord(t *testing.T, pid int, written time.Time, unused bool) bool {
 	t.Helper()
+	return retiresCodexServerRecordAt(t, filepath.Join(t.TempDir(), "gone"), pid, written, unused)
+}
+
+// retiresCodexServerRecordAt has the recorded socket lead to peer.
+func retiresCodexServerRecordAt(t *testing.T, peer string, pid int, written time.Time, unused bool) bool {
+	t.Helper()
 	app := testApp(t, nil)
 	home := app.codexSharedRunHome("main")
-	socket := pointOfficialQuotaFixtureAtSocket(t, home, filepath.Join(t.TempDir(), "gone"), pid, constants.RunConnectionTerminalLocal)
+	socket := pointOfficialQuotaFixtureAtSocket(t, home, peer, pid, constants.RunConnectionTerminalLocal)
 	if err := os.Chtimes(filepath.Join(filepath.Dir(socket), runner.CodexTUIProcessFile), written, written); err != nil {
 		t.Fatal(err)
 	}
@@ -85,16 +92,45 @@ func TestCodexReferenceWithAReusedProcessID(t *testing.T) {
 	}
 }
 
-// The recorded process can be a wrapper that ended while the server it started runs on.
+// The recorded process can be a wrapper that ended while the server it started runs
+// on. Only a server that still listens keeps the reference: the process check fails on
+// a loaded machine, and for processes that have nothing to do with the server.
 func TestCodexReferenceWithAnEndedProcess(t *testing.T) {
 	ended := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^$")
 	if err := ended.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for _, unused := range []bool{true, false} {
-		if got := retiresCodexServerRecord(t, ended.Process.Pid, time.Now(), unused); got != unused {
-			t.Errorf("retired = %v with the socket and home unused = %v", got, unused)
+	dir, err := os.MkdirTemp("/tmp", "kae-listen-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	open, closed := filepath.Join(dir, "open"), filepath.Join(dir, "closed")
+	for _, path := range []string{open, closed} {
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
 		}
+		listener.SetUnlinkOnClose(false)
+		if path == closed {
+			_ = listener.Close()
+		} else {
+			t.Cleanup(func() { _ = listener.Close() })
+		}
+	}
+	for _, tc := range []struct {
+		name, peer string
+		want       bool
+	}{
+		{"no socket", filepath.Join(dir, "gone"), true},
+		{"a socket nobody listens on", closed, true},
+		{"a server that still listens", open, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := retiresCodexServerRecordAt(t, tc.peer, ended.Process.Pid, time.Now(), false); got != tc.want {
+				t.Fatalf("retired = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

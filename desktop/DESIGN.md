@@ -583,7 +583,7 @@ Acceptance checks:
   (`signed_out_unverified`) or the Claude settings still name an earlier login
   (`reference_stale`, with `kae use claude` naming the account), or when a
   Codex login was not renewed (`ownership_unverified`, `store_in_use`,
-  `store_unverified`, `retry_record_unusable`). Rows name
+  `store_unverified`, `retry_record_unusable`), which a stopped job's rows leave out. Rows name
   accounts only, never an email. A check
   `reason` the app does not know keeps its row without the note. A report
   with an unknown result or other token, an account name that cannot be a

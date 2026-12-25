@@ -61,6 +61,23 @@ func TestAutomaticRenewalDecodesStoppedJobAndLastChecks(t *testing.T) {
 	}
 }
 
+// A stopped job does not explain why it last renewed no Codex login.
+func TestAutomaticRenewalDropsTheBlockedReasonOfAStoppedJob(t *testing.T) {
+	for _, reason := range codexRenewalBlockedReasons {
+		row := strings.Replace(strings.Replace(automaticCheckMain, `"result":"not_due"`, `"result":"unavailable","reason":"`+reason+`"`, 1),
+			`,"login_expires_at":"2026-12-28T03:00:00Z"`, "", 1)
+		for _, tc := range []struct{ job, stop, want string }{
+			{"job_binding_stale", automaticStopped, ""},
+			{"", "", reason},
+		} {
+			report, ok := decodeToolAutomaticRenewal(automaticStatusJSON("enabled", tc.job, tc.stop, row), false)
+			if !ok || len(report.lastChecks) != 1 || report.lastChecks[0].Reason != tc.want {
+				t.Errorf("%s with job reason %q = %+v, valid = %v", reason, tc.job, report, ok)
+			}
+		}
+	}
+}
+
 func TestAutomaticRenewalRejectsInvalidChecks(t *testing.T) {
 	check := func(field string) string {
 		return strings.Replace(automaticCheckMain, `"result":"not_due"`, field, 1)

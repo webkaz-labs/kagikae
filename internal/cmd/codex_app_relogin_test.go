@@ -43,6 +43,7 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 		apiKey       bool // the shared-config login has an API key too
 		active       bool
 		noChrome     bool
+		signInTimes  bool // every login carries the time of its sign-in
 		step         string
 		lastsForGood bool // the watch renews the login from then on
 	}{
@@ -59,7 +60,9 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 		{name: "signed out", store: "missing", step: plain, lastsForGood: true},
 		{name: "signed out, ordinary login unmarked", store: "missing", lacks: []string{"ordinary"}, step: plain},
 		{name: "signed out, ordinary login without a refresh token", store: "missing", noRefresh: true, step: plain},
+		{name: "signed out, both unmarked with sign-in times", store: "missing", lacks: []string{"saved", "ordinary"}, signInTimes: true, step: plain, lastsForGood: true},
 		{name: "independent", store: "own", lastsForGood: true},
+		{name: "both unmarked with sign-in times", store: "own", lacks: []string{"saved", "ordinary"}, signInTimes: true, lastsForGood: true},
 		{name: "saved login unmarked", store: "own", lacks: []string{"saved"}, step: browser},
 		{name: "ordinary login unmarked", store: "own", lacks: []string{"ordinary"}, step: browser},
 		{name: "both unmarked", store: "own", lacks: []string{"saved", "ordinary"}, step: browser},
@@ -88,6 +91,9 @@ func TestAppReloginStepsGoThrough(t *testing.T) {
 					payload := runningCodexLoginFixture(app.Now().Add(-time.Hour), ends, grant, grant+"-canary")
 					if slices.Contains(tc.lacks, grant) {
 						payload = bytes.ReplaceAll(payload, fmt.Appendf(nil, "\"login_owner_id\":%q,", grant), nil)
+					}
+					if tc.signInTimes {
+						payload = withCodexClaimTime(t, payload, "auth_time", app.Now().Add(-time.Duration(len(grant))*time.Hour))
 					}
 					return payload
 				}

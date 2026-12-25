@@ -68,6 +68,9 @@ type quotaLogin struct {
 	expiry int64
 	// issued is the access token's issue time, or 0 when it is unreadable.
 	issued int64
+	// signedIn is when the user signed in for this login, or 0 when it is
+	// unreadable. A refresh keeps it.
+	signedIn int64
 }
 
 func (login quotaLogin) expiredAt(now time.Time) bool { return login.expiry <= now.Unix() }
@@ -100,7 +103,8 @@ func parseQuotaLogin(payload []byte) (quotaLogin, bool) {
 		strings.ContainsFunc(doc.Tokens.AccountID, invalidUsageHeaderRune) {
 		return quotaLogin{}, false
 	}
-	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry, issued: bearer.issuedAt()}, true
+	return quotaLogin{owner: id.Auth.chatGPTIdentity, bearer: doc.Tokens.AccessToken, expiry: bearer.Expiry,
+		issued: bearer.seconds("iat", bearer.Issued), signedIn: id.seconds("auth_time", id.SignedIn)}, true
 }
 
 type quotaTokenClaims struct {
@@ -109,18 +113,20 @@ type quotaTokenClaims struct {
 		Other quotaJSONMembers `json:",embed"`
 	} `json:"https://api.openai.com/auth"`
 	Expiry int64 `json:"exp"`
-	// Issued only tunes the renewal schedule, so a malformed value is not an
-	// error.
-	Issued jsontext.Value   `json:"iat"`
-	Other  quotaJSONMembers `json:",embed"`
+	// Issued only tunes the renewal schedule and SignedIn only tells two logins
+	// apart, so a malformed value is not an error.
+	Issued   jsontext.Value   `json:"iat"`
+	SignedIn jsontext.Value   `json:"auth_time"`
+	Other    quotaJSONMembers `json:",embed"`
 }
 
-func (claims quotaTokenClaims) issuedAt() int64 {
-	var issued int64
-	if claims.Other.hasAlias("iat") || json.Unmarshal(claims.Issued, &issued) != nil {
+// seconds reads the time claim name from raw, or 0 when it is unreadable.
+func (claims quotaTokenClaims) seconds(name string, raw jsontext.Value) int64 {
+	var at int64
+	if claims.Other.hasAlias(name) || json.Unmarshal(raw, &at) != nil {
 		return 0
 	}
-	return issued
+	return at
 }
 
 func parseQuotaClaims(token string) (quotaTokenClaims, bool) {

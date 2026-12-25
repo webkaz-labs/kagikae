@@ -310,13 +310,19 @@ func (app *App) refreshManagedCodexForWatch(ctx context.Context, name string, el
 		hasConsent := consented
 		consented = func() bool { return hasConsent() && store.check(ctx) == nil }
 	}
-	leases, err := app.acquireCodexSharedCredentialLocks(name)
+	// A server that ended without cleanup, as after a crash or a restart of the
+	// Mac, left its reference. Remove it as a launch does, only when the server
+	// is confirmed gone.
+	leases, fence, err := app.acquireCodexSharedCredentialLocksChecked(ctx, name, func(fence *codexStoreFence) error {
+		return ensureCodexTUIStopped(ctx, fence)
+	})
 	if err != nil {
 		if exitOf(err) == constants.ExitLockBusy && app.hasRunningCodexReference(name) {
 			return app.refreshRunningManagedCodexRoute(ctx, name, runningManagedCodexOptions{eligible: eligible, consented: consented, begin: begin, store: store})
 		}
 		return managedCodexReloginReport{}, err
 	}
+	fence.close()
 	for _, lease := range leases {
 		defer lease.Close()
 	}

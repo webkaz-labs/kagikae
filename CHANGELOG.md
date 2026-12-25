@@ -9,6 +9,13 @@
   (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
 - The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
   is killed or its terminal closes while the approval page is open.
+- Login maintenance renews the Codex login of an account also when the saved login or the ordinary
+  `~/.codex/auth.json` has no `login_owner_id`, as files from an earlier Codex do, if it names
+  another user or another sign-in time. Before, such a login expired with the check result
+  `unavailable`. The same rule lets `kae relogin codex <account>` renew it without the browser.
+- Login maintenance removes the reference of an earlier Codex server, as one that a restart of the
+  Mac left, once it confirms that the server is gone. Before, renewal waited for a new
+  `kae run codex <account>`. It keeps a reference that it cannot confirm.
 
 ## v0.29.0
 

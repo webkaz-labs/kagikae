@@ -43,7 +43,11 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 		{name: "expired preparation", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
 		{name: "copied grant", watch: true, wantStatus: constants.ReloginWatchUnavailable},
 		{name: "unknown grant", watch: true, wantStatus: constants.ReloginWatchUnavailable},
-		{name: "stale socket reference", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "unmarked logins of other sign-ins", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "unmarked saved copy", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "unmarked ordinary copy", watch: true, wantStatus: constants.ReloginWatchUnavailable},
+		{name: "stale socket reference", watch: true, starts: true, wantStatus: constants.ReloginWatchRefreshed},
+		{name: "unconfirmed socket reference", watch: true, wantStatus: constants.ReloginWatchUnavailable},
 		{name: "competing daemon", watch: true, wantStatus: constants.ReloginWatchUnavailable},
 		{name: "named healthy login", starts: true},
 		{name: "named expired preparation", starts: true},
@@ -77,7 +81,22 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 			after := runningCodexLoginFixture(start, start.Add(time.Hour), "managed", "fixture-renewed")
 			switch tc.name {
 			case "due ahead of codex":
-				before = withCodexIssueTime(t, runningCodexLoginFixture(start.Add(-time.Hour), start.Add(20*time.Minute), "managed", "fixture-managed"), start.Add(-240*time.Hour))
+				before = withCodexClaimTime(t, runningCodexLoginFixture(start.Add(-time.Hour), start.Add(20*time.Minute), "managed", "fixture-managed"), "iat", start.Add(-240*time.Hour))
+			case "unmarked logins of other sign-ins", "unmarked saved copy", "unmarked ordinary copy":
+				signedIn := start.Add(-2 * time.Hour)
+				before = withCodexClaimTime(t, before, "auth_time", signedIn)
+				after = withCodexClaimTime(t, after, "auth_time", signedIn)
+				// A copy whose refresh token went its own way and which lost the mark.
+				unmarked := func(copied bool, login []byte) []byte {
+					at := start.Add(-72 * time.Hour)
+					if copied {
+						at = signedIn
+					}
+					return withCodexClaimTime(t, bytes.ReplaceAll(login, []byte(`"login_owner_id":"saved",`), nil), "auth_time", at)
+				}
+				ordinary := runningCodexLoginFixture(start.Add(-2*time.Hour), expires, "saved", "fixture-ordinary")
+				capture = unmarked(tc.name == "unmarked saved copy", capture)
+				writeFile(t, filepath.Join(app.Env.Getenv("CODEX_HOME"), "auth.json"), string(unmarked(tc.name == "unmarked ordinary copy", ordinary)))
 			case "copied grant":
 				before = capture
 			case "unknown grant":
@@ -105,16 +124,18 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 					failDir = app.Paths.StateDir
 				}
 				failReloginWatchDirectorySync(t, failDir)
-			case "stale socket reference":
+			case "stale socket reference", "unconfirmed socket reference":
 				_, reference := seedMissingCodexRuntime(t, home)
 				path := filepath.Join(home, codexTUIReference)
-				app.codexSocketUnusedForTest = func(context.Context, string, string) bool {
-					t.Error("scheduled renewal attempted to retire the reference")
-					return true
-				}
+				ended := tc.name == "stale socket reference"
+				app.codexSocketUnusedForTest = func(context.Context, string, string) bool { return ended }
 				defer func() {
-					if readFile(t, path) != reference {
-						t.Error("scheduled renewal altered the reference")
+					raw, err := os.ReadFile(path)
+					if ended && !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("the reference of a server that ended remains: %v", err)
+					}
+					if !ended && string(raw) != reference {
+						t.Error("scheduled renewal altered the reference of a server that can still run")
 					}
 				}()
 			case "competing daemon":
@@ -127,8 +148,9 @@ func TestIdleManagedCodexRenewal(t *testing.T) {
 				writeFile(t, retryPath, "unreadable retry metadata")
 			}
 
-			// What kae app open says about the login agrees with what the watch does.
-			blocked := slices.Contains([]string{"copied grant", "unknown grant", "stale socket reference", "competing daemon"}, tc.name)
+			// What kae app open says about the login agrees with what the watch does,
+			// but a leftover reference counts against it until a pass removed it.
+			blocked := slices.Contains([]string{"copied grant", "unknown grant", "unmarked saved copy", "unmarked ordinary copy", "stale socket reference", "unconfirmed socket reference", "competing daemon"}, tc.name)
 			if got := app.codexLoginRenewable(ctx, "main", app.codexLoginRenewal(ctx, "main", capture)); got == blocked {
 				t.Errorf("renewable = %v", got)
 			}
@@ -409,8 +431,8 @@ printf '%%s\n' '{"id":5,"result":%s}'
 `
 }
 
-// withCodexIssueTime adds an issue time to the tokens of a fixture login.
-func withCodexIssueTime(t *testing.T, login []byte, issued time.Time) []byte {
+// withCodexClaimTime adds a claim that holds a time to the tokens of a fixture login.
+func withCodexClaimTime(t *testing.T, login []byte, claim string, at time.Time) []byte {
 	t.Helper()
 	var document map[string]any
 	if err := json.Unmarshal(login, &document); err != nil {
@@ -423,7 +445,7 @@ func withCodexIssueTime(t *testing.T, login []byte, issued time.Time) []byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		claims = fmt.Appendf(nil, `{"iat":%d,%s`, issued.Unix(), claims[1:])
+		claims = fmt.Appendf(nil, `{%q:%d,%s`, claim, at.Unix(), claims[1:])
 		parts[1] = base64.RawURLEncoding.EncodeToString(claims)
 		tokens[name] = strings.Join(parts, ".")
 	}

@@ -1037,11 +1037,10 @@ verifies the private store under the data-root credential lease. It writes
 through the held directory and refuses dispatch if the selected path no
 longer reaches that directory. When the runtime directory is missing, a new
 launch retires the unchanged reference only if the local process check
-confirms that the recorded server is absent. Inconclusive evidence blocks
-launch. The data-root lease serializes managed launches, idle credential
+confirms that the recorded server is absent. Scheduled renewal does the same
+before it uses an idle store. Inconclusive evidence blocks launch and renewal. The data-root lease serializes managed launches, idle credential
 writers, and reference recovery across runtime directories.
-Device-code login, scheduled
-renewal and restore leave that reference in place. A direct launch outside kae
+Device-code login and restore leave that reference in place. A direct launch outside kae
 can bypass these protections.
 
 Relogin inferred from a Codex shared-config launch verifies the same canonical

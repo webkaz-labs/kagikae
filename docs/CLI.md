@@ -3019,10 +3019,11 @@ state the account's shared-config login is in:
 profile for the account, kae names `kae relogin codex <account> --device-code` in place of
 the two `--browser-login` commands.
 
-Whether login maintenance renews the new login from then on depends on the other two
-logins. The saved login must record `login_owner_id`, and so must the one in the real
-Codex home when there is one. The ordinary file usually lacks it. While either lacks it,
-every new login is one kae cannot tell apart from them, and nothing renews it
+Whether login maintenance renews the new login from then on depends on the saved login
+and on the one in the real Codex home, when there is one. kae must be able to tell each
+apart from the new one by the rule of
+[Codex shared-config relogin](#codex-shared-config-relogin). While one of them records
+neither `login_owner_id` nor its sign-in time, nothing renews the new login
 automatically: the warning then says that the commands are needed each time a login
 expires. The same holds in the last state of the table.
 
@@ -4316,9 +4317,10 @@ It uses the running terminal-local App Server if available. If the managed
 store is idle, kae holds its exclusive credential lease and runs a short-lived
 official App Server on standard input and output. A normal managed App Server
 shutdown clears its reference so the idle route can run after the clients
-close. If a reference from an earlier launch remains, a new supported
-`kae run --terminal-local codex <account>` launch and clean exit can recover
-the reference when the previous server is verifiably stopped. Both renewal
+close. A reference from an earlier launch that ended without that, as when the
+Mac restarted, is removed by the watch under the same lease once the local process
+check confirms that its server is gone, and the idle route goes on. Without
+that confirmation the reference stays and the row is `unavailable`. Both renewal
 routes verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. A direct shared-config
 launch holds its credential lease, so the watch defers renewal for that
@@ -4960,9 +4962,11 @@ even when the account is also used globally or in a bound directory.
   approval without opening Chrome again.
 - **After the clients close.** The command applies a valid pending approval
   or attempts official renewal of an independent login using a short-lived
-  App Server and the same managed store. A login counts as independent only
-  when the saved capture and the ordinary `auth.json` both record
-  `login_owner_id`; when either lacks it, the command refuses with `ownership_unverified`
+  App Server and the same managed store. A login counts as independent when it
+  records `login_owner_id` and differs from both the saved capture and the ordinary
+  `auth.json`: in `login_owner_id`, or, against one that lacks it, in the user or in the
+  sign-in time of the ID token (`auth_time`). An equal or unreadable sign-in time of the
+  same user is no evidence; the command then refuses with `ownership_unverified`
   and `--browser-login prepare` followed by `--browser-login apply` renews the
   store. The command waits up to 75 seconds for the renewal. If it is still
   running then, or you press Ctrl-C, kae leaves the server to finish and save
@@ -4974,8 +4978,8 @@ even when the account is also used globally or in a bound directory.
   On macOS, this command and `--browser-login apply` can clear a leftover
   terminal-local reference when its runtime directory is gone and no process
   still uses the recorded socket path or the shared home as its working
-  directory. A fresh shared-config launch can also clear a leftover reference
-  after the local process check confirms that the previous server is absent.
+  directory. A fresh shared-config launch and the login maintenance watch can also clear
+  a leftover reference after the local process check confirms that the previous server is absent.
   On macOS, an interactive relogin with no browser mapping first prepares a
   dedicated profile. On Linux, or when macOS has no selectable profile or the
   configured directory is missing, device-code approval is available. An unconfirmed

@@ -1038,8 +1038,9 @@ through the held directory and refuses dispatch if the selected path no
 longer reaches that directory. When the runtime directory is missing, a new
 launch retires the unchanged reference only if the local process check
 confirms that the recorded server is absent. When the directory is still there, the server
-counts as gone if no process has its recorded process ID and a connection to its socket finds no
-listener; kae closes the connection without sending anything. On macOS it also does if the process
+counts as gone if no process has its recorded process ID and its socket is missing or refuses a
+connection; kae closes a connection it gets without sending anything, and any other failure keeps the
+reference. On macOS it also does if the process
 with that ID started after the ID was recorded and the local process check finds none that uses
 the socket or the home. A refused signal is no evidence, and a process whose start kae cannot read keeps the
 reference. Scheduled renewal does the same

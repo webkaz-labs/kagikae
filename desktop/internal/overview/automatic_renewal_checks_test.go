@@ -66,13 +66,15 @@ func TestAutomaticRenewalDropsTheBlockedReasonOfAStoppedJob(t *testing.T) {
 	for _, reason := range codexRenewalBlockedReasons {
 		row := strings.Replace(strings.Replace(automaticCheckMain, `"result":"not_due"`, `"result":"unavailable","reason":"`+reason+`"`, 1),
 			`,"login_expires_at":"2026-12-28T03:00:00Z"`, "", 1)
-		for _, tc := range []struct{ job, stop, want string }{
-			{"job_binding_stale", automaticStopped, ""},
-			{"", "", reason},
+		idle := string(automaticStatusJSON("enabled", "", "", row))
+		for _, tc := range []struct{ name, raw, want string }{
+			{"waiting", string(automaticStatusJSON("enabled", "job_binding_stale", automaticStopped, row)), ""},
+			{"not registered", idle, ""},
+			{"running", strings.Replace(idle, `"running":false`, `"running":true`, 1), reason},
 		} {
-			report, ok := decodeToolAutomaticRenewal(automaticStatusJSON("enabled", tc.job, tc.stop, row), false)
+			report, ok := decodeToolAutomaticRenewal([]byte(tc.raw), false)
 			if !ok || len(report.lastChecks) != 1 || report.lastChecks[0].Reason != tc.want {
-				t.Errorf("%s with job reason %q = %+v, valid = %v", reason, tc.job, report, ok)
+				t.Errorf("%s with the job %s = %+v, valid = %v", reason, tc.name, report, ok)
 			}
 		}
 	}

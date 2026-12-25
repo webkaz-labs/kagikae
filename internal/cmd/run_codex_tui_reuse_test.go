@@ -134,6 +134,36 @@ func TestCodexReferenceWithAnEndedProcess(t *testing.T) {
 	}
 }
 
+// A connection that fails for another reason than a missing listener is no evidence
+// that the server ended.
+func TestCodexSocketMayAnswerWithoutEvidence(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "kae-listen-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "app.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if !codexSocketMayAnswer(ended, socket) {
+		t.Error("the end of the context counts as a server that ended")
+	}
+	if os.Geteuid() == 0 {
+		return // root passes the permission check below
+	}
+	if err := os.Chmod(socket, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !codexSocketMayAnswer(t.Context(), socket) {
+		t.Error("a refused permission counts as a server that ended")
+	}
+}
+
 // A sandbox answers EPERM for a process of the same user too, so that is no evidence
 // that the server ended.
 func TestCodexReferenceWithAProcessItMayNotSignal(t *testing.T) {

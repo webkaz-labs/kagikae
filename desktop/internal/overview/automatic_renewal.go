@@ -492,6 +492,8 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		report.lastChecks = wire.LastChecks
 		if report.stopped {
 			report.stoppedAt = wire.JobStoppedAt
+		}
+		if !*wire.Running {
 			// Why the job did not renew a Codex login is no news once it stopped.
 			for i, check := range report.lastChecks {
 				if slices.Contains(codexRenewalBlockedReasons, check.Reason) {

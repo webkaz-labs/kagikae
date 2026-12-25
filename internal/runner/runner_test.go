@@ -129,13 +129,16 @@ func TestLaunchWithEnv(t *testing.T) {
 		t.Fatalf("stdout = %q %d %v, want only the report", out, code, err)
 	}
 	// The background child keeps the stdout file open and writes into it only once
-	// kae has returned, or after a limit: kae waits for neither, so the output read
-	// holds the program's line and not the child's later one.
-	returned := filepath.Join(t.TempDir(), "returned")
-	late := `(n=0; while [ ! -e "$0" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done; echo late) & echo first; exit 0`
-	out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", late, returned}, Dir: testWorkingDir(t), Env: Environ()})
-	if writeErr := os.WriteFile(returned, nil, 0o600); writeErr != nil {
-		t.Fatal(writeErr)
+	// kae has returned and the test removed waiting, or after a limit: kae waits for
+	// neither, so the output read holds the program's line and not the child's later one.
+	waiting := filepath.Join(t.TempDir(), "waiting")
+	if err := os.WriteFile(waiting, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	late := `(n=0; while [ -e "$0" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done; echo late) & echo first; exit 0`
+	out, code, err := LaunchWithEnv(ctx, Request{Name: sh, Args: []string{"-c", late, waiting}, Dir: testWorkingDir(t), Env: Environ()})
+	if removeErr := os.Remove(waiting); removeErr != nil {
+		t.Fatal(removeErr)
 	}
 	if code != 0 || err != nil || out != "first\n" {
 		t.Fatalf("stdout = %q, code = %d, err = %v", out, code, err)

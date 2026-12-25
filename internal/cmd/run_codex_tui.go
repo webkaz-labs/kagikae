@@ -677,7 +677,7 @@ func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string)
 		return false
 	}
 	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
-		if codexSocketAnswers(ctx, socket) {
+		if codexSocketMayAnswer(ctx, socket) {
 			return false
 		}
 	} else if !runner.ProcessIDReused(pid, written.ModTime().Add(codexTUIPIDReuseMargin)) || !f.socketUnused(ctx, socket, f.home) {
@@ -695,11 +695,13 @@ func (f *codexStoreFence) recoverCodexTUIDir(ctx context.Context, socket string)
 	return os.Remove(pidPath) == nil && os.Remove(dir) == nil
 }
 
-// codexSocketAnswers reports whether a process listens on socket.
-func codexSocketAnswers(ctx context.Context, socket string) bool {
+// codexSocketMayAnswer reports whether a process may listen on socket. Only a refused
+// connection or a missing socket shows that none does; a sandbox, a full queue or the
+// end of ctx shows nothing.
+func codexSocketMayAnswer(ctx context.Context, socket string) bool {
 	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
 	if err != nil {
-		return false
+		return !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, fs.ErrNotExist)
 	}
 	_ = conn.Close()
 	return true

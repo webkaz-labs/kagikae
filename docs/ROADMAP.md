@@ -3121,6 +3121,13 @@ Alongside the slices:
   when a login-backed measurement records where the token goes on both paths and the
   copilot adapter follows it, refuses it, or records why the warning is enough.
 
+- **On Linux a restart may not free the reference of an earlier Codex server** (recorded
+  2026-12-26, from the code, not reproduced). When the server's runtime directory is gone, as after a
+  restart that clears `/tmp`, kae removes the reference only if the process check finds the socket and
+  the home unused, and that check fails while the user has any process kae may not read, such as a
+  nondumpable one. `kae run codex` then keeps refusing, although its message says to restart. Done when
+  a missing directory with a missing socket is enough, or the message names a step that works there.
+
 - **Two tests that fail only under `go test -race`** (seen 2026-12-24; not urgent, since the full gate
   runs without `-race`). `TestUpstreamVersionAndAgeChecksSkipRefusedTools` shares one
   `runnertest.Fake` among the parallel probes of a doctor round, and `Fake.Run` writes its fields

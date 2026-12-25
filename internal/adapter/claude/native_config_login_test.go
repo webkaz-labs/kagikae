@@ -324,6 +324,63 @@ esac
 	}
 }
 
+// The removal addresses one item: that of the directory, for the Claude user, in the
+// login Keychain the caller names. It proves that the item is gone.
+func TestRemoveNativeConfigLogin(t *testing.T) {
+	const loginKeychain = "/fixture/login.keychain-db"
+	home := filepath.Join(t.TempDir(), "store")
+	sum := sha256.Sum256([]byte(home))
+	item := []string{"-s", fmt.Sprintf("Claude Code-credentials-%x", sum[:4]), "-a", "main"}
+	find := append([]string{"find-generic-password"}, item...)
+	remove := append(append([]string{"delete-generic-password"}, item...), loginKeychain)
+	for _, tc := range []struct {
+		name           string
+		present, stays bool
+		elsewhere      bool
+		want           [][]string
+		wantErr        bool
+	}{
+		{name: "present", present: true, want: [][]string{remove, find}},
+		{name: "already gone", want: [][]string{find}},
+		{name: "still there after the removal", present: true, stays: true, want: [][]string{remove}, wantErr: true},
+		{name: "only in another Keychain", elsewhere: true, want: [][]string{find}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lookup, run := hasLoginKeychainItem, runner.RunWithEnv
+			t.Cleanup(func() { hasLoginKeychainItem, runner.RunWithEnv = lookup, run })
+			present := tc.present
+			hasLoginKeychainItem = func(path, service, account string) (bool, error) {
+				if path != loginKeychain || service != item[1] || account != item[3] {
+					t.Errorf("looked up %s for %s in %s", service, account, path)
+				}
+				return present, nil
+			}
+			var got [][]string
+			runner.RunWithEnv = func(_ context.Context, req runner.Request) (string, string, int) {
+				if req.Name != "/usr/bin/security" || req.Dir != runner.SystemDir {
+					t.Errorf("unexpected command %s in %s", req.Name, req.Dir)
+				}
+				got = append(got, req.Args)
+				if req.Args[0] == "delete-generic-password" {
+					present = tc.stays
+					return "", "", 0
+				}
+				if tc.elsewhere {
+					return "", "", 0
+				}
+				return "", keychain.NotFoundMarker, 44
+			}
+			env := adapter.Env{GOOS: "darwin", Home: t.TempDir(), Username: "main", Getenv: func(string) string { return "" }}
+			if err := RemoveNativeConfigLogin(t.Context(), env, home, loginKeychain); (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			if !slices.EqualFunc(got, tc.want, slices.Equal) {
+				t.Fatalf("security ran with %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNativeConfigCredentialOwner(t *testing.T) {
 	const config = `{"oauthAccount":{"emailAddress":"you@example.com","accountUuid":"user","organizationUuid":"org"}}`
 	item := func(user, organization string) []byte {

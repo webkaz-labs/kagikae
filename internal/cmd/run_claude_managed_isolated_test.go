@@ -201,8 +201,8 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 		keychainDriver   bool
 		keychainRead     bool
 		homePrepared     bool
-		// renewed selects another login of the account while the item is read.
-		renewed         bool
+		// renewedAtRead selects another login of the account during that read of the item.
+		renewedAtRead   int
 		wantCode        int
 		wantStatusCalls int
 	}{
@@ -250,7 +250,11 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 		},
 		{
 			name: "login renewed while the replaced one fails its check", owner: "main-uuid", credentialUser: "main-uuid",
-			keychainDriver: true, homePrepared: true, renewed: true, wantCode: constants.ExitLockBusy,
+			keychainDriver: true, homePrepared: true, renewedAtRead: 1, wantCode: constants.ExitLockBusy,
+		},
+		{
+			name: "login renewed during the last check", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, keychainRead: true, homePrepared: true, renewedAtRead: 2, wantCode: constants.ExitLockBusy, wantStatusCalls: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -287,10 +291,12 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 				}
 				addresses = withKeychainDriver(app, item, nil)
 			}
-			if tc.renewed {
-				read := app.claudeRenewal.managedLogin
+			if tc.renewedAtRead > 0 {
+				read, reads := app.claudeRenewal.managedLogin, 0
 				app.claudeRenewal.managedLogin = func(ctx context.Context, service, account string) ([]byte, bool, error) {
-					seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+					if reads++; reads == tc.renewedAtRead {
+						seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+					}
 					return read(ctx, service, account)
 				}
 			}

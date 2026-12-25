@@ -422,9 +422,13 @@ func sameClaudeNativeConfig(candidate *os.File, home string) bool {
 	return err == nil && os.SameFile(pinned, current)
 }
 
+// hasLoginKeychainItem looks an item up in the login Keychain. A variable so tests
+// replace the Keychain.
+var hasLoginKeychainItem = keychain.HasLoginItemSilently
+
 func nativeConfigKeychainExists(ctx context.Context, env []string, service, account, loginKeychain string) (bool, error) {
 	if loginKeychain != "" {
-		found, err := keychain.HasLoginItemSilently(loginKeychain, service, account)
+		found, err := hasLoginKeychainItem(loginKeychain, service, account)
 		if err != nil || ctx.Err() != nil {
 			return false, errBrowserLogin
 		}

@@ -88,6 +88,11 @@ esac
 `,
     0o755,
   );
+  // A conversation of the previous day reads "yesterday" instead of "3h ago". Use the
+  // zone where it is now between 12:00 and 13:00, so all three ages stay within today
+  // whenever the run starts. Etc/GMT signs are inverted: Etc/GMT+5 is UTC-5.
+  const behind = new Date(now * 1000).getUTCHours() - 12;
+  await s.run(`export TZ=Etc/GMT${behind < 0 ? "" : "+"}${behind}`);
   await s.run('PATH="$HOME/bin:$PATH"');
   for (const name of ["side", "main"]) {
     put(".codex/auth.json", login(`user-${name}`));

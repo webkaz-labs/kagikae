@@ -4132,7 +4132,7 @@ the profile is ready but background browser login is off), and
 selected login and did not renew it (a `refreshed` or
 `refresh_unconfirmed` row carries no rejection); the text status then says the login is no longer valid and
 names `kae relogin claude <account>`.
-`signed_out_unverified` marks an `unavailable` or `retry_later` row whose official status
+`signed_out_unverified` marks an `unavailable`, `retry_later` or `relogin_needed` row whose official status
 reported the selected login signed out without the evidence that records a
 rejection (below); the text status says the login may be signed out and names
 the same re-login. `reference_stale` marks a row whose account the real user
@@ -4146,7 +4146,8 @@ A row carries one reason, in this order: `login_rejected`,
 An `unavailable` row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
 recorded. While conversations of the account are open, a login that the pass could not
-verify gives `retry_later`, with the same reason.
+verify gives `retry_later`, with the same reason; while a browser login waits for a person
+it gives `relogin_needed`, also with that reason.
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals

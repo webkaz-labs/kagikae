@@ -625,8 +625,9 @@ The optional `claude_signed_out_checks` keeps, per Claude account name, the auto
 pass's last read of the selected login's Keychain item: when (`at`), the `binding` it holds
 for, as above, and `signed_out` when Claude Code had emptied the tokens or `unread` when
 kae could not read the item. The pass reads one binding once, and an `unread` one again
-after 24 hours. It holds no token. An older kae drops the map; the item is then read once
-more.
+after 24 hours. It holds no token. An older kae that rewrites `state.json` drops the map; the item is then read once
+more. Until then the strict state reader for the quota sources of shared-config and managed
+Codex logins in an older kae treats the file as unsafe.
 
 The optional `claude_managed_bindings` maps each Claude binding that uses the
 [managed login source](ADAPTERS.md#managed-login-source) to its record. The key

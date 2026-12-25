@@ -558,7 +558,8 @@ Acceptance checks:
   sentence of what the job does, in the scope of the CLI's text status. When the CLI reports
   `job_binding_stale`, Settings shows that provider as on but stopped, never
   as only on, with the reason and that kae goes on by itself once the
-  executable is back. The report does not tell a missing tool from a moved kae, so
+  executable is back, or registers the one a terminal finds when `kae` runs there without
+  arguments. The report does not tell a missing tool from a moved kae, so
   the commands follow for the moved kae only:
   `kae relogin --automatic enable` for Codex, whose stopped watcher keeps
   **Start background watcher**, and `kae relogin --automatic disable claude`

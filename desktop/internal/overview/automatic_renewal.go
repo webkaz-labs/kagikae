@@ -20,8 +20,9 @@ type automaticRenewalReport struct {
 	status  string
 	running bool
 	reason  string
-	// stopped: the CLI reported job_binding_stale, so the job is on but does
-	// nothing until it is enabled again; stoppedAt is when the job recorded it.
+	// stopped: the CLI reported job_binding_stale, so the job is on but waits
+	// for its executable and goes on once that is back; only a missing kae
+	// needs a command. stoppedAt is when the job recorded it.
 	stopped                   bool
 	stoppedAt                 time.Time
 	lastChecks                []automaticRenewalCheck

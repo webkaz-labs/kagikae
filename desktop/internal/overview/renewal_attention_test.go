@@ -36,7 +36,7 @@ func TestRenewalAttentionListsWhatNeedsAPerson(t *testing.T) {
 	}
 	a.claudeRenewal.report.stopped = true
 	if got := a.MenuBarNotices(); !slices.Contains(got, a.text("renewalAttentionStopped:claude")) ||
-		!strings.Contains(a.text("renewalAttentionStopped:claude"), "kae relogin --automatic disable claude") {
+		strings.Contains(a.text("renewalAttentionStopped:claude"), "kae relogin") {
 		t.Fatalf("a stopped Claude job had no resume line: %q", got)
 	}
 	a.Accounts[0].ReloginCommand = []string{"kae", "relogin", "claude", "main", "--scope", "global"}

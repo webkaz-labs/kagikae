@@ -557,7 +557,9 @@ Acceptance checks:
   login ends). Its tooltip and accessibility description keep the full
   sentence of what the job does, in the scope of the CLI's text status. When the CLI reports
   `job_binding_stale`, Settings shows that provider as on but stopped, never
-  as only on, with the CLI's reason and its resume commands:
+  as only on, with the reason and that kae goes on by itself once the
+  executable is back. The report does not tell a missing tool from a moved kae, so
+  the commands follow for the moved kae only:
   `kae relogin --automatic enable` for Codex, whose stopped watcher keeps
   **Start background watcher**, and `kae relogin --automatic disable claude`
   followed by `kae relogin --automatic enable claude` for Claude, whose row
@@ -568,7 +570,7 @@ Acceptance checks:
   row keeps **Turn off automatic renewal** beside it. The overview tooltip
   shows the stopped Claude status too. A stopped provider shows one short line
   with the stop time and cause, whose tooltip and accessibility description keep
-  the CLI's full reason and the exact time, then the resume commands. Below
+  the full reason and the exact time, then how the job goes on. Below
   that, Settings lists the report's `last_checks` as a table under small column
   headings: one row per account with its name, check time, result and, when
   any row has one, the Claude login deadline. A result that needs a person
@@ -586,7 +588,7 @@ Acceptance checks:
   `job_stopped_at` is unreadable.
   When the last status reads show something the job could not fix, the menu
   bar tooltip and the tray menu add one line each, and macOS notifications are
-  not used: a stopped job with its resume command, an account waiting for
+  not used: a job that waits for a missing executable, an account waiting for
   browser approval (`pending_browser_accounts`), and an account whose last
   check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
   or a login that may be signed out, `signed_out_unverified`). A Claude account line ends with the

@@ -182,14 +182,15 @@ var messages = map[string][2]string{
 	"claudeRenewalResumeFailed":     {"Could not resume automatic renewal. The status above is the current one.", "自動更新を再開できませんでした。上の状態が現在の状態です。"},
 	"claudeRenewalResumeAction":     {"Resume automatic renewal", "自動更新を再開する"},
 	"claudeRenewalStopped":          {"On · Stopped", "オン、停止中"},
-	// The job sentences, stop reasons and resume commands match the CLI's
-	// text status (docs/CLI.md § Automatic login maintenance).
+	// The job sentences match the CLI's text status (docs/CLI.md § Automatic
+	// login maintenance). Its report does not tell a missing tool from a moved
+	// kae, so the stop reasons and what resumes the job cover both.
 	"automaticRenewalJob:codex":              {"kae renews a Codex login up to 30 minutes before its access token expires, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.", "kae は、Codex のアクセストークンの期限の最大 30 分前からログインを更新します。ブラウザーが必要なときは、そのアカウント専用の Chrome プロファイルを使います。承認の操作が必要なときは、操作を待ちます。"},
 	"automaticRenewalJob:claude":             {"kae signs each Claude account in again with its own Chrome profile from 7 days before its login ends. When approval is needed, it waits for you.", "kae は、ログインの期限の 7 日前から、各 Claude アカウントをそのアカウント専用の Chrome プロファイルで再ログインさせます。承認の操作が必要なときは、操作を待ちます。"},
-	"automaticRenewalStopped:codex":          {"Automatic login maintenance is on but stopped: the kae or Codex executable it was enabled with was missing or no longer trusted, for example after an update.", "認証の自動更新はオンですが、停止しています。有効にしたときの kae または Codex の実行ファイルが、更新などで見つからないか、信頼できなくなりました。"},
-	"automaticRenewalStopped:claude":         {"Claude automatic login maintenance is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted, for example after an update.", "Claude の認証の自動更新はオンですが、停止しています。有効にしたときの kae または Claude の実行ファイルが、更新などで見つからないか、信頼できなくなりました。"},
-	"automaticRenewalResume:codex":           {"To resume, run: kae relogin --automatic enable", "再開するには kae relogin --automatic enable を実行してください"},
-	"automaticRenewalResume:claude":          {"To resume, run: kae relogin --automatic disable claude\nThen run: kae relogin --automatic enable claude", "再開するには kae relogin --automatic disable claude を実行してください\n続けて kae relogin --automatic enable claude を実行してください"},
+	"automaticRenewalStopped:codex":          {"Automatic login maintenance is on and waits: the kae or Codex executable is missing or no longer trusted, for example during an update.", "認証の自動更新はオンで、待っています。更新などで、kae または Codex の実行ファイルが見つからないか、信頼できなくなりました。"},
+	"automaticRenewalStopped:claude":         {"Claude automatic login maintenance is on and waits: the kae or Claude executable is missing or no longer trusted, for example during an update.", "Claude の認証の自動更新はオンで、待っています。更新などで、kae または Claude の実行ファイルが見つからないか、信頼できなくなりました。"},
+	"automaticRenewalResume:codex":           {"kae goes on by itself once it is back. If kae itself moved, run: kae relogin --automatic enable", "実行ファイルが戻ると、kae が自動で続けます。kae 自体を移動した場合は kae relogin --automatic enable を実行してください"},
+	"automaticRenewalResume:claude":          {"kae goes on by itself once it is back. If kae itself moved, run: kae relogin --automatic disable claude\nThen run: kae relogin --automatic enable claude", "実行ファイルが戻ると、kae が自動で続けます。kae 自体を移動した場合は kae relogin --automatic disable claude を実行してください\n続けて kae relogin --automatic enable claude を実行してください"},
 	"automaticRenewalStoppedAt":              {"Stopped at %s", "停止した時刻 %s"},
 	"automaticRenewalStoppedBrief":           {"Stopped at %s: its executable is missing or untrusted.", "%s に停止。実行ファイルが見つからないか、信頼できません。"},
 	"settingsRenewalJob:codex":               {"Renews from 30 minutes before the access token expires", "アクセストークンの期限の 30 分前から更新"},
@@ -210,8 +211,8 @@ var messages = map[string][2]string{
 	"automaticCheckLoginRejected":            {"The login is no longer valid.", "ログインは無効になっています。"},
 	"automaticCheckSignedOut":                {"The login may be signed out; kae could not confirm it.", "ログインはサインアウトした可能性があります（kae は確かめられていません）。"},
 	"automaticCheckReferenceStale":           {"The Claude settings still name an earlier login; run kae use claude %s.", "Claude の設定が前のログインを指したままです。kae use claude %s を実行してください。"},
-	"renewalAttentionStopped:codex":          {"Codex automatic renewal stopped · kae relogin --automatic enable", "Codex の自動更新が停止中、kae relogin --automatic enable"},
-	"renewalAttentionStopped:claude":         {"Claude automatic renewal stopped · kae relogin --automatic disable claude, then kae relogin --automatic enable claude", "Claude の自動更新が停止中、kae relogin --automatic disable claude の後に kae relogin --automatic enable claude"},
+	"renewalAttentionStopped:codex":          {"Codex automatic renewal waits: the kae or Codex executable is missing or untrusted", "Codex の自動更新が待機中、kae または Codex の実行ファイルが見つからないか信頼できません"},
+	"renewalAttentionStopped:claude":         {"Claude automatic renewal waits: the kae or Claude executable is missing or untrusted", "Claude の自動更新が待機中、kae または Claude の実行ファイルが見つからないか信頼できません"},
 	"renewalAttentionApproval":               {"Approval waiting in Chrome", "Chrome で承認待ち"},
 	"renewalAttention:relogin_needed":        {"Re-login needed", "再ログインが必要"},
 	"renewalAttention:login_rejected":        {"Login no longer valid", "ログインが無効"},

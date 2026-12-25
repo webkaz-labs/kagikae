@@ -173,8 +173,9 @@ names neither the address nor the command's output.
 The Claude deadline observation reuses the official status response from
 managed-store maintenance or managed launch preflight. While the account is
 in use, maintenance can observe under shared lifecycle, runtime
-and native store leases. Browser renewal and store selection require the
-exclusive account leases. Require the same exact Keychain item revision
+and native store leases. Scheduled browser renewal requires the exclusive account
+leases. A person's relogin shares them and changes the selection under the
+exclusive relogin lease ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). Require the same exact Keychain item revision
 across the observation. Keep the official
 date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
@@ -989,8 +990,9 @@ supervision on other hosts, an orphaned child can outlive the locks.
 
 Claude shared-config relogin checks launch prerequisites and outgoing settings
 before browser approval. It stages a new provider-owned namespace and checks
-again under the exclusive account lease before publishing the verified
-selection. Cancellation is checked immediately before renaming the selector.
+again under the exclusive relogin lease before publishing the verified
+selection. It never writes the outgoing namespace, which open conversations can
+still use. Cancellation is checked immediately before renaming the selector.
 
 Claude shared-config enrollment, renewal and launches share the native
 account lease across runtime roots. Global, bound and `run -i` launches

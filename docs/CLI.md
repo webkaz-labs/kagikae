@@ -291,7 +291,8 @@ matches.
   ([ADAPTERS.md](ADAPTERS.md#user-settings-reference) § User settings reference)
   and writes the snapshot's identity (`oauthAccount` in `~/.claude.json`). The
   global item is neither written nor backed up. Under the Claude tool lock the
-  switch takes the account's shared native lease and checks the selected
+  switch takes the account's relogin and native leases shared
+  ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking) and checks the selected
   generation as `kae use -i` does, before its backup: exit `10` with
   `managed_login_required` when the account has no selected managed login,
   naming `kae relogin claude <account>` (also as `relogin_command`), or first the
@@ -314,7 +315,7 @@ matches.
   left as it is, so a switch that failed before writing it stops for nothing
   else. Otherwise a recorded generation of an account's managed login
   comes back as the generation the account selects at the restore, resolved and
-  checked under its shared native lease as the switch does, since a relogin can
+  checked under the same shared leases as the switch does, since a relogin can
   have moved the selection since the backup; with no selected managed login the
   restore stops with exit `10`, naming
   `kae relogin claude <account>`. A running Claude, open conversations included,
@@ -539,7 +540,7 @@ matches.
   When the global record names the Claude account `use -i` selects again, the
   global home stays on that account's
   [managed login](ADAPTERS.md#managed-login-source) and adopts the selected
-  generation under the account's shared native lease. That `use -i` fails
+  generation under the account's shared relogin and native leases. That `use -i` fails
   rather than fall back to the credential store: with exit `10`
   (`managed_login_required`) when the account has no selected managed login,
   with exit `10` when the selected generation does not sign in as the
@@ -1314,9 +1315,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   `login_unverified`. kae checks
   that the managed login signs in as the account and holds that account's credential
   (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
-  child run, so a selection change of that account (a `kae relogin claude <account>
-  --scope shared-config`, the desktop app's login update) stops with exit `4`
-  (`lock_busy`) until the child exits, and holds the claude lock
+  child run, so the scheduled browser renewal of that account waits until the child
+  exits, while a relogin that a person starts goes on and leaves the child on its
+  previous login, and holds the claude lock
   throughout, as below. It reads the account's credential store as a switch does and
   files a later login there into the snapshot
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
@@ -1427,8 +1428,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   the account store or a saved login. It also exits `3` when the account's
   capture records no identity, naming the login that captures the account again
   (`recapture`, § Output Rules). The launch shares the managed login's
-  account lease, so a shared-config relogin of that account returns
-  `lock_busy` until Claude exits. It applies the shared-config launcher's
+  account lease, which a shared-config relogin of that account shares; only the
+  scheduled browser renewal waits until Claude exits. It applies the shared-config launcher's
   checks for authentication overrides, the foreground Claude Code session and
   `--settings`, and checks the selected directory's and the project's settings
   before sign-in status. The selected profile, the home's identity file and
@@ -3920,8 +3921,8 @@ Contract:
 - A bound directory whose Claude credential line names a generation of its
   account's [managed login](ADAPTERS.md#managed-login-source) has no store of
   its own. `kae relogin` there renews that login as
-  `kae relogin claude <account> --scope shared-config` does, under the account's
-  native lease, and `--dry-run` there previews that login. The named form counts
+  `kae relogin claude <account> --scope shared-config` does, beside open
+  conversations too, and `--dry-run` there previews that login. The named form counts
   the directory as that shared-config target; `--scope directory` there finds
   no store (exit `7`). A line naming another account's generation is refused
   (exit `10`) before any login starts. The global isolated home on a managed
@@ -4424,7 +4425,9 @@ the shared-config scope reports `in_use` with optional `evidence` set to
 For `isolated`, `isolation_busy: true` means a process held the tool-wide
 isolation lock. That lock can cover other accounts and launch modes, so the
 account's occupancy is reported independently. A successful preview exits
-`0` for either occupancy. The observations cover
+`0` for either occupancy. For a Claude shared-config target `in_use` can come with
+`apply_supported: true`, because that relogin runs beside open conversations;
+`apply_supported` alone tells whether it can start. The observations cover
 managed usage at the time of the preview. They cannot establish a store is idle,
 verify its credential's owner, or authorize a later login.
 
@@ -4575,7 +4578,7 @@ user settings have no `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry yet, such as
 before the first `kae use claude <account>` by reference, the re-login then points
 them at the new login as `kae use claude <account>` does
 ([§ kae use Semantics](#kae-use-semantics)): the same switch under the Claude
-tool lock and the account's shared native lease, with its backup and
+tool lock and the account's shared leases, with its backup and
 recaptures, its refusal of a settings file or value kae did not write, its
 `real-home` record that `kae uninstall` removes, its restore when the
 switch fails, and `kae rollback` restoring the absent entry as the empty
@@ -4696,11 +4699,25 @@ settings conflict, the preview includes `reason: "claude_settings_conflict"`.
 With no existing store, other ineligible first-enrollment previews return
 `scope_unavailable`. Scope inference uses existing store mappings.
 
-Stop running shared-config sessions before relogin. Current kae binaries
-share a lease for the account across runtime roots when they use the same
-data directory. Stop sessions launched by older kae binaries using other
-runtime roots before operating on that store. A busy account lease, a
-changed selection, or a shared link or settings file kae cannot read stops publication.
+The relogin runs beside open conversations of the account. One that `kae run`
+started keeps its previous login, because it stays on the store it started with;
+the next launch uses the new one. The text output says so after every applied
+relogin, and that a conversation whose login has expired has to be closed and
+started again. The JSON result does not repeat it: it holds for every applied
+relogin and reports nothing kae observed. A setting changed in such a conversation
+after the relogin stays in the previous store, withdrawn workspace trust and an MCP
+server turned off included; make the change again in a new conversation. An
+ordinary Claude terminal, which reads the login from the user settings, moves to
+the new login at its next turn ([ADAPTERS.md](ADAPTERS.md#user-settings-reference)).
+
+The relogin exits `4` (`lock_busy`) while another login of the account
+or a change to what uses its login runs, while a launch prepares the account's
+store, and while a conversation holds the store alone: on macOS with the explicit
+file driver, and a `kae run -i` or `--shared-config` conversation an older kae
+started exclusively. The message says what to close. Current kae binaries
+share the account's leases across runtime roots when they use the same
+data directory. A changed selection, or a shared link or settings file kae cannot
+read, also stops publication.
 Kae retains the previous login and discards an unsuccessful candidate when
 cleanup can be confirmed. If cleanup cannot be confirmed, kae reports a
 failure and retains the candidate directory. Previous selected directories
@@ -4710,7 +4727,8 @@ the same user and workspace to use the retained login. Run scoped relogin
 under a new name to select its own provider login.
 
 Apply checks settings before opening Chrome and rechecks them under the
-publication lease. The account's settings in the outgoing store do not block
+account's leases, reading the outgoing store's file under Claude Code's own save
+lock when it can take it. The account's settings in the outgoing store do not block
 renewal; kae settles each in the new store:
 
 | Setting in the outgoing store | In the new store |

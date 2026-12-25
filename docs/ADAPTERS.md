@@ -1552,7 +1552,7 @@ Each warning names the adoption that catches the binding up: `kae pin claude
 <account>` in that directory, or `kae use -i claude <account>` for the global
 binding. Re-running `kae pin`, in either form, over a directory whose fragment
 names a generation of the account it binds keeps the managed source: under
-the shared native lease it renders the selected generation and records it.
+the shared relogin and native leases it renders the selected generation and records it.
 A binding whose fragment names the credential store, or another account, gets
 the credential store, and a record left for the directory is dropped. `kae
 use -i` of the account the global record names does the same for the global
@@ -1640,7 +1640,7 @@ readers of rendered fragments recognize one:
 - the re-render, and the retention check, which counts a generation as
   referenced under any spelling;
 - unnamed `kae relogin` in a bound directory renews the managed login of the
-  bound account under its native lease, and `kae preservation restore` there
+  bound account under its leases, and `kae preservation restore` there
   refuses rather than write a generation ([CLI.md](CLI.md) § kae relogin
   Semantics, § kae preservation Semantics);
 - the statusline attributes a shell whose credential variable names a
@@ -2005,7 +2005,16 @@ Claude's sign-in status, and who owns the credential itself. An invalid selectio
 or failed verification stops the launch, except that an owner kae cannot read is a
 warning ([CLI.md](CLI.md#claude-login-of-another-account)). Claude owns credential writes in this directory, and kae leaves the
 saved snapshot and the account credential store used by other modes intact.
-The account lease coordinates selection with foreground launches. These
+A relogin a person starts shares the account's leases with foreground launches
+([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). An open conversation keeps the
+directory it started with, and so its previous login; kae copies no new login
+there, because two directories that renew one login would end it for each other. The
+next launch uses the newly selected directory. A launch that finds the selection
+moved after its checks stops with `lock_busy`. A setting that an open conversation
+changes after the relogin stays in its own directory and does not reach later
+launches, which includes withdrawn workspace trust and an MCP server turned off.
+Whether the provider ends the previous login when the same account approves a new
+one is unverified. These
 checks establish local routing and sign-in evidence. Attribution of a live
 model request is tracked in [ROADMAP.md](ROADMAP.md#authentication-maintenance).
 A claude `kae run -s` names the same selected directory as its child's
@@ -2026,9 +2035,10 @@ use it by default
 which Claude resolves to the same Keychain service or file as the
 shared-config launch (§ Credential storage resolution). After the run lease,
 kae takes the managed login's account lease in the order renewal uses. It
-holds that lease shared through child exit, so managed renewal can proceed
-while a browser relogin or store selection returns `lock_busy`; under the
-explicit macOS file driver it holds the lease exclusively. Before official
+holds that lease shared through child exit, so managed renewal and a person's
+relogin can proceed while a scheduled browser renewal waits; under the
+explicit macOS file driver it holds the lease exclusively, and a relogin returns
+`lock_busy`. Before official
 sign-in status kae checks the selected directory's and the project's
 settings, requires the selected profile to name the saved account's user and
 organization, and checks the credential's owner as managed renewal does: the
@@ -2063,7 +2073,7 @@ The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
 uses official `auth status --json` to check the subscription deadline for
 a verified managed store before considering browser eligibility. The
 deadline check can run under shared leases while a managed session
-is open. Browser renewal acquires exclusive account leases and
+is open. Scheduled browser renewal acquires exclusive account leases and
 stages an eligible official browser login in a new private configuration
 directory and requires a later deadline before selecting that directory.
 A missing deadline or an unverified store leaves the current selection in place.

@@ -62,8 +62,11 @@ below.
    forced resume shows the choice at startup without the persistent option; each
    direction of a pair needs its own approval; the in-conversation persistent choice
    writes the same `/approvedAccountMoves` key kae writes; pairs that `kae approve`
-   approved, in one and across organizations, resume without a stop; an open conversation continued across a
-   same-account managed relogin. What remains: the `account_choice` reason in `kae sessions` on a live conversation
+   approved, in one and across organizations, resume without a stop; an open conversation in an
+   ordinary terminal continued across a same-account managed relogin. That terminal
+   reads the login from the user settings, which the relogin points at the new one, so
+   this most likely shows the move to the new login and not that the previous login
+   survives a new approval; the latter is unverified. What remains: the `account_choice` reason in `kae sessions` on a live conversation
    after a switch (it read `unknown`/`no_window` on v0.27.0; v0.29.0 changes that),
    where a shared-config conversation keeps an approval, why one conversation without an approval
    continued after a switch across organizations, what decides whether a pair offers a
@@ -209,9 +212,12 @@ owed: when one account enters the seven-day window, also ask for the accounts
 whose login ends within a further window (for example 14 days) in the same
 approval session, so the deadlines line up and approvals come about once a
 month. Before building it, confirm on a throwaway setup whether a same-account
-re-login stops an open conversation of that account and whether another
+re-login stops an open `kae run` conversation of that account, which stays on the
+previous login, once its access token has to be refreshed, and whether another
 account's re-login affects it (the open question in § Current work order, item
-2). If it stops, an earlier re-login adds stops instead of removing work, and
+2). A re-login a person starts runs beside open conversations
+([CLI.md](CLI.md#claude-shared-config-relogin)); the scheduled one stays exclusive
+until this is known, because it could stop conversations while nobody watches. If it stops, an earlier re-login adds stops instead of removing work, and
 the batch is not built.
 
 ### Account workflow delivery order

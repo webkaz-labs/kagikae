@@ -67,6 +67,7 @@ func (app *App) resumeAutomaticJob(ctx context.Context, tool, executable string,
 	if !app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.JobResumedAt = app.Now().UTC()
 		record.JobResumeTries++
+		record.JobResumeFailed = true // until the start succeeds
 		return true
 	}) {
 		return
@@ -75,12 +76,17 @@ func (app *App) resumeAutomaticJob(ctx context.Context, tool, executable string,
 		return
 	}
 	if !job.scheduled() {
-		_ = job.agent.start(ctx, resume.binding)
+		if job.agent.start(ctx, resume.binding) == nil {
+			app.changeAutomaticChecks(ctx, tool, (*automaticCheckRecord).noteResumed)
+		}
 		return
 	}
 	// As enable does, a scheduled job counts once launchd confirms it.
-	if _, _, err := job.agent.confirm(ctx, resume.binding, false); err == nil {
-		app.changeAutomaticChecks(ctx, tool, (*automaticCheckRecord).clearStop)
+	if _, _, err := job.agent.confirm(ctx, resume.binding, resume.loaded); err == nil {
+		app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
+			record.clearStop()
+			return record.noteResumed()
+		})
 	}
 }
 
@@ -105,15 +111,17 @@ func (app *App) automaticJob(tool string) automaticJob {
 func (job automaticJob) scheduled() bool { return job.agent.interval > 0 }
 
 // automaticResume is the registration that lets a job go on: binding, over old
-// when registered says that the job has a plist.
+// when registered says that the job has a plist. loaded: launchd has the
+// scheduled job already, and only its plist is not confirmed.
 type automaticResume struct {
-	binding, old automaticAgentBinding
-	registered   bool
+	binding, old       automaticAgentBinding
+	registered, loaded bool
 }
 
 // automaticJobResume reports whether job needs a resume, and which. A job needs
-// one when launchd neither runs nor will start it, and from a terminal also when
-// it misses the tool found there. A job it cannot read, or whose executables do
+// one when launchd neither runs nor will start it, when its registration broke
+// off before confirm, and from a terminal also when it misses the tool found
+// there. A job it cannot read, or whose executables do
 // not pass, gets none.
 func (app *App) automaticJobResume(ctx context.Context, job automaticJob, executable string, terminal bool) (resume automaticResume, needed bool) {
 	binding, verified, err := job.agent.readBinding()
@@ -140,12 +148,16 @@ func (app *App) automaticJobResume(ctx context.Context, job automaticJob, execut
 		}
 		launched = running || job.scheduled() || strings.Contains(out, "\n\tstate = spawn scheduled\n")
 	}
-	if launched && (!terminal || !verified) {
+	if launched && !verified {
+		// Its passes do nothing until then. Enable holds the config lock meanwhile.
+		resume.loaded = true
+		return resume, automaticKaeCurrent(binding)
+	}
+	if launched && !terminal {
 		return resume, false
 	}
-	found := automaticJobToolNow(ctx, app.Env.Home, job.tool, binding)
-	missed := found == "" || launched && app.readAutomaticChecks(ctx, job.tool).JobStoppedReason != ""
-	if !missed {
+	found, missed := app.automaticJobTool(ctx, job.tool, binding)
+	if found != "" && (!launched || !missed) {
 		return resume, !launched
 	}
 	if !terminal {

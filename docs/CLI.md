@@ -4115,13 +4115,16 @@ While the choice is on, the job goes on without a command:
   renewal settles.
 - When launchd runs no job although the choice is on, as after a worker of an earlier
   version exited 0 or a registration was lost, kae starts it again: each
-  completed pass of the Codex worker checks the Claude job, each Claude pass the
-  Codex job, and a bare `kae` in a terminal both. It starts the registered
+  completed pass of the Codex worker, and each look while it waits, checks the Claude job,
+  each Claude pass the Codex job, and a bare `kae` in a terminal both. It starts the registered
   executables, or registers the running kae when the job's plist is missing, after
   the same trust checks as enable. It takes enable's locks, reads the choice again
   under them, and changes no choice: it turns on neither a job that is off or
-  unset nor the ordinary-login reminders. It leaves a running job, one that
-  launchd is about to start, and one it cannot verify as they are.
+  unset nor the ordinary-login reminders. It leaves a running job, except one that waits for
+  a tool only a terminal finds (above), one that
+  launchd is about to start, and one it cannot verify as they are. A Claude job whose
+  registration broke off before kae confirmed it does nothing; the same callers confirm it when
+  launchd shows the registered job.
   When no completed pass follows a start, the next start waits 2 minutes, then 4, 8
   and so on up to an hour, and kae asks launchd nothing before that.
   No other command starts a job: `status`, `kae doctor` and the listings only read.
@@ -7569,7 +7572,7 @@ login is no longer valid (`login_rejected`) or may be signed out
 (`signed_out_unverified`); the user settings still name the previous login
 (`reference_stale`, naming `kae use claude <account>`); the login ends
 within seven days; the job waits for Claude, because its
-record holds a stop; or the job has stopped. The job counts as stopped when neither the record nor the plist changed for 15
+record holds a stop (the note says to run `kae` in a terminal if this lasts); or the job has stopped. The job counts as stopped when neither the record nor the plist changed for 15
 minutes while the Mac has been up and awake for at least as long (boot and
 wake times from `sysctl`), so a Mac that slept is not reported. Every note
 but the settings one and the waiting one ends in `kae relogin claude <account>`. The Keychain and

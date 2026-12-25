@@ -254,6 +254,14 @@ func automaticJobToolNow(ctx context.Context, home, tool string, binding automat
 	return automaticToolNowFrom(ctx, automaticJobLookPath, home, home, tool, binding)
 }
 
+// automaticJobTool is automaticJobToolNow, and whether the job misses its tool: it
+// finds none now, or recorded that it found none and has not cleared that. The
+// record says nothing about a job that launchd does not have.
+func (app *App) automaticJobTool(ctx context.Context, tool string, binding automaticAgentBinding) (found string, missed bool) {
+	found = automaticJobToolNow(ctx, app.Env.Home, tool, binding)
+	return found, found == "" || app.readAutomaticChecks(ctx, tool).JobStoppedReason != ""
+}
+
 func automaticToolNowFrom(ctx context.Context, lookPath func(string) (string, error), home, dir, tool string, binding automaticAgentBinding) string {
 	if !automaticKaeCurrent(binding) {
 		return ""
@@ -317,9 +325,6 @@ func (a automaticReloginAgent) replaceBinding(ctx context.Context, app *App, bin
 	if replacing && old == binding {
 		return nil
 	}
-	if err := a.ensurePlistDirectory(); err != nil {
-		return err
-	}
 	if replacing {
 		held, err := app.acquireNamedLock(a.lockName, reloginWatchBusy)
 		if exitOf(err) == constants.ExitLockBusy {
@@ -329,6 +334,16 @@ func (a automaticReloginAgent) replaceBinding(ctx context.Context, app *App, bin
 			return err
 		}
 		defer held.Release()
+	}
+	return a.swapBinding(ctx, binding, old, replacing)
+}
+
+// swapBinding is replaceBinding for a caller that holds the job's lock.
+func (a automaticReloginAgent) swapBinding(ctx context.Context, binding, old automaticAgentBinding, replacing bool) error {
+	if err := a.ensurePlistDirectory(); err != nil {
+		return err
+	}
+	if replacing && old != binding {
 		if err := a.unload(ctx, old); err != nil {
 			return err
 		}

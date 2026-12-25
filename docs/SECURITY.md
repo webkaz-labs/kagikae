@@ -1257,7 +1257,8 @@ with the registered kae, so a project's mise configuration can choose it as it c
 unloads the old job under that job's pass lock, which a waiting worker does not hold. It
 holds the kae installation lock, then the configuration lock, and reads the choice and the
 job again under them, so an opt-out or an uninstall in progress wins. It writes no choice, replaces
-no registered kae and no tool the job still finds, and leaves a job whose registration it cannot verify alone.
+no registered kae and no tool the job still finds, except in the minute before a job clears its record
+that it found none, and leaves a job whose registration it cannot verify alone.
 
 The Claude LaunchAgent uses its own affirmative choice, label, and pass
 lock. It binds canonical kae and Claude executable paths in a private

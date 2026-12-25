@@ -369,8 +369,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			// Passes look for Claude again, so a registration of the same kae
 			// stays valid when only the Claude path differs, unless they miss
 			// the Claude found here.
-			missed := app.readAutomaticChecks(ctx, constants.ToolClaude).JobStoppedReason != "" ||
-				automaticJobToolNow(ctx, app.Env.Home, constants.ToolClaude, old) == ""
+			_, missed := app.automaticJobTool(ctx, constants.ToolClaude, old)
 			moved = missed && binding.toolPath != "" && binding != old
 			if !moved {
 				binding = old
@@ -410,16 +409,9 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			report.Running = running
 			return report, constants.ExitOK
 		}
-		if moved && registrationErr == nil {
-			if err := agent.unload(ctx, old); err != nil {
-				report.Reason = constants.ReloginAutomaticJobUnverified
-				return report, exitOf(err)
-			}
-			registrationErr = os.ErrNotExist
-		}
 		// Retain a verified ownership record for disable, but make workers
 		// refuse the binding until registration has been confirmed.
-		if err := agent.writePlist(binding, replacing, true); err != nil {
+		if err := agent.swapBinding(ctx, binding, old, replacing); err != nil {
 			report.Reason = constants.ReloginAutomaticJobUnverified
 			return report, exitOf(err)
 		}
@@ -439,7 +431,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		if !save(true) {
 			return report, constants.ExitError
 		}
-		report.Running, report.Reason, err = agent.confirm(ctx, binding, registrationErr == nil)
+		report.Running, report.Reason, err = agent.confirm(ctx, binding, registrationErr == nil && !moved)
 		if err != nil {
 			return report, exitOf(err)
 		}
@@ -480,13 +472,13 @@ func (app *App) claudeAutomaticStatus(ctx context.Context, agent automaticRelogi
 			report.Reason = constants.ReloginAutomaticJobUnverified
 		default:
 			// Found once: through a mise shim each search runs mise which.
-			toolPath := automaticJobToolNow(ctx, app.Env.Home, constants.ToolClaude, binding)
+			toolPath, missed := app.automaticJobTool(ctx, constants.ToolClaude, binding)
 			if toolPath != "" {
 				report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			}
 			switch {
 			case report.Reason != "":
-			case toolPath == "" || app.readAutomaticChecks(ctx, constants.ToolClaude).JobStoppedReason != "":
+			case missed:
 				report.Running, report.Reason = false, constants.ReloginAutomaticJobBindingStale
 				report.job = app.automaticJobMissingTool(ctx, constants.ToolClaude, binding)
 			default:

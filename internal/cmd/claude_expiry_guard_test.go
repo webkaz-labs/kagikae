@@ -301,7 +301,7 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 		{name: "another account's row", plist: true, checks: []automaticAccountCheck{{Account: "side", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}, awake: 24 * time.Hour},
 		{
 			name: "recorded stop", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchNotDue}}, stop: true,
-			want: "automatic re-login waits for Claude",
+			want: "automatic re-login waits for Claude; if this lasts, run kae in a terminal",
 		},
 		{
 			name: "no pass while awake", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: stale, Result: constants.ReloginWatchNotDue, LoginExpiresAt: later}}, awake: 24 * time.Hour,

@@ -92,8 +92,9 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 		}
 	}
 	if record.JobStoppedReason != "" {
-		// The job looks again by itself, so no command is due.
-		return l10n.Sprintf("automatic re-login waits for Claude")
+		// The job looks again by itself. Only a bare kae gives it a Claude that a
+		// terminal alone finds.
+		return l10n.Sprintf("automatic re-login waits for Claude; if this lasts, run kae in a terminal")
 	}
 	if now.Sub(latest) >= claudeStatuslineStopAfter && claudeStatuslineAwakeFor(now, claudeStatuslineStopAfter) {
 		return l10n.Sprintf("automatic re-login has stopped; run %s", relogin)

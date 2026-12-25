@@ -29,10 +29,12 @@ type automaticCheckRecord struct {
 	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
 	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
 	Accounts         []automaticAccountCheck        `json:"accounts"`
-	// JobResumedAt is when kae last started the stopped job by itself, and
-	// JobResumeTries how many such starts in a row no completed pass followed.
-	JobResumedAt   time.Time `json:"job_resumed_at,omitzero"`
-	JobResumeTries int       `json:"job_resume_tries,omitzero"`
+	// JobResumedAt is when kae last tried to start the stopped job by itself,
+	// JobResumeTries how many such tries in a row no completed pass followed, and
+	// JobResumeFailed that the last one did not start it.
+	JobResumedAt    time.Time `json:"job_resumed_at,omitzero"`
+	JobResumeTries  int       `json:"job_resume_tries,omitzero"`
+	JobResumeFailed bool      `json:"job_resume_failed,omitzero"`
 }
 
 type automaticAccountCheck struct {
@@ -124,6 +126,12 @@ func (record *automaticCheckRecord) clearStop() bool {
 	stopped := record.JobStoppedReason != "" || record.JobResumeTries != 0
 	record.JobStoppedReason, record.JobStoppedAt, record.JobResumeTries = "", time.Time{}, 0
 	return stopped
+}
+
+// noteResumed records that the counted start succeeded.
+func (record *automaticCheckRecord) noteResumed() bool {
+	record.JobResumeFailed = false
+	return true
 }
 
 // clearAutomaticStop drops a recorded stop and keeps the account rows: the
@@ -220,7 +228,7 @@ func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRe
 		report.LastChecks = record.Accounts
 	}
 	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt
-	report.resumedAt, report.resumeTries = record.JobResumedAt, record.JobResumeTries
+	report.resumedAt, report.resumeTries, report.resumeFailed = record.JobResumedAt, record.JobResumeTries, record.JobResumeFailed
 }
 
 // printAutomaticChecks writes one line per recorded account check.

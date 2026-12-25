@@ -101,6 +101,12 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 		elsewhere(f)
 		f.app.recordAutomaticStop(f.Context(), constants.ToolCodex, constants.ReloginAutomaticStopBindingStale)
 	}
+	// staged leaves the plist as an interrupted registration does.
+	staged := func(f *fixture) {
+		if err := f.launchctl.agent.writePlist(f.binding, true, true); err != nil {
+			f.Fatal(err)
+		}
+	}
 	acquire := func(f *fixture, name string) {
 		held, err := f.app.acquireNamedLock(name, reloginWatchBusy)
 		if err != nil {
@@ -119,6 +125,8 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 		want     []string
 		moved    bool // to the tool found on the caller's PATH
 		tried    bool // a start was counted, though none happened
+		// confirmed: launchd has the job, and only its plist was marked verified.
+		confirmed bool
 	}{
 		{name: "codex exited", tool: "codex", config: codexOn, state: "not running", want: []string{"kickstart"}},
 		{name: "codex not registered", tool: "codex", config: codexOn, want: []string{"bootstrap"}},
@@ -155,6 +163,15 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 			}
 			f.Cleanup(func() { _ = release() })
 		}},
+		{name: "another kae registers another tool while kae looks", tool: "codex", config: codexOn, change: func(f *fixture) {
+			other := automaticAgentBinding{kae: f.binding.kae, toolPath: filepath.Join(f.app.Env.Home, "other", "codex")}
+			writeAutomaticExecutable(f.T, other.toolPath)
+			next, after := other, f.binding
+			f.launchctl.onPrint = func() {
+				writeAgentPlist(f.T, f.launchctl.agent, next)
+				next, after = after, next
+			}
+		}},
 		{name: "starts cannot be counted", tool: "codex", config: codexOn, state: "not running", change: func(f *fixture) {
 			mkdirs(f.T, filepath.Join(f.app.Paths.StateDir, automaticCheckFile(constants.ToolCodex)))
 		}},
@@ -176,6 +193,9 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 		{name: "worker recorded that it misses codex", tool: "codex", config: codexOn, state: "running", change: missedOnce, terminal: true, want: []string{"bootout", "bootstrap"}, moved: true},
 		{name: "worker finds codex, terminal another", tool: "codex", config: codexOn, state: "running", change: func(f *fixture) { elsewhere(f) }, terminal: true},
 		{name: "claude moved between passes", tool: "claude", config: claudeOn, state: "not running", change: updated, terminal: true, want: []string{"bootout", "bootstrap"}, moved: true},
+		{name: "claude loaded, registration not confirmed", tool: "claude", config: claudeOn, state: "not running", change: staged, confirmed: true},
+		{name: "claude loaded, registration not confirmed, terminal", tool: "claude", config: claudeOn, state: "not running", change: staged, terminal: true, confirmed: true},
+		{name: "claude loaded, registration not confirmed, kae missing", tool: "claude", config: claudeOn, state: "not running", change: func(f *fixture) { staged(f); remove(f, f.binding.kae) }},
 		{name: "claude not registered", tool: "claude", config: claudeOn, want: []string{"bootstrap"}},
 		{name: "claude plist missing", tool: "claude", config: claudeOn, change: func(f *fixture) { remove(f, f.launchctl.agent.path) }, want: []string{"bootstrap"}},
 		{name: "claude between passes", tool: "claude", config: claudeOn, state: "not running"},
@@ -205,13 +225,21 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 				t.Fatalf("launchctl started the job with %q, want %q", launchctl.starts, tc.want)
 			}
 			record := app.readAutomaticChecks(t.Context(), tc.tool)
-			if record.JobResumedAt.IsZero() != (tc.want == nil && !tc.tried) {
+			if record.JobResumedAt.IsZero() != (tc.want == nil && !tc.tried && !tc.confirmed) {
 				t.Fatalf("recorded start = %+v", record)
+			}
+			// The next pass ends the count, and status names a start only if there was one.
+			app.recordAutomaticChecks(t.Context(), tc.tool, nil, nil)
+			var report automaticReloginReport
+			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), tc.tool))
+			started := tc.want != nil || tc.confirmed
+			if _, text := captureStdout(t, func() int { report.printResumed(); return 0 }); (text != "") != started {
+				t.Fatalf("status after the next pass = %q", text)
 			}
 			if tc.moved {
 				binding.toolPath = filepath.Join(app.Env.Home, "installs", "2", "tool")
 			}
-			if tc.want == nil {
+			if !started {
 				return
 			}
 			if saved, verified, err := agent.readBinding(); err != nil || !verified || saved != binding {
@@ -278,6 +306,15 @@ func TestJobsAndABareKaeAskForAResume(t *testing.T) {
 			captureStdout(t, func() int {
 				return runReloginWatchWithConsent(t.Context(), app, commonOpts{}, ticks, func() bool { return true })
 			})
+		}},
+		{name: "codex worker without Codex", want: []string{"claude terminal=false"}, run: func(t *testing.T, app *App, binding automaticAgentBinding) {
+			image, err := os.Stat(binding.kae)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ticks := make(chan time.Time)
+			close(ticks)
+			app.runCodexAutomaticWatch(t.Context(), binding.kae, image, ticks, func() string { return "" }, app.codexWorkerEnabled)
 		}},
 		{name: "claude pass", want: []string{"codex terminal=false"}, run: func(t *testing.T, app *App, binding automaticAgentBinding) {
 			image, err := os.Stat(binding.kae)

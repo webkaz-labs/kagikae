@@ -40,12 +40,14 @@ type automaticReloginReport struct {
 	job automaticJobState
 	// resumedAt and resumeTries come from the check record too
 	// (automaticCheckRecord).
-	resumedAt   time.Time
-	resumeTries int
+	resumedAt    time.Time
+	resumeTries  int
+	resumeFailed bool
 }
 
 // automaticJobState is the job of an enabled choice. Only the last two need a
-// person; kae resumes the others by itself (resumeStoppedJob). A Claude report
+// command; kae resumes the others by itself (resumeStoppedJob), Elsewhere from
+// a bare kae in a terminal. A Claude report
 // sets it for job_binding_stale only and names the rest by its reason.
 type automaticJobState int
 
@@ -126,14 +128,14 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 		case err != nil:
 			report.job = automaticJobUnverified
 		default:
-			missed := automaticJobToolNow(ctx, app.Env.Home, constants.ToolCodex, binding) == ""
-			if !missed {
+			found, missed := app.automaticJobTool(ctx, constants.ToolCodex, binding)
+			if found != "" {
 				report.Running, err = agent.loaded(ctx, binding)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
 					report.job = automaticJobUnverified
 				}
 				// A running worker clears its stop when it finds Codex.
-				missed = report.Running && record.JobStoppedReason != ""
+				missed = missed && report.Running
 			}
 			if missed {
 				report.Running, report.Reason = false, constants.ReloginAutomaticJobBindingStale
@@ -222,7 +224,7 @@ func (report automaticReloginReport) printResume(enable string) {
 }
 
 func (report automaticReloginReport) printResumed() {
-	if !report.resumedAt.IsZero() {
+	if !report.resumedAt.IsZero() && !report.resumeFailed {
 		reportf("kae started the stopped background job again at %s.", report.resumedAt.Local().Format(localLoginDeadlineLayout))
 	}
 }
@@ -474,6 +476,8 @@ func (app *App) runCodexAutomaticWatch(ctx context.Context, kae string, image os
 		if step == end {
 			return code
 		}
+		// No completed pass asks for it meanwhile.
+		resumeStoppedAutomaticJob(app, ctx, constants.ToolClaude, false)
 		select {
 		case <-ctx.Done():
 		case _, open := <-ticks:

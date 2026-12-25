@@ -149,6 +149,7 @@ accounts[].reason? string
 accounts[].login_expires_at? time
 job_resumed_at? time
 job_resume_tries? integer
+job_resume_failed? bool
 
 # claude-keychain-access-<session>.json (cmd.claudeKeychainAccess, json)
 session string

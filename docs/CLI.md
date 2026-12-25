@@ -4092,19 +4092,40 @@ candidate passes the same trust check as enable
 that passes, the job keeps the enabled path while that path still passes.
 The registration, the job plist's arguments, does not change, so a job
 registered by an earlier version keeps working after an update without
-enable. If kae itself moved or no executable passes the check, the job
-stops. Status reports `job_binding_stale` and prints the command that
-resumes it. For Codex, enable again to bind the current installed paths.
-When a previous version is still running, disable it before enabling the
+enable.
+
+While the choice is on, the job goes on without a command:
+
+- When Codex is missing or no longer passes the check, as during its update, the
+  worker records `job_binding_stale` in its check record, writes one line to
+  standard error and keeps its process. It looks again every minute, runs no
+  pass until then, and goes on once Codex is back. It waits in the same way
+  while it cannot read the config, while another watcher runs, and after a pass
+  that failed. A Claude pass that finds no Claude records the same reason and
+  exits 5 (`unsupported`); the pass of the next minute looks again.
+- launchd restarts the Codex worker only after a failed exit, at most once a minute.
+  The worker exits 0 when the choice is off. A replaced kae image and a signal
+  are failed exits. An in-place kae update restarts the worker after its current
+  renewal settles.
+- When launchd runs no job although the choice is on, as after a worker of an earlier
+  version exited 0 or a registration was lost, kae starts it again: each
+  completed pass of the Codex worker checks the Claude job, each Claude pass the
+  Codex job, and a bare `kae` in a terminal both. It starts the registered
+  executables, or registers the running kae when the job's plist is missing, after
+  the same trust checks as enable. It takes enable's locks, reads the choice again
+  under them, and changes no choice: it turns on neither a job that is off or
+  unset nor the ordinary-login reminders. It leaves a running job, one that
+  launchd is about to start, and one it cannot verify as they are.
+  When no completed pass follows a start, the next start waits 2 minutes, then 4, 8
+  and so on up to an hour.
+  No other command starts a job: `status`, `kae doctor` and the listings only read.
+
+A command is needed only when the kae the job was registered with is missing or
+no longer trusted, for example because kae moved, or when the job cannot be verified.
+For Codex, enable again to bind the current installed paths; for Claude, disable and
+enable. When a previous version is still running, disable it before enabling the
 new version.
-A worker that finds its binding stale records `job_binding_stale` in its check
-record, writes one line to standard error and exits. The Codex worker exits 0:
-launchd restarts it only after a failed exit, and a restart cannot repair the
-binding. It also exits 0 when the choice is off. Whatever else ends it (a
-replaced kae image, a signal, a config it cannot read, a Codex that is missing
-for one check and back at the next) is a failed exit, so launchd starts it again. The Claude pass exits 5 (`unsupported`): its fixed interval starts no
-extra runs, and launchd keeps the failure as the job's last exit status. An in-place kae update restarts the worker after its current
-renewal settles. The command does not offer the choice in non-interactive
+The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
 `kae relogin --watch` remains available as a foreground command.
 
@@ -4112,16 +4133,16 @@ With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `status` is `pending`, `enabled`, `disabled`, or `unsupported`.
 `running` reports the observed user job. An `enabled` report whose job is
 bound to a kae or Codex executable that is now missing or untrusted adds
-`reason` `job_binding_stale`, with `running` false. Because the stopped
-worker exited 0, it stays stopped after Codex returns: while the check record
-holds the stop and the job is not running, the report keeps that reason and
-the text status keeps the resume command. For an `enabled` job that does not run
-without that reason, the text status prints `kae relogin --automatic enable`, which
-starts it again; it says so separately when the job could not be read. The text status of
-Claude prints `kae relogin --automatic enable claude` for `job_not_registered` and
-`job_unverified` while the choice is on. `kae doctor` warns about these states too
-(`login_maintenance_stopped`, § kae doctor --json). The next pass of the job, with or
-without Codex accounts, and `kae relogin --automatic enable` clear the stop.
+`reason` `job_binding_stale`, with `running` false also while its worker waits for the
+executable. While the check record holds a stop and the job is not running, the report keeps
+that reason. The next pass of the job, with or without Codex accounts, and
+`kae relogin --automatic enable` clear the stop. For both tools the text status says that
+kae goes on by itself when the tool is missing or the job is not running, and that it tried and
+will try again, with the enable command, once a start failed. It names the commands of the
+previous paragraph for a missing kae, and enable for a job it could not verify. After kae
+started a stopped job again, the text status says when; the JSON does not carry it.
+`kae doctor` warns about the same states in the same way (`login_maintenance_stopped`,
+§ kae doctor --json).
 
 Both reports carry the job's check record when one exists. Each pass
 overwrites the row of every account it checked. `last_checks` lists one row
@@ -4200,8 +4221,9 @@ reason such as `unsupported_environment`, `executable_untrusted`,
 `job_not_registered` or `job_binding_stale`. `job_binding_stale` means
 the choice is on but the job is bound to a kae or Claude executable that is
 now missing or untrusted and no other trusted Claude is found, for example
-after Claude was uninstalled. Enable refuses a job bound to another kae
-installation, so resume with `kae relogin --automatic disable claude`, then
+after Claude was uninstalled. A job that misses only Claude goes on once it is back.
+Enable refuses a job bound to another kae installation, so when kae is the missing
+one, resume with `kae relogin --automatic disable claude`, then
 `kae relogin --automatic enable claude`. Status is read-only and exits 0. Each pass selects
 one registered Claude account in rotation. For a previously enrolled
 shared-config store whose owner and path match, the job checks the sign-in
@@ -8627,8 +8649,8 @@ Credential-health checks (warn-level):
   a record, and needs no secret backend.
 - `login_maintenance_stopped`: automatic login maintenance is on for `codex` or `claude`, but
   its background job does not run, or could not be verified
-  ([Automatic login maintenance](#automatic-login-maintenance)). Warn once per tool with
-  the command that resumes it; honor the tool filter. Only where the job is supported. A
+  ([Automatic login maintenance](#automatic-login-maintenance)). Warn once per tool and
+  say that kae goes on by itself, or name the command when it cannot; honor the tool filter. Only where the job is supported. A
   Claude job between two passes is no finding. Doctor changes no job.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account

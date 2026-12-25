@@ -35,10 +35,24 @@ type automaticReloginReport struct {
 	LastChecks       []automaticAccountCheck        `json:"last_checks,omitempty"`
 	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
 	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
-	// jobUnverified: Running is false because the Codex job could not be
-	// read, not because it was seen stopped.
-	jobUnverified bool
+	// codexJob tells the text and doctor why the Codex job does no work.
+	codexJob codexJobState
+	// resumedAt and resumeTries come from the check record too
+	// (automaticCheckRecord).
+	resumedAt   time.Time
+	resumeTries int
 }
+
+// codexJobState is the Codex job of an enabled choice. Only the last two need a
+// person; kae resumes the others by itself (resumeStoppedJob).
+type codexJobState int
+
+const (
+	codexJobStopped    codexJobState = iota // or running, by Running
+	codexJobWaiting                         // no usable Codex executable
+	codexJobKaeMissing                      // the registered kae is missing or untrusted
+	codexJobUnverified                      // the job could not be read
+)
 
 func (app *App) automaticReloginSupported() bool {
 	return app.automaticReloginEnvironment(constants.ToolCodex)
@@ -92,17 +106,22 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 		switch binding, err := agent.read(); {
 		case err == nil && automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolCodex, binding) != "":
 			report.Running, err = agent.loaded(ctx, binding)
-			report.jobUnverified = err != nil && !errors.Is(err, os.ErrNotExist)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				report.codexJob = codexJobUnverified
+			}
 		case err == nil:
 			report.Reason = constants.ReloginAutomaticJobBindingStale
-		default:
-			report.jobUnverified = !errors.Is(err, os.ErrNotExist)
+			report.codexJob = codexJobWaiting
+			if !automaticKaeCurrent(binding) {
+				report.codexJob = codexJobKaeMissing
+			}
+		case !errors.Is(err, os.ErrNotExist):
+			report.codexJob = codexJobUnverified
 		}
 	}
 	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolCodex))
-	// A stopped worker exits 0, so launchd does not start it again: once the
-	// executable is back, the job stays stopped until it is enabled again,
-	// which clears the stop (setAutomaticRelogin), as the next pass does.
+	// A recorded stop outlasts its cause until the next pass or an enable
+	// clears it, so a job that does not run keeps its reason.
 	if report.Status == constants.ReloginAutomaticEnabled && !report.Running && report.Reason == "" &&
 		report.JobStoppedReason != "" {
 		report.Reason = constants.ReloginAutomaticJobBindingStale
@@ -142,21 +161,43 @@ func (report automaticReloginReport) printCodex() {
 		reportf("Automatic login maintenance is unavailable in this environment.")
 	case constants.ReloginAutomaticEnabled:
 		switch {
-		case report.Reason == constants.ReloginAutomaticJobBindingStale:
+		case report.codexJob == codexJobWaiting:
+			reportf("Automatic login maintenance is on and waits for Codex: its executable is missing or no longer trusted. kae goes on by itself once Codex is back.")
+			return
+		case report.codexJob == codexJobKaeMissing:
 			reportf("Automatic login maintenance is on but stopped: the kae or Codex executable it was enabled with was missing or no longer trusted, for example after an update.")
 			reportf("To resume, run: kae relogin --automatic enable")
 			return
 		case report.Running:
 			reportf("Automatic login maintenance is on and running.")
-		case report.jobUnverified:
+		case report.codexJob == codexJobUnverified:
 			reportf("Automatic login maintenance is on, but the background job could not be verified in the macOS user session.")
 			reportf("To check it and start it if it is stopped, run: kae relogin --automatic enable")
 		default:
 			reportf("Automatic login maintenance is on but the background job is not running.")
-			reportf("To resume, run: kae relogin --automatic enable")
+			report.printResume("kae relogin --automatic enable")
+		}
+		if report.Running {
+			report.printResumed()
 		}
 		reportf("kae renews a Codex login up to 30 minutes before its access token expires, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.")
 		printAutomaticChecks(constants.ToolCodex, report.LastChecks)
+	}
+}
+
+// printResume says how a stopped job comes back: by itself, and once a start
+// failed also with the enable command.
+func (report automaticReloginReport) printResume(enable string) {
+	if report.resumeTries == 0 {
+		reportf("kae starts it again by itself, from its other background job or the next time kae runs in a terminal without arguments.")
+		return
+	}
+	reportf("kae tried to start it again at %s and will try again. To start it now, run: %s", report.resumedAt.Local().Format(localLoginDeadlineLayout), enable)
+}
+
+func (report automaticReloginReport) printResumed() {
+	if !report.resumedAt.IsZero() {
+		reportf("kae started the stopped background job again at %s.", report.resumedAt.Local().Format(localLoginDeadlineLayout))
 	}
 }
 
@@ -190,13 +231,27 @@ func (app *App) codexJobProblem(ctx context.Context) (message, bool) {
 		return message{}, false
 	}
 	const enable = "kae relogin --automatic enable"
-	if report.jobUnverified {
+	switch report.codexJob {
+	case codexJobUnverified:
 		return automaticJobUnverifiedMessage(constants.ToolCodex, enable), true
+	case codexJobWaiting:
+		return automaticJobWaitingMessage(constants.ToolCodex), true
+	case codexJobKaeMissing:
+		return automaticJobNotRunningMessage(constants.ToolCodex, enable, true), true
 	}
-	return automaticJobNotRunningMessage(constants.ToolCodex, enable), true
+	return automaticJobNotRunningMessage(constants.ToolCodex, enable, report.resumeTries > 0), true
 }
 
-func automaticJobNotRunningMessage(tool, enable string) message {
+func automaticJobWaitingMessage(tool string) message {
+	return msgf("automatic login maintenance for %s is on but waits: the %s executable is missing or no longer trusted, so no login is renewed; kae goes on by itself once it is back", tool, tool)
+}
+
+// automaticJobNotRunningMessage names enable only when kae cannot start the
+// job again by itself, or tried and failed.
+func automaticJobNotRunningMessage(tool, enable string, byHand bool) message {
+	if !byHand {
+		return msgf("automatic login maintenance for %s is on but its background job is not running, so no login is renewed; kae starts it again by itself, from its other background job or the next time kae runs in a terminal without arguments", tool)
+	}
 	return msgf("automatic login maintenance for %s is on but its background job is not running, so no login is renewed; to resume, run: %s", tool, enable)
 }
 
@@ -258,9 +313,7 @@ func runAutomaticReloginService(ctx context.Context, args []string, newApp func(
 	}
 	app := newApp("")
 	if !app.automaticReloginSupported() {
-		// enable registers the job only in a supported environment, so a
-		// lookup that failed for a moment must not end the job for good.
-		return constants.ExitUnsupported
+		return constants.ExitOK
 	}
 	executable, _ := os.Executable()
 	return app.runCodexAutomaticService(ctx, args[0], executable)
@@ -274,13 +327,10 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 		if err != nil || cfg.AutomaticLoginMaintenance == nil || !*cfg.AutomaticLoginMaintenance {
 			return false, err
 		}
-		app.Config = cfg
+		app.Config, app.ConfigErr = cfg, nil
 		return true, nil
 	}
-	switch on, err := enabled(); {
-	case err != nil:
-		return constants.ExitInvalidConfig
-	case !on:
+	if on, err := enabled(); err == nil && !on {
 		return constants.ExitOK
 	}
 	agent := newAutomaticReloginAgent(app.Env.Home)
@@ -295,11 +345,6 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 	// the versioned path it was enabled with.
 	lookPath, home := app.Env.LookPath, app.Env.Home
 	codexNow := func() string { return automaticToolNow(ctx, lookPath, home, constants.ToolCodex, binding) }
-	if codexNow() == "" {
-		// launchd restarts this job only after a failed exit, and a restart
-		// cannot repair the binding. Record the stop and exit successfully.
-		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
-	}
 	initialKae, err := os.Stat(binding.kae)
 	if err != nil || installation.VerifyRunningImage(initialKae) != nil {
 		return constants.ExitError
@@ -324,33 +369,59 @@ func (app *App) runCodexAutomaticService(ctx context.Context, toolPath, executab
 	return app.runCodexAutomaticWatch(ctx, binding.kae, initialKae, ticker.C, codexNow, enabled)
 }
 
-// runCodexAutomaticWatch runs passes with the kae image at kae until they
-// cannot go on and returns the job's exit code. launchd starts the job again
-// only after a failed exit, so 0 is left to the two ends that should last: a
-// choice that is off, and a missing Codex, which it records. Every other end
-// fails, and the next start reads kae, Codex and the choice again: a replaced
-// kae image, a signal, or a check that failed only for a moment.
+// runCodexAutomaticWatch runs passes with the kae image at kae, and returns the
+// job's exit code. launchd starts the job again only after a failed exit, so 0
+// is left to a choice that is off. While something else is in the way (Codex or
+// kae missing, a config it cannot read, another watcher, a pass that failed)
+// the worker keeps its process and looks again at each tick, which runs
+// nothing until the cause is gone. A replaced kae image and a signal end it with
+// a failure, and launchd starts the image installed then.
 func (app *App) runCodexAutomaticWatch(ctx context.Context, kae string, image os.FileInfo, ticks <-chan time.Time,
 	codexNow func() string, enabled func() (bool, error),
 ) int {
-	code := runReloginWatchWithConsent(ctx, app, commonOpts{}, ticks, func() bool {
-		current, err := os.Stat(kae)
-		if err != nil || !os.SameFile(image, current) || codexNow() == "" {
-			return false
+	const (
+		watch = iota
+		wait
+		end
+	)
+	next := func() (step, code int) {
+		if ctx.Err() != nil {
+			return end, constants.ExitError
 		}
 		on, err := enabled()
-		return err == nil && on
-	})
-	if code != constants.ExitOK {
-		return code
+		if err == nil && !on {
+			return end, constants.ExitOK
+		}
+		if current, err := os.Stat(kae); err == nil && !os.SameFile(image, current) && resolveAutomaticExecutable(kae, false) == kae {
+			return end, constants.ExitError
+		}
+		if err != nil {
+			return wait, 0
+		}
+		if codexNow() == "" {
+			app.stopAutomaticJob(ctx, constants.ToolCodex)
+			return wait, 0
+		}
+		return watch, 0
 	}
-	switch on, err := enabled(); {
-	case err != nil:
-		return constants.ExitInvalidConfig
-	case !on:
-		return constants.ExitOK
-	case ctx.Err() == nil && codexNow() == "":
-		return app.stopAutomaticJob(ctx, constants.ToolCodex, constants.ExitOK)
+	for {
+		step, code := next()
+		if step == watch {
+			runReloginWatchWithConsent(ctx, app, commonOpts{}, ticks, func() bool {
+				step, _ := next()
+				return step == watch
+			})
+			step, code = next()
+		}
+		if step == end {
+			return code
+		}
+		select {
+		case <-ctx.Done():
+		case _, open := <-ticks:
+			if !open {
+				return constants.ExitError
+			}
+		}
 	}
-	return constants.ExitError
 }

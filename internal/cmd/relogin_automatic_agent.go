@@ -220,7 +220,7 @@ func automaticToolCandidates(lookPath func(string) (string, error), home, name s
 // returns "" when kae itself is no longer trusted or no executable passes:
 // only enable can repair such a registration.
 func automaticToolNow(ctx context.Context, lookPath func(string) (string, error), home, tool string, binding automaticAgentBinding) string {
-	if binding.kae == "" || resolveAutomaticExecutable(binding.kae, false) != binding.kae {
+	if !automaticKaeCurrent(binding) {
 		return ""
 	}
 	var found string
@@ -236,6 +236,12 @@ func automaticToolNow(ctx context.Context, lookPath func(string) (string, error)
 		return binding.toolPath
 	}
 	return ""
+}
+
+// automaticKaeCurrent reports whether the registered kae still passes the trust
+// check.
+func automaticKaeCurrent(binding automaticAgentBinding) bool {
+	return binding.kae != "" && resolveAutomaticExecutable(binding.kae, false) == binding.kae
 }
 
 // automaticToolCurrent reports whether path, an executable automaticToolNow
@@ -364,6 +370,12 @@ func (a automaticReloginAgent) inspectRegistration(ctx context.Context, binding 
 	if err != nil {
 		return false, err
 	}
+	return a.checkRegistration(out, binding, interval)
+}
+
+// checkRegistration verifies that out, a registration read, is the job of
+// binding, and reports whether it runs.
+func (a automaticReloginAgent) checkRegistration(out string, binding automaticAgentBinding, interval time.Duration) (running bool, err error) {
 	var owned, program, readingArgs bool
 	schedule := interval == 0
 	intervalLine := fmt.Sprintf("\trun interval = %d seconds", interval/time.Second)

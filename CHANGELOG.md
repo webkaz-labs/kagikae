@@ -9,16 +9,18 @@
   (`env_conflict`) warn about it ([ADAPTERS.md](docs/ADAPTERS.md) § Credential storage resolution).
 - The browser login of `kae relogin claude` no longer leaves `claude auth login` running when kae
   is killed or its terminal closes while the approval page is open.
-- The background job of automatic Codex login maintenance starts again after a signal, after a config
-  that could not be read, and after Codex was missing for a moment, as during its update. Before, it
-  could end as if it had finished, and macOS never started it again. A job that is already stopped
-  starts again with `kae relogin --automatic enable`.
+- Automatic login maintenance that is on keeps working without a command. The Codex job waits while
+  Codex is missing, as during its update, or the config cannot be read, and goes on afterward. Before,
+  it could end as if it had finished, and macOS never started it again. When a job is stopped, the
+  other tool's job or a bare `kae` in a terminal starts it again, but never one that is off or not
+  set up ([CLI.md](docs/CLI.md) § Automatic login maintenance). Only a kae that moved still needs
+  `kae relogin --automatic enable`.
 - `kae doctor` warns about a managed Claude login that the provider rejected
   (`managed_login_rejected`), bound to a directory or not, and about automatic login maintenance that
-  is on while its background job does not run (`login_maintenance_stopped`), each with the command
-  that repairs it. It no longer says that managed launches still work with a rejected login.
-  `kae status` prints the rejected login too, and `kae relogin --automatic status` the command that
-  resumes a stopped job.
+  is on while its background job does not run (`login_maintenance_stopped`), with the command
+  that repairs it unless kae goes on by itself. It no longer says that managed launches still work with a rejected login.
+  `kae status` prints the rejected login too, and `kae relogin --automatic status` how a
+  stopped job goes on and when kae last started it again.
 - The menu-bar app shows a managed Claude login that the provider rejected as "Login no longer
   valid", with a warning, instead of an unverified deadline.
 

@@ -1245,8 +1245,15 @@ observed) runs the same search once per read, from the caller's working
 directory with the caller's environment, so a project's mise configuration
 there can choose which Claude it reports. A worker never runs an executable that
 failed the check: with no candidate and no passing enabled path it records
-`job_binding_stale` and stops. The kae path is not searched again, because
+`job_binding_stale` and runs no pass until one passes. The kae path is not searched again, because
 launchd starts the program the plist names.
+
+kae starts a stopped job again only while its saved choice is on
+([CLI.md](CLI.md) § Automatic login maintenance). The registered executables, or for a
+missing plist the running kae and the tool enable would find, pass the check above first. It
+holds the kae installation lock, then the configuration lock, and reads the choice and the
+job again under them, so an opt-out or an uninstall in progress wins. It writes no choice, replaces
+no registered executable, and leaves a job whose registration it cannot verify alone.
 
 The Claude LaunchAgent uses its own affirmative choice, label, and pass
 lock. It binds canonical kae and Claude executable paths in a private

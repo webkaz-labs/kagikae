@@ -29,6 +29,10 @@ type automaticCheckRecord struct {
 	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
 	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
 	Accounts         []automaticAccountCheck        `json:"accounts"`
+	// JobResumedAt is when kae last started the stopped job by itself, and
+	// JobResumeTries how many such starts in a row no completed pass followed.
+	JobResumedAt   time.Time `json:"job_resumed_at,omitzero"`
+	JobResumeTries int       `json:"job_resume_tries,omitzero"`
 }
 
 type automaticAccountCheck struct {
@@ -64,7 +68,8 @@ func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, er
 	if len(raw) > automaticCheckLimit || json.Unmarshal(raw, &record, json.RejectUnknownMembers(true)) != nil ||
 		record.SchemaVersion != constants.SchemaVersion || record.Accounts == nil ||
 		(record.JobStoppedReason == "") != record.JobStoppedAt.IsZero() ||
-		record.JobStoppedReason != "" && !validToken(record.JobStoppedReason) {
+		record.JobStoppedReason != "" && !validToken(record.JobStoppedReason) ||
+		record.JobResumeTries < 0 || record.JobResumeTries > 0 && record.JobResumedAt.IsZero() {
 		return automaticCheckRecord{}, fs.ErrInvalid
 	}
 	for _, check := range record.Accounts {
@@ -85,7 +90,7 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 		return
 	}
 	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
-		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
+		record.clearStop()
 		kept := record.Accounts[:0]
 		for _, row := range record.Accounts {
 			if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
@@ -113,18 +118,22 @@ func (app *App) recordAutomaticStop(ctx context.Context, tool string, reason con
 	})
 }
 
+// clearStop drops the stop and the count of failed starts, and reports whether
+// there was one: the job works again.
+func (record *automaticCheckRecord) clearStop() bool {
+	stopped := record.JobStoppedReason != "" || record.JobResumeTries != 0
+	record.JobStoppedReason, record.JobStoppedAt, record.JobResumeTries = "", time.Time{}, 0
+	return stopped
+}
+
 // clearAutomaticStop drops a recorded stop and keeps the account rows: the
 // job ran again, or enabling it started it again. Without a recorded stop it
 // writes nothing.
 func (app *App) clearAutomaticStop(ctx context.Context, tool string) {
-	if app.readAutomaticChecks(ctx, tool).JobStoppedReason == "" {
+	if record := app.readAutomaticChecks(ctx, tool); !record.clearStop() {
 		return
 	}
-	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
-		stopped := record.JobStoppedReason != ""
-		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
-		return stopped
-	})
+	app.changeAutomaticChecks(ctx, tool, (*automaticCheckRecord).clearStop)
 }
 
 // changeAutomaticChecks applies update to tool's check record under its lock
@@ -149,16 +158,18 @@ func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update f
 		})
 }
 
-// stopAutomaticJob records a stale binding, explains it on stderr and returns
-// the worker's exit code.
-func (app *App) stopAutomaticJob(ctx context.Context, tool string, code int) int {
+// stopAutomaticJob records a stale binding and explains it on stderr. A job that
+// meets the same cause again keeps the first time and says nothing more.
+func (app *App) stopAutomaticJob(ctx context.Context, tool string) {
+	if app.readAutomaticChecks(ctx, tool).JobStoppedReason == constants.ReloginAutomaticStopBindingStale {
+		return
+	}
 	app.recordAutomaticStop(ctx, tool, constants.ReloginAutomaticStopBindingStale)
 	status := "kae relogin --automatic status"
 	if tool == constants.ToolClaude {
 		status += " claude"
 	}
 	infof("automatic login maintenance stopped: the executable it was enabled with is missing or no longer trusted; run: %s", status)
-	return code
 }
 
 // readAutomaticChecks returns the last recorded checks of accounts that are
@@ -192,6 +203,7 @@ func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRe
 		report.LastChecks = record.Accounts
 	}
 	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt
+	report.resumedAt, report.resumeTries = record.JobResumedAt, record.JobResumeTries
 }
 
 // printAutomaticChecks writes one line per recorded account check.

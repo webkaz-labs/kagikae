@@ -168,6 +168,7 @@ func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 	app, binding := automaticClaudeFixture(t)
 	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
+	app.Config.AutomaticLoginMaintenance = new(true)
 	binding.toolPath = filepath.Join(app.Env.Home, "codex-0.173.0", "codex")
 	agent := newAutomaticReloginAgent(app.Env.Home)
 	writeFile(t, agent.path, string(agent.plist(binding)))
@@ -176,12 +177,9 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 	}
 	fake := &runnertest.Fake{}
 	runner.With(fake, func() {
-		code, stderr := captureStderr(t, func() int {
-			return app.runCodexAutomaticService(t.Context(), binding.toolPath, binding.kae)
-		})
-		if code != constants.ExitOK || !strings.Contains(stderr, "automatic login maintenance stopped") ||
-			!strings.Contains(stderr, "kae relogin --automatic status") {
-			t.Fatalf("worker with a stale binding: exit %d, stderr %q", code, stderr)
+		_, stderr := captureStderr(t, func() int { app.stopAutomaticJob(t.Context(), constants.ToolCodex); return 0 })
+		if !strings.Contains(stderr, "automatic login maintenance stopped") || !strings.Contains(stderr, "kae relogin --automatic status") {
+			t.Fatalf("worker with a stale binding: stderr %q", stderr)
 		}
 		report, err := app.codexAutomaticStatus(t.Context())
 		if err != nil || report.Status != constants.ReloginAutomaticEnabled || report.Running ||
@@ -195,16 +193,19 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 		}
 		validateReport(t, string(out), "relogin_automatic_report")
 		_, text := captureStdout(t, func() int { report.printCodex(); return 0 })
-		if !strings.Contains(text, "on but stopped") || !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") ||
-			strings.Contains(text, app.Env.Home) {
-			t.Fatalf("text status lacks the stop and the resume command: %q", text)
+		if !strings.Contains(text, "waits for Codex") || strings.Contains(text, "run: ") || strings.Contains(text, app.Env.Home) {
+			t.Fatalf("text status asks for a command while the worker waits: %q", text)
+		}
+		problem, found := app.codexJobProblem(t.Context())
+		if !found || !strings.Contains(problem.Error(), "goes on by itself") || strings.Contains(problem.Error(), "run: ") {
+			t.Fatalf("doctor on a waiting worker = %q, %t", problem.Error(), found)
 		}
 	})
 	if fake.Name != "" {
 		t.Fatalf("stale binding contacted launchctl: %s %q", fake.Name, fake.Args)
 	}
-	// The stopped worker exited 0, so launchd does not start it again once
-	// Codex is back: the status still reports the stop and its resume.
+	// Codex is back and no worker runs, as after one that an earlier kae ended:
+	// the status still reports the stop, and that kae starts the job again.
 	writeAutomaticExecutable(t, filepath.Join(app.Env.Home, ".local", "bin", "codex"))
 	runner.With(&runnertest.Fake{Code: 113, Stderr: "Could not find service"}, func() {
 		report, err := app.codexAutomaticStatus(t.Context())
@@ -212,8 +213,8 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 			t.Fatalf("status after Codex came back: %+v, %v", report, err)
 		}
 		_, text := captureStdout(t, func() int { report.printCodex(); return 0 })
-		if !strings.Contains(text, "To resume, run: kae relogin --automatic enable\n") {
-			t.Fatalf("text status lacks the resume command: %q", text)
+		if !strings.Contains(text, "starts it again by itself") || strings.Contains(text, "run: ") {
+			t.Fatalf("text status does not say that kae resumes the job: %q", text)
 		}
 		// The job's next pass clears the stop even with no Codex account to
 		// record (docs/CLI.md § Automatic login maintenance).
@@ -226,9 +227,9 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 }
 
 // The choice is on, the executables are fine and nothing recorded a stop, but
-// launchd does not run the job. Status and doctor name the command that starts
-// it again.
-func TestDoctorAndStatusNameTheResumeOfAStoppedAutomaticJob(t *testing.T) {
+// launchd does not run the job. Status and doctor say that kae starts it again,
+// and name a command only for what kae cannot do by itself.
+func TestDoctorAndStatusExplainAStoppedAutomaticJob(t *testing.T) {
 	const enable = "kae relogin --automatic enable"
 	t.Run("codex", func(t *testing.T) {
 		app, binding := automaticClaudeFixture(t)
@@ -245,17 +246,23 @@ func TestDoctorAndStatusNameTheResumeOfAStoppedAutomaticJob(t *testing.T) {
 		for _, tc := range []struct {
 			name           string
 			launchctl      runnertest.Fake
+			tries          int
 			status, doctor string
 		}{
-			{name: "running", launchctl: runnertest.Fake{Stdout: loaded("running")}, status: "on and running"},
+			{name: "running", launchctl: runnertest.Fake{Stdout: loaded("running")}, status: "started the stopped background job again at "},
 			{
 				name: "exited", launchctl: runnertest.Fake{Stdout: loaded("not running")},
-				status: "background job is not running.\nTo resume, run: " + enable + "\n",
-				doctor: "background job is not running, so no login is renewed; to resume, run: " + enable,
+				status: "background job is not running.\nkae starts it again by itself, ",
+				doctor: "so no login is renewed; kae starts it again by itself, ",
 			},
 			{
 				name: "not registered", launchctl: runnertest.Fake{Code: 113, Stderr: "Could not find service"},
-				status: "background job is not running.\nTo resume, run: " + enable + "\n",
+				status: "background job is not running.\nkae starts it again by itself, ",
+				doctor: "so no login is renewed; kae starts it again by itself, ",
+			},
+			{
+				name: "start failed", launchctl: runnertest.Fake{Code: 113, Stderr: "Could not find service"}, tries: 1,
+				status: "and will try again. To start it now, run: " + enable + "\n",
 				doctor: "background job is not running, so no login is renewed; to resume, run: " + enable,
 			},
 			{
@@ -265,6 +272,10 @@ func TestDoctorAndStatusNameTheResumeOfAStoppedAutomaticJob(t *testing.T) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				app.changeAutomaticChecks(t.Context(), constants.ToolCodex, func(record *automaticCheckRecord) bool {
+					record.JobResumedAt, record.JobResumeTries = app.Now(), tc.tries
+					return true
+				})
 				runner.With(&tc.launchctl, func() {
 					report, err := app.codexAutomaticStatus(t.Context())
 					if err != nil {
@@ -295,12 +306,12 @@ func TestDoctorAndStatusNameTheResumeOfAStoppedAutomaticJob(t *testing.T) {
 			}
 			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\n")
 			problem, found := app.claudeJobProblem(t.Context())
-			if !found || !strings.HasSuffix(problem.Error(), "to resume, run: "+enable+" claude") {
+			if !found || !strings.Contains(problem.Error(), "kae starts it again by itself") {
 				t.Fatalf("a missing job = %q, %t", problem.Error(), found)
 			}
 			report, _ := app.claudeAutomaticAction(t.Context(), "status", "", scheduledClaudeAutomaticPass)
-			if _, text := captureStdout(t, func() int { report.print(); return 0 }); !strings.Contains(text, "To resume, run: "+enable+" claude\n") {
-				t.Fatalf("status lacks the resume command: %q", text)
+			if _, text := captureStdout(t, func() int { report.print(); return 0 }); !strings.Contains(text, "kae starts it again by itself") || strings.Contains(text, "run: ") {
+				t.Fatalf("status does not say that kae resumes the job: %q", text)
 			}
 			// Between two passes the job is loaded and not running.
 			launcher.loaded = true
@@ -364,9 +375,18 @@ func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {
 		}
 		validateReport(t, string(out), "relogin_automatic_claude_report")
 		_, text := captureStdout(t, func() int { report.print(); return 0 })
+		if !strings.Contains(text, "waits for Claude") || strings.Contains(text, "run: ") || strings.Contains(text, "waits for you") {
+			t.Fatalf("text status asks for a command while the job waits: %q", text)
+		}
+		// A missing kae needs a person: no job can start from its path.
+		if err := os.Remove(binding.kae); err != nil {
+			t.Fatal(err)
+		}
+		report, _ = app.claudeAutomaticAction(t.Context(), "status", "", pass)
+		_, text = captureStdout(t, func() int { report.print(); return 0 })
 		if !strings.Contains(text, "on but stopped") ||
 			!strings.Contains(text, "kae relogin --automatic disable claude\n") ||
-			!strings.Contains(text, "kae relogin --automatic enable claude\n") || strings.Contains(text, "waits for you") {
+			!strings.Contains(text, "kae relogin --automatic enable claude\n") {
 			t.Fatalf("text status lacks the stop and the resume commands: %q", text)
 		}
 	})

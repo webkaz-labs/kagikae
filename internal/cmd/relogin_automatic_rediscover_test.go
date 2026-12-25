@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
@@ -203,37 +205,78 @@ func TestClaudeAutomaticStatusFindsTheExecutableOnce(t *testing.T) {
 	}
 }
 
-// launchd starts the Codex worker again only after a failed exit. So the
-// worker exits 0 only when its choice is off or it recorded why it stopped;
-// anything else that ends its watch, an in-place kae update included, exits
-// nonzero, and the job goes on with the kae and Codex installed then.
-func TestCodexAutomaticWorkerExitsZeroOnlyWhenTheJobShouldStayStopped(t *testing.T) {
-	const on = "version = 1\nautomatic_login_maintenance = true\n"
+// launchd starts the Codex worker again only after a failed exit. So the worker
+// exits 0 only when its choice is off. It outlasts every cause that can pass,
+// and leaves a replaced kae image and a signal to launchd with a failed exit.
+func TestCodexAutomaticWorkerOutlastsWhatCanPass(t *testing.T) {
+	const on, off = "version = 1\nautomatic_login_maintenance = true\n", "version = 1\nautomatic_login_maintenance = false\n"
+	type worker struct {
+		*testing.T
+		app       *App
+		kae       string
+		codexGone bool
+		stop      context.CancelFunc
+		held      *lock.Lock
+	}
+	config1 := func(content string) func(*worker) {
+		return func(w *worker) { writeFile(w.T, w.app.ConfigPath, content) }
+	}
+	stopped := func(w *worker) constants.ReloginAutomaticStop {
+		return w.app.readAutomaticChecks(w.Context(), constants.ToolCodex).JobStoppedReason
+	}
 	for _, tc := range []struct {
 		name string
-		// change happens between two passes.
-		change func(t *testing.T, app *App, kae string, stop context.CancelFunc)
-		// codexGone is how many lookups in a row miss Codex after the change;
-		// a negative count never finds it again.
-		codexGone  int
-		stays      bool
-		wantReason constants.ReloginAutomaticStop
+		// steps run in the worker's goroutine, each before its first look
+		// after that many ticks, so every look before and after is ordered.
+		steps    map[int]func(*worker)
+		wantTick int // the ticks the worker has used when it ends
+		wantExit bool
 	}{
-		{name: "kae replaced in place", change: func(t *testing.T, _ *App, kae string, _ context.CancelFunc) {
-			writeAutomaticExecutable(t, kae+".next")
-			if err := os.Rename(kae+".next", kae); err != nil {
-				t.Fatal(err)
+		{name: "choice turned off", steps: map[int]func(*worker){1: config1(off)}, wantTick: 1, wantExit: true},
+		{name: "kae replaced in place", steps: map[int]func(*worker){1: func(w *worker) {
+			writeAutomaticExecutable(w.T, w.kae+".next")
+			if err := os.Rename(w.kae+".next", w.kae); err != nil {
+				w.Fatal(err)
 			}
-		}},
-		{name: "Codex missing only while it is updated", codexGone: 1},
-		{name: "config unreadable", change: func(t *testing.T, app *App, _ string, _ context.CancelFunc) {
-			writeFile(t, app.ConfigPath, "version = \n")
-		}},
-		{name: "terminated", change: func(_ *testing.T, _ *App, _ string, stop context.CancelFunc) { stop() }},
-		{name: "choice turned off", change: func(t *testing.T, app *App, _ string, _ context.CancelFunc) {
-			writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = false\n")
-		}, stays: true},
-		{name: "Codex removed", codexGone: -1, stays: true, wantReason: constants.ReloginAutomaticStopBindingStale},
+		}}, wantTick: 1},
+		{name: "terminated", steps: map[int]func(*worker){1: func(w *worker) { w.stop() }}, wantTick: 1},
+		{name: "Codex missing, then back", steps: map[int]func(*worker){
+			1: func(w *worker) { w.codexGone = true },
+			4: func(w *worker) {
+				if stopped(w) != constants.ReloginAutomaticStopBindingStale {
+					w.Error("the missing Codex was not recorded")
+				}
+				w.codexGone = false
+			},
+			6: func(w *worker) {
+				if got := stopped(w); got != "" {
+					w.Errorf("the worker did not go on: %q", got)
+				}
+				config1(off)(w)
+			},
+		}, wantTick: 6, wantExit: true},
+		{name: "Codex missing from the start", steps: map[int]func(*worker){
+			0: func(w *worker) { w.codexGone = true }, 3: config1(off),
+		}, wantTick: 3, wantExit: true},
+		{name: "config unreadable, then off", steps: map[int]func(*worker){1: config1("version = \n"), 4: config1(off)}, wantTick: 4, wantExit: true},
+		{name: "kae missing, then installed again", steps: map[int]func(*worker){
+			1: func(w *worker) {
+				if err := os.Rename(w.kae, w.kae+".old"); err != nil {
+					w.Fatal(err)
+				}
+			},
+			3: func(w *worker) { writeAutomaticExecutable(w.T, w.kae) },
+		}, wantTick: 3},
+		{name: "another watcher holds the lock", steps: map[int]func(*worker){
+			0: func(w *worker) {
+				held, err := w.app.acquireNamedLock(reloginWatchLock, reloginWatchBusy)
+				if err != nil {
+					w.Fatal(err)
+				}
+				w.held = held
+			},
+			2: func(w *worker) { w.held.Release() }, 4: config1(off),
+		}, wantTick: 4, wantExit: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, binding := automaticClaudeFixture(t)
@@ -242,45 +285,42 @@ func TestCodexAutomaticWorkerExitsZeroOnlyWhenTheJobShouldStayStopped(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			enabled := func() (bool, error) {
-				cfg, _, err := config.Load(app.ConfigPath)
-				return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance, err
-			}
 			ctx, stop := context.WithCancel(t.Context())
 			defer stop()
-			// The worker's own goroutine makes the change, at the first lookup
-			// after a completed pass, so each check before and after it is ordered.
-			ticks := make(chan time.Time, 3)
+			ticks := make(chan time.Time, 8)
 			for range cap(ticks) {
 				ticks <- app.Now()
 			}
-			changed, missing := false, 0
-			codexNow := func() string {
-				if !changed && len(ticks) < cap(ticks) {
-					changed, missing = true, tc.codexGone
-					if tc.change != nil {
-						tc.change(t, app, binding.kae, stop)
-					}
+			close(ticks)
+			w := &worker{T: t, app: app, kae: binding.kae, stop: stop}
+			step := func() {
+				used := cap(ticks) - len(ticks)
+				if change := tc.steps[used]; change != nil {
+					delete(tc.steps, used)
+					change(w)
 				}
-				if missing != 0 {
-					missing--
+			}
+			enabled := func() (bool, error) {
+				step()
+				cfg, _, err := config.Load(app.ConfigPath)
+				return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance, err
+			}
+			codexNow := func() string {
+				if w.codexGone || !automaticKaeCurrent(binding) {
 					return ""
 				}
 				return binding.toolPath
 			}
 			var code int
-			_, _ = captureStderr(t, func() int {
+			_, stderr := captureStderr(t, func() int {
 				code = app.runCodexAutomaticWatch(ctx, binding.kae, image, ticks, codexNow, enabled)
 				return code
 			})
-			if !changed {
-				t.Fatal("the worker ended before the change")
+			if used := cap(ticks) - len(ticks); used != tc.wantTick || (code == constants.ExitOK) != tc.wantExit {
+				t.Fatalf("the worker ended after %d ticks with exit %d, want %d ticks and a successful exit = %t", used, code, tc.wantTick, tc.wantExit)
 			}
-			if (code == constants.ExitOK) != tc.stays {
-				t.Fatalf("exit %d, want the job to stay stopped = %t", code, tc.stays)
-			}
-			if got := app.readAutomaticChecks(t.Context(), constants.ToolCodex).JobStoppedReason; got != tc.wantReason {
-				t.Fatalf("recorded stop = %q, want %q", got, tc.wantReason)
+			if got := strings.Count(stderr, "automatic login maintenance stopped"); got > 1 {
+				t.Fatalf("a lasting cause was reported %d times: %q", got, stderr)
 			}
 		})
 	}

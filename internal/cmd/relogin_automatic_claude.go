@@ -43,6 +43,9 @@ type claudeAutomaticReport struct {
 	binding                         automaticAgentBinding
 	// toolPath is the Claude executable an active job uses now.
 	toolPath string
+	// waiting: a stale binding misses only Claude, so the next pass that finds
+	// one goes on.
+	waiting bool
 	// ordinaryRelogin is the re-login the text names for OrdinaryReloginAccount.
 	ordinaryRelogin message
 }
@@ -97,14 +100,17 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 func (report claudeAutomaticReport) print() {
 	reportMessage(report.message())
 	switch {
+	case report.waiting:
 	case report.Reason == constants.ReloginAutomaticJobBindingStale:
 		reportf("To resume, run: kae relogin --automatic disable claude")
 		reportf("Then run: kae relogin --automatic enable claude")
-	case report.Status != constants.ReloginAutomaticDisabled &&
-		(report.Reason == constants.ReloginAutomaticJobNotRegistered || report.Reason == constants.ReloginAutomaticJobUnverified):
+	case report.Status != constants.ReloginAutomaticDisabled && report.Reason == constants.ReloginAutomaticJobNotRegistered:
+		report.printResume("kae relogin --automatic enable claude")
+	case report.Status != constants.ReloginAutomaticDisabled && report.Reason == constants.ReloginAutomaticJobUnverified:
 		reportf("To resume, run: kae relogin --automatic enable claude")
 	case report.Status == constants.ReloginAutomaticActive:
 		reportf("kae signs each Claude account in again with its own Chrome profile from 7 days before its login ends. When approval is needed, it waits for you.")
+		report.printResumed()
 	}
 	printAutomaticChecks(constants.ToolClaude, report.LastChecks)
 	printOrdinaryClaudeStoreDeadline(report.OrdinaryStoreDeadline)
@@ -218,6 +224,9 @@ func (report claudeAutomaticReport) message() message {
 	case constants.ReloginAutomaticExecutableUntrusted:
 		return msgf("Claude automatic login maintenance requires trusted kae and Claude executables.")
 	case constants.ReloginAutomaticJobBindingStale:
+		if report.waiting {
+			return msgf("Claude automatic login maintenance is on and waits for Claude: its executable is missing or no longer trusted. kae goes on by itself once Claude is back.")
+		}
 		return msgf("Claude automatic login maintenance is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted, for example after an update.")
 	case constants.ReloginAutomaticJobBindingChanged:
 		return msgf("The Claude job uses a different installation. Disable it before enabling it again.")
@@ -249,10 +258,13 @@ func (app *App) claudeJobProblem(ctx context.Context) (message, bool) {
 	report := app.claudeAutomaticStatus(ctx, newAutomaticClaudeAgent(app.Env.Home), new(true), scheduledClaudeAutomaticPass)
 	switch report.Reason {
 	case constants.ReloginAutomaticJobBindingStale:
+		if report.waiting {
+			return automaticJobWaitingMessage(constants.ToolClaude), true
+		}
 		return msgf("automatic login maintenance for claude is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted; to resume, run: %s, then: %s",
 			"kae relogin --automatic disable claude", enable), true
 	case constants.ReloginAutomaticJobNotRegistered:
-		return automaticJobNotRunningMessage(constants.ToolClaude, enable), true
+		return automaticJobNotRunningMessage(constants.ToolClaude, enable, app.readAutomaticChecks(ctx, constants.ToolClaude).JobResumeTries > 0), true
 	case constants.ReloginAutomaticJobUnverified:
 		return automaticJobUnverifiedMessage(constants.ToolClaude, enable), true
 	case constants.ReloginAutomaticJobBindingMissing:
@@ -498,6 +510,7 @@ func (app *App) claudeAutomaticStatus(ctx context.Context, agent automaticRelogi
 			toolPath := automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
 			if toolPath == "" {
 				report.Reason = constants.ReloginAutomaticJobBindingStale
+				report.waiting = automaticKaeCurrent(binding)
 				break
 			}
 			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
@@ -584,6 +597,7 @@ func runClaudeAutomaticService(ctx context.Context, args []string, newApp func(s
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	app.resumeStoppedJob(ctx, constants.ToolCodex)
 	return app.runClaudeAutomaticPass(ctx, binding, info, pass)
 }
 
@@ -609,7 +623,8 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 	if saved, err := agent.read(); err == nil && saved == binding && claudeNow == "" {
 		// The job runs on a fixed interval, so a failed exit starts no
 		// extra runs; it shows in launchd's last exit status.
-		return app.stopAutomaticJob(ctx, constants.ToolClaude, constants.ExitUnsupported)
+		app.stopAutomaticJob(ctx, constants.ToolClaude)
+		return constants.ExitUnsupported
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, automaticClaudePassBudget)

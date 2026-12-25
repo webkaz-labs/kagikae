@@ -4132,7 +4132,7 @@ the profile is ready but background browser login is off), and
 selected login and did not renew it (a `refreshed` or
 `refresh_unconfirmed` row carries no rejection); the text status then says the login is no longer valid and
 names `kae relogin claude <account>`.
-`signed_out_unverified` marks an `unavailable` row whose official status
+`signed_out_unverified` marks an `unavailable` or `retry_later` row whose official status
 reported the selected login signed out without the evidence that records a
 rejection (below); the text status says the login may be signed out and names
 the same re-login. `reference_stale` marks a row whose account the real user
@@ -4145,7 +4145,8 @@ A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
 An `unavailable` row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
-recorded.
+recorded. While conversations of the account are open, a login that the pass could not
+verify gives `retry_later`, with the same reason.
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals
@@ -4212,7 +4213,8 @@ as due before its deadline. A rejected login skips the official status
 read, except a rejection the pass itself recorded from a signed-out status
 (below). When the official status of the selected login reports `loggedIn`
 false, the pass records a provider rejection, as a managed renewal does, and
-continues as for any rejected login only when all of these hold: the status
+continues as for any rejected login. It does so on either of two proofs. The first
+is that all of these hold: the status
 names the selected generation as its `configDirectory`; the Keychain item
 revision the pass read before the status is the same after it, which also
 shows that the login Keychain was usable and the item exists; and that
@@ -4226,17 +4228,21 @@ renewal; so a rejection recorded this way is not final. Each later pass of
 the account reads the official status again, and a signed-in status for the
 same item revision withdraws the rejection, with the browser handoff it asked
 for unless the deadline it reads is within seven days. A client that prints the status and
-then exits non-zero counts the same. Otherwise the row is `unavailable` with
-`signed_out_unverified`. The check reads only the selected item's revision,
-as a pass that reads a deadline does and no more often; a status that fails
-the directory or revision-record condition adds no read. The job uses the official browser login, checks
+then exits non-zero counts the same. The second proof is the item itself: when the
+first is missing, for example because kae never read a signed-in deadline of this
+store, the account was renamed, or the status names no directory, the pass reads the
+item once and records the rejection when Claude Code emptied its tokens. Such a
+rejection needs no later status; another revision of the item ends it. The pass reads
+one revision of the item once
+([SECURITY.md](SECURITY.md#unattended-keychain-reads)), and not while the next browser attempt
+waits. Without either proof the row has `signed_out_unverified`. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
 the same account is idle and maintenance remains enabled. The exception is a selected
-login that is signed out: a recorded rejection, and an item whose tokens Claude Code
+login that is signed out: an item whose tokens Claude Code
 emptied, which the pass reads itself. No conversation can use such a login, so the
 job renews it while conversations of the account are open, and moves the new login into the
 same item as [the named relogin](#claude-shared-config-relogin) does. It checks that the
-item is still the signed-out one up to the write. When a `/login` in a conversation
+item is still signed out up to the write. When a `/login` in a conversation
 repaired it meanwhile, the job discards its approval, writes and selects nothing, and
 reports `not_due`. The retry wait and the browser handoff are those of any other
 attempt. When the browser
@@ -4726,12 +4732,14 @@ login depends on whether that login still works:
 
 kae replaces a login in place only when it can prove that nothing is lost
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
-When it cannot read the item, reading it asks for permission or takes too long, or the
-item changed during the approval, for example through `/login` in a conversation, kae
-selects a new store as above. When kae wrote the login but cannot read it back, the relogin exits `3`
+When it cannot read the item, reading it asks for permission or takes too long, the
+item holds a login again, for example through `/login` in a conversation, or the write
+fails, kae selects a new store as above. When kae wrote the login but cannot read it back
+within about 20 seconds, the relogin exits `3`
 with reason `managed_refresh_unconfirmed`, removes the temporary login and selects
 nothing; run it again. A temporary login that kae could not remove after the move is
-a warning, and the exit code stays `0`: nothing uses it. A conversation still on an
+a warning, and the exit code stays `0`: nothing uses it, and the account's next relogin
+removes it. The warning says how to remove it by hand. A conversation still on an
 earlier store than the selected one is not reached; close it and start it again.
 
 A setting changed in such a conversation
@@ -4795,7 +4803,10 @@ path; an MCP server list kae cannot read counts as one:
 
 `kind` is `theme`, `onboarding`, `onboarding_version`, `mcp_servers`,
 `disabled_mcp_servers`, `workspace_trust` or `account_move_approvals`.
-`apply_supported` does not depend on the array.
+`apply_supported` does not depend on the array. The preview reads no password, so it lists
+what a new store would lack. It leaves the array and the warnings out once the scheduled pass has
+found the selected login signed out, because the login then goes into the same store, whose
+settings stay.
 
 Shared links and files kae cannot read still stop the relogin with exit
 `10` (`unsafe_refused`) and reason `claude_settings_conflict`. The text output

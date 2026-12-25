@@ -2035,7 +2035,9 @@ Keychain:
   provider then rejected that renewal and when it accepted it (two runs each). Claude
   writes the old login back just before it renews, so kae reads the item again after
   writing.
-- The conversation's `/status` can keep showing the earlier organization name. A launch that finds the selection
+- The conversation's `/status` can keep showing the earlier organization name.
+
+A launch that finds the selection
 moved after its checks stops with `lock_busy`. A setting that an open conversation
 changes after the relogin stays in its own directory and does not reach later
 launches, which includes withdrawn workspace trust and an MCP server turned off.

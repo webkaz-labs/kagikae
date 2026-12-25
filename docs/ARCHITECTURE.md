@@ -463,7 +463,8 @@ checks the store, since both copy the snapshot.
 
 On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics);
 elsewhere it copies its snapshot as any other plan does. After
-step 2 it takes the target account's shared native lease and resolves and checks the
+step 2 it takes the target account's relogin and native leases shared, in that order, and
+resolves and checks the
 selected managed login generation, so a selection change cannot re-render the real-home
 reference between the check and the write; a refusal comes before step 4. The switch,
 not the shared resolution, then checks who owns the credential, so the restores that
@@ -472,8 +473,8 @@ artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
 records the user settings reference. Step 6 writes the identity, then the reference
 through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
 its own lock and the state lock. Step 7 and `kae rollback` restore the recorded
-reference through the same writer, under the shared native lease of the account
-whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The lease is
+reference through the same writer, under the relogin and native leases, both shared, of the
+account whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The leases are
 released with the tool locks.
 
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters

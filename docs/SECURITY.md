@@ -152,13 +152,18 @@ there. Each reads the item once, the switch and the two runs under the account's
 native lease, and gives up after the same three seconds in all. A `--dry-run`, a
 restore, `kae use --auto`, which runs with no person to answer a dialog, and the
 switch a re-login makes right after it verified the account read nothing.
-Under the 2026-12-25 approval there, a relogin reads the selected item to see
-whether Claude Code signed it out, and, when it did, the staged login it then moves
-into that item
+A relogin reads the selected item to see whether Claude Code signed it out, under the
+2026-12-13 approval there for that question, and, when it did, the staged login it
+then moves into that item, under the 2026-12-25 one
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
-A person's relogin reads the selected item once before the approval; the scheduled one
-only when a rejection of the login is recorded. A dialog, timeout or failure means
-that kae does not write the item.
+A person's relogin reads the selected item once before the approval. The scheduled
+pass reads it only when it has a reason to suspect the login: a recorded rejection, or
+an official status that says signed out. It keeps the answer with the item revision
+and reads that revision no second time; an item it could not read, for example because
+macOS asked for permission, waits a day. It starts no read while its next browser attempt
+waits for the retry time or for a person. Both read the item again right before the
+write, and after it until a read succeeds, for at most about 20 seconds. A dialog,
+timeout or failure before the write means that kae does not write the item.
 No other item takes this route; comparison items and saved captures keep the in-process reader. That reader first
 verifies the route and a unique match from the item's metadata, without the
 password; an empty search counts as unverified, because it cannot prove

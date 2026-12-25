@@ -72,10 +72,12 @@ func TestReadThroughSecurity(t *testing.T) {
 			}
 			fake := &fixedProc{res: tc.res}
 			var run proc.Runner = fake
+			// Only a read that blocks may reach its limit, however busy the machine.
+			limit := time.Hour
 			if tc.block {
-				run = &blockingProc{fake}
+				run, limit = &blockingProc{fake}, 10*time.Millisecond
 			}
-			got, found, err := readThroughSecurity(t.Context(), run, observe, 10*time.Millisecond, path, service, account)
+			got, found, err := readThroughSecurity(t.Context(), run, observe, limit, path, service, account)
 			if string(got) != tc.want || found != tc.found || (err != nil) != tc.wantErr {
 				t.Fatalf("got %q, found %v, err %v", got, found, err)
 			}

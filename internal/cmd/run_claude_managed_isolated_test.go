@@ -201,8 +201,10 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 		keychainDriver   bool
 		keychainRead     bool
 		homePrepared     bool
-		wantCode         int
-		wantStatusCalls  int
+		// renewed selects another login of the account while the item is read.
+		renewed         bool
+		wantCode        int
+		wantStatusCalls int
 	}{
 		{name: "selected generation", owner: "main-uuid", credentialUser: "main-uuid", wantCode: constants.ExitOK, wantStatusCalls: 1},
 		{name: "no selected generation", noSelection: true, wantCode: constants.ExitAuthMissing},
@@ -246,6 +248,10 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 			name: "Keychain driver without an item", owner: "main-uuid", credentialUser: "main-uuid",
 			keychainDriver: true, homePrepared: true, wantCode: constants.ExitAuthMissing,
 		},
+		{
+			name: "login renewed while the replaced one fails its check", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, homePrepared: true, renewed: true, wantCode: constants.ExitLockBusy,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -280,6 +286,13 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 					item = []byte(credential)
 				}
 				addresses = withKeychainDriver(app, item, nil)
+			}
+			if tc.renewed {
+				read := app.claudeRenewal.managedLogin
+				app.claudeRenewal.managedLogin = func(ctx context.Context, service, account string) ([]byte, bool, error) {
+					seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+					return read(ctx, service, account)
+				}
 			}
 			generation, generationCredential := managedGenerationFixture(t, app, tc.owner, fileCredential, !tc.noSelection)
 			if tc.selectedSettings != "" {

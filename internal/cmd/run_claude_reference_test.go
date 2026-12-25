@@ -174,6 +174,16 @@ func TestClaudeReloginBesideAnOpenConversation(t *testing.T) {
 			if readFile(t, credential(opened)) != before {
 				t.Error("the relogin changed the login of the open conversation")
 			}
+			// The next launch prepares its login beside the open conversation.
+			home, release, err := f.app.prepareRunClaudeHome(context.Background(), opts, "main")
+			if err != nil {
+				t.Errorf("the next launch beside the open conversation: %v", err)
+				return
+			}
+			release()
+			if canonicalPath(t, home) != canonicalPath(t, renewed) {
+				t.Errorf("the next launch prepares %s, want %s", home, renewed)
+			}
 		})
 		mustExit(t, constants.ExitOK, code, out+stderr)
 		code, out, stderr, next := f.run(t, opts, []string{"claude"}, nil)
@@ -282,6 +292,35 @@ func TestRunSharedClaudeRefusesALoginOfAnotherAccount(t *testing.T) {
 				}
 				if reason := jsonReason(t, out); reason != constants.ReloginReasonOwnershipMismatch {
 					t.Errorf("reason %q, want %s", reason, constants.ReloginReasonOwnershipMismatch)
+				}
+			})
+		})
+	}
+}
+
+// A run whose account gets another login while kae checks the selected one stops before
+// its child, whichever configuration directory the child would get.
+func TestRunSharedClaudeStopsWhenTheLoginIsRenewed(t *testing.T) {
+	for _, tc := range []struct{ name, userConfig string }{{name: "in the login's directory"}, {name: "in the user's own directory", userConfig: "own"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				f := newRunClaudeFixture(t, env, "main", "side")
+				if tc.userConfig != "" {
+					withUserClaudeConfig(f.app, filepath.Join(f.app.Env.Home, tc.userConfig))
+				}
+				run := runner.RunWithEnv
+				t.Cleanup(func() { runner.RunWithEnv = run })
+				runner.RunWithEnv = func(context.Context, runner.Request) (string, string, int) { return "", "", 0 }
+				reads := 0
+				f.app.claudeRenewal = &claudeRenewalStores{managedLogin: func(context.Context, string, string) ([]byte, bool, error) {
+					reads++
+					seedClaudeGeneration(t, f.app, "main", "main", managedSourceSecond, true)
+					return []byte(attributedClaudeCredential(refreshedToken, "side-uuid", f.app.Now().Add(time.Hour))), true, nil
+				}}
+				code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, nil)
+				mustExit(t, constants.ExitLockBusy, code, out+stderr)
+				if got.started || reads == 0 || !strings.Contains(stderr, "was just renewed") {
+					t.Fatalf("started %v after %d checks: %q", got.started, reads, stderr)
 				}
 			})
 		})

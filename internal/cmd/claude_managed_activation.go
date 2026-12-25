@@ -27,9 +27,9 @@ type claudeActivationBase struct {
 }
 
 // activateClaudeNativeHome publishes the generation verified by the official
-// login under enrollment's lifecycle reader and both exclusive account
-// leases. The selection base.OwnSelected and the registered identity must
-// still match.
+// login under enrollment's lifecycle reader and its account leases, of which
+// the relogin lease is exclusive. The selection base.OwnSelected and the
+// registered identity must still match.
 func (app *App) activateClaudeNativeHome(ctx context.Context, configuredData, name string, base claudeActivationBase, generation, verifiedWorkspace string, staged os.FileInfo, authorize func(context.Context) bool) error {
 	const tool = constants.ToolClaude
 	refused := errf(constants.ExitUnsafeRefused, "the managed Claude login or its selection changed; no login was applied").
@@ -219,6 +219,11 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	if err := validateClaudeAuthSettings(ctx, app.realToolHome(constants.ToolClaude), app.Env.Home, claudeAuthNative, app.claudeKaeReferenceFile()); err != nil {
 		return none, err
 	}
+	if home != "" {
+		// A conversation or a launch of the outgoing store can be saving the pair read
+		// here. A preview, with no home, creates no lock directory.
+		defer holdClaudeReloginSaveLock(ctx, filepath.Join(previous, claudeRunConfigName))()
+	}
 	oldDoc, oldJournal, err := readClaudeReloginSettings(previous, true)
 	if err != nil {
 		return none, err
@@ -272,6 +277,19 @@ func (app *App) checkClaudeReloginSettings(ctx context.Context, shared, previous
 	}
 	uncarried.uncopied = uncopied
 	return uncarried, nil
+}
+
+// holdClaudeReloginSaveLock takes Claude's save lock of target and returns its release.
+// Without the lock, such as beside one that a crash left behind, the relogin that a
+// person has approved goes on: each file of the pair is replaced whole, and a kae save
+// writes its open record first.
+func holdClaudeReloginSaveLock(ctx context.Context, target string) func() {
+	release, held, err := acquireClaudeConfigLock(ctx, target)
+	if err != nil || !held {
+		return func() {}
+	}
+	claudeConfigLockHeld(target)
+	return release
 }
 
 // readClaudeReloginSettings reads a store's configuration and inheritance

@@ -62,8 +62,8 @@ func (app *App) planClaudeReferences(ctx context.Context, plans []toolPlan) erro
 	return nil
 }
 
-// adoptClaudeReferences takes each reference plan's shared native lease, which a
-// selection change holds exclusively, and resolves and checks the generation
+// adoptClaudeReferences takes each reference plan's leases of claudeManagedAdoption, one of
+// which a selection change holds exclusively, and resolves and checks the generation
 // again under it, so the re-render of a selection change cannot run between this
 // check and the write. It then checks whose credential the generation holds
 // (confirmClaudeLoginOwner), unless ctx says not to (withClaudeOwnerUnchecked); one it
@@ -150,7 +150,7 @@ func (app *App) claudeUserSettingsForBackup() *backup.SettingsRef {
 // alone, so a switch that failed before writing it checks nothing more. A recorded
 // generation of an account's managed
 // login comes back as the generation the account selects now, resolved and checked
-// under its shared native lease as a switch does: a relogin since the backup has
+// under the same shared leases as a switch does: a relogin since the backup has
 // moved the selection, often because the recorded one expired. An account with no
 // selection stops the restore with managed_login_required. onlyKae leaves a value kae
 // did not write as it is instead of refusing.

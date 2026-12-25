@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/state"
@@ -39,7 +40,7 @@ const (
 // source. The managed entry is the exact selected generation path: Claude names
 // the Keychain item from a hash of that path, so no stable link can stand in for
 // it. An account with no selected managed login is refused rather than given its
-// store. A caller that renders the result holds the account's native lease, so
+// store. A caller that renders the result holds the account's relogin lease, so
 // the selection cannot change before the binding is recorded.
 func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string, source credentialSource) (envDir, bool, error) {
 	if source == credentialSourceStore {
@@ -318,10 +319,19 @@ func deleteClaudeManagedBinding(st *state.State, key string) {
 	}
 }
 
-// claudeManagedAdoption is the shared start of an opt-in: it takes the
-// account's native lease shared, which a selection change holds exclusively,
-// and resolves the selected generation under it. The caller releases the lease.
+// claudeManagedAdoption is the shared start of everything that writes a reference
+// to account's selected generation: it takes the account's relogin lease shared,
+// which a selection change holds exclusively, then its native lease shared, and
+// resolves the generation under them. The caller releases them once the reference
+// is written.
 func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envDir, func(), error) {
+	return app.useClaudeManagedLogin(ctx, account, true)
+}
+
+// useClaudeManagedLogin is claudeManagedAdoption; without writes it takes only the
+// native lease, for a child that uses the generation and writes no reference to it.
+// Such a child can stay open for days, and must not keep a relogin waiting.
+func (app *App) useClaudeManagedLogin(ctx context.Context, account string, writes bool) (envDir, func(), error) {
 	canonical, err := app.canonicalClaudeApp(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
 		return envDir{}, nil, app.claudeManagedLoginRequiredHere(ctx, account)
@@ -329,21 +339,32 @@ func (app *App) claudeManagedAdoption(ctx context.Context, account string) (envD
 	if err != nil {
 		return envDir{}, nil, err
 	}
+	var relogin *lock.Lock
+	if writes {
+		if relogin, err = canonical.acquireClaudeReloginLease(ctx, account, true, false); err != nil {
+			return envDir{}, nil, err
+		}
+	}
 	lease, err := canonical.acquireClaudeNativeLease(ctx, account, true, false)
 	if err != nil {
+		relogin.Release()
 		return envDir{}, nil, err
+	}
+	release := func() {
+		lease.Release()
+		relogin.Release()
 	}
 	entry, err := canonical.resolveClaudeAdoption(ctx, account, claudeIdentityWithBackend)
 	if err != nil {
-		lease.Release()
+		release()
 		return envDir{}, nil, err
 	}
-	return entry, func() { lease.Release() }, nil
+	return entry, release, nil
 }
 
 // adoptIfManaged is the adoption of a re-bind that keeps the managed source:
-// when stays, it resolves account's selected generation under the shared
-// native lease that release ends. Otherwise it returns "" and a release that
+// when stays, it resolves account's selected generation under the leases of
+// claudeManagedAdoption, which release ends. Otherwise it returns "" and a release that
 // does nothing, and the bind gets the credential store.
 func (app *App) adoptIfManaged(ctx context.Context, account string, stays bool) (dir string, release func(), err error) {
 	if !stays {
@@ -460,7 +481,7 @@ func (app *App) claudeDirManagedAccount(absDir, fragmentAccount, line string) (s
 // with the credential line a bind just wrote: loginDir is the generation of a
 // binding that stays managed, and "" drops a record left by an earlier opt-in.
 // The caller holds the directory's pin lock and, for a managed binding, the
-// native lease the generation was resolved under.
+// leases the generation was resolved under.
 func (app *App) recordClaudePinSource(absDir, account, loginDir string) error {
 	key := paths.PinID(absDir)
 	if loginDir == "" {
@@ -498,8 +519,8 @@ func (app *App) warnClaudePinSource(absDir, account, loginDir string) {
 
 // claudeGlobalStaysManaged is claudePinStaysManaged for kae use -i: when the
 // global record names the Claude account the switch selects again, it resolves
-// the selected generation under the shared native lease, which the caller
-// releases after the synced write. The record is otherwise left to the synced
+// the selected generation under the leases of claudeManagedAdoption, which the
+// caller releases after the synced write. The record is otherwise left to the synced
 // seam, which drops it for another account.
 func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarget) (state.ClaudeManagedBinding, func(), error) {
 	none := func() {}
@@ -543,10 +564,10 @@ func (e claudeManagedRecordLag) Unwrap() error { return e.err }
 
 // rerenderClaudeManagedBindings moves every binding of account that opted into
 // the managed login to selected, the generation a selection change has just
-// published. The caller holds the account's exclusive native lease, so no
-// adoption or shared-config launch reads the selection meanwhile, and calls
-// this on an App with the configured data directory. Lock order: native lease,
-// then each pin lock (tried, never waited for), then the state lock.
+// published. The caller holds the account's relogin lease exclusively, so no
+// adoption resolves the selection or writes a reference meanwhile, and calls
+// this on an App with the configured data directory. Lock order: relogin lease,
+// native lease, then each pin lock (tried, never waited for), then the state lock.
 //
 // It returns the bindings left behind. A missing directory, a busy pin lock,
 // an unreadable fragment or a failed fragment write leaves that binding's

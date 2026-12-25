@@ -271,7 +271,7 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	}
 	defer preparation.Release()
 	// A binding that already uses the account's managed login stays on it and
-	// adopts the selected generation, under the native lease held until the
+	// adopts the selected generation, under leases held until the
 	// record is written.
 	var managedAccount, managedDir string
 	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {

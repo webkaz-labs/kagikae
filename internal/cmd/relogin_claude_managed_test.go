@@ -104,7 +104,14 @@ func TestManagedClaudeReloginPreviewEligibility(t *testing.T) {
 		{name: "inferred shared-config route", selected: true, inferred: true, supported: true},
 		{name: "inferred first enrollment", inferred: true, supported: true},
 		{name: "older capture requires a backend read", selected: true, oldCapture: true},
-		{name: "selected login in use", selected: true, busy: true, change: func(t *testing.T, app *App) {
+		{name: "selected login held alone by a conversation", selected: true, busy: true, change: func(t *testing.T, app *App) {
+			held, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(held.Release)
+		}},
+		{name: "selected login in use", selected: true, supported: true, busy: true, text: []string{"The relogin can run now"}, change: func(t *testing.T, app *App) {
 			held, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
 			if err != nil {
 				t.Fatal(err)
@@ -393,7 +400,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "verified candidate lost its credential", missingCredential: true, reason: constants.ReloginReasonUnavailable},
 		{name: "verified generation is replaced before publication", lateChange: "candidate", reason: constants.ReloginReasonBrowserCleanupFailed},
 		{name: "wrong workspace with same email", mismatch: true, reason: constants.ReloginReasonOwnershipUnverified},
-		{name: "active old client", busy: true, rotate: true},
+		{name: "beside open conversations and a quota read", busy: true, rotate: true},
 		{name: "canceled after approval", cancel: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "canceled first login", cancel: true, virgin: true, reason: constants.ReloginReasonBrowserVerificationFailed},
 		{name: "local settings file without shared counterpart", localLinkOverride: true, reason: constants.ReloginReasonClaudeSettingsConflict},
@@ -405,6 +412,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 		{name: "revoked shared trust is not copied", rotate: true, inheritedTrust: true, revokedTrust: true},
 		{name: "data alias changes during approval", rotate: true, lateChange: "data alias", reason: constants.ReloginReasonUnavailable},
 		{name: "private preferences that appear during approval are carried", rotate: true, lateChange: "private"},
+		{name: "a save under Claude's lock before the final read is carried", rotate: true, lateChange: "save"},
 		{name: "shared source link loops during approval", rotate: true, lateChange: "link", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared source link dangles during approval", rotate: true, lateChange: "dangling", reason: constants.ReloginReasonClaudeSettingsConflict},
 		{name: "shared config becomes malformed during first approval", virgin: true, lateChange: "source", wantExit: constants.ExitUnsafeRefused},
@@ -633,6 +641,28 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer held.Release()
+				elsewhere := *app
+				elsewhere.Paths.RuntimeDir = t.TempDir()
+				native, err := elsewhere.acquireClaudeNativeLease(t.Context(), name, true, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer native.Release()
+				quota, err := elsewhere.acquireClaudeDataLease(t.Context(), claude.StoreQuotaLeasePrefix, name, false, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer quota.Release()
+			}
+			if tc.lateChange == "save" {
+				held := claudeConfigLockHeld
+				t.Cleanup(func() { claudeConfigLockHeld = held })
+				claudeConfigLockHeld = func(target string) {
+					if target != filepath.Join(previous, claudeRunConfigName) {
+						t.Errorf("the relogin holds the save lock of %s", target)
+					}
+					writeFile(t, target, `{"theme":"light"}`)
+				}
 			}
 			originalData := app.Paths.DataDir
 			var alternateData string
@@ -658,17 +688,39 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 				}
 				home = selected
+				// A conversation can open beside a person's relogin and not beside a
+				// scheduled one. Whoever needs the account alone waits for both.
+				wantShared := error(nil)
+				if tc.scheduled != "" {
+					wantShared = lock.ErrBusy
+				}
 				runtimeLease, err := lock.AcquireShared(app.Paths.LocksDir(), claudeSharedRunLockName(name))
 				runtimeLease.Close()
+				if !errors.Is(err, wantShared) {
+					t.Fatalf("shared runtime lease during enrollment: %v, want %v", err, wantShared)
+				}
+				runtimeLease, err = lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName(name))
+				runtimeLease.Close()
 				if !errors.Is(err, lock.ErrBusy) {
-					t.Fatalf("runtime account lease was not held during enrollment: %v", err)
+					t.Fatalf("a restore or a preparation can run during enrollment: %v", err)
 				}
 				other := *app
 				other.Paths.RuntimeDir = t.TempDir()
 				lease, err := other.acquireClaudeNativeLease(ctx, name, true, true)
 				lease.Close()
-				if exitOf(err) != constants.ExitLockBusy {
-					t.Fatalf("another runtime can open the native store during enrollment: %v", err)
+				if (exitOf(err) == constants.ExitLockBusy) != (tc.scheduled != "") {
+					t.Fatalf("shared native lease of another runtime during enrollment: %v", err)
+				}
+				if tc.lateChange != "data alias" {
+					if _, err := other.claudeRenameLease(ctx, name, "alt"); exitOf(err) != constants.ExitLockBusy {
+						t.Fatalf("a rename can run during enrollment: %v", err)
+					}
+					if _, _, err := other.claudeManagedAdoption(ctx, name); exitOf(err) != constants.ExitLockBusy {
+						t.Fatalf("a reference can be written during enrollment: %v", err)
+					}
+					if _, _, err := other.checkManagedClaudeRelogin(ctx, name, true); exitOf(err) != constants.ExitLockBusy {
+						t.Fatalf("a second relogin can start from another runtime: %v", err)
+					}
 				}
 				if tc.handoff {
 					if firstStore == "" {
@@ -712,7 +764,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 						t.Fatal(err)
 					}
 				case "private":
-					// A direct edit can still change settings while kae holds both leases.
+					// An open conversation can change its settings during the approval.
 					writeFile(t, filepath.Join(previous, claudeRunConfigName), `{"theme":"light"}`)
 				case "link", "dangling":
 					writeFile(t, filepath.Join(app.Env.Home, ".claude", "settings.json"), "{}")
@@ -749,7 +801,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				return claude.BrowserLoginIdentity{Email: email, WorkspaceDigest: claude.OAuthIdentityDigest([]byte(observed))}, discard, nil
 			}
 			knownConflict := tc.reason == constants.ReloginReasonClaudeSettingsConflict && tc.lateChange == ""
-			wantSuccess := tc.reason == "" && tc.wantExit == 0 && !tc.busy
+			wantSuccess := tc.reason == "" && tc.wantExit == 0
 			newDeadline := app.Now().Add(30 * 24 * time.Hour).Truncate(time.Second).UTC()
 			newRevision := keychain.LoginItemRevision{Identity: [32]byte{2}, Modified: app.Now().Add(-time.Minute).Truncate(time.Second)}
 			withRunWithEnv(t, func(_ context.Context, _ []string, binary string, args ...string) (string, string, int) {
@@ -935,6 +987,9 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					if !strings.Contains(stdout, "Ordinary Claude terminals now use the managed login of claude/main (backup ") {
 						t.Fatalf("text output does not name the move: %q", stdout)
 					}
+					if !strings.Contains(stdout, "already open from kae run keep their previous login; the next one you start uses the new login") {
+						t.Fatalf("text output does not say what open conversations use: %q", stdout)
+					}
 					return
 				}
 				report := decodeReport[managedClaudeSelectionReport](t, stdout, "relogin_claude_managed_report")
@@ -952,10 +1007,6 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 				}
 			})
 			switch {
-			case tc.busy:
-				if home != "" || discards != 0 || exitOf(err) != constants.ExitLockBusy {
-					t.Fatalf("known busy store reached staging: home=%q discards=%d err=%v", home, discards, err)
-				}
 			case knownConflict:
 				if home != "" || discards != 0 || exitOf(err) != constants.ExitUnsafeRefused {
 					t.Fatalf("known settings conflict reached staging: home=%q discards=%d err=%v", home, discards, err)
@@ -1088,7 +1139,7 @@ func TestManagedClaudeReloginSelectsOnlyVerifiedStore(t *testing.T) {
 					}
 				}
 			}
-			if tc.localSettings || tc.lateChange == "private" {
+			if tc.localSettings || tc.lateChange == "private" || tc.lateChange == "save" {
 				assertClaudeRunFields(t, readFile(t, filepath.Join(home, claudeRunConfigName)), map[string]string{"/theme": `"light"`})
 			}
 			if tc.trustDeclined {

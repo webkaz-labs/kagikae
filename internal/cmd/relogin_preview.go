@@ -184,7 +184,9 @@ func (app *App) previewManagedClaudeRelogin(ctx context.Context, opts commonOpts
 		target = reloginTarget{scope: constants.ReloginScopeSharedRun, lock: claudeSharedRunLockName(name)}
 	}
 	report := app.reloginPreview(ctx, constants.ToolClaude, name, target)
-	if report.Occupancy != constants.ReloginOccupancyInUse && report.ChromeProfile != nil &&
+	// Occupancy does not decide it: the relogin runs beside open conversations, and
+	// checkManagedClaudeRelogin finds the holders that do stop it.
+	if report.ChromeProfile != nil &&
 		(report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryPresent ||
 			report.ChromeProfile.Dedicated && report.ChromeProfile.DirectoryStatus == constants.ReloginChromeDirectoryMissing) {
 		saved, valid := app.claudeBrowserCapture(ctx, name)
@@ -325,6 +327,9 @@ func printReloginPreview(opts commonOpts, report reloginPreview) int {
 	}
 	if report.Occupancy == constants.ReloginOccupancyInUse {
 		reportf("Relogin preview for %s/%s — %s store in use", report.Tool, report.Account, report.Scope)
+		if report.Tool == constants.ToolClaude && report.Scope == constants.ReloginScopeSharedRun && report.ApplySupported {
+			reportf("The relogin can run now: open conversations keep their previous login")
+		}
 	} else {
 		reportf("Relogin preview for %s/%s — use of the %s store is unknown", report.Tool, report.Account, report.Scope)
 	}

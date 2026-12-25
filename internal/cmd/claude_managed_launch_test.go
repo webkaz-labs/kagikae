@@ -167,8 +167,12 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 		securityShim  bool
 		userRef       bool
 		child         []string
-		wantCode      int
+		// renewed selects another login of the account during the sign-in check.
+		renewed  bool
+		wantCode int
 	}{
+		{name: "login renewed during the checks", owner: "main", provider: "firstParty", renewed: true, wantCode: constants.ExitLockBusy},
+		{name: "login renewed while the replaced one fails its check", owner: "main", provider: "other", renewed: true, wantCode: constants.ExitLockBusy},
 		{name: "equal-expiry credential retained", owner: "main", provider: "firstParty", wantCode: constants.ExitOK},
 		{name: "user settings reference", owner: "main", provider: "firstParty", userRef: true, wantCode: constants.ExitOK},
 		{name: "implicit shared-config launch", owner: "main", provider: "firstParty", mode: runModeDefault, wantCode: constants.ExitOK},
@@ -290,6 +294,9 @@ func TestRunClaudeNativeSharedConfig(t *testing.T) {
 				exchange func(io.WriteCloser, io.Reader) error,
 			) error {
 				statusReads++
+				if tc.renewed {
+					seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+				}
 				if name != binary || dir != nativeHome || !slices.Equal(args, []string{"auth", "status", "--json"}) ||
 					!slices.Contains(env, "CLAUDE_CONFIG_DIR="+nativeHome) ||
 					slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, claude.EnvSecureStorageDir+"=") }) {

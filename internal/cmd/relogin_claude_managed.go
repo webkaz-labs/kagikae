@@ -76,6 +76,9 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 		})
 	}
 	reportf("Selected the new Claude shared-config login for claude/%s.", name)
+	// Always, and only as text: kae cannot see every open conversation, and a JSON
+	// field would say the same for every applied relogin.
+	reportf("Claude conversations already open from kae run keep their previous login; the next one you start uses the new login. If an open one says its login expired, close it and start it again.")
 	if backupID != "" {
 		reportf("Ordinary Claude terminals now use the managed login of claude/%s (backup %s).", name, backupID)
 	}
@@ -87,7 +90,7 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 // while they have no credential directory entry yet, and returns the switch's
 // backup ID, "" when it wrote nothing (docs/CLI.md § Named Claude relogin). It
 // runs the switch kae use claude <account> runs, so the Claude tool lock, the
-// account's shared native lease, the backup, the refusal of a value kae did not
+// account's shared leases, the backup, the refusal of a value kae did not
 // write, the real-home record and the restore on failure are that switch's; the
 // conditions are checked again under that lock (absentClaudeUserSettings). An
 // entry that exists, the empty value a restore writes included, another
@@ -266,10 +269,19 @@ func (app *App) checkManagedClaudeRelogin(ctx context.Context, name string, fore
 		return "", uncarried, err
 	}
 	lockDir := app.Paths.LocksDir()
-	if lock.ExistingBusy(lockDir, claudeSharedRunLockName(name)) {
+	runtimeBusy := lock.ExistingBusy
+	if foreground {
+		runtimeBusy = lock.ExistingWriter
+	}
+	if runtimeBusy(lockDir, claudeSharedRunLockName(name)) {
 		return "", uncarried, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 	}
-	native, err := app.acquireClaudeNativeLease(ctx, name, false, true)
+	relogin, err := app.acquireClaudeReloginLease(ctx, name, false, true)
+	if err != nil {
+		return "", uncarried, err
+	}
+	relogin.Release()
+	native, err := app.acquireClaudeNativeLease(ctx, name, foreground, true)
 	if err != nil {
 		return "", uncarried, err
 	}
@@ -321,12 +333,12 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 	if err != nil {
 		return err
 	}
-	var exclusiveAccountLeases bool
+	var accountLeasesHeld bool
 	if scheduled != nil {
 		// Register before the lease releases so a raced acquisition unwinds
 		// before the observation tries the shared side.
 		defer func() {
-			if !exclusiveAccountLeases && exitOf(err) == constants.ExitLockBusy {
+			if !accountLeasesHeld && exitOf(err) == constants.ExitLockBusy {
 				app.observeBusyScheduledClaudeDeadline(ctx, name, scheduled)
 			}
 		}()
@@ -349,17 +361,30 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	defer releaseLocks(lifecycle)
-	runtimeLease, _, err := app.acquireClaudeSharedRun(ctx, name, true)
+	// A person's relogin shares the account's leases with the conversations that run:
+	// it writes only a new generation, and theirs keeps its login. The relogin lease
+	// keeps another relogin and the writers of references to the selection away. A
+	// scheduled renewal, which nobody watches, waits until no conversation runs.
+	acquireRuntime := app.acquireNamedLock
+	if scheduled == nil {
+		acquireRuntime = app.acquireNamedSharedLock
+	}
+	runtimeLease, err := acquireRuntime(claudeSharedRunLockName(name), claudeSharedRunBusy, name)
 	if err != nil {
 		return err
 	}
 	defer runtimeLease.Release()
-	native, err := app.acquireClaudeNativeLease(ctx, name, false, false)
+	reloginLease, err := app.acquireClaudeReloginLease(ctx, name, false, false)
+	if err != nil {
+		return err
+	}
+	defer reloginLease.Release()
+	native, err := app.acquireClaudeNativeLease(ctx, name, scheduled == nil, false)
 	if err != nil {
 		return err
 	}
 	defer native.Release()
-	exclusiveAccountLeases = true
+	accountLeasesHeld = true
 	ownHome := app.Paths.ClaudeSharedRunDir(name)
 	loginHome, current, err := app.selectedClaudeLoginHome(name)
 	if err != nil {
@@ -637,7 +662,7 @@ func (app *App) reloginManagedClaudeWithSchedule(ctx context.Context, name strin
 		return err
 	}
 	applied = true
-	// Still under both exclusive account leases: bindings that opted into the
+	// Still under the exclusive relogin lease: bindings that opted into the
 	// managed login follow the new selection (docs/ADAPTERS.md § Managed login source).
 	selectedHome, selectedErr := app.selectedClaudeNativeHome(ownHome)
 	if selectedErr != nil {
@@ -676,9 +701,9 @@ var reloginClaudeDeadline = func(ctx context.Context, app *App, binary, home str
 }
 
 // recordReloginClaudeDeadline records the deadline of the login a foreground
-// re-login has just selected in home, still under the re-login's exclusive
-// account leases, so listings show it at once instead of an observation bound
-// to the login it replaced (docs/CLI.md § Claude shared-config relogin). It
+// re-login has just selected in home, still under the re-login's leases, so
+// listings show it at once instead of an observation bound to the login it
+// replaced (docs/CLI.md § Claude shared-config relogin). It
 // reads the generation's settled Keychain item revision, then official auth
 // status, and publishes only while the selection, the path and that revision
 // are unchanged. A failure records nothing and leaves the selection, the

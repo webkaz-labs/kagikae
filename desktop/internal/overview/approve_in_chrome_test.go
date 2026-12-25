@@ -103,7 +103,7 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 		t.Skip("the CLI browser login requires macOS")
 	}
 	ready := `{` + claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"}`
-	inUse := `{` + claudeApplyTarget + `,"occupancy":"in_use","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"}`
+	inUse := `{` + claudeApplyTarget + `,"occupancy":"in_use","chrome_profile":{"dedicated":true,"directory_status":"directory_present"},"chrome_review_id":"` + fixtureChromeReview + `"}`
 	conflict := `{` + claudeApplyTarget + `,"occupancy":"unknown","reason":"claude_settings_conflict"}`
 	pending := func(a *App) { a.claudeRenewal.report.pendingBrowserAccounts = []string{"side"} }
 	for _, tc := range []struct {
@@ -129,7 +129,8 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 		{"relogin needed on the selected account reviews shared-config", func(a *App) {
 			a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: time.Now()}}
 		}, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", true, false},
-		{"store in use stops at the review", pending, runner.ReadResult{Stdout: []byte(inUse)}, false, "reloginBrowserClaudeInUse", "reloginOneStepStopped", false, false},
+		{"open conversations do not stop it", pending, runner.ReadResult{Stdout: []byte(strings.Replace(ready, "unknown", "in_use", 1))}, true, "reloginBrowserClaudeApplied", "", false, false},
+		{"store in use without support stops at the review", pending, runner.ReadResult{Stdout: []byte(inUse)}, false, "reloginBrowserClaudeInUse", "reloginOneStepStopped", false, false},
 		{"settings conflict stops at the review", pending, runner.ReadResult{Stdout: []byte(conflict)}, false, "reloginBrowserClaudeSettingsConflict", "reloginOneStepStopped", false, false},
 		{"unreadable review stops", pending, runner.ReadResult{Stdout: []byte("{")}, false, "reloginBrowserPreviewFailed", "reloginOneStepStopped", false, false},
 		{"a busy collection stops with Continue offered", pending, runner.ReadResult{Stdout: []byte(ready)}, false, "reloginBrowserClaudeReady", "reloginOneStepStoppedContinue", false, true},

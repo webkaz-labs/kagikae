@@ -91,6 +91,13 @@ type browserRelogin struct {
 	switcher     *Switcher
 }
 
+// claudeSessionsBlock reports whether a Claude review asks to close the sessions
+// that use its store. A shared-config login the CLI can apply runs beside them.
+func (r *browserRelogin) claudeSessionsBlock() bool {
+	return r.tool() == "claude" && r.occupancy == "in_use" &&
+		(!r.claudeApplySupported || r.scope == browserGlobalScope)
+}
+
 func (r *browserRelogin) applyMode() string {
 	if r.mode == "preview" && r.chromeReview == "" {
 		return ""
@@ -102,7 +109,7 @@ func (r *browserRelogin) applyMode() string {
 		if r.prepareOnRelogin && strings.HasPrefix(r.key, "codex/") {
 			return r.codexUpdateMode()
 		}
-		if r.prepareOnRelogin && r.claudeApplySupported && r.occupancy != "in_use" {
+		if r.prepareOnRelogin && r.claudeApplySupported {
 			return browserApplyClaude
 		}
 	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited",
@@ -763,11 +770,11 @@ func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult
 		switch {
 		case result.mapped && !profilePresent:
 			result.status = "reloginBrowserMappedFolder"
-		case row.Tool == "claude" && reply.Busy == "in_use":
-			result.status = "reloginBrowserClaudeInUse"
 		case row.Tool == "claude" && reply.Reason == claudeSettingsConflict && !reply.ApplySupported &&
 			reply.Status == "" && reply.Code == "" && reply.Preservation == "":
 			result.status = "reloginBrowserClaudeSettingsConflict"
+		case result.claudeSessionsBlock():
+			result.status = "reloginBrowserClaudeInUse"
 		case cleanPreview && (profilePresent || result.prepareOnRelogin) && result.chromeReview == "":
 			result.status = "reloginBrowserReviewUnavailable"
 		case result.dedicatedMissing:
@@ -1198,7 +1205,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
-		if row.Tool == "claude" && action.occupancy == "in_use" {
+		if action.status != "reloginBrowserClaudeSettingsConflict" && action.claudeSessionsBlock() {
 			ui.Text(c, a.reloginScopeText(row.Tool, scope, "reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.preservation != "" {

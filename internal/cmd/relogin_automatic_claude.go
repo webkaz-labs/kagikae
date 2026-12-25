@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -43,9 +42,6 @@ type claudeAutomaticReport struct {
 	binding                         automaticAgentBinding
 	// toolPath is the Claude executable an active job uses now.
 	toolPath string
-	// waiting: a stale binding misses only Claude, so the next pass that finds
-	// one goes on.
-	waiting bool
 	// ordinaryRelogin is the re-login the text names for OrdinaryReloginAccount.
 	ordinaryRelogin message
 }
@@ -100,7 +96,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 func (report claudeAutomaticReport) print() {
 	reportMessage(report.message())
 	switch {
-	case report.waiting:
+	case report.job == automaticJobWaiting:
+	case report.job == automaticJobElsewhere:
+		reportf("To do it now, run: %s", "kae relogin --automatic enable claude")
 	case report.Reason == constants.ReloginAutomaticJobBindingStale:
 		reportf("To resume, run: kae relogin --automatic disable claude")
 		reportf("Then run: kae relogin --automatic enable claude")
@@ -162,43 +160,7 @@ func (app *App) setOrdinaryClaudeReloginStatus(ctx context.Context, report *clau
 }
 
 func (app *App) claudeAutomaticExecutablesAvailable(ctx context.Context, executable string) bool {
-	return resolveAutomaticExecutable(executable, false) != "" && app.claudeAutomaticToolExecutable(ctx) != ""
-}
-
-func (app *App) claudeAutomaticToolExecutable(ctx context.Context) string {
-	return claudeAutomaticToolIn(ctx, app.Env.LookPath, app.Env.Home)
-}
-
-// claudeAutomaticToolIn finds a trusted Claude executable like
-// automaticToolIn, then through a mise shim: the one on PATH, else mise's
-// default shim directory, resolved with mise which by a trusted mise from PATH,
-// ~/.local/bin or automaticToolSystemDirs. A shim or mise itself never counts.
-func claudeAutomaticToolIn(ctx context.Context, lookPath func(string) (string, error), home string) string {
-	if direct := automaticToolIn(lookPath, home, constants.ToolClaude); direct != "" {
-		return direct
-	}
-	shim, err := lookPath(constants.ToolClaude)
-	if err != nil || !filepath.IsAbs(shim) || filepath.Base(filepath.Dir(shim)) != "shims" {
-		shim = filepath.Join(home, ".local", "share", "mise", "shims", constants.ToolClaude)
-	}
-	if _, err := os.Stat(shim); err != nil {
-		return ""
-	}
-	for _, candidate := range automaticToolCandidates(lookPath, home, "mise") {
-		mise := resolveAutomaticExecutable(candidate, true)
-		if mise == "" {
-			continue
-		}
-		direct, err := resolveClaudeMiseShim(ctx, shim, mise)
-		if err != nil {
-			return ""
-		}
-		// A mise that is not the shim's dispatcher returns the shim itself.
-		if resolved := resolveAutomaticToolExecutable(direct, constants.ToolClaude); resolved != "" {
-			return resolved
-		}
-	}
-	return ""
+	return resolveAutomaticExecutable(executable, false) != "" && app.automaticToolExecutable(ctx, constants.ToolClaude) != ""
 }
 
 func (report claudeAutomaticReport) message() message {
@@ -224,10 +186,13 @@ func (report claudeAutomaticReport) message() message {
 	case constants.ReloginAutomaticExecutableUntrusted:
 		return msgf("Claude automatic login maintenance requires trusted kae and Claude executables.")
 	case constants.ReloginAutomaticJobBindingStale:
-		if report.waiting {
+		switch report.job {
+		case automaticJobWaiting:
 			return msgf("Claude automatic login maintenance is on and waits for Claude: its executable is missing or no longer trusted. kae goes on by itself once Claude is back.")
+		case automaticJobElsewhere:
+			return msgf("Claude automatic login maintenance is on and waits for Claude: its background job last did not find the Claude that this terminal finds. kae registers that one the next time it runs in a terminal without arguments.")
 		}
-		return msgf("Claude automatic login maintenance is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted, for example after an update.")
+		return msgf("Claude automatic login maintenance is on but stopped: the kae it was enabled with is missing or no longer trusted, for example because it moved.")
 	case constants.ReloginAutomaticJobBindingChanged:
 		return msgf("The Claude job uses a different installation. Disable it before enabling it again.")
 	case constants.ReloginAutomaticJobNotRegistered, constants.ReloginAutomaticJobUnverified, constants.ReloginAutomaticJobStartFailed:
@@ -258,10 +223,13 @@ func (app *App) claudeJobProblem(ctx context.Context) (message, bool) {
 	report := app.claudeAutomaticStatus(ctx, newAutomaticClaudeAgent(app.Env.Home), new(true), scheduledClaudeAutomaticPass)
 	switch report.Reason {
 	case constants.ReloginAutomaticJobBindingStale:
-		if report.waiting {
+		switch report.job {
+		case automaticJobWaiting:
 			return automaticJobWaitingMessage(constants.ToolClaude), true
+		case automaticJobElsewhere:
+			return automaticJobElsewhereMessage(constants.ToolClaude, enable), true
 		}
-		return msgf("automatic login maintenance for claude is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted; to resume, run: %s, then: %s",
+		return msgf("automatic login maintenance for claude is on but stopped: the kae it was enabled with is missing or no longer trusted; to resume, run: %s, then: %s",
 			"kae relogin --automatic disable claude", enable), true
 	case constants.ReloginAutomaticJobNotRegistered:
 		return automaticJobNotRunningMessage(constants.ToolClaude, enable, app.readAutomaticChecks(ctx, constants.ToolClaude).JobResumeTries > 0), true
@@ -382,7 +350,7 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		}
 	case "enable":
 		binding := automaticAgentBinding{
-			kae: kae, toolPath: app.claudeAutomaticToolExecutable(ctx),
+			kae: kae, toolPath: app.automaticToolExecutable(ctx, constants.ToolClaude),
 		}
 		held, err := app.acquireNamedLock(agent.lockName, reloginWatchBusy)
 		if err != nil {
@@ -396,19 +364,26 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			return report, exitOf(err)
 		}
 		replacing := err == nil
+		moved := false
 		if replacing && old.kae == binding.kae {
 			// Passes look for Claude again, so a registration of the same kae
-			// stays valid when only the Claude path differs.
-			binding = old
+			// stays valid when only the Claude path differs, unless they miss
+			// the Claude found here.
+			missed := app.readAutomaticChecks(ctx, constants.ToolClaude).JobStoppedReason != "" ||
+				automaticJobToolNow(ctx, app.Env.Home, constants.ToolClaude, old) == ""
+			moved = missed && binding.toolPath != "" && binding != old
+			if !moved {
+				binding = old
+			}
 		}
-		if replacing && old != binding {
+		if replacing && old != binding && !moved {
 			report.Reason = constants.ReloginAutomaticJobBindingChanged
 			return report, constants.ExitUnsafeRefused
 		}
 		var running bool
 		registrationErr := os.ErrNotExist
 		if replacing {
-			running, registrationErr = agent.loaded(ctx, binding)
+			running, registrationErr = agent.loaded(ctx, old)
 			if registrationErr != nil && !errors.Is(registrationErr, os.ErrNotExist) {
 				report.Reason = constants.ReloginAutomaticJobUnverified
 				return report, exitOf(registrationErr)
@@ -426,13 +401,21 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 			report.Reason = constants.ReloginAutomaticExecutableUntrusted
 			return report, constants.ExitUnsupported
 		}
-		if verified && registrationErr == nil && current != nil && *current {
+		if verified && !moved && registrationErr == nil && current != nil && *current {
 			if !enableOrdinaryObservation() {
 				return report, constants.ExitError
 			}
+			app.clearAutomaticStop(ctx, constants.ToolClaude)
 			report.Status = constants.ReloginAutomaticActive
 			report.Running = running
 			return report, constants.ExitOK
+		}
+		if moved && registrationErr == nil {
+			if err := agent.unload(ctx, old); err != nil {
+				report.Reason = constants.ReloginAutomaticJobUnverified
+				return report, exitOf(err)
+			}
+			registrationErr = os.ErrNotExist
 		}
 		// Retain a verified ownership record for disable, but make workers
 		// refuse the binding until registration has been confirmed.
@@ -456,21 +439,11 @@ func (app *App) claudeAutomaticAction(ctx context.Context, action, executable st
 		if !save(true) {
 			return report, constants.ExitError
 		}
-		if errors.Is(registrationErr, os.ErrNotExist) {
-			if err := startAutomaticAgent(ctx, "bootstrap", agent.domain, agent.path); err != nil {
-				report.Reason = constants.ReloginAutomaticJobStartFailed
-				return report, exitOf(err)
-			}
-		}
-		report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
-		if report.Reason != "" {
-			return report, constants.ExitError
-		}
-		if err := agent.writePlist(binding, true, false); err != nil {
-			report.Running = false
-			report.Reason = constants.ReloginAutomaticJobUnverified
+		report.Running, report.Reason, err = agent.confirm(ctx, binding, registrationErr == nil)
+		if err != nil {
 			return report, exitOf(err)
 		}
+		app.clearAutomaticStop(ctx, constants.ToolClaude)
 		if !enableOrdinaryObservation() {
 			return report, constants.ExitError
 		}
@@ -507,14 +480,16 @@ func (app *App) claudeAutomaticStatus(ctx context.Context, agent automaticRelogi
 			report.Reason = constants.ReloginAutomaticJobUnverified
 		default:
 			// Found once: through a mise shim each search runs mise which.
-			toolPath := automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolClaude, binding)
-			if toolPath == "" {
-				report.Reason = constants.ReloginAutomaticJobBindingStale
-				report.waiting = automaticKaeCurrent(binding)
-				break
+			toolPath := automaticJobToolNow(ctx, app.Env.Home, constants.ToolClaude, binding)
+			if toolPath != "" {
+				report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
 			}
-			report.Running, report.Reason = claudeAutomaticRegistration(ctx, agent, binding)
-			if report.Reason == "" {
+			switch {
+			case report.Reason != "":
+			case toolPath == "" || app.readAutomaticChecks(ctx, constants.ToolClaude).JobStoppedReason != "":
+				report.Running, report.Reason = false, constants.ReloginAutomaticJobBindingStale
+				report.job = app.automaticJobMissingTool(ctx, constants.ToolClaude, binding)
+			default:
 				report.Status = constants.ReloginAutomaticActive
 				report.binding = binding
 				report.toolPath = toolPath
@@ -597,7 +572,6 @@ func runClaudeAutomaticService(ctx context.Context, args []string, newApp func(s
 	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	app.resumeStoppedJob(ctx, constants.ToolCodex)
 	return app.runClaudeAutomaticPass(ctx, binding, info, pass)
 }
 
@@ -608,6 +582,8 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 	if !app.claudeAutomaticConsented() {
 		return constants.ExitOK
 	}
+	// Before the pass lock, which comes after the locks a resume takes.
+	resumeStoppedAutomaticJob(app, ctx, constants.ToolCodex, false)
 	agent := newAutomaticClaudeAgent(app.Env.Home)
 	held, err := app.acquireNamedLock(agent.lockName, reloginWatchBusy)
 	if exitOf(err) == constants.ExitLockBusy {
@@ -623,7 +599,7 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 	if saved, err := agent.read(); err == nil && saved == binding && claudeNow == "" {
 		// The job runs on a fixed interval, so a failed exit starts no
 		// extra runs; it shows in launchd's last exit status.
-		app.stopAutomaticJob(ctx, constants.ToolClaude)
+		app.noteAutomaticToolMissing(ctx, constants.ToolClaude)
 		return constants.ExitUnsupported
 	}
 
@@ -651,5 +627,6 @@ func (app *App) runClaudeAutomaticPass(ctx context.Context, binding automaticAge
 	if !allowed() {
 		return constants.ExitOK
 	}
+	app.noteAutomaticToolFound(ctx, constants.ToolClaude)
 	return exitOf(pass(ctx, app, allowed))
 }

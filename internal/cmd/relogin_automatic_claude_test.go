@@ -579,8 +579,7 @@ func (f *claudeLaunchctlFixture) answer(_ context.Context, name string, args ...
 		if !f.loaded || f.missingAfterBootstrap {
 			return "", "Could not find service", 113
 		}
-		return fmt.Sprintf("\tpath = %s\n\tprogram = %s\n\tstate = not running\n\targuments = {\n\t\t%s\n\t\t__relogin-automatic-claude-pass\n\t\t%s\n\t}\n\trun interval = %s\n",
-			f.agent.path, f.binding.kae, f.binding.kae, f.binding.toolPath, f.interval), "", 0
+		return automaticRegistration(f.agent, f.binding, "not running", f.interval), "", 0
 	case slices.Equal(args, []string{"bootstrap", f.agent.domain, f.agent.path}):
 		if f.beforeBootstrap != nil {
 			f.beforeBootstrap()

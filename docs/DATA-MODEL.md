@@ -91,7 +91,7 @@ inventory and wraps when needed, including when the previous account was removed
 
 Each automatic job keeps its last result per account in its tool's check
 record, a private, atomically published JSON object capped at 64 KiB. It has
-`schema_version`, an `accounts` array and, after the job stopped, a
+`schema_version`, an `accounts` array and, while the job waits for its tool, a
 `job_stopped_reason` with `job_stopped_at`. After kae started a stopped job again it has
 `job_resumed_at`, and `job_resume_tries` counts the starts in a row that no completed pass
 followed. An account row has `account`,

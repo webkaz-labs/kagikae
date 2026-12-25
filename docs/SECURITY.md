@@ -1235,25 +1235,29 @@ the same check to each candidate after resolving symbolic links: an
 absolute, clean path to a regular executable file owned by the user or root
 and not writable by group or others, in directories owned by the user or
 root and not writable by others, where group write is allowed only for the
-macOS admin group under `/opt/homebrew` or `/usr/local`. A Claude
+macOS admin group under `/opt/homebrew` or `/usr/local`. A
 candidate in a `shims` directory or named `mise` never counts. The mise
-route runs a `mise` that passed the same check, with `which claude` only,
+route runs a `mise` that passed the same check, with `which` and the tool name only,
 from the home directory with the worker's environment, and the path it
 prints goes through the check again. A status read (`kae relogin --automatic
-status claude`, and `kae ls` or `kae status` while the ordinary deadline is
-observed) runs the same search once per read, from the caller's working
-directory with the caller's environment, so a project's mise configuration
-there can choose which Claude it reports. A worker never runs an executable that
+status`, `kae doctor`, and `kae ls` or `kae status` while the ordinary deadline is
+observed) runs the same search from the home directory and on the system path, with the caller's
+other environment. Only when that finds nothing, or the job recorded that it found nothing, it
+also searches as enable does, from the caller's working directory and `PATH`, to say whether a
+terminal finds the tool. A worker never runs an executable that
 failed the check: with no candidate and no passing enabled path it records
 `job_binding_stale` and runs no pass until one passes. The kae path is not searched again, because
 launchd starts the program the plist names.
 
 kae starts a stopped job again only while its saved choice is on
 ([CLI.md](CLI.md) § Automatic login maintenance). The registered executables, or for a
-missing plist the running kae and the tool enable would find, pass the check above first. It
+missing plist the running kae and the tool enable would find, pass the check above first. For a
+job that misses its tool, a bare `kae` in a terminal registers the tool enable would find there,
+with the registered kae, so a project's mise configuration can choose it as it can for enable. It
+unloads the old job under that job's pass lock, which a waiting worker does not hold. It
 holds the kae installation lock, then the configuration lock, and reads the choice and the
 job again under them, so an opt-out or an uninstall in progress wins. It writes no choice, replaces
-no registered executable, and leaves a job whose registration it cannot verify alone.
+no registered kae and no tool the job still finds, and leaves a job whose registration it cannot verify alone.
 
 The Claude LaunchAgent uses its own affirmative choice, label, and pass
 lock. It binds canonical kae and Claude executable paths in a private

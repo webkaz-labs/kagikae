@@ -24,8 +24,8 @@ const (
 	ReloginAutomaticJobStartFailed      = "job_start_failed"
 	ReloginAutomaticJobCleanupFailed    = "job_cleanup_failed"
 	// ReloginAutomaticJobBindingStale: the executable the job was enabled
-	// with is gone or no longer trusted, so the job does nothing until
-	// it is enabled again.
+	// with is gone or no longer trusted. The job goes on by itself once its
+	// tool is back; only a missing kae needs a command.
 	ReloginAutomaticJobBindingStale = "job_binding_stale"
 )
 

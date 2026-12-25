@@ -185,16 +185,12 @@ func (app *App) resolveMiseBinary(ctx context.Context, binary, tool string) (str
 	if err != nil || !filepath.IsAbs(mise) {
 		return binary, nil
 	}
-	return resolveMiseShim(ctx, binary, mise, tool)
-}
-
-func resolveClaudeMiseShim(ctx context.Context, binary, mise string) (string, error) {
-	return resolveMiseShim(ctx, binary, mise, (claude.Claude{}).Binary())
+	return resolveMiseShim(ctx, callerDir(), binary, mise, tool)
 }
 
 // resolveMiseShim returns the executable mise resolves for tool, whose shim is
-// binary, in the caller's environment.
-func resolveMiseShim(ctx context.Context, binary, mise, tool string) (string, error) {
+// binary, from dir in the caller's environment.
+func resolveMiseShim(ctx context.Context, dir, binary, mise, tool string) (string, error) {
 	shim, err := os.Stat(binary)
 	if err != nil {
 		return "", err
@@ -207,7 +203,7 @@ func resolveMiseShim(ctx context.Context, binary, mise, tool string) (string, er
 	// HOME, where a mise shim cannot find the installed tool.
 	lookupCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	output, code := runner.QueryBounded(lookupCtx, callerDir(), mise, "which", tool)
+	output, code := runner.QueryBounded(lookupCtx, dir, mise, "which", tool)
 	resolved := strings.TrimSpace(output)
 	if code != 0 || !filepath.IsAbs(resolved) || strings.ContainsAny(resolved, "\r\n") {
 		return "", os.ErrNotExist

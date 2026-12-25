@@ -7,42 +7,47 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/installation"
 )
 
 const automaticResumeMaxWait = time.Hour
 
+// resumeStoppedAutomaticJob is resumeStoppedJob, which acts only for the real
+// login home. A test replaces it to see who asks for a resume.
+var resumeStoppedAutomaticJob = (*App).resumeStoppedJob
+
 // resumeStoppedJob starts tool's background job again when its choice is on and
 // launchd does not run it. Each job calls it for the other tool's, and a bare
-// kae in a terminal for both; status, doctor and the listings only read.
-func (app *App) resumeStoppedJob(ctx context.Context, tool string) {
+// kae in a terminal for both; status, doctor and the listings only read. From a
+// terminal it also gives a job that misses its tool the one the terminal finds.
+func (app *App) resumeStoppedJob(ctx context.Context, tool string, terminal bool) {
 	if !app.automaticReloginEnvironment(tool) {
 		return
 	}
 	executable, _ := os.Executable()
-	app.resumeAutomaticJob(ctx, tool, executable)
+	app.resumeAutomaticJob(ctx, tool, executable, terminal)
 }
 
 // resumeAutomaticJob is resumeStoppedJob in a supported environment, for the kae
-// at executable. It starts the registered binding, or writes a missing plist as
-// enable would, through enable's trust checks. It never changes the choice or
-// another consent, replaces a registered binding, or starts a job it could not
+// at executable. It registers what enable would, through enable's trust checks:
+// the registered binding, one for a missing plist, or from a terminal the
+// registered kae with the tool found there. It never changes the choice or
+// another consent, moves a job to another kae, or touches a job it could not
 // verify. Starts that no completed pass follows are spaced out up to an hour.
-func (app *App) resumeAutomaticJob(ctx context.Context, tool, executable string) {
+func (app *App) resumeAutomaticJob(ctx context.Context, tool, executable string, terminal bool) {
 	job := app.automaticJob(tool)
-	if !job.consented() {
+	if !job.consented() || !app.automaticResumeDue(ctx, tool) {
 		return
 	}
-	binding, _, stopped := app.stoppedAutomaticJob(ctx, job, executable)
-	if !stopped || !app.automaticResumeDue(ctx, tool) {
+	resume, needed := app.automaticJobResume(ctx, job, executable, terminal)
+	if !needed {
 		return
 	}
 	// The locks and their order are enable's; uninstall and disable hold one of
 	// them while they remove the job. The choice and the job are read again
 	// under them.
-	release, err := installation.Acquire(binding.kae)
+	release, err := installation.Acquire(resume.binding.kae)
 	if err != nil {
 		return
 	}
@@ -52,34 +57,31 @@ func (app *App) resumeAutomaticJob(ctx context.Context, tool, executable string)
 		return
 	}
 	defer held.Release()
-	if !job.consented() {
+	if !job.consented() || !app.automaticResumeDue(ctx, tool) {
 		return
 	}
-	again, verified, stopped := app.stoppedAutomaticJob(ctx, job, executable)
-	if !stopped || again != binding || !app.automaticResumeDue(ctx, tool) {
+	if again, needed := app.automaticJobResume(ctx, job, executable, terminal); !needed || again != resume {
 		return
 	}
-	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
+	// Without the count on disk the starts would not be spaced out.
+	if !app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.JobResumedAt = app.Now().UTC()
 		record.JobResumeTries++
 		return true
-	})
-	if _, err := os.Lstat(job.agent.path); errors.Is(err, os.ErrNotExist) {
-		if job.agent.ensurePlistDirectory() != nil || job.agent.writePlist(binding, false, job.scheduled()) != nil {
-			return
-		}
+	}) {
+		return
 	}
-	if job.agent.start(ctx, binding) != nil || !job.scheduled() {
+	if job.agent.replaceBinding(ctx, app, resume.binding, resume.old, resume.registered) != nil {
+		return
+	}
+	if !job.scheduled() {
+		_ = job.agent.start(ctx, resume.binding)
 		return
 	}
 	// As enable does, a scheduled job counts once launchd confirms it.
-	if _, err := job.agent.loaded(ctx, binding); err != nil {
-		return
+	if _, _, err := job.agent.confirm(ctx, resume.binding, false); err == nil {
+		app.changeAutomaticChecks(ctx, tool, (*automaticCheckRecord).clearStop)
 	}
-	if !verified && job.agent.writePlist(binding, true, false) != nil {
-		return
-	}
-	app.changeAutomaticChecks(ctx, tool, (*automaticCheckRecord).clearStop)
 }
 
 type automaticJob struct {
@@ -93,8 +95,8 @@ func (app *App) automaticJob(tool string) automaticJob {
 		return automaticJob{tool, newAutomaticClaudeAgent(app.Env.Home), app.claudeAutomaticConsented}
 	}
 	return automaticJob{tool, newAutomaticReloginAgent(app.Env.Home), func() bool {
-		cfg, _, err := config.Load(app.ConfigPath)
-		return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
+		_, on, _ := app.codexAutomaticConsent()
+		return on
 	}}
 }
 
@@ -102,36 +104,55 @@ func (app *App) automaticJob(tool string) automaticJob {
 // does its work without running now.
 func (job automaticJob) scheduled() bool { return job.agent.interval > 0 }
 
-// stoppedAutomaticJob reports whether launchd neither runs nor will start job,
-// with the binding that starting it uses. verified is false for a plist that is
-// missing or whose registration enable did not confirm. A job it cannot read, or
-// whose executables do not pass, is not reported.
-func (app *App) stoppedAutomaticJob(ctx context.Context, job automaticJob, executable string) (binding automaticAgentBinding, verified, stopped bool) {
+// automaticResume is the registration that lets a job go on: binding, over old
+// when registered says that the job has a plist.
+type automaticResume struct {
+	binding, old automaticAgentBinding
+	registered   bool
+}
+
+// automaticJobResume reports whether job needs a resume, and which. A job needs
+// one when launchd neither runs nor will start it, and from a terminal also when
+// it misses the tool found there. A job it cannot read, or whose executables do
+// not pass, gets none.
+func (app *App) automaticJobResume(ctx context.Context, job automaticJob, executable string, terminal bool) (resume automaticResume, needed bool) {
 	binding, verified, err := job.agent.readBinding()
 	missing := errors.Is(err, os.ErrNotExist)
 	if err != nil && !missing {
-		return binding, false, false
+		return resume, false
 	}
 	out, err := job.agent.registration(ctx)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil || missing || job.scheduled() || strings.Contains(out, "\n\tstate = spawn scheduled\n"):
-		return binding, verified, false
-	default:
-		if running, err := job.agent.checkRegistration(out, binding, job.agent.interval); running || err != nil {
-			return binding, verified, false
-		}
+	launched := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) || launched && missing {
+		return resume, false
 	}
 	if missing {
-		binding = automaticAgentBinding{kae: resolveAutomaticExecutable(executable, false)}
-		if job.tool == constants.ToolClaude {
-			binding.toolPath = app.claudeAutomaticToolExecutable(ctx)
-		} else {
-			binding.toolPath = app.automaticToolExecutable(job.tool)
+		binding = automaticAgentBinding{
+			kae: resolveAutomaticExecutable(executable, false), toolPath: app.automaticToolExecutable(ctx, job.tool),
 		}
+		return automaticResume{binding: binding}, binding.kae != "" && binding.toolPath != ""
 	}
-	return binding, verified, binding.toolPath != "" &&
-		automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, job.tool, binding) != ""
+	resume = automaticResume{binding: binding, old: binding, registered: true}
+	if launched {
+		running, err := job.agent.checkRegistration(out, binding, job.agent.interval)
+		if err != nil {
+			return resume, false
+		}
+		launched = running || job.scheduled() || strings.Contains(out, "\n\tstate = spawn scheduled\n")
+	}
+	if launched && (!terminal || !verified) {
+		return resume, false
+	}
+	found := automaticJobToolNow(ctx, app.Env.Home, job.tool, binding)
+	missed := found == "" || launched && app.readAutomaticChecks(ctx, job.tool).JobStoppedReason != ""
+	if !missed {
+		return resume, !launched
+	}
+	if !terminal {
+		return resume, false
+	}
+	resume.binding.toolPath = app.automaticToolElsewhere(ctx, job.tool, binding)
+	return resume, resume.binding.toolPath != ""
 }
 
 // automaticResumeDue reports whether another start may follow the last one: at

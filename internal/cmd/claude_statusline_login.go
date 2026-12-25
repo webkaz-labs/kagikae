@@ -48,7 +48,7 @@ func claudeStatuslineMaintainedAccount(p paths.Paths, env adapter.Env, scope, la
 // statusline input), for claudeStatuslineMaintainedAccount: the first of an
 // approval waiting, a login no longer valid or possibly signed out, user
 // settings naming the previous login, a login ending within reloginLeadTime,
-// and a stopped job. account is the account the statusline names. It lstats the
+// a job waiting for Claude, and a stopped job. account is the account the statusline names. It lstats the
 // job's plist first, then reads the user settings and the job's check record:
 // no Keychain, lock or child process. "" when nothing applies.
 func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.Env, scope, account string, now time.Time) string {
@@ -91,7 +91,11 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 			return l10n.Sprintf("%s login ends %s; run %s", account, row.LoginExpiresAt.Local().Format(time.DateOnly), command)
 		}
 	}
-	if record.JobStoppedReason != "" || now.Sub(latest) >= claudeStatuslineStopAfter && claudeStatuslineAwakeFor(now, claudeStatuslineStopAfter) {
+	if record.JobStoppedReason != "" {
+		// The job looks again by itself, so no command is due.
+		return l10n.Sprintf("automatic re-login waits for Claude")
+	}
+	if now.Sub(latest) >= claudeStatuslineStopAfter && claudeStatuslineAwakeFor(now, claudeStatuslineStopAfter) {
 		return l10n.Sprintf("automatic re-login has stopped; run %s", relogin)
 	}
 	return ""

@@ -13,8 +13,10 @@
   Codex is missing, as during its update, or the config cannot be read, and goes on afterward. Before,
   it could end as if it had finished, and macOS never started it again. When a job is stopped, the
   other tool's job or a bare `kae` in a terminal starts it again, but never one that is off or not
-  set up ([CLI.md](docs/CLI.md) § Automatic login maintenance). Only a kae that moved still needs
-  `kae relogin --automatic enable`.
+  set up ([CLI.md](docs/CLI.md) § Automatic login maintenance). The Codex job now finds a Codex
+  that mise manages. When only a terminal's `PATH` leads to the updated Codex or Claude, a bare `kae`
+  there gives it to the job. Only a kae that moved, or a job that kae cannot verify, still needs
+  a command.
 - `kae doctor` warns about a managed Claude login that the provider rejected
   (`managed_login_rejected`), bound to a directory or not, and about automatic login maintenance that
   is on while its background job does not run (`login_maintenance_stopped`), with the command

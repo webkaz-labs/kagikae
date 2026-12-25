@@ -254,8 +254,8 @@ func (c *quotaCollector) observeManagedCodex(ctx context.Context, report *quotaS
 }
 
 func (app *App) managedCodexQuotaConsented() bool {
-	cfg, _, err := config.Load(app.ConfigPath)
-	return err == nil && cfg.AutomaticLoginMaintenance != nil && *cfg.AutomaticLoginMaintenance
+	_, on, _ := app.codexAutomaticConsent()
+	return on
 }
 
 func (app *App) readManagedCodexStatus(ctx context.Context, home, label, generation string, reportLogin bool, beginQuota func() bool) (constants.QuotaManagedLogin, codex.OfficialQuota, bool) {

@@ -175,27 +175,51 @@ func (a automaticReloginAgent) prepare(ctx context.Context, app *App) (automatic
 	if err != nil || kae == "" {
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed kae executable in a trusted location.")
 	}
-	codex := app.automaticToolExecutable(constants.ToolCodex)
+	codex := app.automaticToolExecutable(ctx, constants.ToolCodex)
 	if codex == "" {
 		return automaticAgentBinding{}, errf(constants.ExitUnsupported, "Automatic login maintenance requires an installed Codex executable in a trusted location.")
 	}
 	binding := automaticAgentBinding{kae: kae, toolPath: codex}
-	return binding, a.replaceCodexBinding(ctx, app, binding, old, replacing)
+	return binding, a.replaceBinding(ctx, app, binding, old, replacing)
 }
 
 // automaticToolSystemDirs are the stable system install directories that
 // enable and the worker search after PATH and ~/.local/bin.
 var automaticToolSystemDirs = []string{"/opt/homebrew/bin", "/usr/local/bin"}
 
-func (app *App) automaticToolExecutable(tool string) string {
-	return automaticToolIn(app.Env.LookPath, app.Env.Home, tool)
+func (app *App) automaticToolExecutable(ctx context.Context, tool string) string {
+	return automaticToolIn(ctx, app.Env.LookPath, app.Env.Home, callerDir(), tool)
 }
 
 // automaticToolIn returns the first trusted executable for tool on PATH, in
-// ~/.local/bin or in automaticToolSystemDirs.
-func automaticToolIn(lookPath func(string) (string, error), home, tool string) string {
+// ~/.local/bin or in automaticToolSystemDirs, else the one behind a mise shim:
+// the shim on PATH, or the one in mise's default shim directory, resolved from
+// dir with mise which by a trusted mise from the same places. A shim or mise
+// itself never counts.
+func automaticToolIn(ctx context.Context, lookPath func(string) (string, error), home, dir, tool string) string {
 	for _, candidate := range automaticToolCandidates(lookPath, home, tool) {
-		if resolved := resolveAutomaticToolExecutable(candidate, tool); resolved != "" {
+		if resolved := resolveAutomaticToolExecutable(candidate); resolved != "" {
+			return resolved
+		}
+	}
+	shim, err := lookPath(tool)
+	if err != nil || !filepath.IsAbs(shim) || filepath.Base(filepath.Dir(shim)) != "shims" {
+		shim = filepath.Join(home, ".local", "share", "mise", "shims", tool)
+	}
+	if _, err := os.Stat(shim); err != nil {
+		return ""
+	}
+	for _, candidate := range automaticToolCandidates(lookPath, home, "mise") {
+		mise := resolveAutomaticExecutable(candidate, true)
+		if mise == "" {
+			continue
+		}
+		direct, err := resolveMiseShim(ctx, dir, shim, mise, tool)
+		if err != nil {
+			return ""
+		}
+		// A mise that is not the shim's dispatcher returns the shim itself.
+		if resolved := resolveAutomaticToolExecutable(direct); resolved != "" {
 			return resolved
 		}
 	}
@@ -215,27 +239,53 @@ func automaticToolCandidates(lookPath func(string) (string, error), home, name s
 }
 
 // automaticToolNow returns the executable a job registered with binding
-// uses now. It searches again where enable searches, with the same trust
-// check, and falls back to the registered path while that still passes. It
-// returns "" when kae itself is no longer trusted or no executable passes:
-// only enable can repair such a registration.
+// uses now, seen from the caller. It searches again where enable searches, with
+// the same trust check, and falls back to the registered path while that still
+// passes. It returns "" when kae itself is no longer trusted or no executable
+// passes. A job goes on once its tool is back; only a missing kae needs enable.
 func automaticToolNow(ctx context.Context, lookPath func(string) (string, error), home, tool string, binding automaticAgentBinding) string {
+	return automaticToolNowFrom(ctx, lookPath, home, callerDir(), tool, binding)
+}
+
+// automaticJobToolNow is automaticToolNow seen from the job, whose PATH is the
+// system path and whose directory is home. A caller with another PATH can find
+// a tool that the job misses.
+func automaticJobToolNow(ctx context.Context, home, tool string, binding automaticAgentBinding) string {
+	return automaticToolNowFrom(ctx, automaticJobLookPath, home, home, tool, binding)
+}
+
+func automaticToolNowFrom(ctx context.Context, lookPath func(string) (string, error), home, dir, tool string, binding automaticAgentBinding) string {
 	if !automaticKaeCurrent(binding) {
 		return ""
 	}
-	var found string
-	if tool == constants.ToolClaude {
-		found = claudeAutomaticToolIn(ctx, lookPath, home)
-	} else {
-		found = automaticToolIn(lookPath, home, tool)
-	}
-	if found != "" {
+	if found := automaticToolIn(ctx, lookPath, home, dir, tool); found != "" {
 		return found
 	}
-	if binding.toolPath != "" && resolveAutomaticExecutable(binding.toolPath, true) == binding.toolPath {
+	if binding.toolPath != "" && resolveAutomaticToolExecutable(binding.toolPath) == binding.toolPath {
 		return binding.toolPath
 	}
 	return ""
+}
+
+func automaticJobLookPath(name string) (string, error) {
+	for _, dir := range filepath.SplitList(automaticReloginSystemPath) {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+			return path, nil
+		}
+	}
+	return "", os.ErrNotExist
+}
+
+// automaticToolElsewhere returns the executable the caller finds for a job that
+// misses its tool. Registered instead of binding's, it lets the job go on. ""
+// means that there is none or that binding already names it.
+func (app *App) automaticToolElsewhere(ctx context.Context, tool string, binding automaticAgentBinding) string {
+	found := automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, tool, binding)
+	if found == binding.toolPath {
+		return ""
+	}
+	return found
 }
 
 // automaticKaeCurrent reports whether the registered kae still passes the trust
@@ -250,16 +300,20 @@ func automaticToolCurrent(path string) bool {
 	return path != "" && resolveAutomaticExecutable(path, true) == path
 }
 
-func resolveAutomaticToolExecutable(candidate, tool string) string {
+func resolveAutomaticToolExecutable(candidate string) string {
 	resolved := resolveAutomaticExecutable(candidate, true)
-	if tool == constants.ToolClaude && (filepath.Base(filepath.Dir(candidate)) == "shims" ||
-		filepath.Base(filepath.Dir(resolved)) == "shims" || filepath.Base(resolved) == "mise") {
+	if filepath.Base(filepath.Dir(candidate)) == "shims" ||
+		filepath.Base(filepath.Dir(resolved)) == "shims" || filepath.Base(resolved) == "mise" {
 		return ""
 	}
 	return resolved
 }
 
-func (a automaticReloginAgent) replaceCodexBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing bool) error {
+// replaceBinding makes binding the registered one, over old when replacing. It
+// unloads the job of old under the job's own lock, which a pass holds and a
+// waiting worker does not. A scheduled job's plist stays unverified until
+// confirm.
+func (a automaticReloginAgent) replaceBinding(ctx context.Context, app *App, binding, old automaticAgentBinding, replacing bool) error {
 	if replacing && old == binding {
 		return nil
 	}
@@ -279,7 +333,25 @@ func (a automaticReloginAgent) replaceCodexBinding(ctx context.Context, app *App
 			return err
 		}
 	}
-	return a.writePlist(binding, replacing, false)
+	return a.writePlist(binding, replacing, a.interval > 0)
+}
+
+// confirm registers the job of binding, unless launchd has it already, and
+// marks its plist verified once launchd shows it.
+func (a automaticReloginAgent) confirm(ctx context.Context, binding automaticAgentBinding, registered bool) (running bool, reason constants.ReloginAutomaticReason, err error) {
+	if !registered {
+		if err := startAutomaticAgent(ctx, "bootstrap", a.domain, a.path); err != nil {
+			return false, constants.ReloginAutomaticJobStartFailed, err
+		}
+	}
+	running, reason = claudeAutomaticRegistration(ctx, a, binding)
+	if reason != "" {
+		return running, reason, errf(constants.ExitError, "Could not verify the automatic login maintenance job.")
+	}
+	if err := a.writePlist(binding, true, false); err != nil {
+		return false, constants.ReloginAutomaticJobUnverified, err
+	}
+	return running, "", nil
 }
 
 func (a automaticReloginAgent) writePlist(binding automaticAgentBinding, replacing, stage bool) error {

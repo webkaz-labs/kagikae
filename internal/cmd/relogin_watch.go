@@ -90,7 +90,7 @@ func runReloginWatchWithConsent(ctx context.Context, app *App, opts commonOpts, 
 		report, err := app.checkReloginWatchMode(ctx, &nextCodex, consented, "")
 		if err == nil {
 			app.recordCodexAutomaticChecks(ctx, report)
-			app.resumeStoppedJob(ctx, constants.ToolClaude)
+			resumeStoppedAutomaticJob(app, ctx, constants.ToolClaude, false)
 		}
 		return report, err
 	})

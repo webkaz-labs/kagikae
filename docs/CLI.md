@@ -4083,16 +4083,17 @@ The job does not stay on the versioned Codex or Claude path it was enabled
 with. The Codex worker looks for Codex again each time it needs it, and each
 one-minute Claude pass looks for Claude again once. The search is the one
 enable uses: the executable on `PATH` (the worker's `PATH` is the system
-path), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. For
-Claude it then tries mise: the `claude` shim on `PATH`, else mise's
+path), `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. It
+then tries mise: the tool's shim on `PATH`, else the one in mise's
 default shim directory `~/.local/share/mise/shims`, resolved with
-`mise which claude` by a trusted `mise` from the same directories. Every
+`mise which <tool>` by a trusted `mise` from the same directories. The Codex worker
+keeps what it found for half a minute while that still passes. Every
 candidate passes the same trust check as enable
 ([SECURITY.md](SECURITY.md) § Concurrency). When the search finds nothing
 that passes, the job keeps the enabled path while that path still passes.
-The registration, the job plist's arguments, does not change, so a job
-registered by an earlier version keeps working after an update without
-enable.
+The registration, the job plist's arguments, stays while the job finds its
+tool, so a job registered by an earlier version keeps working after an update
+without enable.
 
 While the choice is on, the job goes on without a command:
 
@@ -4103,6 +4104,11 @@ While the choice is on, the job goes on without a command:
   while it cannot read the config, while another watcher runs, and after a pass
   that failed. A Claude pass that finds no Claude records the same reason and
   exits 5 (`unsupported`); the pass of the next minute looks again.
+- When only the `PATH` of a terminal leads to the tool, as with a versioned
+  directory that a shell adds, the job cannot find an updated one. A bare `kae` in a terminal then
+  registers the tool that enable would find there, for the same kae and after the same trust
+  checks, and starts the job again. It does so only for a job that finds none, or whose last look
+  found none, and never during a pass.
 - launchd restarts the Codex worker only after a failed exit, at most once a minute.
   The worker exits 0 when the choice is off. A replaced kae image and a signal
   are failed exits. An in-place kae update restarts the worker after its current
@@ -4117,13 +4123,13 @@ While the choice is on, the job goes on without a command:
   unset nor the ordinary-login reminders. It leaves a running job, one that
   launchd is about to start, and one it cannot verify as they are.
   When no completed pass follows a start, the next start waits 2 minutes, then 4, 8
-  and so on up to an hour.
+  and so on up to an hour, and kae asks launchd nothing before that.
   No other command starts a job: `status`, `kae doctor` and the listings only read.
 
-A command is needed only when the kae the job was registered with is missing or
-no longer trusted, for example because kae moved, or when the job cannot be verified.
-For Codex, enable again to bind the current installed paths; for Claude, disable and
-enable. When a previous version is still running, disable it before enabling the
+A command is needed only in two cases. When the kae the job was registered with is
+missing or no longer trusted, for example because kae moved, enable Codex again to bind the
+current installed paths; for Claude, disable, then enable. When kae cannot verify the
+job, enable checks it and starts it if it is stopped, for either tool. When a previous version is still running, disable it before enabling the
 new version.
 The command does not offer the choice in non-interactive
 output or other status and automation invocations. On Linux,
@@ -4134,10 +4140,11 @@ With `--json`, the Codex report has `schema_version`, `status`, and `running`.
 `running` reports the observed user job. An `enabled` report whose job is
 bound to a kae or Codex executable that is now missing or untrusted adds
 `reason` `job_binding_stale`, with `running` false also while its worker waits for the
-executable. While the check record holds a stop and the job is not running, the report keeps
-that reason. The next pass of the job, with or without Codex accounts, and
-`kae relogin --automatic enable` clear the stop. For both tools the text status says that
-kae goes on by itself when the tool is missing or the job is not running, and that it tried and
+executable. Status looks where the job looks, not on the caller's `PATH`. While the check record
+holds a stop, the report keeps that reason, for Claude too while its job is loaded. The job clears
+the stop when it finds its tool, and enable clears it. For both tools the text status says that
+kae goes on by itself when the tool is missing or the job is not running, that kae registers the
+tool of this terminal when only the terminal finds one, with the enable command, and that it tried and
 will try again, with the enable command, once a start failed. It names the commands of the
 previous paragraph for a missing kae, and enable for a job it could not verify. After kae
 started a stopped job again, the text status says when; the JSON does not carry it.
@@ -4177,8 +4184,8 @@ through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals
 read, and kae reads no other generation's item to learn that one. Codex rows have none: the Codex check reads the
 access token deadline, not the end of the sign-in. `job_stopped_reason`
-(`job_binding_stale`) and `job_stopped_at` keep the job's last stop until its
-next completed pass. Rows of accounts no longer registered are left out. The
+(`job_binding_stale`) and `job_stopped_at` say that the job waits for its tool, and
+since when, until it finds one. Rows of accounts no longer registered are left out. The
 text status prints one line per row. The record's file is listed in
 [DATA-MODEL.md](DATA-MODEL.md) § Directory Layout (XDG). Set `KAE_RELOGIN_PENDING_BROWSER_ACCOUNTS=1`
 on a JSON status read for the optional `pending_browser_accounts` array.
@@ -4195,7 +4202,7 @@ The job records a trusted Claude executable at registration. For a
 recognized mise shim, kae resolves the installed executable with
 `mise which claude` before registering the job. Passes look for Claude
 again as described above. Enable keeps an existing registration of the same
-kae when only the Claude path differs. If the job is bound to another kae
+kae when only the Claude path differs, unless the job misses the Claude that enable finds. If the job is bound to another kae
 installation, disable it before enabling the new paths.
 Enable requires access to the installation lock beside the resolved kae
 executable. Pending and confirmed job plists must each fit in 4,096 bytes
@@ -4220,7 +4227,7 @@ job file, `job_binding_missing` for a loaded label without its file, or
 reason such as `unsupported_environment`, `executable_untrusted`,
 `job_not_registered` or `job_binding_stale`. `job_binding_stale` means
 the choice is on but the job is bound to a kae or Claude executable that is
-now missing or untrusted and no other trusted Claude is found, for example
+now missing or untrusted and the job finds no other trusted Claude, for example
 after Claude was uninstalled. A job that misses only Claude goes on once it is back.
 Enable refuses a job bound to another kae installation, so when kae is the missing
 one, resume with `kae relogin --automatic disable claude`, then
@@ -7561,11 +7568,11 @@ applies: the browser re-login waits for approval (`relogin_needed`); the
 login is no longer valid (`login_rejected`) or may be signed out
 (`signed_out_unverified`); the user settings still name the previous login
 (`reference_stale`, naming `kae use claude <account>`); the login ends
-within seven days; or the job has stopped. The job counts as stopped when its
-record holds a stop, or when neither the record nor the plist changed for 15
+within seven days; the job waits for Claude, because its
+record holds a stop; or the job has stopped. The job counts as stopped when neither the record nor the plist changed for 15
 minutes while the Mac has been up and awake for at least as long (boot and
 wake times from `sysctl`), so a Mac that slept is not reported. Every note
-but the settings one ends in `kae relogin claude <account>`. The Keychain and
+but the settings one and the waiting one ends in `kae relogin claude <account>`. The Keychain and
 login-mismatch warnings take its place when they apply.
 
 When the process carries a managed per-account

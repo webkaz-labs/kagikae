@@ -23,8 +23,8 @@ func (app *App) offerAutomaticRelogin(ctx context.Context, opts commonOpts) {
 		return
 	}
 	defer tty.Close()
-	app.resumeStoppedJob(ctx, constants.ToolCodex)
-	app.resumeStoppedJob(ctx, constants.ToolClaude)
+	resumeStoppedAutomaticJob(app, ctx, constants.ToolCodex, true)
+	resumeStoppedAutomaticJob(app, ctx, constants.ToolClaude, true)
 	rw, ok := app.terminalIO(tty)
 	if !ok {
 		return

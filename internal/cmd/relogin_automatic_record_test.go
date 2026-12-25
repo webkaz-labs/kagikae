@@ -165,21 +165,18 @@ func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 	}
 }
 
-func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
+func TestCodexAutomaticStatusReportsAMissingCodex(t *testing.T) {
 	app, binding := automaticClaudeFixture(t)
 	writeFile(t, app.ConfigPath, "version = 1\nautomatic_login_maintenance = true\n")
 	app.Config.AutomaticLoginMaintenance = new(true)
 	binding.toolPath = filepath.Join(app.Env.Home, "codex-0.173.0", "codex")
 	agent := newAutomaticReloginAgent(app.Env.Home)
-	writeFile(t, agent.path, string(agent.plist(binding)))
-	if err := os.Chmod(agent.path, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeAgentPlist(t, agent, binding)
 	fake := &runnertest.Fake{}
 	runner.With(fake, func() {
-		_, stderr := captureStderr(t, func() int { app.stopAutomaticJob(t.Context(), constants.ToolCodex); return 0 })
-		if !strings.Contains(stderr, "automatic login maintenance stopped") || !strings.Contains(stderr, "kae relogin --automatic status") {
-			t.Fatalf("worker with a stale binding: stderr %q", stderr)
+		_, stderr := captureStderr(t, func() int { app.noteAutomaticToolMissing(t.Context(), constants.ToolCodex); return 0 })
+		if !strings.Contains(stderr, "automatic login maintenance waits: the codex executable") || !strings.Contains(stderr, "kae relogin --automatic status") {
+			t.Fatalf("a missing Codex: stderr %q", stderr)
 		}
 		report, err := app.codexAutomaticStatus(t.Context())
 		if err != nil || report.Status != constants.ReloginAutomaticEnabled || report.Running ||
@@ -235,21 +232,73 @@ func TestDoctorAndStatusExplainAStoppedAutomaticJob(t *testing.T) {
 		app, binding := automaticClaudeFixture(t)
 		app.Config.AutomaticLoginMaintenance = new(true)
 		agent := newAutomaticReloginAgent(app.Env.Home)
-		writeFile(t, agent.path, string(agent.plist(binding)))
-		if err := os.Chmod(agent.path, 0o600); err != nil {
-			t.Fatal(err)
+		writeAgentPlist(t, agent, binding)
+		loaded := func(state string) string { return automaticRegistration(agent, binding, state, "0 seconds") }
+		// installed puts another Codex on the caller's PATH, gone removes the
+		// registered one, and missed is a worker's record that it found none.
+		installed := func(t *testing.T) {
+			path := filepath.Join(app.Env.Home, "installs", "codex")
+			writeAutomaticExecutable(t, path)
+			lookPath := app.Env.LookPath
+			app.Env.LookPath = func(string) (string, error) { return path, nil }
+			t.Cleanup(func() { app.Env.LookPath = lookPath })
 		}
-		loaded := func(state string) string {
-			return "\tpath = " + agent.path + "\n\tprogram = " + binding.kae + "\n\tstate = " + state +
-				"\n\targuments = {\n\t\t" + strings.Join(agent.arguments(binding), "\n\t\t") + "\n\t}\n"
+		rename := func(t *testing.T, path string) {
+			if err := os.Rename(path, path+".old"); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Rename(path+".old", path); err != nil {
+					t.Error(err)
+				}
+			})
 		}
+		gone := func(t *testing.T) { rename(t, binding.toolPath) }
+		missed := func(t *testing.T) {
+			app.recordAutomaticStop(t.Context(), constants.ToolCodex, constants.ReloginAutomaticStopBindingStale)
+			t.Cleanup(func() { app.noteAutomaticToolFound(context.Background(), constants.ToolCodex) })
+		}
+		const (
+			waits     = "is on and waits for Codex: its executable is missing"
+			elsewhere = "did not find the Codex that this terminal finds. kae registers that one the next time it runs in a terminal without arguments.\nTo do it now, run: " + enable + "\n"
+		)
 		for _, tc := range []struct {
 			name           string
 			launchctl      runnertest.Fake
 			tries          int
+			change         []func(*testing.T)
+			waits          bool // job_binding_stale and not running
 			status, doctor string
 		}{
 			{name: "running", launchctl: runnertest.Fake{Stdout: loaded("running")}, status: "started the stopped background job again at "},
+			{
+				name: "running, Codex gone", launchctl: runnertest.Fake{Stdout: loaded("running")}, change: []func(*testing.T){gone},
+				waits: true, status: waits, doctor: "is on but waits: the codex executable is missing",
+			},
+			{
+				name: "running, Codex only on this PATH", launchctl: runnertest.Fake{Stdout: loaded("running")},
+				change: []func(*testing.T){gone, installed}, waits: true, status: elsewhere, doctor: "to do it now, run: " + enable,
+			},
+			{
+				name: "running, the worker found none", launchctl: runnertest.Fake{Stdout: loaded("running")},
+				change: []func(*testing.T){missed}, waits: true, status: waits, doctor: "is on but waits: the codex executable is missing",
+			},
+			{
+				name: "running, the worker found none and this PATH has another", launchctl: runnertest.Fake{Stdout: loaded("running")},
+				change: []func(*testing.T){missed, installed}, waits: true, status: elsewhere, doctor: "to do it now, run: " + enable,
+			},
+			{
+				name: "kae gone", launchctl: runnertest.Fake{Stdout: loaded("running")},
+				change: []func(*testing.T){func(t *testing.T) { rename(t, binding.kae) }}, waits: true,
+				status: "is on but stopped: the kae it was enabled with is missing or no longer trusted, for example because it moved.\nTo resume, run: " + enable + "\n",
+				doctor: "to resume, run: " + enable,
+			},
+			{
+				name: "loaded without its plist", launchctl: runnertest.Fake{Stdout: loaded("not running")},
+				change: []func(*testing.T){func(t *testing.T) { rename(t, agent.path) }},
+				status: "could not be verified in the macOS user session.\n",
+				doctor: "background job could not be verified; ",
+			},
 			{
 				name: "exited", launchctl: runnertest.Fake{Stdout: loaded("not running")},
 				status: "background job is not running.\nkae starts it again by itself, ",
@@ -276,10 +325,16 @@ func TestDoctorAndStatusExplainAStoppedAutomaticJob(t *testing.T) {
 					record.JobResumedAt, record.JobResumeTries = app.Now(), tc.tries
 					return true
 				})
+				for _, change := range tc.change {
+					change(t)
+				}
 				runner.With(&tc.launchctl, func() {
 					report, err := app.codexAutomaticStatus(t.Context())
 					if err != nil {
 						t.Fatal(err)
+					}
+					if (report.Reason == constants.ReloginAutomaticJobBindingStale) != tc.waits || tc.waits && report.Running {
+						t.Errorf("report = %+v", report)
 					}
 					if _, text := captureStdout(t, func() int { report.printCodex(); return 0 }); !strings.Contains(text, tc.status) {
 						t.Errorf("status = %q, want %q", text, tc.status)
@@ -295,10 +350,7 @@ func TestDoctorAndStatusExplainAStoppedAutomaticJob(t *testing.T) {
 	t.Run("claude", func(t *testing.T) {
 		app, binding := automaticClaudeFixture(t)
 		agent := newAutomaticClaudeAgent(app.Env.Home)
-		mkdirs(t, filepath.Dir(agent.path))
-		if err := agent.writePlist(binding, false, false); err != nil {
-			t.Fatal(err)
-		}
+		writeAgentPlist(t, agent, binding)
 		launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, interval: "60 seconds"}
 		runner.With(launcher, func() {
 			if problem, found := app.claudeJobProblem(t.Context()); found {
@@ -317,6 +369,22 @@ func TestDoctorAndStatusExplainAStoppedAutomaticJob(t *testing.T) {
 			launcher.loaded = true
 			if problem, found := app.claudeJobProblem(t.Context()); found {
 				t.Fatalf("a scheduled job was reported: %s", problem.Error())
+			}
+			// The last pass found no Claude, and this PATH has another one.
+			app.recordAutomaticStop(t.Context(), constants.ToolClaude, constants.ReloginAutomaticStopBindingStale)
+			if problem, found := app.claudeJobProblem(t.Context()); !found || !strings.Contains(problem.Error(), "the claude executable is missing") {
+				t.Fatalf("a job that misses Claude = %q, %t", problem.Error(), found)
+			}
+			path := filepath.Join(app.Env.Home, "installs", "claude")
+			writeAutomaticExecutable(t, path)
+			app.Env.LookPath = func(string) (string, error) { return path, nil }
+			if problem, found := app.claudeJobProblem(t.Context()); !found || !strings.HasSuffix(problem.Error(), "to do it now, run: kae relogin --automatic enable claude") {
+				t.Fatalf("a job that misses this PATH's Claude = %q, %t", problem.Error(), found)
+			}
+			report, _ = app.claudeAutomaticAction(t.Context(), "status", "", scheduledClaudeAutomaticPass)
+			if _, text := captureStdout(t, func() int { report.print(); return 0 }); report.Running ||
+				!strings.HasSuffix(text, "To do it now, run: kae relogin --automatic enable claude\n") {
+				t.Fatalf("status of a job that misses this PATH's Claude: %+v %q", report, text)
 			}
 		})
 	})
@@ -339,10 +407,7 @@ func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := newAutomaticClaudeAgent(app.Env.Home)
-	writeFile(t, agent.path, string(agent.plist(binding)))
-	if err := os.Chmod(agent.path, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeAgentPlist(t, agent, binding)
 	image, err := os.Stat(binding.kae)
 	if err != nil {
 		t.Fatal(err)

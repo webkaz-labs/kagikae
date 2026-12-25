@@ -141,7 +141,8 @@ func (app *App) clearAutomaticStop(ctx context.Context, tool string) {
 // cannot decode, such as one a newer kae wrote, counts as absent: the pass
 // starts it again instead of leaving it unread for good (docs/DATA-MODEL.md).
 // A read that failed still writes nothing.
-func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord) bool) {
+// It returns whether the change is on disk.
+func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update func(*automaticCheckRecord) bool) bool {
 	decode := func(raw []byte, err error) (automaticCheckRecord, error) {
 		if err != nil {
 			return automaticCheckRecord{}, err
@@ -152,15 +153,19 @@ func (app *App) changeAutomaticChecks(ctx context.Context, tool string, update f
 		}
 		return record, err
 	}
-	changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
+	const unchanged = "unchanged"
+	return changeStateRecord(ctx, app, automaticCheckFile(tool), automaticCheckLock, automaticCheckLimit,
 		decode, emptyAutomaticCheckRecord, func(record *automaticCheckRecord) (string, bool) {
-			return "", update(record)
-		})
+			if !update(record) {
+				return unchanged, false
+			}
+			return "", true
+		}) == ""
 }
 
-// stopAutomaticJob records a stale binding and explains it on stderr. A job that
-// meets the same cause again keeps the first time and says nothing more.
-func (app *App) stopAutomaticJob(ctx context.Context, tool string) {
+// noteAutomaticToolMissing records that the job waits for its tool and says so on
+// stderr. A job that misses it again keeps the first time and says nothing more.
+func (app *App) noteAutomaticToolMissing(ctx context.Context, tool string) {
 	if app.readAutomaticChecks(ctx, tool).JobStoppedReason == constants.ReloginAutomaticStopBindingStale {
 		return
 	}
@@ -169,7 +174,19 @@ func (app *App) stopAutomaticJob(ctx context.Context, tool string) {
 	if tool == constants.ToolClaude {
 		status += " claude"
 	}
-	infof("automatic login maintenance stopped: the executable it was enabled with is missing or no longer trusted; run: %s", status)
+	infof("automatic login maintenance waits: the %s executable is missing or no longer trusted; to check, run: %s", tool, status)
+}
+
+// noteAutomaticToolFound clears what noteAutomaticToolMissing recorded. The
+// count of starts stays until a completed pass.
+func (app *App) noteAutomaticToolFound(ctx context.Context, tool string) {
+	if app.readAutomaticChecks(ctx, tool).JobStoppedReason == "" {
+		return
+	}
+	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
+		record.JobStoppedReason, record.JobStoppedAt = "", time.Time{}
+		return true
+	})
 }
 
 // readAutomaticChecks returns the last recorded checks of accounts that are

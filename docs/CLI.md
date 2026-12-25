@@ -4186,7 +4186,8 @@ A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
 An `unavailable` Claude row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
-recorded. While conversations of the account are open, a login that the pass could not
+recorded. While conversations of the account are open, a login that the pass read and that is not
+due gives `not_due`, and one that it could not
 verify gives `retry_later`, with the same reason; while a browser login waits for a person
 it gives `relogin_needed`, also with that reason.
 For Codex, `reason` says why an `unavailable` row's login was not renewed. The text

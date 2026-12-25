@@ -80,6 +80,9 @@ type App struct {
 	claudeRenewal *claudeRenewalStores
 	// Set on the scoped App used by a managed Claude store operation.
 	claudeNativeData *guardedSourceRoot
+	// claudeRevisionLimit replaces the time limit of one read of a Claude login's
+	// revision when set, for a caller that keeps nobody waiting.
+	claudeRevisionLimit time.Duration
 	// usageClient fetches subscription windows when no local record and no
 	// fresh cache entry exist. Nil skips the network. Production sets it;
 	// tests leave it nil unless a case is about that fetch.

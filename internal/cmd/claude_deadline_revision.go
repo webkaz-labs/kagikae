@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"io"
@@ -21,6 +22,11 @@ const (
 	claudeDeadlineRevisionCommand = "__claude-login-revision"
 	claudeDeadlineRequestLimit    = 8192
 )
+
+// claudeScheduledRevisionLimit bounds one revision worker exchange of a scheduled
+// pass. launchd runs the job at a low priority, where the start of the worker alone
+// can take several times claudeDeadlineRevisionBudget on a loaded machine.
+const claudeScheduledRevisionLimit = 5 * time.Second
 
 // claudeDeadlineRevisionBudget bounds one revision worker exchange. A variable
 // only so a test that runs the exchange in process can outlast a loaded host.
@@ -53,6 +59,7 @@ func (app *App) boundedClaudeStoreRevision(ctx context.Context, configured, name
 	if observe {
 		budget = time.Second
 	}
+	budget = cmp.Or(app.claudeRevisionLimit, budget)
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	if ctx.Err() != nil {

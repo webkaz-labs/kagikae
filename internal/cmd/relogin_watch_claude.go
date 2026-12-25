@@ -137,6 +137,17 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 	return check
 }
 
+// claudeBrowserPassStatus is the status of a scheduled browser pass that ended with
+// err. Open conversations defer nothing for a login that seen shows is not due.
+func claudeBrowserPassStatus(err error, seen scheduledClaudeDeadline, now time.Time) string {
+	status := claudeScheduledBrowserStatus(err)
+	if status == constants.ReloginWatchRetryLater && !seen.rejected && !seen.signedOutUnverified &&
+		!seen.latest.IsZero() && seen.latest.After(now.Add(reloginLeadTime)) {
+		return constants.ReloginWatchNotDue
+	}
+	return status
+}
+
 // claudeBrowserPassAccount runs one account's scheduled browser pass and
 // returns its row with what it observed of the login.
 func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.Paths, acc account.Account,
@@ -177,7 +188,7 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 		return claude.StageNativeConfigLoginForRenewal(ctx, binary, env, home, loginKeychain(), open)
 	}
 	err := app.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
-	row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
+	row.ManagedRenewalStatus = claudeBrowserPassStatus(err, schedule.observed, app.Now())
 	observed := claudePassObservation{
 		expires: schedule.observed.latest, rejected: schedule.observed.rejected,
 		signedOutUnverified: schedule.observed.signedOutUnverified,
@@ -230,6 +241,7 @@ func (app *App) scheduledClaudeAccountPass(ctx context.Context, maintenanceAllow
 	}
 	inventory := app
 	if pinned != nil {
+		pinned.claudeRevisionLimit = claudeScheduledRevisionLimit
 		inventory = pinned
 	}
 	captured, err := inventory.reloginDueAccounts(ctx, true, constants.ToolClaude)

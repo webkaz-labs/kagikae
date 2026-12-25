@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -117,6 +118,14 @@ func ProcessBirth(pid int) (string, error) {
 		return "", err
 	}
 	return strconv.FormatUint(identity.Birth.Seconds, 10) + "." + strconv.FormatUint(identity.Birth.Fraction, 10), nil
+}
+
+// ProcessIDReused reports whether the process that has pid now started after at, so that
+// it is not the one that had the ID then. It is false when that cannot be read, as for a
+// process of another user, and on Linux, where a start time is not a wall-clock time.
+func ProcessIDReused(pid int, at time.Time) bool {
+	identity, err := readCodexProcessIdentity(pid)
+	return err == nil && identity.Birth.Seconds > 0 && time.Unix(int64(identity.Birth.Seconds), 0).After(at)
 }
 
 type codexProcessIdentity struct {

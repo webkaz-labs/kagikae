@@ -581,7 +581,9 @@ Acceptance checks:
   dedicated Chrome profile is not ready, the login is no longer valid
   (`login_rejected`), it may be signed out without confirmation
   (`signed_out_unverified`) or the Claude settings still name an earlier login
-  (`reference_stale`, with `kae use claude` naming the account). Rows name
+  (`reference_stale`, with `kae use claude` naming the account), or when a
+  Codex login was not renewed (`ownership_unverified`, `store_in_use`,
+  `store_unverified`, `retry_record_unusable`). Rows name
   accounts only, never an email. A check
   `reason` the app does not know keeps its row without the note. A report
   with an unknown result or other token, an account name that cannot be a
@@ -592,7 +594,8 @@ Acceptance checks:
   not used: a job that waits for a missing executable, an account waiting for
   browser approval (`pending_browser_accounts`), and an account whose last
   check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
-  or a login that may be signed out, `signed_out_unverified`). A Claude account line ends with the
+  a login that may be signed out, `signed_out_unverified`, or a Codex login that kae
+  cannot tell apart from the others, `ownership_unverified`). A Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an
   email or path. The tokens that need a person are one table, so a new
@@ -647,7 +650,7 @@ Acceptance checks:
   "Approval needed" word and, with the row's re-login warning, the key's
   warning color: a pending browser approval (`pending_browser_accounts`) or a
   last check in the attention table (`relogin_needed`, `login_rejected`,
-  `signed_out_unverified`). A stale settings reference (`reference_stale`) is
+  `signed_out_unverified`, `ownership_unverified`). A stale settings reference (`reference_stale`) is
   not in that table: its fix is `kae use claude`, not a re-login. An account
   whose Apply this app confirmed leaves that set until a status read reports a
   check newer than the Apply. Before the press, the key's and the button's

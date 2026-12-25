@@ -52,6 +52,10 @@ const (
 	automaticCheckLoginRejected     = "login_rejected"
 	automaticCheckSignedOut         = "signed_out_unverified"
 	automaticCheckReferenceStale    = "reference_stale"
+	automaticCheckOwnership         = "ownership_unverified"
+	automaticCheckStoreInUse        = "store_in_use"
+	automaticCheckStoreUnverified   = "store_unverified"
+	automaticCheckRetryRecord       = "retry_record_unusable"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
@@ -63,6 +67,10 @@ var automaticCheckReasons = map[string]string{
 	automaticCheckLoginRejected:   "automaticCheckLoginRejected",
 	automaticCheckSignedOut:       "automaticCheckSignedOut",
 	automaticCheckReferenceStale:  "automaticCheckReferenceStale",
+	automaticCheckOwnership:       "automaticCheckOwnership",
+	automaticCheckStoreInUse:      "automaticCheckStoreInUse",
+	automaticCheckStoreUnverified: "automaticCheckStoreUnverified",
+	automaticCheckRetryRecord:     "automaticCheckRetryRecord",
 }
 
 var automaticCheckResults = []string{
@@ -808,7 +816,7 @@ func (a *App) automaticCheckNote(check automaticRenewalCheck) string {
 	switch {
 	case !ok:
 		return ""
-	case check.Reason == automaticCheckReferenceStale:
+	case check.Reason == automaticCheckReferenceStale, check.Reason == automaticCheckStoreUnverified:
 		return fmt.Sprintf(a.text(key), check.Account)
 	default:
 		return a.text(key)

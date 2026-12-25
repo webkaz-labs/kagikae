@@ -2496,6 +2496,15 @@ a home with a login of its own: there, signing out has to end the login.
 
 #### Codex login maintenance
 
+Codex refreshes a login by rotating its refresh token, so two copies of one login cannot both be
+refreshed. Before kae refreshes a managed login, it compares it with the saved capture and the
+ordinary `auth.json` (`CompareManagedLoginGrants`). `login_owner_id` identifies one completed
+login, and a rotation keeps it. A login from an earlier Codex has none, and an earlier Codex that
+rewrites the file drops it, so a missing mark alone never proves a separate login. Against such a
+file kae takes a different user, or an `auth_time` more than 60 seconds apart in the two ID tokens,
+as the evidence: a refresh keeps both. The margin covers a provider that rounds the time. Two
+sign-ins from one browser session can have the same `auth_time`, which leaves them unverified ([VALIDATION.md](VALIDATION.md) § Other tools).
+
 For authentication maintenance in an existing managed Codex store, see
 [Codex shared-config relogin](CLI.md#codex-shared-config-relogin). The browser
 flow checks that the exact staged file contains a renewable login for the

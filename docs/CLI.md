@@ -3019,12 +3019,15 @@ state the account's shared-config login is in:
 profile for the account, kae names `kae relogin codex <account> --device-code` in place of
 the two `--browser-login` commands.
 
-Whether login maintenance renews the new login from then on depends on the other two
-logins. The saved login must record `login_owner_id`, and so must the one in the real
-Codex home when there is one. The ordinary file usually lacks it. While either lacks it,
-every new login is one kae cannot tell apart from them, and nothing renews it
+Whether login maintenance renews the new login from then on depends on the saved login
+and on the one in the real Codex home, when there is one. kae must be able to tell each
+apart from the new one by the rule of
+[Codex shared-config relogin](#codex-shared-config-relogin). While one of them is the same
+user's and records neither `login_owner_id` nor its sign-in time, nothing renews the new login
 automatically: the warning then says that the commands are needed each time a login
-expires. The same holds in the last state of the table.
+expires. The same holds in the last state of the table. An approval in a browser that is
+still signed in can carry the sign-in time of an earlier login; nothing renews the new login
+then either, although no warning said so before the approval.
 
 ### Open the shared app
 
@@ -4179,9 +4182,23 @@ only reports it and changes no settings; the text status names
 `kae use claude <account>`, which points the settings at the selected login.
 A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
-An `unavailable` row is the exception: it carries only
+An `unavailable` Claude row is the exception: it carries only
 `signed_out_unverified` or `reference_stale`, even while a rejection is
 recorded.
+For Codex, `reason` says why an `unavailable` row's login was not renewed. The text
+status, while the job runs, and `kae doctor` (`login_not_renewed`) then say in one
+sentence what prevents it and what to do:
+
+| `reason` | What prevents the renewal |
+|---|---|
+| `ownership_unverified` | kae cannot tell the login apart from the saved login or the ordinary one, or cannot confirm whose it is |
+| `store_in_use` | a direct client or a daemon uses the store, an earlier App Server is not confirmed stopped, or another kae command holds it |
+| `store_unverified` | the store, its login or the Codex executable could not be verified |
+| `retry_record_unusable` | the record that spaces the attempts cannot be read or written |
+
+A readable login that is not due yet reads `not_due` whatever would prevent its renewal, and a
+check that ran out of time reads `retry_later`; neither has a `reason`.
+
 `login_expires_at` is the Claude shared-config login deadline the pass read
 through official Claude Code. A `reference_stale` row omits it: the selected
 generation's deadline is not the deadline of the login ordinary terminals
@@ -4355,9 +4372,15 @@ It uses the running terminal-local App Server if available. If the managed
 store is idle, kae holds its exclusive credential lease and runs a short-lived
 official App Server on standard input and output. A normal managed App Server
 shutdown clears its reference so the idle route can run after the clients
-close. If a reference from an earlier launch remains, a new supported
-`kae run --terminal-local codex <account>` launch and clean exit can recover
-the reference when the previous server is verifiably stopped. Both renewal
+close. A reference from an earlier launch that ended without that, as when the
+Mac restarted, is removed by the watch under the same lease when a renewal is due and
+the local process check confirms that its server is gone, and the idle route goes on. Its
+runtime directory counts as left behind when no process has the recorded process ID or, on
+macOS, one that started later has it, and no process uses the server's socket or the
+account's home. Until a renewal is due, a leftover reference does not affect scheduled renewal: the watch leaves it, and
+what `kae app open` and a login copy of `kae run codex` say about the login does not count
+it. Without
+that confirmation the reference stays and the row is `unavailable`. Both renewal
 routes verify persistence in the managed store. The watcher checks independence
 from the saved capture and the default live file. A direct shared-config
 launch holds its credential lease, so the watch defers renewal for that
@@ -4999,9 +5022,11 @@ even when the account is also used globally or in a bound directory.
   approval without opening Chrome again.
 - **After the clients close.** The command applies a valid pending approval
   or attempts official renewal of an independent login using a short-lived
-  App Server and the same managed store. A login counts as independent only
-  when the saved capture and the ordinary `auth.json` both record
-  `login_owner_id`; when either lacks it, the command refuses with `ownership_unverified`
+  App Server and the same managed store. A login counts as independent when it
+  records `login_owner_id` and differs from both the saved capture and the ordinary
+  `auth.json`: in `login_owner_id`, or, against one that lacks it, in the user or in the
+  sign-in time of the ID token (`auth_time`). A sign-in time of the same user that is
+  unreadable or at most 60 seconds apart is no evidence; the command then refuses with `ownership_unverified`
   and `--browser-login prepare` followed by `--browser-login apply` renews the
   store. The command waits up to 75 seconds for the renewal. If it is still
   running then, or you press Ctrl-C, kae leaves the server to finish and save
@@ -5013,8 +5038,8 @@ even when the account is also used globally or in a bound directory.
   On macOS, this command and `--browser-login apply` can clear a leftover
   terminal-local reference when its runtime directory is gone and no process
   still uses the recorded socket path or the shared home as its working
-  directory. A fresh shared-config launch can also clear a leftover reference
-  after the local process check confirms that the previous server is absent.
+  directory. A fresh shared-config launch and the login maintenance watch can also clear
+  a leftover reference after the local process check confirms that the previous server is absent.
   On macOS, an interactive relogin with no browser mapping first prepares a
   dedicated profile. On Linux, or when macOS has no selectable profile or the
   configured directory is missing, device-code approval is available. An unconfirmed
@@ -5147,7 +5172,9 @@ global login, saved capture and reviewed Chrome profile. With an explicit
 Chrome review, the approval must have been saved for that profile, and a
 configuration that leaves it during the check refuses with
 `browser_profile_changed` before Chrome opens. Its credential must
-belong to the same user and workspace, with a grant independent of both logins.
+belong to the same user and workspace, with a grant independent of both logins by the
+rule of [Codex shared-config relogin](#codex-shared-config-relogin), which also accepts one
+without `login_owner_id` when the sign-in time differs.
 The report returns the original `prepared_id` and `expires_at`; the deadline
 is not extended. Otherwise, `prepare` asks for a new browser approval and
 replaces the saved approval only after it succeeds. That includes an approval
@@ -8402,7 +8429,7 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`managed_login_missing`, `managed_login_rejected`, `login_maintenance_stopped`,
+`managed_login_missing`, `managed_login_rejected`, `login_maintenance_stopped`, `login_not_renewed`,
 `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
@@ -8902,6 +8929,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   not finish, or the records cannot be read. A healthy app has no entry, and neither has a
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
+- `login_not_renewed`: automatic login maintenance is on for Codex, and its last check, at most
+  ten minutes old, could not renew an account's login. The message says what prevents it and what
+  to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
+  reads the check record, in the full report and for `kae doctor codex`.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that

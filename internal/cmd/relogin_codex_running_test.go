@@ -149,6 +149,7 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 		{name: "refresh", code: constants.ExitOK, persistGrant: "managed"},
 		{name: "watch refreshes before expiry", code: constants.ExitOK, persistGrant: "managed", watchStatus: constants.ReloginWatchRefreshed},
 		{name: "watch defers to prepared approval", code: constants.ExitOK, noDial: true, watchStatus: constants.ReloginWatchRetryLater},
+		{name: "watch leaves an unmarked login that is not due", noDial: true, watchStatus: constants.ReloginWatchNotDue},
 		{name: "watch cooldown", noDial: true, watchStatus: constants.ReloginWatchRetryLater},
 		{name: "watch directory sync failure", stopBefore: refreshAccount, watchStatus: constants.ReloginWatchUnavailable},
 		{name: "unchanged", code: constants.ExitAuthMissing},
@@ -182,10 +183,16 @@ func TestRunningManagedCodexRelogin(t *testing.T) {
 			if tc.watchStatus != "" {
 				expires = app.Now().Add(4 * time.Minute)
 			}
+			if tc.watchStatus == constants.ReloginWatchNotDue {
+				expires = app.Now().Add(48 * time.Hour)
+			}
 			before := runningCodexLoginFixture(app.Now().Add(-time.Hour), expires, "managed", "fixture-managed-token")
 			capture := runningCodexLoginFixture(app.Now().Add(-2*time.Hour), app.Now().Add(-time.Minute), "saved", "fixture-saved-token")
-			if tc.name == "copied-capture" {
+			switch tc.name {
+			case "copied-capture":
 				capture = before
+			case "watch leaves an unmarked login that is not due":
+				capture = bytes.ReplaceAll(capture, []byte(`"login_owner_id":"saved",`), nil)
 			}
 			if err := testBackend(t, app).Set(t.Context(), account.SecretRef(constants.ToolCodex, "main", "auth"), capture); err != nil {
 				t.Fatal(err)

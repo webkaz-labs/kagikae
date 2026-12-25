@@ -177,14 +177,19 @@ func (app *App) codexQuotaManagedAccount(root, home string) string {
 
 func codexQuotaResidentWriter(ad codex.Codex, home string) bool {
 	// An upstream control path can indicate a writer without attesting its store.
+	_, err := os.Lstat(codexDaemonSocket(ad, home))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// codexDaemonSocket is where a daemon on home has its control socket.
+func codexDaemonSocket(ad codex.Codex, home string) string {
 	env := adapter.Env{Getenv: func(name string) string {
 		if name == isolationEnvVar(constants.ToolCodex) {
 			return home
 		}
 		return ""
 	}}
-	_, err := os.Lstat(ad.ResidentDaemon(env).Socket)
-	return !errors.Is(err, fs.ErrNotExist)
+	return ad.ResidentDaemon(env).Socket
 }
 
 func (route codexQuotaRoute) standaloneCurrent(ad codex.Codex) bool {

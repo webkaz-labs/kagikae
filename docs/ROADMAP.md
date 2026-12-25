@@ -241,9 +241,6 @@ provider adapter and the verified official route where they cover the operation.
   cold workspace discovery in testing because it can trigger the server's
   [401 recovery](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/account_processor/workspace_routing.rs#L418-L454)
   even when the caller did not request a refresh.
-  Decide whether [idle shared-config refresh](CLI.md#codex-shared-config-relogin)
-  may accept a saved capture or ordinary `auth.json` without `login_owner_id`.
-  The ordinary file usually lacks it, so the route did not pass for the account tried.
 
 1. **Preserve the direct-launch journey.** Exercise registration of an existing
    login, ordinary `claude` and `codex` without shell integration, `kae ls` and

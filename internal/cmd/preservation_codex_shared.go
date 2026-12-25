@@ -88,8 +88,9 @@ func checkCodexSharedCredentialIdle(home string) error {
 
 func checkCodexSharedCredentialIdleAt(root *os.Root, home string) error {
 	// The socket directory can outlive its guard and credential lease.
-	// Scheduled renewal and restore leave recovery of that server to the
-	// launch path. Manual relogin has a separate stale reference check.
+	// Restore leaves recovery of that server to the launch path and the
+	// scheduled renewal (ensureCodexTUIStopped). Manual relogin has a separate
+	// stale reference check.
 	if _, err := codexSharedLstat(root, filepath.Join(home, codexTUIReference)); !errors.Is(err, fs.ErrNotExist) {
 		return errf(constants.ExitLockBusy, "the previous Codex shared app-server has not finished cleanup")
 	}

@@ -130,6 +130,7 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 			a.claudeRenewal.report.lastChecks = []automaticRenewalCheck{{Account: "side", Result: "relogin_needed", CheckedAt: time.Now()}}
 		}, runner.ReadResult{Stdout: []byte(ready)}, true, "reloginBrowserClaudeApplied", "", true, false},
 		{"open conversations do not stop it", pending, runner.ReadResult{Stdout: []byte(strings.Replace(ready, "unknown", "in_use", 1))}, true, "reloginBrowserClaudeApplied", "", false, false},
+		{"a signed-out login renewed beside open conversations", pending, runner.ReadResult{Stdout: []byte(strings.Replace(ready, "unknown", "in_use", 1))}, true, "reloginBrowserClaudeRenewed", "", false, false},
 		{"store in use without support stops at the review", pending, runner.ReadResult{Stdout: []byte(inUse)}, false, "reloginBrowserClaudeInUse", "reloginOneStepStopped", false, false},
 		{"settings conflict stops at the review", pending, runner.ReadResult{Stdout: []byte(conflict)}, false, "reloginBrowserClaudeSettingsConflict", "reloginOneStepStopped", false, false},
 		{"unreadable review stops", pending, runner.ReadResult{Stdout: []byte("{")}, false, "reloginBrowserPreviewFailed", "reloginOneStepStopped", false, false},
@@ -143,7 +144,11 @@ func TestApproveInChromeRunsReviewAndApplyInOnePress(t *testing.T) {
 				if slices.Contains(req.Args, "--dry-run") {
 					return tc.preview, nil
 				}
-				return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + `,"status":"applied"}`)}, nil
+				applied := `,"status":"applied"`
+				if tc.want == "reloginBrowserClaudeRenewed" {
+					applied += `,"login_replaced_in_place":true`
+				}
+				return runner.ReadResult{Stdout: []byte(`{` + claudeApplyTarget + applied + `}`)}, nil
 			})
 			t.Cleanup(a.Close)
 			a.Publish = func(update func()) { updates <- update }

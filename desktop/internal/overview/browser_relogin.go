@@ -562,7 +562,7 @@ func (a *App) runBrowserReloginStep(row Account, mode, scope string, automatic, 
 			}
 			switch {
 			case result.status == "reloginBrowserApplied", result.status == "reloginBrowserClaudeApplied",
-				result.status == "reloginGlobalClaudeRenewed":
+				result.status == "reloginBrowserClaudeRenewed", result.status == "reloginGlobalClaudeRenewed":
 				a.reconcileBrowserLogin(row, scope)
 			case (mode == "apply" || mode == browserApplyPrepared) && result.applyMode() != browserApplyPrepared:
 				a.readForeground(true)
@@ -635,6 +635,9 @@ type browserReloginReply struct {
 	BackupID                 string `json:"backup_id"`
 	// Uncarried is a Claude preview's settings the re-login would not carry.
 	Uncarried []uncarriedSetting `json:"uncarried_settings"`
+	// LoginReplacedInPlace is a Claude Apply's report that the login went into the
+	// signed-out store already selected, so open conversations continue.
+	LoginReplacedInPlace bool `json:"login_replaced_in_place"`
 }
 
 // decodeBrowserRelogin accepts only a report for the requested scope.
@@ -799,6 +802,9 @@ func decodeBrowserRelogin(row Account, mode, scope string, raw runner.ReadResult
 				if backupIDPattern.MatchString(reply.BackupID) {
 					result.backupID = reply.BackupID
 				}
+			}
+			if scope == browserSharedScope && reply.LoginReplacedInPlace {
+				result.status = "reloginBrowserClaudeRenewed"
 			}
 		}
 	case "verify":
@@ -1104,7 +1110,7 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 	if notice := claudeSharedConfigNotice(row, scope); notice != "" {
 		var backup string
 		if done := a.browserReloginFor(row.key(), scope); done != nil && done.settingsReferenceWritten &&
-			done.status == "reloginBrowserClaudeApplied" {
+			(done.status == "reloginBrowserClaudeApplied" || done.status == "reloginBrowserClaudeRenewed") {
 			notice = "reloginClaudeSharedConfigOrdinaryMoved"
 			if done.backupID != "" {
 				backup = fmt.Sprintf(a.text("reloginClaudeSettingsBackup"), done.backupID)

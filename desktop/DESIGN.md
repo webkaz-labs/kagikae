@@ -738,8 +738,10 @@ Acceptance checks:
   beside open conversations. The Chrome profile
   must be available or have `prepare_on_relogin: true` in the preview. Before the
   approval the panel says that conversations open from `kae run` stay on their
-  previous login, and after it to reopen one whose login expired; both always,
-  because the app cannot see them. A preview reporting `in_use` without
+  previous login, or continue with the new one if theirs has expired. After it, a
+  result with `login_replaced_in_place: true` says that open conversations continue
+  about a minute later with the next message; any other says to reopen one whose login
+  expired. Each is shown always, because the app cannot see the conversations. A preview reporting `in_use` without
   `apply_supported`, as from an older CLI, keeps review available
   so the user can check again after closing the sessions using the store.
   Show that advice alongside the mapping guidance when the mapped Chrome

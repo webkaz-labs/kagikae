@@ -19,6 +19,8 @@
   that repairs it. It no longer says that managed launches still work with a rejected login.
   `kae status` prints the rejected login too, and `kae relogin --automatic status` the command that
   resumes a stopped job.
+- The menu-bar app shows a managed Claude login that the provider rejected as "Login no longer
+  valid", with a warning, instead of an unverified deadline.
 
 ## v0.29.0
 

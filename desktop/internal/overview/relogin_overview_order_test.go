@@ -121,6 +121,10 @@ func TestReloginListRowShowsItsStateWordOnce(t *testing.T) {
 		{name: "expiring", row: reloginSaved("claude", "side", "expiring"), tier: reloginTierExpiring, candidate: true},
 		{name: "stale and approval due", row: stale, setup: checkDue, tier: reloginTierApproval, candidate: true},
 		{name: "no warning", row: reloginSaved("claude", "side", "ok"), tier: reloginTierClear},
+		{name: "rejected shared login", row: Account{
+			Tool: "claude", Name: "side", Credential: "ok", GlobalMode: "shared", ReloginWarningStore: reloginWarningManagedLogin,
+			SharedConfigLoginAt: testNow.Add(-time.Hour), SharedLoginObservation: &claudeLoginObservation{State: claudeLoginRejectedState, CheckStartedAt: testNow, CheckedAt: testNow},
+		}, tier: reloginTierExpired, candidate: true, word: "renewalAttention:login_rejected"},
 		{name: "codex stale", row: codex("", "stale"), tier: reloginTierExpired, candidate: true},
 		{name: "codex expiring", row: codex("", "expiring"), tier: reloginTierExpiring, candidate: true},
 		{name: "codex sign in again", row: codex(codexLoginRequired, "ok"), tier: reloginTierExpired},

@@ -864,7 +864,7 @@ func (a *App) quotaAuthText(row Account, form timeForm) (label, description stri
 		return label, a.credentialText(row, form), false
 	}
 	if a.live && usesClaudeSharedLoginForWarning(row) {
-		return a.sharedLoginCompact(row), a.credentialText(row, form), true
+		return a.sharedLoginCompact(row), a.credentialText(row, form), !a.sharedLoginRejected(row)
 	}
 	state, deadline := a.savedAuthWarningState(row)
 	switch state {

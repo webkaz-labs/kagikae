@@ -31,6 +31,8 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 		Tool: "claude", Name: "side", Active: true, GlobalMode: "shared", Credential: "ok",
 		SharedConfigLoginAt: testNow.Add(-time.Hour), ReloginWarningStore: reloginWarningManagedLogin,
 	}
+	sharedRejected := shared
+	sharedRejected.SharedLoginObservation = &claudeLoginObservation{State: claudeLoginRejectedState, CheckStartedAt: testNow, CheckedAt: testNow}
 	rejected := saved("ok", time.Time{})
 	rejected.RequestAuthentication = quotaRequestAuthRejected
 	checkDue := func(a *App) {
@@ -55,6 +57,7 @@ func TestOverviewRowNamesLoginWarningInWords(t *testing.T) {
 		{name: "codex unverified with an expiring saved credential", row: codex("unverified", "expiring")},
 		{name: "codex without a server login and an expiring saved credential", row: codex("", "expiring")},
 		{name: "rejected quota request alone", row: rejected},
+		{name: "rejected shared login", row: sharedRejected, word: "renewalAttention:login_rejected"},
 		{name: "approval due", row: Account{Tool: "claude", Name: "side"}, setup: checkDue, word: "rowApprovalNeeded"},
 		{name: "approval due on a shared login", row: shared, setup: checkDue, word: "rowApprovalNeeded", tip: func(a *App, row Account) string {
 			return a.sharedLoginCompact(row) // 置き換えたバッジ

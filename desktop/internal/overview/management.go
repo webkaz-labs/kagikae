@@ -243,7 +243,7 @@ func (a *App) reloginGuideAvailable(row Account) bool {
 
 func (a *App) reloginRowWarns(row Account) bool {
 	credential := savedCredentialForReloginWarning(row)
-	return a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
+	return a.reloginApprovalPending(row) || a.ordinaryClaudeReloginDue(row) || a.sharedLoginRejected(row) || credential == "expiring" || a.canBrowserRelogin(row) &&
 		(credential == "stale" || row.RequestAuthentication == quotaRequestAuthRejected)
 }
 
@@ -1266,7 +1266,8 @@ func (a *App) credentialText(row Account, form timeForm) string {
 	if expiry := a.savedExpiryText(row, form); expiry != "" {
 		fields = append(fields, expiry)
 	}
-	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedCredentialExpired(row, a.Now()) {
+	// The note says the shared login still works, which a rejected one does not.
+	if a.live && usesClaudeSharedLoginForWarning(row) && a.savedCredentialExpired(row, a.Now()) && !a.sharedLoginRejected(row) {
 		fields = append(fields, a.text("savedAuthRoutesNote"))
 	}
 	if checked := a.credentialCheckedText(row, form); checked != "" {

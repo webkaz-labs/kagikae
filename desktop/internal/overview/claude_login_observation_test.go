@@ -58,6 +58,8 @@ func TestClaudeLoginObservationInInventoryAndWatch(t *testing.T) {
 				{receipt: `{"state":"unverified","reason":"observation_binding_unverified"}`, want: unverified, detail: "保存済みの期限確認の記録が現在の共有実行用認証に対応するか確認できませんでした。"},
 				{receipt: `{"state":"unverified","reason":"/private/unrecognized-value"}`, want: unverified, detail: "共有実行用認証の期限は未確認"},
 				{receipt: `{"state":"not_observed"}`, want: unverified},
+				{receipt: `{"state":"rejected"}`, want: "ログインが無効", detail: "ログインが無効"},
+				{receipt: `{"state":"rejected","observed_at":"2026-11-16T07:00:00Z"}`, want: unverified},
 				{receipt: `{"state":"dated","latest_expires_at":"2027-04-10T11:00:00Z"}`, want: unverified},
 				{receipt: `{"state":"date_not_reported","observed_at":"2999-11-16T07:00:00Z"}`, want: unverified},
 				{want: unverified},

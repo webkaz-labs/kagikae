@@ -55,17 +55,19 @@ func TestStaleSavedLoginBesideManagedLoginSaysTheSwitchUsesTheManagedLogin(t *te
 		store      string
 		credential string
 		deadline   time.Time // zero: savedDeadline
+		login      *claudeLoginObservation
 		want       bool
 	}{
-		{"managed login with expired saved login", reloginWarningManagedLogin, "stale", time.Time{}, true},
-		{"managed login with valid saved login", reloginWarningManagedLogin, "ok", time.Time{}, false},
-		{"saved login decides the warning", reloginWarningSavedCredential, "stale", time.Time{}, false},
+		{"managed login with expired saved login", reloginWarningManagedLogin, "stale", time.Time{}, managed, true},
+		{"rejected managed login with expired saved login", reloginWarningManagedLogin, "stale", time.Time{}, &claudeLoginObservation{State: claudeLoginRejectedState, CheckStartedAt: testNow, CheckedAt: testNow}, false},
+		{"managed login with valid saved login", reloginWarningManagedLogin, "ok", time.Time{}, managed, false},
+		{"saved login decides the warning", reloginWarningSavedCredential, "stale", time.Time{}, managed, false},
 		// The listing classified the saved login before its deadline passed
 		// while the panel stayed open.
-		{"expiring saved login past its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(-time.Minute), true},
-		{"expiring saved login at its deadline", reloginWarningManagedLogin, "expiring", testNow, true},
-		{"expiring saved login before its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(time.Minute), false},
-		{"expiring saved login decides the warning", reloginWarningSavedCredential, "expiring", testNow.Add(-time.Minute), false},
+		{"expiring saved login past its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(-time.Minute), managed, true},
+		{"expiring saved login at its deadline", reloginWarningManagedLogin, "expiring", testNow, managed, true},
+		{"expiring saved login before its deadline", reloginWarningManagedLogin, "expiring", testNow.Add(time.Minute), managed, false},
+		{"expiring saved login decides the warning", reloginWarningSavedCredential, "expiring", testNow.Add(-time.Minute), managed, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := testApp()
@@ -76,7 +78,7 @@ func TestStaleSavedLoginBesideManagedLoginSaysTheSwitchUsesTheManagedLogin(t *te
 			}
 			row := Account{
 				Tool: "claude", Name: "main", Credential: tc.credential, ReloginBy: deadline, ReloginWarningStore: tc.store,
-				SharedConfigLoginAt: testNow.Add(-24 * time.Hour), SharedLoginObservation: managed,
+				SharedConfigLoginAt: testNow.Add(-24 * time.Hour), SharedLoginObservation: tc.login,
 			}
 			description := a.credentialDescription(row)
 			if got := strings.Contains(description, a.text("savedAuthRoutesNote")); got != tc.want {

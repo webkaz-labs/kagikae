@@ -2,7 +2,12 @@ package overview
 
 import "time"
 
-const claudeLoginClockReversed = "clock_reversed"
+const (
+	claudeLoginClockReversed = "clock_reversed"
+	// claudeLoginRejectedState: the provider rejected the selected shared
+	// login, and the CLI saw that it has not changed since.
+	claudeLoginRejectedState = "rejected"
+)
 
 type claudeLoginObservation struct {
 	withdrawn       bool
@@ -34,7 +39,7 @@ func (o *claudeLoginObservation) checked(tool string, selection, now time.Time) 
 		if !selection.IsZero() && !selection.After(o.CheckedAt) && !o.ObservedAt.IsZero() && !o.ObservedAt.After(o.CheckedAt) && (o.State == "dated") == !o.LatestExpiresAt.IsZero() {
 			return o
 		}
-	case "not_observed", "unverified":
+	case "not_observed", "unverified", claudeLoginRejectedState:
 		if o.ObservedAt.IsZero() && o.LatestExpiresAt.IsZero() {
 			return o
 		}
@@ -152,6 +157,16 @@ func (a *App) reconcileClaudeLoginObservations(rows []Account, checked bool) {
 	}
 }
 
+// sharedLoginRejected reports whether the login that decides the row's warning
+// is a shared login the provider rejected.
+func (a *App) sharedLoginRejected(row Account) bool {
+	if !usesClaudeSharedLoginForWarning(row) {
+		return false
+	}
+	o := row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now())
+	return o != nil && o.State == claudeLoginRejectedState
+}
+
 func (a *App) sharedLoginCompact(row Account) string {
 	if o := row.SharedLoginObservation.checked(row.Tool, row.SharedConfigLoginAt, a.Now()); o != nil {
 		switch o.State {
@@ -159,6 +174,8 @@ func (a *App) sharedLoginCompact(row Account) string {
 			return a.text("claudeSharedDeadlineCompact") + " " + deadlineDay(o.LatestExpiresAt)
 		case "date_not_reported":
 			return a.text("claudeDeadlineNotReported")
+		case claudeLoginRejectedState:
+			return a.text("renewalAttention:login_rejected")
 		}
 	}
 	return a.text("claudeSharedExpiryUnverified")
@@ -190,6 +207,8 @@ func (a *App) claudeDeadlineWords(o *claudeLoginObservation, form timeForm, bare
 		status = a.joinParts(word("claudeSharedDeadline", "factClaudeLatestExpiry"), minuteTime(o.LatestExpiresAt, form))
 	case "date_not_reported":
 		status = word("claudeDeadlineNotReported", "factClaudeDeadlineNotReported")
+	case claudeLoginRejectedState:
+		return a.text("renewalAttention:login_rejected")
 	case "not_observed":
 		return word("claudeDeadlineNotObserved", "factClaudeDeadlineNotObserved")
 	case "unverified":

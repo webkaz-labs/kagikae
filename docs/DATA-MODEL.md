@@ -41,7 +41,7 @@ as `custom`, without its contents.
 | Codex placeholder | `isolation/global/codex/<account>/.shared-run/<item>/.kae-placeholder` under the data directory. An empty file that marks a directory kae made for a Codex on a login copy and nothing uses yet. See [ADAPTERS.md](ADAPTERS.md) § Codex shared-config launch. |
 | Codex shared-config source | `isolation/global/codex/<account>/.shared-run/.kae-shared-source` under the data directory. This private file holds the resolved absolute source path as text. A fresh launch records it after validating the shared links. See [Codex shared-config relogin](CLI.md#codex-shared-config-relogin) for earlier stores. |
 | claude run entry | `run-entry/claude` under the data directory (directory and script `0700`; the directory holds only `claude`). A claude `kae run -s` writes it when its bytes differ and puts the directory first on its child's `PATH`; the script calls `kae __claude-run-entry`. See [CLI.md](CLI.md) § kae run Semantics. |
-| selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
+| selected Claude shared-config login | `isolation/global/claude/<account>/.shared-run/.native-login/` under the data directory. The private `active` file names the selected `store-<id>` directory. Each directory has its own Claude credential namespace. An empty `moving-store-<id>` file marks a directory whose login moves into the selected one and that the next relogin removes ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)). See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed Claude shared-config login deadline | Private `login-deadline.json` beside the selected Claude store's `active` file. It holds the official date or null, observation time and local binding digest. See [Claude shared-config relogin](CLI.md#claude-shared-config-relogin). |
 | observed ordinary Claude login deadline | Private `ordinary-login-deadline.json` in the registered account directory. It holds the stored date or null, observation time and a local binding to the verified Keychain item revision. The date is the sign-in's upper bound, not evidence that the login still works. See [Automatic login maintenance](CLI.md#automatic-login-maintenance). |
 | Claude login revisions | Private `claude-login-revisions.json` in the data directory: when each managed Claude login item last changed, recorded when kae publishes its deadline, without any credential value. See § Claude login revisions |
@@ -614,13 +614,22 @@ no token. Reports carry the same values without the digest. The optional
 `binding` is a digest of the selected login it was seen on: the account's
 selected generation and its selector publication, and that login's Keychain
 item revision. A rejection the automatic Claude pass records from a signed-out
-status has a zero `access_expires_at`, no `login_ends_at` and
-`from_status` `true`: the pass reads no token, and it reads the status again
+status has a zero `access_expires_at` and no `login_ends_at`. With
+`from_status` `true` it rests on the status and the revision record: the pass reads the status again
 on its next check of the account and withdraws the rejection when the same
-item revision reports a signed-in login. While the same login is selected and unchanged, listings show
+item revision reports a signed-in login. Without `from_status` the pass read the
+item itself emptied, which no later status changes. While the same login is selected and unchanged, listings show
 it as rejected and the scheduled Claude pass treats it as due for browser
 re-login; another selected generation or a rewritten item ends that. No
 path or credential goes into the digest's record.
+
+The optional `claude_signed_out_checks` keeps, per Claude account name, the automatic
+pass's last read of the selected login's Keychain item: when (`at`), the `binding` it holds
+for, as above, and `signed_out` when Claude Code had emptied the tokens or `unread` when
+kae could not read the item. The pass reads one binding once, and an `unread` one again
+after 24 hours. It holds no token. An older kae that rewrites `state.json` drops the map; the item is then read once
+more. Until then the strict state reader for the quota sources of shared-config and managed
+Codex logins in an older kae treats the file as unsafe.
 
 The optional `claude_managed_bindings` maps each Claude binding that uses the
 [managed login source](ADAPTERS.md#managed-login-source) to its record. The key

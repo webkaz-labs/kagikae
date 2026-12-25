@@ -163,13 +163,8 @@ func (app *App) renewManagedClaude(ctx context.Context, configured paths.Paths, 
 		return claudeRenewalOutcome{}, app.claudeManagedLoginRequiredHere(ctx, name)
 	}
 	home := generation.path
-	specs, err := (claude.Claude{}).Artifacts(ctx, app.Env)
-	spec, ok := specByName(specs, credentialArtifactName(constants.ToolClaude))
-	if err != nil || !ok || spec.Kind != constants.KindKeychain || spec.Target != claude.KeychainService {
-		return claudeRenewalOutcome{}, unavailable
-	}
-	service, keyAccount := claude.NativeConfigKeychainNamespace(home), spec.KeychainAccount
-	if keyAccount == "" {
+	service, keyAccount, ok := app.claudeManagedItem(ctx, home)
+	if !ok {
 		return claudeRenewalOutcome{}, unavailable
 	}
 	capture, err := app.readAccountMetadata(ctx, constants.ToolClaude, name)

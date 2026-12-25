@@ -463,7 +463,8 @@ checks the store, since both copy the snapshot.
 
 On macOS a claude plan applies by reference ([CLI.md](CLI.md) § kae use Semantics);
 elsewhere it copies its snapshot as any other plan does. After
-step 2 it takes the target account's shared native lease and resolves and checks the
+step 2 it takes the target account's relogin and native leases shared, in that order, and
+resolves and checks the
 selected managed login generation, so a selection change cannot re-render the real-home
 reference between the check and the write; a refusal comes before step 4. The switch,
 not the shared resolution, then checks who owns the credential, so the restores that
@@ -472,8 +473,8 @@ artifacts in steps 4 and 6 are the identity artifacts alone, and the backup also
 records the user settings reference. Step 6 writes the identity, then the reference
 through the writer of [ADAPTERS.md](ADAPTERS.md#user-settings-reference), which takes
 its own lock and the state lock. Step 7 and `kae rollback` restore the recorded
-reference through the same writer, under the shared native lease of the account
-whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The lease is
+reference through the same writer, under the relogin and native leases, both shared, of the
+account whose generation it names ([CLI.md](CLI.md) § kae use Semantics). The leases are
 released with the tool locks.
 
 `kae use <profile>` / `kae use <tool> <account>` (explicit positional) enters
@@ -736,14 +737,21 @@ sides. Parallel launches revalidate the selection after any downgrade.
 and runtime lease, shared unless the macOS explicit file driver keeps launches
 exclusive, and carries all three into the launch guard. Its preparation writes
 only the isolated home and needs only the exclusive runtime lease.
-Enrollment takes the runtime and native account leases in that order and
-holds both exclusively through staging and publication. Renewal
+A relogin of the managed login takes the runtime account lease, an exclusive
+`claude-relogin-<account>.lock` in the same directory, and the native lease in
+that order, and holds them from before the browser approval until it has
+re-rendered the bindings. A person's relogin holds the runtime and native leases
+shared, so it runs beside open conversations: it writes a new generation,
+and theirs keeps its login, or it writes the signed-out item that no conversation can
+use. The scheduled browser renewal, which nobody watches, holds both exclusively; when
+they are busy and the selected login is signed out, it shares them as a person's relogin does. The relogin lease keeps two relogins apart across runtime
+roots, and keeps the writers of references away. Renewal
 takes the lifecycle reader, Claude tool lock, and the shared runtime account
 and native leases in that order. The detached exchange guard inherits
 all four descriptors. Preview opens existing lock files without creating them.
 A managed-store quota read takes the shared native lease and an
 exclusive `claude-store-quota-<account>.lock` in the same directory, through the
-same canonical-directory checks. The fixed prefixes keep the two kinds apart for
+same canonical-directory checks. The fixed prefixes keep the three kinds apart for
 every account name. Its detached worker accepts the request through a pipe and
 checks the required lock modes on the inherited descriptors before starting
 the client. It marks them close-on-exec, keeps its copies until it exits, and
@@ -760,24 +768,38 @@ user settings writers take `claude-user-settings` without an account lease, so
 the order cannot cross.
 
 Bindings that use the [managed login source](ADAPTERS.md#managed-login-source)
-move under the native lease. Enrollment re-renders them after publication,
-still holding its runtime and native account leases exclusively. It then tries
+move under the relogin lease. A relogin re-renders them after publication,
+still holding that lease exclusively. It then tries
 each bound directory's pin lock and takes the state lock inside it. The global
-binding goes through the synced state seam. Adopting the source takes the pin
-lock, held by the caller, then the shared native lease, then the state lock.
-The two orders cross at the pin lock and the native lease. Every acquisition
-there is a try: a busy native lease refuses the adoption with `lock_busy`, and
+binding goes through the synced state seam. Whoever writes a reference to the
+selected generation (adoption, a re-pin, the user settings reference and its
+restore) takes the relogin lease shared, then the native lease shared, and holds
+both from resolving the generation until the reference and its record are written;
+the native lease alone would let a relogin move the selection in between and
+leave the reference on the generation it replaced. A `kae run -s` child only uses
+the generation, so it takes the native lease alone and keeps no relogin waiting.
+Adopting the source takes the pin
+lock, held by the caller, then those two leases, then the state lock.
+The two orders cross at the pin lock and the relogin lease. Every acquisition
+there is a try: a busy lease refuses the adoption with `lock_busy`, and
 a busy pin lock leaves that binding on its earlier generation. Neither side
-waits, so the crossing cannot deadlock.
+waits, so the crossing cannot deadlock. A kae older than the relogin lease does not
+take it: its `pin` or `use` in the seconds a relogin publishes can leave a
+reference on the earlier generation, which `kae doctor` reports and the next
+relogin, pin or use corrects.
+
+A launch that joins the leases shared can meet a relogin too. Each launch
+reads the selection once more after its other checks and stops with `lock_busy` when it
+moved, so it neither starts on the replaced login nor reports that login's state.
 
 Re-running `kae pin` over an opted-in directory takes the pin lock, the
-account's store preparation lease, the shared native lease, then the state
-lock. The preparation lease retries a try for up to five seconds and then
-refuses with `lock_busy`; the native lease is a single try. Neither waits on
+account's store preparation lease, the shared relogin and native leases, then the
+state lock. The preparation lease retries a try for up to five seconds and then
+refuses with `lock_busy`; the other two are single tries. Neither waits on
 the other side indefinitely, so it crosses enrollment the same way. `kae use
 -i` that keeps the
-global binding on the managed login takes the shared native lease after the
-lifecycle locks and writes the record through the synced seam. Unnamed `kae
+global binding on the managed login takes the shared relogin and native leases after
+the lifecycle locks and writes the record through the synced seam. Unnamed `kae
 relogin` in a directory on the managed login takes no pin lock: it runs the
 named enrollment, with its leases in its order. `kae account rename` of a
 Claude account takes the old and new names' native leases exclusively, as

@@ -479,7 +479,11 @@ The Claude guide shows **Continue in Chrome** when the connected CLI's
 read-only shared-config preview supports it for the selected account and the
 Chrome profile is available or can be prepared by that action. This can include
 a first managed login.
-If the store is in use, close the Claude sessions using it and review it again.
+Conversations open from `kae run` do not stop it and stay on their previous login.
+If that login has expired, they continue with the new one: wait about a minute, then
+send the next message. The result says when a conversation has to be reopened instead.
+If the review says the store is in use and offers no **Continue in Chrome**, close the
+Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`
 shared-config launches. The guide confirms selection from the CLI's Apply
 result. Older CLI previews still let you verify a temporary login.

@@ -669,7 +669,7 @@ Acceptance checks:
   Review login destination reviews the store of the result it shows. The review is the read-only `--dry-run --json` one and, only when that
   result would offer **Continue in Chrome** (the same conditions: a matching
   review identifier, `apply_supported: true`, a present or preparable profile,
-  no `in_use`, no settings conflict), the same Apply follows with that
+  no settings conflict), the same Apply follows with that
   review's identifier. Nothing is applied without that matching review, so the
   separate Review page is the only step dropped. Any other result stops at the
   ordinary review result of the same panel or guide (its message, **Review
@@ -743,8 +743,15 @@ Acceptance checks:
   For Claude, start with a read-only `--scope shared-config --dry-run --json`
   review. Offer **Continue in Chrome** when a successful schema-version-1
   preview for the selected tool, account and scope includes
-  `apply_supported: true` and occupancy is `unknown`. The Chrome profile
-  must be available or have `prepare_on_relogin: true` in the preview. A preview reporting `in_use` keeps review available
+  `apply_supported: true`, also when it reports `in_use`: the CLI runs that login
+  beside open conversations. The Chrome profile
+  must be available or have `prepare_on_relogin: true` in the preview. Before the
+  approval the panel says that conversations open from `kae run` stay on their
+  previous login, or continue with the new one if theirs has expired. After it, a
+  result with `login_replaced_in_place: true` says that open conversations continue
+  about a minute later with the next message; any other says to reopen one whose login
+  expired. Each is shown always, because the app cannot see the conversations. A preview reporting `in_use` without
+  `apply_supported`, as from an older CLI, keeps review available
   so the user can check again after closing the sessions using the store.
   Show that advice alongside the mapping guidance when the mapped Chrome
   folder is unavailable.

@@ -153,6 +153,7 @@ func TestClaudeAutomaticCheckNamesMissingBrowserProfile(t *testing.T) {
 		// An unconfirmed sign-out explains an unavailable row; it comes
 		// before a stale reference, which in turn hides the deadline.
 		{constants.ReloginWatchUnavailable, claudePassObservation{signedOutUnverified: true, referenceStale: true}, constants.ReloginAutomaticSignedOutUnverified, false},
+		{constants.ReloginWatchRetryLater, claudePassObservation{signedOutUnverified: true, referenceStale: true}, constants.ReloginAutomaticSignedOutUnverified, false},
 		{constants.ReloginWatchUnavailable, claudePassObservation{referenceStale: true}, constants.ReloginAutomaticReferenceStale, false},
 		{constants.ReloginWatchReloginNeeded, claudePassObservation{rejected: true, referenceStale: true}, constants.ReloginAutomaticLoginRejected, false},
 		{constants.ReloginWatchNotDue, claudePassObservation{expires: soon, profileNotReady: true, referenceStale: true}, constants.ReloginAutomaticReferenceStale, false},

@@ -126,7 +126,8 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if parallel {
 		ownerCheck = claudeVerifyCurrent
 	}
-	if err := app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, ownerCheck); err != nil {
+	err = app.checkClaudeRunLogin(ctx, be, entry, opts.RunNoPrompt, ownerCheck)
+	if err := nativeApp.claudeLaunchLoginError(target.Account, "", err); err != nil {
 		return finish(opts, err)
 	}
 	if err := app.carryClaudeRunSettings(ctx, target.Account, home); err != nil {
@@ -449,7 +450,9 @@ func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...ru
 	return nil, nil
 }
 
-const claudeSharedRunBusy = "another Claude run is using the credential store for %s; retry after it exits"
+// claudeSharedRunBusy names both kinds of holder of an account's leases, because a
+// refused acquisition cannot tell them apart.
+const claudeSharedRunBusy = "claude/%s is in use; close its Claude conversations opened with kae run, or let another kae command on that account finish, then run this again"
 
 // downgradeClaudeRunLeases keeps the shared side of each lease after
 // preparation. Another writer that wins the conversion makes it lock_busy.

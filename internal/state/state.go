@@ -76,6 +76,9 @@ type State struct {
 	// ClaudeRenewalRejections keeps, per Claude account, the latest renewal
 	// that the provider rejected.
 	ClaudeRenewalRejections map[string]ClaudeRenewalRejection `json:"claude_renewal_rejections,omitempty"`
+	// ClaudeSignedOutChecks keeps, per Claude account, the automatic job's last
+	// read of whether Claude Code emptied the selected login's Keychain item.
+	ClaudeSignedOutChecks map[string]ClaudeSignedOutCheck `json:"claude_signed_out_checks,omitempty"`
 	// ClaudePlaintextRestored maps the path of a plaintext Claude credential to
 	// the time kae preservation restore put it back; a launch leaves a listed
 	// path in place (docs/DATA-MODEL.md § State).
@@ -145,6 +148,17 @@ type ClaudePlaintextKept struct {
 	// Accounts names the registered accounts whose newer login the file holds.
 	Accounts  []string  `json:"accounts,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
+}
+
+// ClaudeSignedOutCheck is one read of the selected login's item. It holds no token.
+type ClaudeSignedOutCheck struct {
+	At time.Time `json:"at"`
+	// Binding is that of ClaudeRenewalRejection: the answer holds for this
+	// selected login and item revision.
+	Binding   string `json:"binding"`
+	SignedOut bool   `json:"signed_out,omitempty"`
+	// Unread marks an item kae could not read.
+	Unread bool `json:"unread,omitempty"`
 }
 
 // ClaudeRenewalRejection is what kae read before starting a renewal that the

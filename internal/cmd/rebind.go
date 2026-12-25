@@ -109,7 +109,7 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// store: a shared-mode re-bind keeps one config dir and still has to point the
 	// credential at the new account's own store. A binding that already uses the
 	// account's managed login stays on it and adopts the selected generation, under
-	// the native lease held until the record is written.
+	// leases held until the record is written.
 	credDir := app.credStoreDir(tool, accountName)
 	stays, err := app.claudePinStaysManaged(absDir, tool, accountName, info)
 	if err != nil {

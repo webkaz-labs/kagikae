@@ -952,7 +952,7 @@ var messages = map[string][2]string{
 	"reloginBrowserFailed":            {"Could not confirm the sign-in result.", "ログイン結果を確認できませんでした"},
 	"reloginBrowserPreviewFailed":     {"Could not review the shared-config target.", "共有設定のログイン先を確認できませんでした"},
 	"reloginBrowserStopped":           {"Sign-in interrupted. Check the saved login before retrying.", "ログインを中断しました。再試行前に保存済み認証を確認してください"},
-	"reloginBrowserBusy":              {"This login is in use. Close all clients using this store, then retry.", "この認証を使用中です。使用中のクライアントをすべて終了してから再試行してください"},
+	"reloginBrowserBusy":              {"This login is in use. Close the clients using it, or let another kae login finish, then retry.", "この認証を使用中です。使っているクライアントを終了するか、別の kae のログインが終わってから再試行してください"},
 	"reloginBrowserWrongAccount":      {"The browser login belongs to another account or workspace.", "ブラウザのログイン先が別のアカウントかワークスペースです"},
 	"reloginBrowserOwnerUnknown":      {"Could not verify the saved sign-in for this account. Check the registered account in kae.", "保存済みの認証を確認できませんでした。kae に登録したアカウントを確認してください"},
 	"reloginBrowserProfileMissing":    {"A dedicated Chrome profile can be set up for this account.", "このアカウント専用の Chrome を準備できます。"},
@@ -967,10 +967,11 @@ var messages = map[string][2]string{
 	"reloginBrowserSavedInterrupted": {"Apply was cancelled before updating the login. You can apply the saved approval again.", "認証を更新する前に適用を中止しました。保存済みの承認をもう一度適用できます。"},
 	"reloginBrowserSavedReadFailed":  {"Could not read the saved approval. Try applying it again when the secret store is available.", "保存済みの承認を読み取れませんでした。秘密ストアが利用できるようになったら、もう一度適用してください。"},
 
-	"reloginBrowserClaudeBeforeApply":      {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。"},
+	"reloginBrowserClaudeBeforeApply":      {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode. Conversations already open from kae run stay on their previous login, or continue with the new one if theirs has expired.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。開いている kae run の会話は以前のログインのまま続き、ログインが期限切れになっていた会話は新しいログインで続けられます。"},
 	"reloginBrowserClaudePreviewOnly":      {"This CLI preview can only review the destination. To verify a temporary login, open Other sign-in options.", "この CLI プレビューでは保存先を確認できます。一時ログインの確認は「その他のログイン操作」から行えます。"},
 	"reloginBrowserClaudeCloseSessions":    {"Close Claude sessions using this store, then review the shared login again.", "この保存先を使う Claude セッションを終了し、共有認証の保存先をもう一度確認してください。"},
-	"reloginBrowserClaudeApplied":          {"Claude login selected for subsequent kae shared-config launches.", "Claude の認証を選択しました。以後 kae で共有設定を使って起動するときに適用されます。"},
+	"reloginBrowserClaudeApplied":          {"Claude login selected for subsequent kae shared-config launches. If an open kae run conversation says its login expired, close it and start it again.", "Claude の認証を選択しました。以後 kae で共有設定を使って起動するときに適用されます。開いている kae run の会話にログインの期限切れと出たら、閉じて開き直してください。"},
+	"reloginBrowserClaudeRenewed":          {"Claude login renewed. Open conversations that use it continue: wait about a minute, then send your next message. If one still says its login expired, close it and start it again.", "ログインを更新しました。開いている会話は、1 分ほど待ってから次の入力で続けられます。それでもログインの期限切れと出た会話は、閉じて開き直してください。"},
 	"reloginBrowserClaudeSettingsConflict": {"The login was not updated: a Claude shared link has a problem, or kae cannot read a Claude settings file.", "Claude の共有リンクに異常があるか、Claude の設定ファイルを読み取れないため、ログインを更新していません。"},
 	"reloginClaudeSettingsConflictHint":    {"Run this in a terminal to see the file and how to fix it. It changes nothing.", "端末で実行すると、対象のファイルと直し方を表示します。何も変更しません。"},
 

@@ -59,6 +59,22 @@ func (app *App) acquireClaudeNativeLease(ctx context.Context, name string, share
 	return app.acquireClaudeDataLease(ctx, claudeadapter.NativeLeasePrefix, name, shared, preview)
 }
 
+// claudeReloginLeasePrefix names the lease that orders a selection change of an
+// account's managed login against the writers of references to it.
+const claudeReloginLeasePrefix = "claude-relogin-"
+
+const claudeReloginBusy = "another kae is logging in to claude/%s again or changing what uses that login; let it finish or cancel it, then run this again"
+
+// acquireClaudeReloginLease takes the account's relogin lease, before its native
+// lease. A relogin holds it exclusively from before the approval until it has moved
+// the references to the new login. Whoever writes a reference to the selected login
+// holds it shared from resolving that login until the reference is written: the
+// native lease does not keep a relogin away, because a relogin shares it with the
+// conversations that run (docs/ARCHITECTURE.md § Locking).
+func (app *App) acquireClaudeReloginLease(ctx context.Context, name string, shared, preview bool) (*lock.Lock, error) {
+	return app.acquireClaudeDataLease(ctx, claudeReloginLeasePrefix, name, shared, preview)
+}
+
 // acquireClaudeDataLease takes the lease of one kind for an account in the
 // canonical Claude data directory. kind is a fixed prefix, so leases of
 // different kinds never share a file name.
@@ -84,6 +100,9 @@ func (app *App) acquireClaudeDataLease(ctx context.Context, kind, name string, s
 	}
 	held, err := acquire(file)
 	if errors.Is(err, lock.ErrBusy) {
+		if kind == claudeReloginLeasePrefix {
+			return nil, errf(constants.ExitLockBusy, claudeReloginBusy, name)
+		}
 		return nil, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 	}
 	if err != nil {

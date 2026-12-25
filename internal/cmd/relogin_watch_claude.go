@@ -115,6 +115,11 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 		check.Reason = constants.ReloginAutomaticLoginRejected
 		return check
 	}
+	// Beside open conversations the pass ends in retry_later, not unavailable.
+	if observed.signedOutUnverified {
+		check.Reason = constants.ReloginAutomaticSignedOutUnverified
+		return check
+	}
 	// Ordinary terminals read the generation the settings name, whose
 	// deadline the pass did not read; the selected one's would mislead.
 	if observed.referenceStale {

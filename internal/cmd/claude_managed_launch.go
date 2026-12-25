@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -426,10 +427,10 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	}
 	// The owner first: the sign-in check records the deadline it reads as the account's.
 	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, target.Account, home)
-	if err != nil {
-		return finish(opts, err)
+	if err == nil {
+		err = app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary)
 	}
-	if err := app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary); err != nil {
+	if err := app.claudeLaunchLoginError(target.Account, home, err); err != nil {
 		return finish(opts, err)
 	}
 	if !unconfirmed.Empty() {
@@ -505,6 +506,22 @@ func (app *App) prepareClaudeNativeHome(ctx context.Context, opts commonOpts, ac
 		return err
 	}
 	return app.carryClaudeRunSettings(ctx, account, home)
+}
+
+// claudeLaunchLoginError is the last check of a launch on home, the login it
+// resolved for account ("" for the account's credential store), with checked, the
+// result of its checks of that login. A relogin shares the account's leases with a
+// launch, so it can select another login meanwhile; the launch then stops, whatever
+// checked says about the replaced one, and the next one starts on the new login.
+func (app *App) claudeLaunchLoginError(account, home string, checked error) error {
+	_, current, err := app.selectedClaudeLoginHome(account)
+	if err != nil {
+		return cmp.Or(checked, err)
+	}
+	if current != home {
+		return errf(constants.ExitLockBusy, "the login of claude/%s was just renewed; run this again to start with the new login", account)
+	}
+	return checked
 }
 
 func claudeNativeForegroundArgs(args []string) bool {

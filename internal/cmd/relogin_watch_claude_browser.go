@@ -112,7 +112,8 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	// A rejection makes the login due now, as a deadline within the lead
 	// time does, so its official status is not needed; one the pass read
 	// from a signed-out status is read again, and a signed-in status for the
-	// same item revision withdraws it.
+	// same item revision withdraws it, unless kae read the item itself empty at
+	// that revision.
 	rejected := func(current func(context.Context) bool) (scheduledClaudeDeadline, error) {
 		if !current(ctx) {
 			return scheduledClaudeDeadline{}, os.ErrInvalid
@@ -128,7 +129,8 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		}
 	}
 	wasRejected := app.claudeLoginRejected(name, proof.owner, proof.revision)
-	if wasRejected && !app.claudeRejectionFromStatus(name) {
+	emptied, _ := app.claudeSignedOutCheck(name, claudeLoginRejectedBinding(proof.owner, proof.revision))
+	if wasRejected && (emptied || !app.claudeRejectionFromStatus(name)) {
 		return rejected(currentSince(app.Now().UTC()))
 	}
 	observed, err := schedule.observe(ctx, binary, app.Env, home, selected)
@@ -160,17 +162,28 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 
 // observeScheduledClaudeSignOut handles an official status that reported the
 // selected login signed out. It records a provider rejection, which makes the
-// login due now, only when claudeSignOutConfirmed holds; otherwise the pass
-// reports signed_out_unverified (docs/CLI.md § Automatic login maintenance).
+// login due now, when claudeSignOutConfirmed holds or the item reads as emptied;
+// otherwise the pass reports signed_out_unverified (docs/CLI.md § Automatic login
+// maintenance).
 func (app *App) observeScheduledClaudeSignOut(ctx context.Context, name, home string, proof claudeSelectedLogin,
 	namedConfig bool, current func(context.Context) bool, schedule *claudeBrowserSchedule,
 ) (scheduledClaudeDeadline, error) {
 	// The revision record is a file: it is checked before current, which
 	// reads the item revision again.
-	confirmed := namedConfig && app.claudeSignOutConfirmed(name, home, proof.revision) && current(ctx)
+	confirmed, fromStatus := namedConfig && app.claudeSignOutConfirmed(name, home, proof.revision) && current(ctx), true
+	if !confirmed {
+		// The item decides by itself, whatever the records lack.
+		profile := app.reloginChromeProfile(constants.ToolClaude, name)
+		emptied, err := app.claudeItemSignedOut(ctx, name, home, proof.owner, proof.revision, app.claudeItemHold(ctx, name, profile))
+		if err != nil {
+			schedule.observed = scheduledClaudeDeadline{signedOutUnverified: true}
+			return scheduledClaudeDeadline{}, err
+		}
+		confirmed, fromStatus = emptied && current(ctx), false
+	}
 	if confirmed {
 		app.recordClaudeRenewalRejection(name, &claudeRenewalRejection{}, proof.capture.ClaudeIdentityDigest,
-			claudeLoginRejectedBinding(proof.owner, proof.revision), true)
+			claudeLoginRejectedBinding(proof.owner, proof.revision), fromStatus)
 		confirmed = app.claudeLoginRejected(name, proof.owner, proof.revision) && current(ctx)
 	}
 	if !confirmed {
@@ -185,42 +198,58 @@ func (app *App) scheduledClaudeProfileCurrent(profile *reloginChromeProfile) boo
 	return profile != nil && profile.Dedicated && app.reloginProfileStillSelected(profile) && app.allowsBackgroundRelogin(profile.dedicatedID)
 }
 
+// claudeBrowserHold returns why the job may start no browser login for the selected
+// store previous at revision now: a person has to finish one, or the last attempt was
+// too recent.
+func (app *App) claudeBrowserHold(ctx context.Context, name, previous string, profile *reloginChromeProfile, revision keychain.LoginItemRevision) error {
+	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if pending := reservations.ClaudeBrowserTarget[name]; pending != "" && profile != nil &&
+		(pending == reloginReviewDigest(profile.dedicatedID, previous) || pending == claudeWatchBrowserTarget(profile, previous, revision)) {
+		return errScheduledBrowserApproval
+	}
+	if now := app.Now(); reservations.waiting(name, now) && !reservations.AttemptedAt[name].After(now) {
+		return errReloginWatchPending
+	}
+	return nil
+}
+
+// claudeItemHold is claudeBrowserHold for name and profile, as a read of the item asks it.
+func (app *App) claudeItemHold(ctx context.Context, name string, profile *reloginChromeProfile) claudeItemHold {
+	return func(home string, revision keychain.LoginItemRevision) error {
+		return app.claudeBrowserHold(ctx, name, home, profile, revision)
+	}
+}
+
 func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previous string,
 	profile *reloginChromeProfile, observed scheduledClaudeDeadline,
-) (*scheduledBrowserRelogin, error) {
+) (*scheduledBrowserRelogin, claudeReloginUncarried, error) {
+	var none claudeReloginUncarried
 	if !app.scheduledClaudeProfileCurrent(profile) {
-		return nil, claudeBrowserNotDue{}
+		return nil, none, claudeBrowserNotDue{}
 	}
 	allowed := func(ctx context.Context) bool {
 		return app.scheduledClaudeProfileCurrent(profile) && observed.current(ctx) && app.scheduledClaudeProfileCurrent(profile)
 	}
-	reservations, err := app.readWatchRetries(ctx, reloginWatchBrowserFile)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
+	if err := app.claudeBrowserHold(ctx, name, previous, profile, observed.revision); err != nil {
+		return nil, none, err
 	}
-	pending := reservations.ClaudeBrowserTarget[name]
-	target := claudeWatchBrowserTarget(profile, previous, observed.revision)
-	if pending == reloginReviewDigest(profile.dedicatedID, previous) || pending == target {
-		return nil, errScheduledBrowserApproval
-	}
-	now := app.Now()
-	if reservations.waiting(name, now) && !reservations.AttemptedAt[name].After(now) {
-		return nil, errReloginWatchPending
-	}
-	if !observed.rejected && (observed.latest.IsZero() || observed.latest.After(now.Add(reloginLeadTime))) {
-		return nil, claudeBrowserNotDue{}
+	if !observed.rejected && (observed.latest.IsZero() || observed.latest.After(app.Now().Add(reloginLeadTime))) {
+		return nil, none, claudeBrowserNotDue{}
 	}
 	uncarried, err := app.prepareClaudeReloginSettings(ctx, app.Paths.ClaudeSharedRunDir(name), previous, "")
 	if err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	if !allowed(ctx) {
-		return nil, os.ErrInvalid
+		return nil, none, os.ErrInvalid
 	}
 	if status := app.updateWatchRetryCooldown(ctx, reloginWatchBrowserFile, name, true); status != "" {
-		return nil, errReloginWatchPending
+		return nil, none, errReloginWatchPending
 	}
-	warnMessages(uncarried.warnings())
+	target := claudeWatchBrowserTarget(profile, previous, observed.revision)
 	reserve := func(ctx context.Context) error {
 		switch app.reserveWatchBrowser(ctx, constants.ToolClaude, name, target) {
 		case "":
@@ -231,7 +260,7 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 			return errReloginWatchPending
 		}
 	}
-	return &scheduledBrowserRelogin{authorize: allowed, reserve: reserve}, nil
+	return &scheduledBrowserRelogin{authorize: allowed, reserve: reserve}, uncarried, nil
 }
 
 func claudeWatchBrowserTarget(profile *reloginChromeProfile, generation string, revision keychain.LoginItemRevision) string {

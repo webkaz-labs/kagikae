@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -473,6 +474,42 @@ func TestRunClaudeSharedConfig(t *testing.T) {
 	}
 	if len(cache.Entries) != 0 {
 		t.Fatalf("display-only reading entered the cache: %+v", cache.Entries)
+	}
+}
+
+// readHookBackend calls onGet before each read.
+type readHookBackend struct {
+	secret.Backend
+	onGet func()
+}
+
+func (b readHookBackend) Get(ctx context.Context, ref string) ([]byte, bool, error) {
+	b.onGet()
+	return b.Backend.Get(ctx, ref)
+}
+
+// A launch on the account's credential store stops when the account gets a managed
+// login during its checks.
+func TestRunClaudeSharedConfigStopsWhenTheLoginIsRenewed(t *testing.T) {
+	app := testApp(t, nil)
+	ctx := context.Background()
+	opts := commonOpts{Format: formatText}
+	captureClaudeAt(t, app, "side", sideToken, expiryIn(app, 4*time.Hour))
+	starts, reads, renewAt := 0, 0, 0
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { starts++; return 0, nil })
+	mustExit(t, constants.ExitOK, runRun(ctx, app, opts, runModeDefault, "claude", "side", nil), "")
+	app.backendForTest = readHookBackend{testBackend(t, app), func() {
+		if reads++; reads == renewAt {
+			seedClaudeGeneration(t, app, "side", "side", managedSourceFirst, true)
+		}
+	}}
+	// The last read of a launch is that of its login check.
+	mustExit(t, constants.ExitOK, runRun(ctx, app, opts, runModeDefault, "claude", "side", nil), "")
+	reads, renewAt = 0, reads
+	code, stderr := captureStderr(t, func() int { return runRun(ctx, app, opts, runModeDefault, "claude", "side", nil) })
+	mustExit(t, constants.ExitLockBusy, code, stderr)
+	if starts != 2 || !strings.Contains(stderr, "was just renewed") {
+		t.Fatalf("%d launches: %q", starts, stderr)
 	}
 }
 

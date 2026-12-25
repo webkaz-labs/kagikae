@@ -67,6 +67,10 @@ passes only when the stored provider user and organization equal those the
 selected directory records in the same read of its identity, and that
 identity names the saved account.
 
+A relogin reads two items the same way: the selected managed login item, to see
+whether it is signed out, and the staged login it is about to move there
+([below](#moving-an-approved-login-into-a-signed-out-one)).
+
 A search of that one store must yield exactly one matching generic password
 before any payload is read. An empty legacy search can also indicate a
 database activation failure, so it leaves the lookup unverified. An address
@@ -336,6 +340,54 @@ that consistent with the rest of this file.
   item from its attributes alone and never reads its secret, so an item holding a
   tombstone or a damaged payload counts as present. Whether Claude then falls back
   to the file is unmeasured.
+
+## Moving an approved login into a signed-out one
+
+A relogin may write the item of the selected managed login only when that item is
+signed out: `accessToken` and `refreshToken` are empty strings and `expiresAt` is 0.
+Such an item has no refresh token, so nothing is lost by replacing it. The item alone
+decides: a recorded rejection is not needed and not enough. kae checks, in this order:
+
+1. Before the approval, the item reads as signed out, no `.credentials.json` lies
+   beside it, and the directory's recorded identity is the registered account's.
+2. After the approval, the staged item reads as a complete, unexpired login whose stored user
+   and organization equal the identity of both the staged and the selected directory
+   (`OwnerSame`). Unknown is not the same.
+3. Claude Code's renewal lock of the selected directory is free.
+4. Immediately before the write, the selection and the directory are those of step 1 and
+   the item still reads as signed out. A client may have written it again since; its
+   revision may differ. Nothing runs between this read and the write.
+
+An item that is missing, unreadable or partly empty, or a read that ends in a dialog or
+the time limit, fails its step. Then kae writes no byte there, and the login goes
+into a new generation. A scheduled relogin that finds the item repaired discards the approval instead,
+because a person is using it.
+
+The write replaces the `claudeAiOauth` member alone. A client that had the old login in
+memory can write it back empty, so kae reads the item again once its modification second has
+ended, and writes once more if it is empty again. Kae then deletes the staged item and
+directory, without a provider logout: one login lives in one store, because two stores
+that renew it end it for each other.
+
+What the item holds after the write decides, and kae reads it for up to about 20 seconds
+until a read succeeds:
+
+- the approved login: the relogin is done, whatever the command reported;
+- still signed out, and the write failed or was overwritten twice: the approved login is
+  in no other store, and goes into a new generation. A write stopped at its time limit
+  can still arrive, so kae waits for the end of that time first;
+- unknown: kae deletes the staged login too, rather than select a second store with a
+  login that may already be in the first.
+
+Before the first write kae marks the staged generation durably as one to remove
+([DATA-MODEL.md](DATA-MODEL.md#directory-layout-xdg)), and removes the mark before that
+generation can be selected. A kae that stops in between, or that cannot delete the staged
+login, therefore leaves a copy that the account's next relogin finds and deletes. That is
+safe: the clients that signed the copy in have ended when the mark is written, only a
+selection starts others, and the next relogin holds the account's exclusive relogin lease,
+so the one that wrote the mark has ended. It never deletes the selected generation or one
+without a mark. When it fails again, the warning names the Keychain item and the directory
+to delete by hand.
 
 ## Ordering two copies of one credential
 

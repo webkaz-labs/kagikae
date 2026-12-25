@@ -40,6 +40,21 @@ func TestNativeRenewalComparisonTokens(t *testing.T) {
 	}
 }
 
+// Only the claudeAiOauth member of the item changes; an approved item without one
+// changes nothing.
+func TestReplaceNativeLogin(t *testing.T) {
+	const item = `{ "mcpOAuth" : {"a":"<b>"},"claudeAiOauth":{"accessToken":""} , "later":1.50 }`
+	got, err := ReplaceNativeLogin([]byte(item), []byte(`{"other":1,"claudeAiOauth":{"accessToken":"new"}}`))
+	if want := strings.Replace(item, `{"accessToken":""}`, `{"accessToken":"new"}`, 1); err != nil || string(got) != want {
+		t.Fatalf("got %s, %v; want %s", got, err, want)
+	}
+	for _, approved := range []string{`{}`, `{"claudeAiOauth":null}`, `{"claudeAiOauth":"new"}`, `x`} {
+		if got, err := ReplaceNativeLogin([]byte(item), []byte(approved)); err == nil {
+			t.Fatalf("an approved item %s gave %s", approved, got)
+		}
+	}
+}
+
 // Only the shape Claude Code writes after the provider rejects the grant
 // counts as signed out; a partial or malformed item is a different change.
 func TestNativeRenewalGrantCleared(t *testing.T) {

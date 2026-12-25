@@ -494,7 +494,10 @@ func TestClaudeBrowserReloginRequiresExplicitCapabilityAndReceipt(t *testing.T) 
 		{name: "legacy preview", body: preview, mode: "preview"},
 		{name: "missing review identifier", body: preview + `,"apply_supported":true`, mode: "preview", status: "reloginBrowserReviewUnavailable"},
 		{name: "first-time dedicated profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_missing","prepare_on_relogin":true}` + review, mode: "preview", want: true},
-		{name: "busy first-time dedicated profile", body: claudeApplyTarget + `,"occupancy":"in_use","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_missing"}`, mode: "preview"},
+		{name: "busy first-time dedicated profile", body: claudeApplyTarget + `,"occupancy":"in_use","apply_supported":true,"chrome_profile":{"dedicated":true,"directory_status":"directory_missing","prepare_on_relogin":true}` + review, mode: "preview", want: true},
+		{name: "open conversations beside a supported login", body: strings.Replace(preview, "unknown", "in_use", 1) + review + `,"apply_supported":true`, mode: "preview", want: true, status: "reloginBrowserClaudeReady"},
+		{name: "in use without support", body: strings.Replace(preview, "unknown", "in_use", 1) + review, mode: "preview", status: "reloginBrowserClaudeInUse"},
+		{name: "settings conflict beside open conversations", body: strings.Replace(preview, "unknown", "in_use", 1) + `,"reason":"claude_settings_conflict"`, mode: "preview", status: "reloginBrowserClaudeSettingsConflict"},
 		{name: "missing explicit profile", body: claudeApplyTarget + `,"occupancy":"unknown","apply_supported":true,"chrome_profile":{"alias":"work","directory_status":"directory_missing"}`, mode: "preview"},
 		{name: "false capability", body: preview + `,"apply_supported":false`, mode: "preview"},
 		{name: "wrong capability type", body: preview + `,"apply_supported":"true"`, mode: "preview"},
@@ -1818,6 +1821,8 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 		{"shared-config preview for a global review", claude, "preview", browserGlobalScope, shared(preview), 0, "", "", false},
 		{"shared-config receipt for a global apply", claude, browserApplyClaude, browserGlobalScope, shared(globalClaudeApplied(dated("extended"))), 0, "", "", false},
 		{"global receipt for a shared-config apply", claude, browserApplyClaude, browserSharedScope, globalClaudeApplied(""), 0, "", "", false},
+		{"shared-config apply into the signed-out store", claude, browserApplyClaude, browserSharedScope, shared(globalClaudeApplied(`,"login_replaced_in_place":true`)), 0, "reloginBrowserClaudeRenewed", "", false},
+		{"global apply has no store to replace", claude, browserApplyClaude, browserGlobalScope, globalClaudeApplied(`,"login_replaced_in_place":true`), 0, "reloginBrowserClaudeApplied", "unknown", false},
 		{"shared-config apply ignores a deadline", claude, browserApplyClaude, browserSharedScope, shared(globalClaudeApplied(dated("extended"))), 0, "reloginBrowserClaudeApplied", "", false},
 		{"Codex update requested as global", codex, "apply", browserGlobalScope, codexApplied, 0, "", "", false},
 		{"Codex update as shared-config", codex, "apply", browserSharedScope, codexApplied, 0, "reloginBrowserApplied", "", false},
@@ -1825,7 +1830,7 @@ func TestOrdinaryClaudeBrowserReloginRequiresCurrentGlobalScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := decodeBrowserRelogin(tc.row, tc.mode, tc.scope, runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(tc.body)}, nil)
 			confirmed := slices.Contains([]string{
-				"reloginBrowserClaudeReady", "reloginBrowserClaudeApplied", "reloginGlobalClaudeRenewed",
+				"reloginBrowserClaudeReady", "reloginBrowserClaudeApplied", "reloginBrowserClaudeRenewed", "reloginGlobalClaudeRenewed",
 				"reloginGlobalClaudeTerminalOnly", "reloginBrowserApplied", "reloginGlobalClaudeOrdinaryUsesManaged",
 			}, got.status)
 			if confirmed != (tc.status != "") || confirmed && got.status != tc.status || got.loginDeadline != tc.dline ||

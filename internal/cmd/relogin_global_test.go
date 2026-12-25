@@ -219,7 +219,7 @@ func TestNamedClaudeReloginKeepsTheManagedLoginUnderTheReference(t *testing.T) {
 					t.Errorf("%s: remedy %q", name, got)
 				}
 			}
-			_, _, err := app.checkManagedClaudeRelogin(ctx, "side", true)
+			_, _, err := app.checkManagedClaudeRelogin(ctx, "side", true, true)
 			if got := fmt.Sprint(err); exitOf(err) != tc.exit || !strings.Contains(got, "ordinary Claude terminals read the managed login") ||
 				!strings.Contains(got, tc.why) {
 				t.Fatalf("refusal = exit %d %q", exitOf(err), got)

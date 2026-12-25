@@ -10,6 +10,7 @@ import (
 
 	accountpkg "github.com/webkaz-labs/kagikae/internal/account"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
+	"github.com/webkaz-labs/kagikae/internal/backup"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -330,8 +331,8 @@ func TestClaudeSelectionChangeRerendersOnlyOptedInBindings(t *testing.T) {
 	}
 }
 
-// A pin holds the directory's pin lock, then the shared native lease; a
-// selection change holds the exclusive native lease, then tries pin locks.
+// A pin holds the directory's pin lock, then the shared relogin lease; a
+// selection change holds the exclusive relogin lease, then tries pin locks.
 // Neither waits, so whichever arrives second yields and nothing is half-moved.
 func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 	app := managedSourceApp(t)
@@ -344,17 +345,23 @@ func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 		}
 	}
 
-	// The selection change holds the exclusive lease from another runtime root.
+	// The selection change holds the relogin lease from another runtime root, and only
+	// shares the native one, as a person's relogin does.
 	other := *app
 	other.Paths.RuntimeDir = t.TempDir()
 	canonical, err := other.canonicalClaudeApp(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	selection, err := canonical.acquireClaudeNativeLease(ctx, "main", false, false)
+	selection, err := canonical.acquireClaudeReloginLease(ctx, "main", false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	native, err := canonical.acquireClaudeNativeLease(ctx, "main", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer native.Release()
 	pendingBefore := readFile(t, filepath.Join(pending, fragmentRelPath))
 	if err := app.adoptClaudeManagedPin(ctx, pending, "main"); exitOf(err) != constants.ExitLockBusy {
 		t.Fatalf("a pin adopted the managed login during a selection change: %v", err)
@@ -393,6 +400,66 @@ func TestClaudeManagedPinAndSelectionChangeDoNotInterleave(t *testing.T) {
 	// The skipped binding converges at the next adoption.
 	if err := app.adoptClaudeManagedPin(ctx, busyDir, "main"); err != nil || fragmentCredDir(t, busyDir) != second {
 		t.Fatalf("the skipped binding did not converge: %v", err)
+	}
+}
+
+// Every writer of a reference to the selected login yields to a relogin that shares
+// the native lease with it, and leaves its reference as it is; a kae run -s child,
+// which writes none, starts.
+func TestClaudeReferenceWritersYieldToARelogin(t *testing.T) {
+	app := claudeReferenceApp(t, true)
+	ctx := t.Context()
+	code, out := captureStdout(t, func() int { return runSwitch(ctx, app, commonOpts{Format: formatText}, constants.ToolClaude, "side") })
+	mustExit(t, constants.ExitOK, code, out)
+	reference := claudeSettingsRef(t, app)
+	dir := seedClaudePin(t, app, "main")
+	if err := app.adoptClaudeManagedPin(ctx, dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	syncClaude(t, app, "main")
+	if err := app.adoptClaudeManagedGlobal(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	mainLogin := fragmentCredDir(t, dir)
+	bound := readFile(t, filepath.Join(dir, fragmentRelPath))
+	st := readFile(t, app.Paths.StateFile())
+
+	canonical, err := app.canonicalClaudeApp(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relogin, err := canonical.acquireClaudeReloginLease(ctx, "main", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relogin.Release()
+	for name, write := range map[string]func() error{
+		"pin":       func() error { return app.adoptClaudeManagedPin(ctx, dir, "main") },
+		"use -i":    func() error { return app.adoptClaudeManagedGlobal(ctx, "main") },
+		"pin again": func() error { _, _, err := app.adoptIfManaged(ctx, "main", true); return err },
+		"use -i again": func() error {
+			_, _, err := app.claudeGlobalStaysManaged(ctx, []runTarget{{Tool: constants.ToolClaude, Account: "main"}})
+			return err
+		},
+		"use": func() error {
+			_, err := app.adoptClaudeReferences(ctx, []toolPlan{{Tool: constants.ToolClaude, Account: "main", Reference: mainLogin}})
+			return err
+		},
+		"rollback": func() error {
+			return app.restoreClaudeUserSettingsRef(ctx, backup.SettingsRef{Present: true, Value: mainLogin}, false)
+		},
+	} {
+		if err := write(); exitOf(err) != constants.ExitLockBusy || !strings.Contains(err.Error(), "logging in to claude/main again") {
+			t.Errorf("%s during a relogin: %v", name, err)
+		}
+	}
+	if claudeSettingsRef(t, app) != reference || readFile(t, filepath.Join(dir, fragmentRelPath)) != bound || readFile(t, app.Paths.StateFile()) != st {
+		t.Error("a refused writer moved a reference")
+	}
+	if _, release, err := app.adoptRunClaudeLogin(ctx, "main"); err != nil {
+		t.Errorf("a run -s child waits for the relogin: %v", err)
+	} else {
+		release()
 	}
 }
 

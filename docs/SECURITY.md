@@ -152,6 +152,18 @@ there. Each reads the item once, the switch and the two runs under the account's
 native lease, and gives up after the same three seconds in all. A `--dry-run`, a
 restore, `kae use --auto`, which runs with no person to answer a dialog, and the
 switch a re-login makes right after it verified the account read nothing.
+A relogin reads the selected item to see whether Claude Code signed it out, under the
+2026-12-13 approval there for that question, and, when it did, the staged login it
+then moves into that item, under the 2026-12-25 one
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
+A person's relogin reads the selected item once before the approval. The scheduled
+pass reads it only when it has a reason to suspect the login: a recorded rejection, or
+an official status that says signed out. It keeps the answer with the item revision
+and reads that revision no second time; an item it could not read, for example because
+macOS asked for permission, waits a day. It starts no read while its next browser attempt
+waits for the retry time or for a person. Both read the item again right before the
+write, and after it until a read succeeds, for at most about 20 seconds. A dialog,
+timeout or failure before the write means that kae does not write the item.
 No other item takes this route; comparison items and saved captures keep the in-process reader. That reader first
 verifies the route and a unique match from the item's metadata, without the
 password; an empty search counts as unverified, because it cannot prove
@@ -173,8 +185,10 @@ names neither the address nor the command's output.
 The Claude deadline observation reuses the official status response from
 managed-store maintenance or managed launch preflight. While the account is
 in use, maintenance can observe under shared lifecycle, runtime
-and native store leases. Browser renewal and store selection require the
-exclusive account leases. Require the same exact Keychain item revision
+and native store leases. Scheduled browser renewal requires the exclusive account
+leases, unless the selected login is signed out. A person's relogin, and the scheduled one
+of a signed-out login, share them and change the login under the
+exclusive relogin lease ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). Require the same exact Keychain item revision
 across the observation. Keep the official
 date or explicit null, observation time and local binding digest in the
 private selector root. Writers serialize publication and retain newer
@@ -183,7 +197,9 @@ Before reuse, verify the registered account, selector publication, selected stor
 revision. The automatic Claude pass decides that a login Claude Code reports
 signed out was signed out ([CLI.md](CLI.md#automatic-login-maintenance))
 from reads of the selected item's revision, as a pass that reads a deadline
-makes and no more often, and kae's own revision record. A quota watch can reuse a check without the item revision lookup
+makes and no more often, and kae's own revision record. When these do not show it, the
+pass reads the item itself, once per revision and not while its next browser attempt
+waits, and an item it could not read again after a day (above). A quota watch can reuse a check without the item revision lookup
 until its next scheduled tick; [CLI.md](CLI.md#watch-launch-candidates) owns
 when. Such a reuse keeps the deadline that the reused check verified.
 Maintenance observation, launch and display, including the managed launch note
@@ -989,8 +1005,11 @@ supervision on other hosts, an orphaned child can outlive the locks.
 
 Claude shared-config relogin checks launch prerequisites and outgoing settings
 before browser approval. It stages a new provider-owned namespace and checks
-again under the exclusive account lease before publishing the verified
-selection. Cancellation is checked immediately before renaming the selector.
+again under the exclusive relogin lease before publishing the verified
+selection. It never writes an outgoing namespace whose login works, which open
+conversations can still use; a signed-out item can take the approved login instead of a new selection.
+The write goes through the existing `security` writer (§ Subprocesses) and is limited to six
+seconds. Cancellation is checked immediately before renaming the selector.
 
 Claude shared-config enrollment, renewal and launches share the native
 account lease across runtime roots. Global, bound and `run -i` launches

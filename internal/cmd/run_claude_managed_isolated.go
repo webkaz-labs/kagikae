@@ -114,7 +114,7 @@ func (app *App) beginClaudeManagedCredential(ctx context.Context, account string
 		// real user settings that a run from the home directory reads as its project's.
 		child, err = app.withCredentialSettings(append([]string{binary}, child[1:]...), managed.dir)
 	}
-	if err != nil {
+	if err = native.claudeLaunchLoginError(account, managed.dir, err); err != nil {
 		lease.Release()
 		return claudeManagedCredential{}, nil, err
 	}
@@ -284,7 +284,7 @@ func (managed *claudeManagedCredential) confirm(ctx context.Context, app *App, a
 	if err := app.claudeHomeNames(account, home, managed.expected); err != nil {
 		return err
 	}
-	return managed.bind(ctx, app, account)
+	return managed.native.claudeLaunchLoginError(account, managed.dir, managed.bind(ctx, app, account))
 }
 
 // afterExit reports a session that left the shared credential to another

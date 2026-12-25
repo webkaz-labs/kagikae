@@ -15,8 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
 // runClaudeFixture is a home where main and side are captured, side is the active
@@ -128,6 +131,69 @@ func oauthAccountOf(t *testing.T, doc string) string {
 	return string(parsed.OAuthAccount)
 }
 
+// A person's relogin finishes while a conversation that kae run started is open. The
+// conversation's login stays as it was, and the next launch uses the new one.
+func TestClaudeReloginBesideAnOpenConversation(t *testing.T) {
+	withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+		f := newRunClaudeFixture(t, env, "main", "side")
+		configureBrowserVerificationFixture(t, f.app)
+		f.app.Env.LookPath = managedClaudeFixtureLookPath
+		f.app.Config.Browser.Accounts[constants.ToolClaude] = f.app.Config.Browser.Accounts[constants.ToolCodex]
+		credential := func(home string) string { return filepath.Join(home, ".credentials.json") }
+		opened := f.generation(t, "main")
+		const before = "the login the open conversation uses"
+		writeFile(t, credential(opened), before)
+
+		var renewed string
+		stage := func(_ context.Context, _ string, _ adapter.Env, home string, _ func(context.Context, string) error) (claudeadapter.BrowserLoginIdentity, func(context.Context) error, error) {
+			renewed = home
+			writeFile(t, filepath.Join(home, claudeRunConfigName), claudeIdentityFile("main-uuid"))
+			writeFile(t, credential(home), claudeOAuthPayload(refreshedToken, f.app.Now().Add(time.Hour)))
+			return claudeadapter.BrowserLoginIdentity{
+				Email: "main-uuid@example.com", WorkspaceDigest: claudeadapter.OAuthIdentityDigest([]byte(fixtureClaudeOAuth("main"))),
+			}, func(context.Context) error { return nil }, nil
+		}
+		// Nothing of the relogin leaves the process: no Keychain item, no Claude status.
+		revision, deadline, run := selectedClaudeBrowserRevision, reloginClaudeDeadline, runner.RunWithEnv
+		t.Cleanup(func() {
+			selectedClaudeBrowserRevision, reloginClaudeDeadline, runner.RunWithEnv = revision, deadline, run
+		})
+		selectedClaudeBrowserRevision = func(context.Context, *App, string) (keychain.LoginItemRevision, error) {
+			return keychain.LoginItemRevision{}, os.ErrInvalid
+		}
+		reloginClaudeDeadline = func(context.Context, *App, string, string) (claudeadapter.LoginDeadline, error) {
+			return claudeadapter.LoginDeadline{}, os.ErrInvalid
+		}
+		runner.RunWithEnv = func(context.Context, runner.Request) (string, string, int) { return "", keychain.NotFoundMarker, 44 }
+
+		opts := commonOpts{Format: formatText}
+		code, out, stderr, _ := f.run(t, opts, []string{"claude"}, func() {
+			if _, err := f.app.reloginManagedClaude(context.Background(), "main", stage, true); err != nil {
+				t.Errorf("the relogin beside the open conversation: %v", err)
+			}
+			if readFile(t, credential(opened)) != before {
+				t.Error("the relogin changed the login of the open conversation")
+			}
+			// The next launch prepares its login beside the open conversation.
+			home, release, err := f.app.prepareRunClaudeHome(context.Background(), opts, "main")
+			if err != nil {
+				t.Errorf("the next launch beside the open conversation: %v", err)
+				return
+			}
+			release()
+			if canonicalPath(t, home) != canonicalPath(t, renewed) {
+				t.Errorf("the next launch prepares %s, want %s", home, renewed)
+			}
+		})
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		code, out, stderr, next := f.run(t, opts, []string{"claude"}, nil)
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if dir, _, _ := settingsEnv(t, next.args); renewed == "" || renewed == opened || canonicalPath(t, dir) != canonicalPath(t, renewed) {
+			t.Fatalf("the next launch uses %s, want the renewed login %s", dir, renewed)
+		}
+	})
+}
+
 // The claude child reads the account's managed login through --settings and the
 // environment, and nothing global changes before, during or after the run: not the
 // live login item or file, the user settings (which still name side), ~/.claude.json
@@ -226,6 +292,35 @@ func TestRunSharedClaudeRefusesALoginOfAnotherAccount(t *testing.T) {
 				}
 				if reason := jsonReason(t, out); reason != constants.ReloginReasonOwnershipMismatch {
 					t.Errorf("reason %q, want %s", reason, constants.ReloginReasonOwnershipMismatch)
+				}
+			})
+		})
+	}
+}
+
+// A run whose account gets another login while kae checks the selected one stops before
+// its child, whichever configuration directory the child would get.
+func TestRunSharedClaudeStopsWhenTheLoginIsRenewed(t *testing.T) {
+	for _, tc := range []struct{ name, userConfig string }{{name: "in the login's directory"}, {name: "in the user's own directory", userConfig: "own"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			withTargetRecaptureEnv(t, true, func(env targetRecaptureEnv) {
+				f := newRunClaudeFixture(t, env, "main", "side")
+				if tc.userConfig != "" {
+					withUserClaudeConfig(f.app, filepath.Join(f.app.Env.Home, tc.userConfig))
+				}
+				run := runner.RunWithEnv
+				t.Cleanup(func() { runner.RunWithEnv = run })
+				runner.RunWithEnv = func(context.Context, runner.Request) (string, string, int) { return "", "", 0 }
+				reads := 0
+				f.app.claudeRenewal = &claudeRenewalStores{managedLogin: func(context.Context, string, string) ([]byte, bool, error) {
+					reads++
+					seedClaudeGeneration(t, f.app, "main", "main", managedSourceSecond, true)
+					return []byte(attributedClaudeCredential(refreshedToken, "side-uuid", f.app.Now().Add(time.Hour))), true, nil
+				}}
+				code, out, stderr, got := f.run(t, commonOpts{Format: formatText}, []string{"claude"}, nil)
+				mustExit(t, constants.ExitLockBusy, code, out+stderr)
+				if got.started || reads == 0 || !strings.Contains(stderr, "was just renewed") {
+					t.Fatalf("started %v after %d checks: %q", got.started, reads, stderr)
 				}
 			})
 		})

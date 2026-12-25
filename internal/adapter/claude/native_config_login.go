@@ -422,9 +422,13 @@ func sameClaudeNativeConfig(candidate *os.File, home string) bool {
 	return err == nil && os.SameFile(pinned, current)
 }
 
+// hasLoginKeychainItem looks an item up in the login Keychain. A variable so tests
+// replace the Keychain.
+var hasLoginKeychainItem = keychain.HasLoginItemSilently
+
 func nativeConfigKeychainExists(ctx context.Context, env []string, service, account, loginKeychain string) (bool, error) {
 	if loginKeychain != "" {
-		found, err := keychain.HasLoginItemSilently(loginKeychain, service, account)
+		found, err := hasLoginKeychainItem(loginKeychain, service, account)
 		if err != nil || ctx.Err() != nil {
 			return false, errBrowserLogin
 		}
@@ -488,6 +492,16 @@ func nativeConfigKeychainCleanup(env []string, service, account, loginKeychain s
 		removed = true
 		return nil
 	}
+}
+
+// RemoveNativeConfigLogin deletes the Keychain item of a staged login in home that no
+// client uses any more, without a provider logout. An item already gone is not an error.
+func RemoveNativeConfigLogin(ctx context.Context, env adapter.Env, home, loginKeychain string) error {
+	if env.GOOS != "darwin" || loginKeychain == "" {
+		return errBrowserLogin
+	}
+	securityEnv := appendClaudeSessionEnv([]string{"HOME=" + env.Home, "LANG=en_US.UTF-8"}, env)
+	return nativeConfigKeychainCleanup(securityEnv, NativeConfigKeychainNamespace(home), keychainAccount(env), loginKeychain)(ctx)
 }
 
 func blockedNativeConfigCleanup(context.Context) error {

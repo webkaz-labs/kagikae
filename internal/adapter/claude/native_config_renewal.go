@@ -15,6 +15,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/lock"
+	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
 
@@ -130,6 +131,22 @@ func NativeRenewalGrantCleared(raw []byte) bool {
 	}
 	t := doc.OAuth
 	return t.Access != nil && t.Refresh != nil && t.Expires != nil && *t.Access == "" && *t.Refresh == "" && *t.Expires == 0
+}
+
+// ReplaceNativeLogin returns item with its claudeAiOauth member taken from approved.
+// Every other byte of item stays.
+func ReplaceNativeLogin(item, approved []byte) ([]byte, error) {
+	var doc struct {
+		OAuth jsontext.Value `json:"claudeAiOauth"`
+	}
+	if json.Unmarshal(approved, &doc) != nil || doc.OAuth.Kind() != '{' {
+		return nil, errBrowserLogin
+	}
+	updated, err := patch.SetPointer(item, "/claudeAiOauth", []byte(doc.OAuth))
+	if err != nil {
+		return nil, errBrowserLogin
+	}
+	return updated, nil
 }
 
 // ErrNativeConfigRenewalUnfinished means kae stopped waiting while Claude Code

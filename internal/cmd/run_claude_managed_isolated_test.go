@@ -201,8 +201,10 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 		keychainDriver   bool
 		keychainRead     bool
 		homePrepared     bool
-		wantCode         int
-		wantStatusCalls  int
+		// renewedAtRead selects another login of the account during that read of the item.
+		renewedAtRead   int
+		wantCode        int
+		wantStatusCalls int
 	}{
 		{name: "selected generation", owner: "main-uuid", credentialUser: "main-uuid", wantCode: constants.ExitOK, wantStatusCalls: 1},
 		{name: "no selected generation", noSelection: true, wantCode: constants.ExitAuthMissing},
@@ -246,6 +248,14 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 			name: "Keychain driver without an item", owner: "main-uuid", credentialUser: "main-uuid",
 			keychainDriver: true, homePrepared: true, wantCode: constants.ExitAuthMissing,
 		},
+		{
+			name: "login renewed while the replaced one fails its check", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, homePrepared: true, renewedAtRead: 1, wantCode: constants.ExitLockBusy,
+		},
+		{
+			name: "login renewed during the last check", owner: "main-uuid", credentialUser: "main-uuid",
+			keychainDriver: true, keychainRead: true, homePrepared: true, renewedAtRead: 2, wantCode: constants.ExitLockBusy, wantStatusCalls: 1,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -280,6 +290,15 @@ func TestRunIsolatedManagedLogin(t *testing.T) {
 					item = []byte(credential)
 				}
 				addresses = withKeychainDriver(app, item, nil)
+			}
+			if tc.renewedAtRead > 0 {
+				read, reads := app.claudeRenewal.managedLogin, 0
+				app.claudeRenewal.managedLogin = func(ctx context.Context, service, account string) ([]byte, bool, error) {
+					if reads++; reads == tc.renewedAtRead {
+						seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+					}
+					return read(ctx, service, account)
+				}
 			}
 			generation, generationCredential := managedGenerationFixture(t, app, tc.owner, fileCredential, !tc.noSelection)
 			if tc.selectedSettings != "" {

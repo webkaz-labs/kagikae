@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/state"
+	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
 // recordClaudeLoginRejection stores a rejection of name bound to owner and revision.
@@ -56,8 +58,34 @@ func TestClaudeLoginObservationShowsARejectionUntilTheLoginChanges(t *testing.T)
 	if got := claudeLoginRejectedMessage(capture.Name).Error(); got != "The login of claude/main is no longer valid; to sign in again, run: kae relogin claude main" {
 		t.Fatalf("message = %q", got)
 	}
+	// kae doctor and kae status name it with the same re-login, although no
+	// directory is bound to the login. It is a warning, so the exit code stays.
+	const line = "The login of claude/main is no longer valid; to sign in again, run: kae relogin claude main"
+	useProc(app, &runnertest.SecurityFake{Stderr: "The specified item could not be found in the keychain.", Code: 44})
+	app.Env.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	doctor := func(tool string) []adapter.Check {
+		checks := []adapter.Check(buildDoctor(t.Context(), app, tool, doctorOptIns{}).Checks)
+		return slices.DeleteFunc(checks, func(check adapter.Check) bool { return check.Code != constants.CheckManagedLoginRejected })
+	}
+	if found := doctor(""); len(found) != 1 || found[0].Status != constants.StatusWarn || found[0].Message.Error() != line ||
+		!slices.Equal(found[0].ReloginCommand, []string{"kae", "relogin", "claude", "main"}) {
+		t.Fatalf("doctor on a rejected login: %+v", found)
+	}
+	if found := doctor(constants.ToolCodex); len(found) != 0 {
+		t.Fatalf("doctor codex named a Claude login: %+v", found)
+	}
+	status := func() string {
+		_, out := captureStdout(t, func() int { return runStatus(t.Context(), app, commonOpts{Format: formatText}) })
+		return out
+	}
+	if out := status(); strings.Count(out, line+"\n") != 1 {
+		t.Fatalf("status on a rejected login: %q", out)
+	}
 	// A new sign-in rewrites the item; the rejection no longer applies.
 	revision.Modified = revision.Modified.Add(time.Second)
+	if found := doctor(""); len(found) != 0 || strings.Contains(status(), "no longer valid") {
+		t.Fatalf("a rewritten login was still reported: %+v", found)
+	}
 	if got := app.readClaudeLoginObservation(t.Context(), capture, app.Now()); got != nil && got.State == constants.ClaudeLoginRejected {
 		t.Fatal("a rewritten login stayed rejected")
 	}

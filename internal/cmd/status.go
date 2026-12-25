@@ -475,14 +475,18 @@ func printStatusReport(ctx context.Context, app *App, report *statusReport, unus
 	if warned {
 		fmt.Println()
 	}
-	var needLogin []string
+	var needLogin, rejected []string
 	for _, ts := range report.Tools {
 		if ts.Tool == constants.ToolClaude {
 			needLogin = app.claudeAccountsWithoutManagedLogin(ctx, ts.Accounts)
+			rejected = app.rejectedClaudeLogins(ctx)
 		}
 	}
-	if len(needLogin) > 0 || len(unused) > 0 && len(rows) > 0 {
+	if len(needLogin) > 0 || len(rejected) > 0 || len(unused) > 0 && len(rows) > 0 {
 		fmt.Println()
+	}
+	for _, name := range rejected {
+		reportMessage(claudeLoginRejectedMessage(name))
 	}
 	printClaudeManagedLoginNote(needLogin)
 	if len(unused) > 0 {

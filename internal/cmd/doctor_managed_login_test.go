@@ -27,14 +27,16 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 		managed  time.Duration // offset of the managed deadline; zero: no observation
 		isolated bool
 		slowRead bool // the saved login's read outlasts the probe limit
+		rejected bool // kae recorded that the provider rejected the managed login
 		want     bool
 	}{
-		{"managed login valid", 25 * 24 * time.Hour, false, false, true},
-		{"managed deadline unknown", 0, false, false, true},
-		{"managed login past its deadline", -time.Hour, false, false, false},
-		{"isolated home reads the saved login", 25 * 24 * time.Hour, true, false, false},
-		{"slow saved read, managed login past its deadline", -time.Hour, false, true, false},
-		{"slow saved read, managed login valid", 25 * 24 * time.Hour, false, true, true},
+		{"managed login valid", 25 * 24 * time.Hour, false, false, false, true},
+		{"managed deadline unknown", 0, false, false, false, true},
+		{"managed login past its deadline", -time.Hour, false, false, false, false},
+		{"managed login rejected before its deadline", 25 * 24 * time.Hour, false, false, true, false},
+		{"isolated home reads the saved login", 25 * 24 * time.Hour, true, false, false, false},
+		{"slow saved read, managed login past its deadline", -time.Hour, false, true, false, false},
+		{"slow saved read, managed login valid", 25 * 24 * time.Hour, false, true, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, capture, home := selectedClaudeDeadlineFixture(t)
@@ -46,6 +48,13 @@ func TestDoctorStaleSavedLoginNamesManagedLaunches(t *testing.T) {
 				deadline = now.Add(tc.managed)
 			}
 			seedManagedLoginDeadline(t, app, capture, home, fixtureLoginRevision(now), now, deadline)
+			if tc.rejected {
+				pinned, err := app.withCanonicalClaudeData(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				recordClaudeLoginRejection(t, app, capture.Name, pinned.claudeDeadlineOwner(t.Context(), capture, home), fixtureLoginRevision(now))
+			}
 			if tc.isolated {
 				if _, err := app.mutateState(func(st *state.State) {
 					st.Synced = map[string]string{constants.ToolClaude: capture.Name}

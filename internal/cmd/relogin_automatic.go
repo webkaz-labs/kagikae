@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/installation"
@@ -34,6 +35,9 @@ type automaticReloginReport struct {
 	LastChecks       []automaticAccountCheck        `json:"last_checks,omitempty"`
 	JobStoppedReason constants.ReloginAutomaticStop `json:"job_stopped_reason,omitempty"`
 	JobStoppedAt     time.Time                      `json:"job_stopped_at,omitzero"`
+	// jobUnverified: Running is false because the Codex job could not be
+	// read, not because it was seen stopped.
+	jobUnverified bool
 }
 
 func (app *App) automaticReloginSupported() bool {
@@ -87,9 +91,12 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 		agent := newAutomaticReloginAgent(app.Env.Home)
 		switch binding, err := agent.read(); {
 		case err == nil && automaticToolNow(ctx, app.Env.LookPath, app.Env.Home, constants.ToolCodex, binding) != "":
-			report.Running, _ = agent.loaded(ctx, binding)
+			report.Running, err = agent.loaded(ctx, binding)
+			report.jobUnverified = err != nil && !errors.Is(err, os.ErrNotExist)
 		case err == nil:
 			report.Reason = constants.ReloginAutomaticJobBindingStale
+		default:
+			report.jobUnverified = !errors.Is(err, os.ErrNotExist)
 		}
 	}
 	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolCodex))
@@ -141,12 +148,60 @@ func (report automaticReloginReport) printCodex() {
 			return
 		case report.Running:
 			reportf("Automatic login maintenance is on and running.")
+		case report.jobUnverified:
+			reportf("Automatic login maintenance is on, but the background job could not be verified in the macOS user session.")
+			reportf("To check it and start it if it is stopped, run: kae relogin --automatic enable")
 		default:
 			reportf("Automatic login maintenance is on but the background job is not running.")
+			reportf("To resume, run: kae relogin --automatic enable")
 		}
 		reportf("kae renews a Codex login up to 30 minutes before its access token expires, using the account's own Chrome profile when the browser is needed. When approval is needed, it waits for you.")
 		printAutomaticChecks(constants.ToolCodex, report.LastChecks)
 	}
+}
+
+// automaticJobChecks is doctor's login_maintenance_stopped finding: a tool whose
+// automatic login maintenance is on while its background job does no work. It
+// judges each job as `kae relogin --automatic status` does and changes nothing.
+func (app *App) automaticJobChecks(ctx context.Context, toolFilter string) []adapter.Check {
+	var checks []adapter.Check
+	for _, job := range []struct {
+		tool  string
+		check func(context.Context) (message, bool)
+	}{
+		{constants.ToolCodex, app.codexJobProblem},
+		{constants.ToolClaude, app.claudeJobProblem},
+	} {
+		if toolFilter != "" && toolFilter != job.tool || !app.automaticReloginEnvironment(job.tool) {
+			continue
+		}
+		if problem, found := job.check(ctx); found {
+			checks = append(checks, adapter.Check{
+				Tool: job.tool, Code: constants.CheckLoginMaintenanceStopped, Status: constants.StatusWarn, Message: problem,
+			})
+		}
+	}
+	return checks
+}
+
+func (app *App) codexJobProblem(ctx context.Context) (message, bool) {
+	report, err := app.codexAutomaticStatus(ctx)
+	if err != nil || report.Status != constants.ReloginAutomaticEnabled || report.Running {
+		return message{}, false
+	}
+	const enable = "kae relogin --automatic enable"
+	if report.jobUnverified {
+		return automaticJobUnverifiedMessage(constants.ToolCodex, enable), true
+	}
+	return automaticJobNotRunningMessage(constants.ToolCodex, enable), true
+}
+
+func automaticJobNotRunningMessage(tool, enable string) message {
+	return msgf("automatic login maintenance for %s is on but its background job is not running, so no login is renewed; to resume, run: %s", tool, enable)
+}
+
+func automaticJobUnverifiedMessage(tool, enable string) message {
+	return msgf("automatic login maintenance for %s is on but its background job could not be verified; to check it and start it if it is stopped, run: %s", tool, enable)
 }
 
 func (app *App) setAutomaticRelogin(ctx context.Context, action string) error {

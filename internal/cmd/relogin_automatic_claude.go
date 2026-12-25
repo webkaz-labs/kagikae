@@ -100,6 +100,9 @@ func (report claudeAutomaticReport) print() {
 	case report.Reason == constants.ReloginAutomaticJobBindingStale:
 		reportf("To resume, run: kae relogin --automatic disable claude")
 		reportf("Then run: kae relogin --automatic enable claude")
+	case report.Status != constants.ReloginAutomaticDisabled &&
+		(report.Reason == constants.ReloginAutomaticJobNotRegistered || report.Reason == constants.ReloginAutomaticJobUnverified):
+		reportf("To resume, run: kae relogin --automatic enable claude")
 	case report.Status == constants.ReloginAutomaticActive:
 		reportf("kae signs each Claude account in again with its own Chrome profile from 7 days before its login ends. When approval is needed, it waits for you.")
 	}
@@ -233,6 +236,29 @@ func (report claudeAutomaticReport) message() message {
 	default:
 		return msgf("Claude automatic login maintenance has not been set up.")
 	}
+}
+
+// claudeJobProblem says why the scheduled Claude job does no work while its
+// choice is on. The job starts for each pass, so a job between two passes is no
+// problem.
+func (app *App) claudeJobProblem(ctx context.Context) (message, bool) {
+	if !app.claudeAutomaticConsented() {
+		return message{}, false
+	}
+	const enable = "kae relogin --automatic enable claude"
+	report := app.claudeAutomaticStatus(ctx, newAutomaticClaudeAgent(app.Env.Home), new(true), scheduledClaudeAutomaticPass)
+	switch report.Reason {
+	case constants.ReloginAutomaticJobBindingStale:
+		return msgf("automatic login maintenance for claude is on but stopped: the kae or Claude executable it was enabled with is missing or no longer trusted; to resume, run: %s, then: %s",
+			"kae relogin --automatic disable claude", enable), true
+	case constants.ReloginAutomaticJobNotRegistered:
+		return automaticJobNotRunningMessage(constants.ToolClaude, enable), true
+	case constants.ReloginAutomaticJobUnverified:
+		return automaticJobUnverifiedMessage(constants.ToolClaude, enable), true
+	case constants.ReloginAutomaticJobBindingMissing:
+		return report.message(), true
+	}
+	return message{}, false
 }
 
 func (app *App) claudeAutomaticAction(ctx context.Context, action, executable string, pass claudeAutomaticPass) (report claudeAutomaticReport, code int) {

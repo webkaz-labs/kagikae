@@ -225,6 +225,92 @@ func TestCodexAutomaticStatusAndWorkerReportStaleBinding(t *testing.T) {
 	})
 }
 
+// The choice is on, the executables are fine and nothing recorded a stop, but
+// launchd does not run the job. Status and doctor name the command that starts
+// it again.
+func TestDoctorAndStatusNameTheResumeOfAStoppedAutomaticJob(t *testing.T) {
+	const enable = "kae relogin --automatic enable"
+	t.Run("codex", func(t *testing.T) {
+		app, binding := automaticClaudeFixture(t)
+		app.Config.AutomaticLoginMaintenance = new(true)
+		agent := newAutomaticReloginAgent(app.Env.Home)
+		writeFile(t, agent.path, string(agent.plist(binding)))
+		if err := os.Chmod(agent.path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		loaded := func(state string) string {
+			return "\tpath = " + agent.path + "\n\tprogram = " + binding.kae + "\n\tstate = " + state +
+				"\n\targuments = {\n\t\t" + strings.Join(agent.arguments(binding), "\n\t\t") + "\n\t}\n"
+		}
+		for _, tc := range []struct {
+			name           string
+			launchctl      runnertest.Fake
+			status, doctor string
+		}{
+			{name: "running", launchctl: runnertest.Fake{Stdout: loaded("running")}, status: "on and running"},
+			{
+				name: "exited", launchctl: runnertest.Fake{Stdout: loaded("not running")},
+				status: "background job is not running.\nTo resume, run: " + enable + "\n",
+				doctor: "background job is not running, so no login is renewed; to resume, run: " + enable,
+			},
+			{
+				name: "not registered", launchctl: runnertest.Fake{Code: 113, Stderr: "Could not find service"},
+				status: "background job is not running.\nTo resume, run: " + enable + "\n",
+				doctor: "background job is not running, so no login is renewed; to resume, run: " + enable,
+			},
+			{
+				name: "unread", launchctl: runnertest.Fake{Code: 1},
+				status: "could not be verified in the macOS user session.\nTo check it and start it if it is stopped, run: " + enable + "\n",
+				doctor: "background job could not be verified; to check it and start it if it is stopped, run: " + enable,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				runner.With(&tc.launchctl, func() {
+					report, err := app.codexAutomaticStatus(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, text := captureStdout(t, func() int { report.printCodex(); return 0 }); !strings.Contains(text, tc.status) {
+						t.Errorf("status = %q, want %q", text, tc.status)
+					}
+					problem, found := app.codexJobProblem(t.Context())
+					if found != (tc.doctor != "") || found && !strings.Contains(problem.Error(), tc.doctor) {
+						t.Errorf("doctor = %q, %t, want %q", problem.Error(), found, tc.doctor)
+					}
+				})
+			})
+		}
+	})
+	t.Run("claude", func(t *testing.T) {
+		app, binding := automaticClaudeFixture(t)
+		agent := newAutomaticClaudeAgent(app.Env.Home)
+		mkdirs(t, filepath.Dir(agent.path))
+		if err := agent.writePlist(binding, false, false); err != nil {
+			t.Fatal(err)
+		}
+		launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, interval: "60 seconds"}
+		runner.With(launcher, func() {
+			if problem, found := app.claudeJobProblem(t.Context()); found {
+				t.Fatalf("a job that was never turned on was reported: %s", problem.Error())
+			}
+			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = true\n")
+			problem, found := app.claudeJobProblem(t.Context())
+			if !found || !strings.HasSuffix(problem.Error(), "to resume, run: "+enable+" claude") {
+				t.Fatalf("a missing job = %q, %t", problem.Error(), found)
+			}
+			report, _ := app.claudeAutomaticAction(t.Context(), "status", "", scheduledClaudeAutomaticPass)
+			if _, text := captureStdout(t, func() int { report.print(); return 0 }); !strings.Contains(text, "To resume, run: "+enable+" claude\n") {
+				t.Fatalf("status lacks the resume command: %q", text)
+			}
+			// Between two passes the job is loaded and not running.
+			launcher.loaded = true
+			if problem, found := app.claudeJobProblem(t.Context()); found {
+				t.Fatalf("a scheduled job was reported: %s", problem.Error())
+			}
+		})
+	})
+}
+
 // Clearing a stop that is not recorded writes nothing.
 func TestClearAutomaticStopWithoutAStopWritesNothing(t *testing.T) {
 	app := testApp(t, nil)

@@ -13,6 +13,12 @@
   that could not be read, and after Codex was missing for a moment, as during its update. Before, it
   could end as if it had finished, and macOS never started it again. A job that is already stopped
   starts again with `kae relogin --automatic enable`.
+- `kae doctor` warns about a managed Claude login that the provider rejected
+  (`managed_login_rejected`), bound to a directory or not, and about automatic login maintenance that
+  is on while its background job does not run (`login_maintenance_stopped`), each with the command
+  that repairs it. It no longer says that managed launches still work with a rejected login.
+  `kae status` prints the rejected login too, and `kae relogin --automatic status` the command that
+  resumes a stopped job.
 
 ## v0.29.0
 

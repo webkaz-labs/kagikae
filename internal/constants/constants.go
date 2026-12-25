@@ -312,6 +312,8 @@ var checkCodes = []CheckCode{
 	CheckKeychainInteraction,
 	CheckManagedBinding,
 	CheckManagedLoginMissing,
+	CheckManagedLoginRejected,
+	CheckLoginMaintenanceStopped,
 	CheckClaudeAcknowledgement,
 	CheckCurrentLoginOtherAccount,
 	CheckChatGPTApp,
@@ -413,6 +415,12 @@ const (
 	// CheckManagedLoginMissing: a registered Claude account has no managed login
 	// yet, so a claude switch to it is refused until its re-login enrolls one.
 	CheckManagedLoginMissing CheckCode = "managed_login_missing"
+	// CheckManagedLoginRejected: the provider rejected an account's selected
+	// managed Claude login, and it has not changed since.
+	CheckManagedLoginRejected CheckCode = "managed_login_rejected"
+	// CheckLoginMaintenanceStopped: automatic login maintenance is on for a
+	// tool, but its background job does not run.
+	CheckLoginMaintenanceStopped CheckCode = "login_maintenance_stopped"
 	// CheckClaudeAcknowledgement: the real home's Claude configuration holds a
 	// true top-level member that an account's shared-config configuration lacks:
 	// a notice acknowledgement the next launch adds, or a member kae does not

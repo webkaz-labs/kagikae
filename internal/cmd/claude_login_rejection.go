@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"context"
 	"encoding/hex"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
+	"github.com/webkaz-labs/kagikae/internal/adapter"
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
@@ -65,6 +69,40 @@ func (app *App) withdrawClaudeStatusRejection(name, binding string) {
 
 // claudeLoginRejectedMessage tells that the provider rejected the account's
 // login and names the one Claude re-login.
-func claudeLoginRejectedMessage(account string) message {
-	return msgf("The login of claude/%s is no longer valid; %s", account, claudeReloginGuide(account))
+func claudeLoginRejectedMessage(name string) message {
+	return msgf("The login of claude/%s is no longer valid; %s", name, claudeReloginGuide(name))
+}
+
+// rejectedClaudeLogins names the registered Claude accounts whose selected
+// managed login kae recorded as rejected (selectedClaudeLoginRejected).
+func (app *App) rejectedClaudeLogins(ctx context.Context) []string {
+	accounts, err := account.List(app.Paths.AccountsDir())
+	if err != nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, app.residentProbeLimit())
+	defer cancel()
+	var rejected []string
+	for _, acc := range accounts {
+		if acc.Tool == constants.ToolClaude && app.selectedClaudeLoginRejected(ctx, acc) {
+			rejected = append(rejected, acc.Name)
+		}
+	}
+	return rejected
+}
+
+// managedLoginRejectedChecks is doctor's managed_login_rejected finding per
+// account, whether or not a directory is bound to the login.
+func (app *App) managedLoginRejectedChecks(ctx context.Context, toolFilter string) []adapter.Check {
+	if toolFilter != "" && toolFilter != constants.ToolClaude {
+		return nil
+	}
+	var checks []adapter.Check
+	for _, name := range app.rejectedClaudeLogins(ctx) {
+		checks = append(checks, adapter.Check{
+			Tool: constants.ToolClaude, Code: constants.CheckManagedLoginRejected, Status: constants.StatusWarn,
+			Message: claudeLoginRejectedMessage(name), ReloginCommand: claudeReloginArgv(name),
+		})
+	}
+	return checks
 }

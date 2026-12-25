@@ -4115,7 +4115,12 @@ bound to a kae or Codex executable that is now missing or untrusted adds
 `reason` `job_binding_stale`, with `running` false. Because the stopped
 worker exited 0, it stays stopped after Codex returns: while the check record
 holds the stop and the job is not running, the report keeps that reason and
-the text status keeps the resume command. The next pass of the job, with or
+the text status keeps the resume command. For an `enabled` job that does not run
+without that reason, the text status prints `kae relogin --automatic enable`, which
+starts it again; it says so separately when the job could not be read. The text status of
+Claude prints `kae relogin --automatic enable claude` for `job_not_registered` and
+`job_unverified` while the choice is on. `kae doctor` warns about these states too
+(`login_maintenance_stopped`, § kae doctor --json). The next pass of the job, with or
 without Codex accounts, and `kae relogin --automatic enable` clear the stop.
 
 Both reports carry the job's check record when one exists. Each pass
@@ -7219,7 +7224,9 @@ the tool uses for that account (same section, "The active account's live login")
 `usage`, when present, is that same account's subscription windows (see
 "Subscription windows in listings" below). The human text leads with the same data:
 the global-isolated homes (if any), the pin banner, the global active profile, the
-per-tool table, then the profiles list.
+per-tool table, then the profiles list. For each registered Claude account whose selected
+managed login kae recorded as rejected, active or not, it also prints the line and re-login that
+`kae ls` prints.
 
 ### `kae accounts --json`
 
@@ -8363,7 +8370,8 @@ Stable check codes include: `binary_present`, `auth_present`, `driver`,
 `active_orphan`, `credential_unsplit`, `pin_index_incomplete`, `identity_record_invalid`,
 `resident_drift`, `credential_account_conflict`, `credential_owner_mismatch`,
 `plaintext_fallback`, `keychain_interaction`, `managed_binding`,
-`managed_login_missing`, `claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
+`managed_login_missing`, `managed_login_rejected`, `login_maintenance_stopped`,
+`claude_acknowledgement`, `current_login_other_account`, `chatgpt_app`.
 
 `env_conflict` also reports copilot's plain-text token store, and a copilot switch
 prints the same text as a warning before it writes; the exit code is unchanged
@@ -8397,7 +8405,7 @@ Credential-health checks (warn-level):
   whose `relogin_warning_store` would be `managed_login`
   (§ kae quota Semantics), the snapshot half adds that managed launches through
   `kae run claude <account>` still work, unless the managed login's dated
-  `latest_expires_at` has passed.
+  `latest_expires_at` has passed or kae recorded it as rejected.
 
   The **account-snapshot** half inspects only stored bytes — no live read, so no
   extra keychain prompt. The managed launch note is the exception: it checks the
@@ -8611,6 +8619,17 @@ Credential-health checks (warn-level):
   backend. The text output of `kae add` for the account just registered, `kae ls` and
   `kae status` gives the reason once and lists the re-login of each such account; their
   JSON does not carry it.
+- `managed_login_rejected`: the provider rejected the selected managed login of a
+  registered Claude account, and the login has not changed since (the `rejected` state of
+  [Claude shared-config relogin](#claude-shared-config-relogin)). Warn once per account,
+  whether or not a directory is bound to it, in the words of `kae ls` and with
+  `relogin_command`; honor the tool filter. It reads only local metadata of a login with such
+  a record, and needs no secret backend.
+- `login_maintenance_stopped`: automatic login maintenance is on for `codex` or `claude`, but
+  its background job does not run, or could not be verified
+  ([Automatic login maintenance](#automatic-login-maintenance)). Warn once per tool with
+  the command that resumes it; honor the tool filter. Only where the job is supported. A
+  Claude job between two passes is no finding. Doctor changes no job.
 - `current_login_other_account`: the real home's `~/.claude.json` records another
   account than kae's current Claude account, as after a `/login` as that account
   ([Claude login of another account](#claude-login-of-another-account)). Warn once,

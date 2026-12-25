@@ -245,6 +245,10 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	// unavailable backend is exactly when a user is diagnosing and least wants a
 	// check to vanish.
 	report.Checks = append(report.Checks, app.activeOrphanChecks(toolFilter)...)
+	// A managed login the provider rejected, and automatic login maintenance
+	// that is on without a working job. Neither needs the backend.
+	report.Checks = append(report.Checks, app.managedLoginRejectedChecks(ctx, toolFilter)...)
+	report.Checks = append(report.Checks, app.automaticJobChecks(ctx, toolFilter)...)
 	// A live login that mixes two accounts: its snapshot half runs with the credential
 	// health checks below, but the live read needs no backend, so it stays out here.
 	report.Checks = append(report.Checks, app.credentialConflictLiveChecks(liveCtx, toolFilter)...)
@@ -490,12 +494,13 @@ func (app *App) credentialHealthChecks(ctx context.Context, be secret.Backend, t
 }
 
 // managedLaunchesUsable reports whether an account's managed launches use a
-// selected managed login rather than its saved login, and that login is not
-// past a dated deadline. Its re-login warning follows the same store and
+// selected managed login rather than its saved login, and that login is
+// neither recorded as rejected nor past a dated deadline. Its re-login warning follows the same store and
 // deadline (docs/CLI.md § kae quota Semantics).
 func (app *App) managedLaunchesUsable(ctx, observationCtx context.Context, acc account.Account, isolated map[string]string, now time.Time) bool {
 	store, managed := app.managedLoginCredential(ctx, observationCtx, acc, now, isolated)
 	return store == constants.ReloginWarningStoreManaged &&
+		(managed == nil || managed.State != constants.ClaudeLoginRejected) &&
 		quotaDecisionCredential(credentialState{}, store, managed, now).State != constants.CredentialStale
 }
 

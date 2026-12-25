@@ -773,6 +773,8 @@
         "keychain_interaction",
         "managed_binding",
         "managed_login_missing",
+        "managed_login_rejected",
+        "login_maintenance_stopped",
         "claude_acknowledgement",
         "current_login_other_account",
         "chatgpt_app"

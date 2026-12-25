@@ -740,9 +740,10 @@ A relogin of the managed login takes the runtime account lease, an exclusive
 `claude-relogin-<account>.lock` in the same directory, and the native lease in
 that order, and holds them from before the browser approval until it has
 re-rendered the bindings. A person's relogin holds the runtime and native leases
-shared, so it runs beside open conversations: it writes only a new generation,
-and theirs keeps its login. The scheduled browser renewal, which nobody watches,
-holds both exclusively. The relogin lease keeps two relogins apart across runtime
+shared, so it runs beside open conversations: it writes a new generation,
+and theirs keeps its login, or it writes the signed-out item that no conversation can
+use. The scheduled browser renewal, which nobody watches, holds both exclusively; when
+they are busy and the selected login is signed out, it shares them as a person's relogin does. The relogin lease keeps two relogins apart across runtime
 roots, and keeps the writers of references away. Renewal
 takes the lifecycle reader, Claude tool lock, and the shared runtime account
 and native leases in that order. The detached exchange guard inherits

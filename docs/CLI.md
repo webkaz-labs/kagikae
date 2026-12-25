@@ -1316,8 +1316,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   that the managed login signs in as the account and holds that account's credential
   (§ Claude login of another account, **Who owns the credential**), holds its native lease shared for the
   child run, so the scheduled browser renewal of that account waits until the child
-  exits, while a relogin that a person starts goes on and leaves the child on its
-  previous login, and holds the claude lock
+  exits unless the login is signed out, while a relogin that a person starts goes on
+  and leaves the child on its store ([Claude shared-config relogin](#claude-shared-config-relogin)),
+  and holds the claude lock
   throughout, as below. It reads the account's credential store as a switch does and
   files a later login there into the snapshot
   ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § Checking the switch target's account
@@ -1429,7 +1430,7 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   capture records no identity, naming the login that captures the account again
   (`recapture`, § Output Rules). The launch shares the managed login's
   account lease, which a shared-config relogin of that account shares; only the
-  scheduled browser renewal waits until Claude exits. It applies the shared-config launcher's
+  scheduled browser renewal of a login that is not signed out waits until Claude exits. It applies the shared-config launcher's
   checks for authentication overrides, the foreground Claude Code session and
   `--settings`, and checks the selected directory's and the project's settings
   before sign-in status. The selected profile, the home's identity file and
@@ -4230,7 +4231,15 @@ then exits non-zero counts the same. Otherwise the row is `unavailable` with
 as a pass that reads a deadline does and no more often; a status that fails
 the directory or revision-record condition adds no read. The job uses the official browser login, checks
 the staged credential and account, and selects the new store only while
-the same account is idle and maintenance remains enabled. When the browser
+the same account is idle and maintenance remains enabled. The exception is a selected
+login that is signed out: a recorded rejection, and an item whose tokens Claude Code
+emptied, which the pass reads itself. No conversation can use such a login, so the
+job renews it while conversations of the account are open, and moves the new login into the
+same item as [the named relogin](#claude-shared-config-relogin) does. It checks that the
+item is still the signed-out one up to the write. When a `/login` in a conversation
+repaired it meanwhile, the job discards its approval, writes and selects nothing, and
+reports `not_due`. The retry wait and the browser handoff are those of any other
+attempt. When the browser
 requires user action, the job waits for named relogin and skips repeat
 browser attempts for the same selected store and profile.
 
@@ -4699,12 +4708,33 @@ settings conflict, the preview includes `reason: "claude_settings_conflict"`.
 With no existing store, other ineligible first-enrollment previews return
 `scope_unavailable`. Scope inference uses existing store mappings.
 
-The relogin runs beside open conversations of the account. One that `kae run`
-started keeps its previous login, because it stays on the store it started with;
-the next launch uses the new one. The text output says so after every applied
-relogin, and that a conversation whose login has expired has to be closed and
-started again. The JSON result does not repeat it: it holds for every applied
-relogin and reports nothing kae observed. A setting changed in such a conversation
+The relogin runs beside open conversations of the account. What it does with their
+login depends on whether that login still works:
+
+- **Signed out.** Claude Code empties the selected login's tokens when the provider
+  rejects it, and its conversations then stop with `Login expired`. On macOS the
+  relogin moves the login it verified into that same Keychain item and removes the
+  temporary one, so everything on that store continues without being reopened: wait
+  about a minute, then send the next message. The text output says so, and the JSON
+  result has `login_replaced_in_place: true`. The selected store, its settings and
+  what refers to it stay as they are.
+- **Anything else**, a login that still works included. The relogin selects a new
+  store and never writes the one before it. An open `kae run` conversation keeps its
+  previous login, because it stays on the store it started with; the next launch uses
+  the new one. The text output says so, and that a conversation whose login has
+  expired has to be closed and started again.
+
+kae replaces a login in place only when it can prove that nothing is lost
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
+When it cannot read the item, reading it asks for permission or takes too long, or the
+item changed during the approval, for example through `/login` in a conversation, kae
+selects a new store as above. When kae wrote the login but cannot read it back, the relogin exits `3`
+with reason `managed_refresh_unconfirmed`, removes the temporary login and selects
+nothing; run it again. A temporary login that kae could not remove after the move is
+a warning, and the exit code stays `0`: nothing uses it. A conversation still on an
+earlier store than the selected one is not reached; close it and start it again.
+
+A setting changed in such a conversation
 after the relogin stays in the previous store, withdrawn workspace trust and an MCP
 server turned off included; make the change again in a new conversation. An
 ordinary Claude terminal, which reads the login from the user settings, moves to
@@ -4792,7 +4822,9 @@ Once the new store is selected, the JSON result reports `schema_version: 1`,
 When the relogin also pointed the real user settings at the new login
 ([Named Claude relogin](#named-claude-relogin)), it adds
 `user_settings_reference_written: true` and `backup_id`, the switch backup
-that `kae rollback` restores.
+that `kae rollback` restores. `login_replaced_in_place: true` says that the login
+went into the signed-out store that was already selected, so open conversations
+continue; without it a new store was selected.
 Subsequent `kae run claude <account>` and explicit
 `--shared-config` launches use the selected store.
 Before it releases its account leases, the relogin reads the new login's

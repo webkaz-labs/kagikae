@@ -102,7 +102,9 @@ account. The selected login's grant is read through `/usr/bin/security` with
 a time limit, and its `accountUuid` and `organizationUuid` must equal the
 selected directory's `oauthAccount`; comparison items use the in-process
 reader. Scheduled browser renewal checks the selected and new login items
-without reading their passwords. It requires a unique match and refuses
+without reading their passwords, unless a rejection of the selected login is
+recorded; it then reads both through `/usr/bin/security` to move the new login into
+the signed-out item. It requires a unique match and refuses
 file fallback. Before selecting a successor, verify that the persistent item
 reference and modification time still match the item whose deadline Claude
 reported. Read the deadline after the item's recorded second has ended.
@@ -459,7 +461,10 @@ payload must parse as a JSON object containing it; otherwise the driver
 refuses), never an extraction-and-re-encode path. Claude Code stores compact,
 unsorted JSON and rejects a re-serialized payload, so the bytes must round-trip
 unchanged. Because the claude keychain item has `claudeAiOauth` as its single
-top-level key, capturing the whole item is equivalent to capturing that key.
+top-level key, capturing the whole item is equivalent to capturing that key. The one
+write that replaces only that key is a relogin into a signed-out managed item
+(§ Claude shared-config launch): it takes the member from the approved item and leaves
+every other byte, in case Claude Code adds a key.
 
 #### File-driver override
 
@@ -1538,7 +1543,9 @@ account, so a later `kae use -i` of the earlier account does not re-apply it.
 
 A selection change from `kae relogin claude <account> --scope shared-config`
 or from scheduled browser renewal re-renders every opted-in binding of that
-account before it releases the account leases. Other accounts' bindings and
+account before it releases the account leases. A relogin that replaced a signed-out
+login in place keeps the generation and the login place of a renamed account; its
+re-render only catches up a binding an earlier one left behind. Other accounts' bindings and
 store-source bindings stay as they are. A binding whose directory exists
 without a fragment, or whose fragment no longer names a generation of that
 account, has left the managed source, and its record is dropped. A missing
@@ -1574,7 +1581,7 @@ the re-login preview and managed renewal of the new name resolve its login
 through the same place; `kae relogin claude <new> --renew-managed` refreshes
 the generation in place and keeps the place. One rule holds for every reader:
 a recorded place wins over the account's own name. Every login that publishes
-a generation under the new name drops the place: the named
+a new generation under the new name drops the place: the named
 `kae relogin claude <new> --scope shared-config`, unnamed `kae relogin` in a
 directory bound to that login, and scheduled browser renewal. Each makes the
 generation under the new name, inheriting the settings of the login it
@@ -2007,9 +2014,28 @@ warning ([CLI.md](CLI.md#claude-login-of-another-account)). Claude owns credenti
 saved snapshot and the account credential store used by other modes intact.
 A relogin a person starts shares the account's leases with foreground launches
 ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking). An open conversation keeps the
-directory it started with, and so its previous login; kae copies no new login
-there, because two directories that renew one login would end it for each other. The
-next launch uses the newly selected directory. A launch that finds the selection
+directory it started with. While that directory's login works, kae writes nothing
+there, because two directories that renew one login would end it for each other, and
+the next launch uses the newly selected directory. When the selected directory's login is
+signed out, kae moves the approved login into that directory's item and removes the
+staged one, so one store holds it
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
+Open conversations then use it. Observed on 2026-12-25 with stock 2.1.355, fictional
+credentials, a fake `security` and a loopback provider, not with the production
+Keychain:
+
+- A signed-out item has empty `accessToken` and `refreshToken` and `expiresAt` 0; a
+  test member beside `claudeAiOauth` stayed.
+- A valid login written into the item reached an open conversation after 22 to 30
+  seconds of trying, or at the first message after 45 quiet seconds, whether or not its
+  `--settings` named the store. Changing the store in a `--settings` file, or in the
+  configuration directory's `settings.json` of a conversation started with
+  `--settings`, never reached it (about 110 seconds, 16 messages).
+- A login written while a renewal of the old one was in progress stayed, both when the
+  provider then rejected that renewal and when it accepted it (two runs each). Claude
+  writes the old login back just before it renews, so kae reads the item again after
+  writing.
+- The conversation's `/status` can keep showing the earlier organization name. A launch that finds the selection
 moved after its checks stops with `lock_busy`. A setting that an open conversation
 changes after the relogin stays in its own directory and does not reach later
 launches, which includes withdrawn workspace trust and an MCP server turned off.
@@ -2036,7 +2062,7 @@ which Claude resolves to the same Keychain service or file as the
 shared-config launch (§ Credential storage resolution). After the run lease,
 kae takes the managed login's account lease in the order renewal uses. It
 holds that lease shared through child exit, so managed renewal and a person's
-relogin can proceed while a scheduled browser renewal waits; under the
+relogin can proceed while a scheduled browser renewal of a working login waits; under the
 explicit macOS file driver it holds the lease exclusively, and a relogin returns
 `lock_busy`. Before official
 sign-in status kae checks the selected directory's and the project's
@@ -2073,7 +2099,8 @@ The [per-user browser maintenance job](CLI.md#automatic-login-maintenance)
 uses official `auth status --json` to check the subscription deadline for
 a verified managed store before considering browser eligibility. The
 deadline check can run under shared leases while a managed session
-is open. Scheduled browser renewal acquires exclusive account leases and
+is open. Scheduled browser renewal acquires exclusive account leases, or the
+shared ones when the selected login is signed out, and
 stages an eligible official browser login in a new private configuration
 directory and requires a later deadline before selecting that directory.
 A missing deadline or an unverified store leaves the current selection in place.

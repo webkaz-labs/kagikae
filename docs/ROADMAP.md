@@ -216,8 +216,8 @@ re-login stops an open `kae run` conversation of that account, which stays on th
 previous login, once its access token has to be refreshed, and whether another
 account's re-login affects it (the open question in § Current work order, item
 2). A re-login a person starts runs beside open conversations
-([CLI.md](CLI.md#claude-shared-config-relogin)); the scheduled one stays exclusive
-until this is known, because it could stop conversations while nobody watches. If it stops, an earlier re-login adds stops instead of removing work, and
+([CLI.md](CLI.md#claude-shared-config-relogin)); the scheduled one waits for them
+unless the selected login is already signed out, when it stops no conversation. If it stops, an earlier re-login adds stops instead of removing work, and
 the batch is not built.
 
 ### Account workflow delivery order
@@ -363,6 +363,10 @@ scopes. Retain saved captures for recovery.
 **承認（2026-12-13）:** 管理ログインの更新判定で行う、選んだ管理ログインの項目の読み取り（持ち主の確認、置き換えの確認、認証が空になったかの判定、更新されなかったかの判定）は、すべて `/usr/bin/security` の時間上限つき読み取りを使ってよい。条件は 2026-12-11 の承認と同じ。
 
 **承認（2026-12-22）:** 上の時間上限つき読み取りによる持ち主の確認を、共有の `kae use` でも使ってよい。切り替えを止めるのは別人のログインと確定したときだけで、読めない・時間切れ・ダイアログのときは「別人」と言わず、警告 1 回で続ける。復元と rollback は止めない。この承認が足すのは共有の `kae use` だけで、`kae run` の起動と `kae doctor` の同じ確認は、人が起動するときの読み取りとして 2026-12-11 の承認による。人の操作なしに走る `kae use --auto` は読まず、持ち主を未確認として扱う。
+
+**承認（2026-12-25）:** 再ログインのとき、kae が候補のログインを Keychain から読み、同じアカウントだと確かめた後、無効になった（トークンが空の）選択中の管理ログインの項目へ移してよい。移した後の候補は消し、写しは残さない。まだ使えるログインは上書きしない。
+
+**承認（2026-12-25）:** 自動の再ログインは、選択中のログインが無効なら、同じアカウントの会話が開いていても行ってよい。無効でないときは、会話が開いている間は行わない。
 
 **承認（2026-12-13）:** 既存の per-account store を export するピンの移行は、`use -i`・`run -i` は次の準備で自動、Pin は `kae pin` の再実行で移り、加えて dry-run つきの一括移行コマンドを用意する。旧 store は復旧用に残し、`unpin --purge` だけが消す。
 

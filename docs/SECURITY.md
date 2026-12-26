@@ -1207,7 +1207,8 @@ or a signal from outside kae ends the server at once.
 
 Default named relogin and explicit prepared approval can apply a browser
 login to a verified managed terminal-local App Server running stock Codex
-0.172.0 or 0.173.0. For explicit apply, kae rechecks the preparation deadline and consumes
+0.172.0, 0.173.0 or 0.180.0. Another release is refused before the approval is
+consumed or a file is written. For explicit apply, kae rechecks the preparation deadline and consumes
 the pending secret before replacing the file under the native commit locks.
 The official approval completes in a separate temporary store. Kae rechecks the initial private
 file, saved capture, and authenticated socket peer after approval. The old

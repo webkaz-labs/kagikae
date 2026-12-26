@@ -5079,11 +5079,12 @@ even when the account is also used globally or in a bound directory.
   indicates sign-in is needed, the command
   verifies a new browser approval in the configured Chrome profile and a
   temporary store. For a verified terminal-local App Server running stock
-  Codex 0.172.0 or 0.173.0, it can preserve the previous login, replace the private login
+  Codex 0.172.0, 0.173.0 or 0.180.0, it can preserve the previous login, replace the private login
   with the original login owner, and confirm the running server loaded the new
   credential. This requires the running server to retain the matching login
   owner. Other supported browser flows keep the approval in the configured
-  secret store for up to 30 minutes. Repeat the same command after the clients
+  secret store for up to 30 minutes. When the running version is the reason, the
+  result names it. Repeat the same command after the clients
   close to apply it. If they close during Chrome approval, the same invocation
   can apply it. The next eligible interactive launch also uses a valid saved
   approval without opening Chrome again.
@@ -5158,7 +5159,9 @@ still active. `status: "applied"` confirms a browser approval was applied.
 A confirmed browser reauthentication on a running server also reports
 `method: "app_server_reauth"`. Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
-original managed store. Raw authorization URLs and credential data are omitted.
+original managed store. `unverified_codex_version` gives the version of the running Codex when it is
+the reason that an approval was saved and not applied: beside `status: "prepared"`, and in the error
+object of a refused `--browser-login apply`. Raw authorization URLs and credential data are omitted.
 
 ### Device-code approval for a managed Codex login
 
@@ -5185,8 +5188,10 @@ prepared login for this account in its configured secret backend. Repeating
 Run `kae relogin codex <account> --browser-login apply` within 30 minutes.
 Apply rechecks the target directory and the captured and current credentials,
 then preserves the previous login before applying the prepared one. Verified
-terminal-local servers on stock Codex 0.172.0 and 0.173.0 can apply without closing their
-clients. If the command asks you to close the managed store's clients, do so
+terminal-local servers on stock Codex 0.172.0, 0.173.0 and 0.180.0 can apply without closing their
+clients. On another version the command exits `4` (`lock_busy`), leaves the approval saved, and
+names the running version and the time until which closing the clients and repeating the command
+applies it. If the command asks you to close the managed store's clients, do so
 and retry before the preparation expires. If the native auth lock is busy,
 retry after the credential update completes. Kae consumes a running-store preparation
 before replacing the file. If acknowledgement fails after that point, check the

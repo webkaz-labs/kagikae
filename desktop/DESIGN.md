@@ -717,7 +717,8 @@ Acceptance checks:
   attempt keeps the current keyboard focus, including Cancel if it is still
   focused. A typed retryable, busy or unsupported apply-only result leaves
   **Apply saved approval** available after reopening the guide or reviewing
-  another account. If the CLI stopped before returning an approval ID, offer
+  another account. A busy result with `unverified_codex_version` says that the
+  running Codex version is the reason and shows that version. If the CLI stopped before returning an approval ID, offer
   a fresh review. Defer temporary verification while a confirmed approval is
   pending. The automatic attempt and retries pass the same approval ID to the
   CLI's apply-only action. An unconfirmed write or an unusable result from

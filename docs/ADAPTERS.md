@@ -2575,9 +2575,12 @@ refresh check can lead to an isolated browser approval on macOS when the
 cached list and `account/read` both report that the server is signed out. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
-With stock Codex 0.172.0 and 0.173.0, default named relogin and explicit prepared
+With stock Codex 0.172.0, 0.173.0 and 0.180.0
+([Codex browser apply](#verified-upstream-versions)), default named relogin and explicit prepared
 approval can apply a browser login to the original terminal-local App Server
-after verifying the saved and active login. The adapter retains the original
+after verifying the saved and active login. For any other release the adapter
+returns `ManagedBrowserApplyVersionError` with the running version before it asks
+for the active login or writes anything. The adapter retains the original
 owner ID and uses
 `getAuthStatus` to confirm the exact replacement access token in memory,
 then checks the active owner again. [Security](SECURITY.md#concurrency)
@@ -2839,6 +2842,17 @@ release for each of those paths.
 release that changed its meaning could let a switch pass over a running turn.
 Before raising the codex version in the table, run the check of that release in
 [VALIDATION.md](VALIDATION.md) § Other tools, the row that names `core.turns.active`.
+
+**Codex browser apply.** kae applies a browser login to a running Codex only for the exact
+releases in `managedBrowserApplyReleases`, whatever `VerifiedVersion()` says. The exchange
+relies on this of the release: `accountSession/list` without a metadata refresh gives the
+cached login owner, user and workspace; `getAuthStatus` gives the access token the server
+holds; and the same request with `refreshToken: true` reads a changed `auth.json` again, without
+a renewal request to the provider. On 2026-12-26 Codex 0.180.0 on macOS did all of it with fictional logins,
+a temporary home and a loopback provider: an open conversation sent its next request with the
+new token, and the previous login stayed restorable, also when the server ended before it
+confirmed. A server that held another login was refused before any write. Before adding a release, run its check in
+[VALIDATION.md](VALIDATION.md) § Other tools, the row that names `getAuthStatus`.
 
 **Claude session registry.** The registry read of
 [SECURITY.md](SECURITY.md) § Claude session registry observation depends on an

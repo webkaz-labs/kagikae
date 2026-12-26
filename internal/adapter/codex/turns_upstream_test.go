@@ -9,32 +9,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/webkaz-labs/kagikae/internal/testutil/wsrpctest"
-	"github.com/webkaz-labs/kagikae/internal/wsrpc"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex/codextest"
 )
-
-// upstreamCodexEnv names the codex executable that TestUpstreamActiveTurnCount
-// runs; the test is skipped without it, so the ordinary gate starts no codex.
-const upstreamCodexEnv = "KAE_CODEX_UPSTREAM"
 
 // The turn check trusts core.turns.active of a real codex over threads it cannot
 // read: 1 while a turn runs and 0 once it ended. Run it for each codex release
 // (docs/ADAPTERS.md § Verified Upstream Versions). The codex runs in a temporary
 // home, without a login, against a model provider on the loopback interface.
 func TestUpstreamActiveTurnCount(t *testing.T) {
-	binary := os.Getenv(upstreamCodexEnv)
-	if binary == "" {
-		t.Skip("set " + upstreamCodexEnv + " to a codex executable to run it")
-	}
-	if !filepath.IsAbs(binary) {
-		t.Fatalf("%s must be an absolute path", upstreamCodexEnv)
-	}
+	binary := codextest.UpstreamBinary(t)
 	asked, release := make(chan struct{}, 1), make(chan struct{})
 	finish := sync.OnceFunc(func() { close(release) })
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,12 +52,7 @@ func TestUpstreamActiveTurnCount(t *testing.T) {
 	t.Cleanup(provider.Close)
 	t.Cleanup(finish)
 
-	root := wsrpctest.ShortDir(t)
-	for _, dir := range []string{"home", "codex", "work", "tmp"} {
-		if err := os.Mkdir(filepath.Join(root, dir), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
+	home := t.TempDir()
 	config := fmt.Sprintf(`model = "mock-model"
 model_provider = "mock"
 approval_policy = "never"
@@ -86,25 +69,13 @@ request_max_retries = 0
 stream_max_retries = 0
 supports_websockets = false
 `, provider.URL)
-	if err := os.WriteFile(filepath.Join(root, "codex", "config.toml"), []byte(config), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	socket := filepath.Join(root, "s.sock")
-	server := exec.CommandContext(ctx, binary, "app-server", "--listen", "unix://"+socket)
-	server.Dir = filepath.Join(root, "work")
-	server.Env = []string{
-		"HOME=" + filepath.Join(root, "home"), "CODEX_HOME=" + filepath.Join(root, "codex"),
-		"TMPDIR=" + filepath.Join(root, "tmp"), "PATH=/usr/bin:/bin",
-	}
-	if err := server.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = server.Process.Kill()
-		_ = server.Wait()
-	})
+	server := codextest.StartUpstream(ctx, t, binary, home, nil)
+	socket := server.Socket
 
 	dial := (&net.Dialer{}).DialContext
 	// The turn check's read, which also counts beside an active thread.
@@ -128,19 +99,8 @@ supports_websockets = false
 	until("server start", func(o SessionObservation) bool { return o.listed })
 
 	// One client keeps its connection open while the check reads on its own.
-	err := wsrpc.Sequential(ctx, dial, socket, 1<<20, 8<<20, func(ex *wsrpc.Exchange) error {
-		call := func(id int, method, params string, before ...[]byte) (json.RawMessage, error) {
-			msg, err := ex.Call(append(before, fmt.Appendf(nil, `{"id":%d,"method":%q,"params":%s}`, id, method, params)), id)
-			var reply struct{ Result json.RawMessage }
-			if err != nil || json.Unmarshal(msg, &reply) != nil || len(reply.Result) == 0 {
-				return nil, fmt.Errorf("%s was not answered with a result: %w", method, err)
-			}
-			return reply.Result, nil
-		}
-		if _, err := call(1, "initialize", `{"clientInfo":{"name":"kagikae_turn_test","version":"0"}}`); err != nil {
-			return err
-		}
-		result, err := call(2, "thread/start", fmt.Sprintf(`{"cwd":%q}`, server.Dir), []byte(`{"method":"initialized"}`))
+	err := server.Connect(ctx, "kagikae_turn_test", func(call codextest.UpstreamCall) error {
+		result, err := call("thread/start", fmt.Sprintf(`{"cwd":%q}`, server.Dir))
 		if err != nil {
 			return err
 		}
@@ -148,7 +108,7 @@ supports_websockets = false
 		if json.Unmarshal(result, &started) != nil || started.Thread.ID == "" {
 			return errSessionShape
 		}
-		if _, err := call(3, "turn/start", fmt.Sprintf(`{"threadId":%q,"input":[{"type":"text","text":"x"}]}`, started.Thread.ID)); err != nil {
+		if _, err := call("turn/start", fmt.Sprintf(`{"threadId":%q,"input":[{"type":"text","text":"x"}]}`, started.Thread.ID)); err != nil {
 			return err
 		}
 		select {

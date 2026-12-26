@@ -75,6 +75,9 @@ func (a *App) renewalAttention() []string {
 			}
 			if key, ok := renewalAttentionKey(check); ok {
 				accountLine(check.Account, key)
+			} else if !check.FailingSince.IsZero() && accountRegistration(a.Accounts, tool, check.Account).Name != "" {
+				// The cause decides the command, and doctor names it.
+				lines = append(lines, tool+"/"+check.Account+": "+a.text("renewalAttentionFailing"))
 			}
 		}
 	}

@@ -577,6 +577,8 @@ func (row reloginWatchRow) statusLabel() string {
 		return l10n.Sprintf("Re-login soon")
 	case constants.ReloginWatchReloginNeeded:
 		return l10n.Sprintf("Re-login needed")
+	case constants.ReloginWatchNotCovered:
+		return l10n.Sprintf("Not covered")
 	default:
 		return l10n.Sprintf("Unknown")
 	}

@@ -61,19 +61,24 @@ func TestAutomaticRenewalDecodesStoppedJobAndLastChecks(t *testing.T) {
 	}
 }
 
-// A stopped job does not explain why it last renewed no Codex login.
+// A stopped job does not explain why it last checked or renewed no login.
 func TestAutomaticRenewalDropsTheBlockedReasonOfAStoppedJob(t *testing.T) {
-	for _, reason := range codexRenewalBlockedReasons {
-		row := strings.Replace(strings.Replace(automaticCheckMain, `"result":"not_due"`, `"result":"unavailable","reason":"`+reason+`"`, 1),
+	for _, reason := range renewalBlockedReasons {
+		row := strings.Replace(strings.Replace(automaticCheckMain, `"result":"not_due"`, `"result":"unavailable","reason":"`+reason+`","failing_since":"2026-12-14T00:00:00Z"`, 1),
 			`,"login_expires_at":"2026-12-28T03:00:00Z"`, "", 1)
 		idle := string(automaticStatusJSON("enabled", "", "", row))
+		waiting, ok := decodeToolAutomaticRenewal(automaticStatusJSON("unsupported", "job_binding_stale", automaticStopped, row), true)
+		if !ok || waiting.lastChecks[0].Reason != "" || !waiting.lastChecks[0].FailingSince.IsZero() {
+			t.Errorf("%s with a Claude job that waits = %+v, valid = %v", reason, waiting, ok)
+		}
 		for _, tc := range []struct{ name, raw, want string }{
 			{"waiting", string(automaticStatusJSON("enabled", "job_binding_stale", automaticStopped, row)), ""},
 			{"not registered", idle, ""},
 			{"running", strings.Replace(idle, `"running":false`, `"running":true`, 1), reason},
 		} {
 			report, ok := decodeToolAutomaticRenewal([]byte(tc.raw), false)
-			if !ok || len(report.lastChecks) != 1 || report.lastChecks[0].Reason != tc.want {
+			if !ok || len(report.lastChecks) != 1 || report.lastChecks[0].Reason != tc.want ||
+				report.lastChecks[0].FailingSince.IsZero() != (tc.want == "") {
 				t.Errorf("%s with the job %s = %+v, valid = %v", reason, tc.name, report, ok)
 			}
 		}

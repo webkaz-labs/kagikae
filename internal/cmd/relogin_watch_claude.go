@@ -90,6 +90,8 @@ type claudePassObservation struct {
 	// referenceStale: the user settings still name another generation than
 	// the selected one (claudeReferenceStale).
 	referenceStale bool
+	// failure is why the check failed, "" when it did not or kae cannot tell.
+	failure constants.ReloginAutomaticCheckReason
 }
 
 // claudeAutomaticCheck is the recorded result of one account's scheduled
@@ -100,7 +102,12 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 		Account: name, CheckedAt: now.UTC(),
 		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
 	}
+	if check.Result == constants.ReloginWatchNotCovered {
+		check.Reason = constants.ReloginAutomaticManagedLoginMissing
+		return check
+	}
 	if check.Result == constants.ReloginWatchUnavailable {
+		check.Reason = observed.failure
 		switch {
 		case observed.signedOutUnverified:
 			check.Reason = constants.ReloginAutomaticSignedOutUnverified
@@ -124,6 +131,10 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 	// deadline the pass did not read; the selected one's would mislead.
 	if observed.referenceStale {
 		check.Reason = constants.ReloginAutomaticReferenceStale
+		return check
+	}
+	if check.Result == constants.ReloginWatchRetryLater && observed.failure != "" {
+		check.Reason = observed.failure
 		return check
 	}
 	if !expires.IsZero() {
@@ -183,6 +194,17 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 		signedOutUnverified: schedule.observed.signedOutUnverified,
 		// Read after the re-login, whose re-render may have moved the settings.
 		referenceStale: app.claudeReferenceStale(acc.Name),
+		failure:        schedule.failure,
+	}
+	if row.ManagedRenewalStatus == constants.ReloginWatchUnavailable && observed.failure == "" {
+		switch {
+		case ctx.Err() != nil:
+			observed.failure = constants.ReloginAutomaticCheckTimedOut
+		case schedule.observed.current != nil:
+			observed.failure = constants.ReloginAutomaticBrowserLoginFailed
+		default:
+			observed.failure = constants.ReloginAutomaticStoreUnverified
+		}
 	}
 	if row.ManagedRenewalStatus == constants.ReloginWatchNotDue && !observed.expires.IsZero() &&
 		!observed.expires.After(app.Now().Add(reloginLeadTime)) {

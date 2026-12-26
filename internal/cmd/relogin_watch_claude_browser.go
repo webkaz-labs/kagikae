@@ -26,6 +26,32 @@ type claudeBrowserSchedule struct {
 	// deadline, or the recorded rejection still bound to it, which the
 	// check record reports (claudeAutomaticCheck).
 	observed scheduledClaudeDeadline
+	// failure is why the last observation read no login, "" when it read one or
+	// kae has a better reason.
+	failure constants.ReloginAutomaticCheckReason
+	// probedAgain: the pass used its second try at an unread Keychain revision.
+	probedAgain bool
+}
+
+// failed records why the observation read no login. A pass out of time says that,
+// whatever step it stopped at.
+func (schedule *claudeBrowserSchedule) failed(ctx context.Context, reason constants.ReloginAutomaticCheckReason) error {
+	if ctx.Err() != nil {
+		reason = constants.ReloginAutomaticCheckTimedOut
+	}
+	schedule.failure = reason
+	return os.ErrInvalid
+}
+
+// probeAgain allows one more read of an unread Keychain revision per pass: on a loaded
+// Mac the start of the worker alone can outlast its budget. claude auth status gets no
+// second try, because the first client can still be renewing the login.
+func (schedule *claudeBrowserSchedule) probeAgain(ctx context.Context) bool {
+	if schedule.probedAgain || ctx.Err() != nil {
+		return false
+	}
+	schedule.probedAgain = true
+	return true
 }
 
 func (schedule *claudeBrowserSchedule) observeRevision(ctx context.Context, app *App, home string) (keychain.LoginItemRevision, error) {
@@ -73,6 +99,12 @@ type claudeBrowserNotDue struct{}
 
 func (claudeBrowserNotDue) Error() string { return "Claude browser renewal is not due" }
 
+type claudeLoginNotCovered struct{}
+
+func (claudeLoginNotCovered) Error() string {
+	return "the Claude account has no managed login to renew"
+}
+
 type scheduledClaudeDeadline struct {
 	// rejected stands in for a deadline: a rejected login is due now.
 	rejected bool
@@ -87,20 +119,39 @@ type scheduledClaudeDeadline struct {
 
 func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home string, schedule *claudeBrowserSchedule) (scheduledClaudeDeadline, error) {
 	configured := schedule.configuredData
-	if ctx.Err() != nil || !schedule.allowed(ctx) || home == "" {
+	schedule.failure = ""
+	fail := func(reason constants.ReloginAutomaticCheckReason) (scheduledClaudeDeadline, error) {
+		return scheduledClaudeDeadline{}, schedule.failed(ctx, reason)
+	}
+	switch {
+	case ctx.Err() != nil:
+		return fail(constants.ReloginAutomaticCheckTimedOut)
+	case !schedule.allowed(ctx):
 		return scheduledClaudeDeadline{}, claudeBrowserNotDue{}
+	case home == "":
+		return scheduledClaudeDeadline{}, claudeLoginNotCovered{}
 	}
 	capture, valid := app.claudeBrowserCapture(ctx, name)
-	if !valid || !sameClaudeRenewalCapture(schedule.capture, capture) || schedule.capture.Identity != capture.Identity {
-		return scheduledClaudeDeadline{}, os.ErrInvalid
+	switch {
+	case !capture.CapturedAt.IsZero() && (!valid || capture.ClaudeIdentityDigest == ""):
+		return fail(constants.ReloginAutomaticIdentityMissing)
+	case !valid || !sameClaudeRenewalCapture(schedule.capture, capture) || schedule.capture.Identity != capture.Identity:
+		return fail(constants.ReloginAutomaticStoreUnverified)
 	}
 	binary, err := app.claudeBrowserExecutable(ctx)
 	if err != nil {
-		return scheduledClaudeDeadline{}, err
+		return fail(constants.ReloginAutomaticClientMissing)
 	}
-	proof := app.beginClaudeSelectedLogin(ctx, configured, home, capture)
+	owner := app.claudeDeadlineOwner(ctx, capture, home)
+	if owner == "" {
+		return fail(constants.ReloginAutomaticStoreUnverified)
+	}
+	proof := app.beginClaudeSelectedLoginAs(ctx, configured, capture, owner)
+	if proof == nil && schedule.probeAgain(ctx) {
+		proof = app.beginClaudeSelectedLoginAs(ctx, configured, capture, owner)
+	}
 	if proof == nil {
-		return scheduledClaudeDeadline{}, os.ErrInvalid
+		return fail(constants.ReloginAutomaticKeychainItemUnverified)
 	}
 	selected := func(ctx context.Context) error {
 		if ctx.Err() != nil || !schedule.allowed(ctx) || app.checkClaudeConfiguredData(configured) != nil ||
@@ -109,6 +160,14 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 		}
 		return nil
 	}
+	// unread is the failure of a check whose login or store no longer reads as it did
+	// at the start.
+	unread := func() (scheduledClaudeDeadline, error) {
+		if selected(ctx) != nil {
+			return fail(constants.ReloginAutomaticStoreUnverified)
+		}
+		return fail(constants.ReloginAutomaticKeychainItemUnverified)
+	}
 	// A rejection makes the login due now, as a deadline within the lead
 	// time does, so its official status is not needed; one the pass read
 	// from a signed-out status is read again, and a signed-in status for the
@@ -116,7 +175,7 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	// that revision.
 	rejected := func(current func(context.Context) bool) (scheduledClaudeDeadline, error) {
 		if !current(ctx) {
-			return scheduledClaudeDeadline{}, os.ErrInvalid
+			return unread()
 		}
 		schedule.observed = scheduledClaudeDeadline{rejected: true, revision: proof.revision, current: current}
 		return schedule.observed, nil
@@ -125,7 +184,14 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	// observed at observedAt.
 	currentSince := func(observedAt time.Time) func(context.Context) bool {
 		return func(ctx context.Context) bool {
-			return selected(ctx) == nil && proof.current(ctx, app, configured, observedAt) && selected(ctx) == nil
+			if selected(ctx) != nil {
+				return false
+			}
+			current, changed := proof.recheck(ctx, app, configured, observedAt)
+			if !current && !changed && schedule.probeAgain(ctx) {
+				current, _ = proof.recheck(ctx, app, configured, observedAt)
+			}
+			return current && selected(ctx) == nil
 		}
 	}
 	wasRejected := app.claudeLoginRejected(name, proof.owner, proof.revision)
@@ -144,8 +210,17 @@ func (app *App) observeScheduledClaudeDeadline(ctx context.Context, name, home s
 	if signedOut {
 		return app.observeScheduledClaudeSignOut(ctx, name, home, *proof, errors.Is(err, claude.ErrSignedOut), current, schedule)
 	}
-	if err != nil || !current(ctx) {
-		return scheduledClaudeDeadline{}, os.ErrInvalid
+	switch {
+	case err == nil:
+		if !current(ctx) {
+			return unread()
+		}
+	case errors.Is(err, claude.ErrNativeConfigLoginTimeout):
+		return fail(constants.ReloginAutomaticCheckTimedOut)
+	case selected(ctx) != nil:
+		return fail(constants.ReloginAutomaticStoreUnverified)
+	default:
+		return fail(constants.ReloginAutomaticStatusFailed)
 	}
 	if wasRejected {
 		app.withdrawClaudeStatusRejection(name, claudeLoginRejectedBinding(proof.owner, proof.revision))
@@ -301,6 +376,8 @@ func claudeScheduledBrowserStatus(err error) string {
 		return constants.ReloginWatchRefreshed
 	case errors.Is(err, claudeBrowserNotDue{}):
 		return constants.ReloginWatchNotDue
+	case errors.Is(err, claudeLoginNotCovered{}):
+		return constants.ReloginWatchNotCovered
 	case errors.Is(err, errScheduledBrowserApproval):
 		return constants.ReloginWatchReloginNeeded
 	case errors.Is(err, errReloginWatchPending), exitOf(err) == constants.ExitLockBusy:

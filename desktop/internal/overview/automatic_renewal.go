@@ -44,6 +44,8 @@ type automaticRenewalCheck struct {
 	Result         string    `json:"result"`
 	Reason         string    `json:"reason,omitempty"`
 	LoginExpiresAt time.Time `json:"login_expires_at,omitzero"`
+	// FailingSince is there only for a failure that has lasted.
+	FailingSince time.Time `json:"failing_since,omitzero"`
 }
 
 const (
@@ -56,12 +58,21 @@ const (
 	automaticCheckStoreInUse        = "store_in_use"
 	automaticCheckStoreUnverified   = "store_unverified"
 	automaticCheckRetryRecord       = "retry_record_unusable"
+	automaticCheckManagedMissing    = "managed_login_missing"
+	automaticCheckIdentityMissing   = "identity_missing"
+	automaticCheckClientMissing     = "client_missing"
+	automaticCheckKeychainItem      = "keychain_item_unverified"
+	automaticCheckTimedOut          = "check_timed_out"
+	automaticCheckStatusFailed      = "status_failed"
+	automaticCheckBrowserFailed     = "browser_login_failed"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
-// codexRenewalBlockedReasons say why a running job did not renew a Codex login.
-var codexRenewalBlockedReasons = []string{
+// renewalBlockedReasons say why a running job could not check or renew a login.
+var renewalBlockedReasons = []string{
 	automaticCheckOwnership, automaticCheckStoreInUse, automaticCheckStoreUnverified, automaticCheckRetryRecord,
+	automaticCheckIdentityMissing, automaticCheckClientMissing, automaticCheckKeychainItem,
+	automaticCheckTimedOut, automaticCheckStatusFailed, automaticCheckBrowserFailed,
 }
 
 // automaticCheckReasons maps each check reason the app explains to its text.
@@ -76,10 +87,18 @@ var automaticCheckReasons = map[string]string{
 	automaticCheckStoreInUse:      "automaticCheckStoreInUse",
 	automaticCheckStoreUnverified: "automaticCheckStoreUnverified",
 	automaticCheckRetryRecord:     "automaticCheckRetryRecord",
+	automaticCheckManagedMissing:  "automaticCheckManagedMissing",
+	automaticCheckIdentityMissing: "automaticCheckIdentityMissing",
+	automaticCheckClientMissing:   "automaticCheckClientMissing",
+	automaticCheckKeychainItem:    "automaticCheckKeychainItem",
+	automaticCheckTimedOut:        "automaticCheckTimedOut",
+	automaticCheckStatusFailed:    "automaticCheckStatusFailed",
+	automaticCheckBrowserFailed:   "automaticCheckBrowserFailed",
 }
 
 var automaticCheckResults = []string{
 	"not_due", "refreshed", "refresh_unconfirmed", "renewal_due", "retry_later", "relogin_soon", "relogin_needed", "unavailable",
+	"not_covered",
 }
 
 type ordinaryClaudeStoreEstimate struct {
@@ -493,11 +512,12 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		if report.stopped {
 			report.stoppedAt = wire.JobStoppedAt
 		}
-		if !*wire.Running {
-			// Why the job did not renew a Codex login is no news once it stopped.
+		if !*wire.Running && report.status != "active" {
+			// Why the job did not check or renew a login is no news once it stopped. The
+			// Claude job is active and not running between two passes.
 			for i, check := range report.lastChecks {
-				if slices.Contains(codexRenewalBlockedReasons, check.Reason) {
-					report.lastChecks[i].Reason = ""
+				if slices.Contains(renewalBlockedReasons, check.Reason) {
+					report.lastChecks[i].Reason, report.lastChecks[i].FailingSince = "", time.Time{}
 				}
 			}
 		}
@@ -789,7 +809,7 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 			timedTextBy(c, func(form timeForm) string { return minuteTime(check.CheckedAt, form) }).
 				MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 			result := cell(a.text("automaticCheck:" + check.Result))
-			if _, attention := renewalAttentionKey(check); attention {
+			if _, attention := renewalAttentionKey(check); attention || !check.FailingSince.IsZero() {
 				result.TextColor(t.Warning)
 			}
 			if deadlines {
@@ -801,7 +821,7 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 				}
 			}
 			cell("")
-			if note := a.automaticCheckNote(check); note != "" {
+			if note := a.automaticCheckNote(tool, check); note != "" {
 				cell(note).ColumnSpan(len(tracks)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
 		}
@@ -817,19 +837,23 @@ func (a *App) automaticCheckText(tool string, check automaticRenewalCheck, form 
 		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
 			minuteTime(check.LoginExpiresAt, form))
 	}
-	if note := a.automaticCheckNote(check); note != "" {
+	if note := a.automaticCheckNote(tool, check); note != "" {
 		text += " " + note
 	}
 	return text
 }
 
 // automaticCheckNote is the note of a check reason the app knows, or "".
-func (a *App) automaticCheckNote(check automaticRenewalCheck) string {
+func (a *App) automaticCheckNote(tool string, check automaticRenewalCheck) string {
 	key, ok := automaticCheckReasons[check.Reason]
 	switch {
 	case !ok:
 		return ""
-	case check.Reason == automaticCheckReferenceStale, check.Reason == automaticCheckStoreUnverified:
+	case check.Reason == automaticCheckStoreUnverified:
+		return fmt.Sprintf(a.text(key), tool, check.Account)
+	case check.Reason == automaticCheckReferenceStale, check.Reason == automaticCheckManagedMissing,
+		check.Reason == automaticCheckKeychainItem, check.Reason == automaticCheckTimedOut,
+		check.Reason == automaticCheckStatusFailed, check.Reason == automaticCheckBrowserFailed:
 		return fmt.Sprintf(a.text(key), check.Account)
 	default:
 		return a.text(key)

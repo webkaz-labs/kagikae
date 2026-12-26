@@ -298,6 +298,15 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 			name: "ends soon", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchNotDue, LoginExpiresAt: soon}},
 			want: "main login ends " + soon.Local().Format(time.DateOnly) + "; " + relogin,
 		},
+		{name: "a check failed", plist: true, checks: []automaticAccountCheck{{
+			Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchUnavailable, Reason: constants.ReloginAutomaticCheckTimedOut, FailingSince: fresh.Add(-5 * time.Minute),
+		}}, awake: 24 * time.Hour},
+		{
+			name: "checks keep failing", plist: true, checks: []automaticAccountCheck{{
+				Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchUnavailable, Reason: constants.ReloginAutomaticCheckTimedOut, FailingSince: fresh.Add(-claudeFailureLasting),
+			}}, awake: 24 * time.Hour,
+			want: "checks of the main login keep failing (no answer in time); run kae doctor claude",
+		},
 		{name: "another account's row", plist: true, checks: []automaticAccountCheck{{Account: "side", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}, awake: 24 * time.Hour},
 		{
 			name: "recorded stop", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchNotDue}}, stop: true,

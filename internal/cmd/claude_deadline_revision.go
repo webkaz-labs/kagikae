@@ -26,7 +26,7 @@ const (
 // claudeScheduledRevisionBudget bounds one revision worker exchange of a scheduled
 // pass. At a low priority on a loaded machine, the start of the worker alone can take
 // several times claudeDeadlineRevisionBudget. The pass can hold the account's leases
-// during three exchanges, and kae run waits only a few seconds for them.
+// during four exchanges, and kae run waits only a few seconds for them.
 const claudeScheduledRevisionBudget = 2 * time.Second
 
 // claudeDeadlineRevisionBudget bounds one revision worker exchange. A variable

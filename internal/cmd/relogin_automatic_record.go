@@ -43,6 +43,9 @@ type automaticAccountCheck struct {
 	Result         constants.ReloginAutomaticCheckResult `json:"result"`
 	Reason         constants.ReloginAutomaticCheckReason `json:"reason,omitempty"`
 	LoginExpiresAt time.Time                             `json:"login_expires_at,omitzero"`
+	// FailingSince is when the checks of a Claude account began to fail without a
+	// break (continueFailure). A status report has it only once it has lasted.
+	FailingSince time.Time `json:"failing_since,omitzero"`
 }
 
 // validToken reports whether value is one of its enum's tokens.
@@ -76,7 +79,7 @@ func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, er
 	}
 	for _, check := range record.Accounts {
 		if !config.ValidFileName(check.Account) || check.CheckedAt.IsZero() || !validToken(check.Result) ||
-			check.Reason != "" && !validToken(check.Reason) {
+			check.Reason != "" && !validToken(check.Reason) || check.FailingSince.After(check.CheckedAt) {
 			return automaticCheckRecord{}, fs.ErrInvalid
 		}
 	}
@@ -93,6 +96,18 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 	}
 	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.clearStop()
+		checks := slices.Clone(checks)
+		if tool == constants.ToolClaude {
+			for i := range checks {
+				check := &checks[i]
+				for _, previous := range record.Accounts {
+					if previous.Account == check.Account {
+						check.continueFailure(previous)
+					}
+				}
+				check.startFailure()
+			}
+		}
 		kept := record.Accounts[:0]
 		for _, row := range record.Accounts {
 			if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
@@ -225,7 +240,12 @@ func readAutomaticCheckRecord(ctx context.Context, p paths.Paths, tool string) a
 // setAutomaticChecks copies the recorded checks into a status report.
 func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord) {
 	if len(record.Accounts) != 0 {
-		report.LastChecks = record.Accounts
+		report.LastChecks = slices.Clone(record.Accounts)
+		for i := range report.LastChecks {
+			if check := &report.LastChecks[i]; !check.failureLasts() {
+				check.FailingSince = time.Time{}
+			}
+		}
 	}
 	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt
 	report.resumedAt, report.resumeTries, report.resumeFailed = record.JobResumedAt, record.JobResumeTries, record.JobResumeFailed

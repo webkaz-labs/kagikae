@@ -87,6 +87,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
 		report.print()
+		if action == "status" {
+			app.printClaudeCheckFailures(ctx, report.automaticReloginReport)
+		}
 	}
 	return code
 }

@@ -321,6 +321,10 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		report.Checks = append(report.Checks, app.codexRenewalBlockedChecks(ctx, toolFilter, report.Checks)...)
 	}
 
+	if toolFilter == "" || toolFilter == constants.ToolClaude {
+		report.Checks = append(report.Checks, app.claudeCheckFailedChecks(ctx, report.Checks)...)
+	}
+
 	// companion binding health (config-level). Companions are not tools, so
 	// these run only for the unfiltered report.
 	if err == nil && toolFilter == "" {

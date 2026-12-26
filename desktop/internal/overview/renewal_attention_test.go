@@ -52,3 +52,39 @@ func TestRenewalAttentionListsWhatNeedsAPerson(t *testing.T) {
 		t.Fatalf("an unreadable or healthy status left lines: %q", got)
 	}
 }
+
+// A Claude account outside automatic renewal and checks that keep failing are explained
+// under their rows. Only a lasting failure reaches the menu bar, with the command that
+// names its cause, and it does not ask for approval.
+func TestRenewalShowsUncoveredAccountsAndLastingFailures(t *testing.T) {
+	for _, japanese := range []bool{false, true} {
+		a := testApp()
+		a.Japanese, a.live = japanese, true
+		a.Accounts = []Account{{Tool: "claude", Name: "main"}, {Tool: "claude", Name: "side"}, {Tool: "claude", Name: "alt"}}
+		row := func(name, fields string) string {
+			return `{"account":"` + name + `","checked_at":"2026-12-15T01:00:00Z",` + fields + `}`
+		}
+		// Between two passes the job is not running.
+		raw := automaticStatusJSON("active", "", "",
+			row("main", `"result":"not_covered","reason":"managed_login_missing"`),
+			row("side", `"result":"unavailable","reason":"store_unverified"`),
+			row("alt", `"result":"unavailable","reason":"check_timed_out","failing_since":"2026-12-15T00:00:00Z"`))
+		report, ok := decodeToolAutomaticRenewal(raw, true)
+		if !ok || len(report.lastChecks) != 3 {
+			t.Fatalf("decoded %+v (%v)", report, ok)
+		}
+		a.claudeRenewal.report = report
+		for i, want := range []string{"kae relogin claude main", "kae relogin claude side", "kae relogin claude alt"} {
+			text := a.automaticCheckText("claude", report.lastChecks[i], exactForm)
+			if !strings.Contains(text, want) || strings.Contains(text, "%!") || !strings.Contains(text, a.text("automaticCheck:"+report.lastChecks[i].Result)) {
+				t.Errorf("row %d = %q", i, text)
+			}
+		}
+		if got, want := a.MenuBarNotices(), []string{"claude/alt: " + a.text("renewalAttentionFailing")}; !slices.Equal(got, want) {
+			t.Errorf("menu bar notices %q, want %q", got, want)
+		}
+		if _, attention := renewalAttentionKey(report.lastChecks[2]); attention {
+			t.Error("a failed check asks for approval")
+		}
+	}
+}

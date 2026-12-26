@@ -1513,18 +1513,22 @@ bind: that is the offline signal.
 A Claude binding's credential variable has one of two sources: the account's
 credential store above, or the managed source, the generation of the account's
 [managed login](CLI.md#claude-shared-config-relogin) that its selector names,
-as the exact path. On macOS `kae pin`, in either form and in every mode, uses the
+as the exact path. Claude derives the Keychain service from a hash of that
+path, so a stable link cannot stand in for the generation. On macOS `kae pin`, in either form and in every mode, uses the
 managed source for an account that has a selected managed login, so automatic
 renewal covers the directory, and the credential store for an account that has
 none. Such a binding gets the account's identity cache and no copy of the
 credential, and the pin neither writes nor deletes the account's credential store. A
 directory that moves from that store, or from a copy of its own, has a newer login there
-harvested first. When kae cannot attribute that login to the account, the pin refuses (exit
+harvested first. When kae cannot attribute that login to the account, or cannot read the store
+or the saved login, the pin refuses (exit
 `10`) before it changes the fragment or the identity cache, which is the evidence of whose
-login it is, and names `kae relogin claude` in the directory. The preview does not read the
-store, so only the apply reports this. The generation's own item is not read either: a
-`/login` as another account inside a bound directory is not noticed by a pin. Claude derives the Keychain service from a hash of that
-path, so a stable link cannot stand in for the generation. An account with no
+login it is. It names `kae relogin claude` in the directory, or the directory whose identity
+cache names another account. The preview does not read the
+store, so only the apply reports this, as `refused` under `--expect-plan`. The generation's own item is not read either: a
+`/login` as another account inside a bound directory is not noticed by a pin.
+
+An account with no
 selected managed login refuses `use -i` of a global binding on it, and `kae pin` over a
 directory already on it, with `managed_login_required`, and is not given its credential store instead. On macOS that refusal points to
 `kae relogin claude <account>`, and first to capturing the account again when its

@@ -387,6 +387,12 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 		// sweep's to report.
 		specs, acc, snapshot, ok := app.storeHarvestInputs(ctx, be, store.Tool, accountName, store.dirs())
 		if !ok {
+			if replaced[store.Dir] {
+				unread := harvestRefusal{Why: msgf("kae could not read the login saved for %s/%s", store.Tool, accountName)}
+				if err := app.refuseLeavingUnattributedStore(accountName, dir, store.dirs().credDirOrConfig(), next[store.Tool].Cred, unread); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		_, _, refused := app.harvestDirCredential(ctx, be, specs, store.Tool, accountName, acc, store.dirs(), snapshot,
@@ -615,7 +621,8 @@ func dirCredentialRefusalClause(tool string, dirs bindDirs, accountName string, 
 //
 // Unbound says the caller has already removed that directory's binding, so the walk cannot
 // see it — and only a caller that really did tear it down may say so, which is why the
-// delete path passes its own `purging` rather than a literal: `harvestBeforeDelete` is also
+// delete path derives it from its own `purging` rather than a literal, and leaves it false
+// for a store the binding did not read (dirStore.LeftForManaged): `harvestBeforeDelete` is also
 // reached at bind time, where the directory is still very much bound, and a hardcoded true
 // there would have rested on a `!purging` early return two functions away. The delete path must,
 // because its own precondition erases its evidence: a per-account store may be deleted only

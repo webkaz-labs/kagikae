@@ -295,14 +295,6 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	if err := app.recordPinnedDir(pinID, absDir); err != nil {
 		return progress, err
 	}
-	// Warnings before the writes they are about (docs/CLI.md § Output Rules), and after
-	// the last planning step that can fail, so a refused pin prints no note about a mode
-	// change that never happened.
-	warnModeUnboundTools(mode, entries)
-	if prevKnown && prevExists {
-		app.noteModeChange(pinID, prevBinding, mode, entries)
-	}
-
 	// Before the stores are written, not after: a re-bind to another account builds a
 	// *different* credential store from the account snapshot — as does a mode toggle for a
 	// binding that predates the per-account store — so the copy the tool
@@ -320,6 +312,13 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	}
 	if err := app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, "", prevBinding, next); err != nil {
 		return progress, err
+	}
+	// Warnings before the writes they are about (docs/CLI.md § Output Rules), and after
+	// the last step that can refuse the bind, so a refused pin prints no note about a mode
+	// change that never happened.
+	warnModeUnboundTools(mode, entries)
+	if prevKnown && prevExists {
+		app.noteModeChange(pinID, prevBinding, mode, entries)
 	}
 	if err := app.prepareIsolationDirs(mode, entries, func(tool, account string) (string, error) {
 		return prepare(tool, account, managedDir)

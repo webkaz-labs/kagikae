@@ -85,10 +85,15 @@ func TestPinKeepsADirectoryWhoseStoreHoldsAnotherAccountsLogin(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, dirs, storeFile := storeMoveFixture(t, "side", 2)
 			before := readFile(t, filepath.Join(dirs[0], fragmentRelPath))
-			for _, dir := range []string{dirs[0], dirs[1], dirs[0]} {
-				code, out := runIn(t, dir, func() int { return pin(t, app) })
-				if code != constants.ExitUnsafeRefused || !strings.Contains(out, "cd "+dir+" && kae relogin claude") {
-					t.Fatalf("pin in %s = %d: %s", dir, code, out)
+			// The sibling is told which directory is the cause, since a login there would
+			// not change it.
+			own := "cd " + dirs[0] + " && kae relogin claude"
+			for _, tc := range []struct{ dir, remedy string }{
+				{dirs[0], own}, {dirs[1], "another account's name in " + app.displayPath(dirs[0])}, {dirs[0], own},
+			} {
+				code, out := runIn(t, tc.dir, func() int { return pin(t, app) })
+				if code != constants.ExitUnsafeRefused || !strings.Contains(out, tc.remedy) {
+					t.Fatalf("pin in %s = %d, want %q: %s", tc.dir, code, tc.remedy, out)
 				}
 			}
 			label := readFile(t, filepath.Join(app.Paths.SharedDir(paths.PinID(dirs[0]), constants.ToolClaude), ".claude.json"))
@@ -99,19 +104,95 @@ func TestPinKeepsADirectoryWhoseStoreHoldsAnotherAccountsLogin(t *testing.T) {
 			if strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
 				t.Fatal("another account's login was saved as main's")
 			}
+
+			// The login the refusal names lets both directories move.
+			seen := []string{}
+			withInteractive(t, loginInto(t, constants.ToolClaude, "fixture-store-move-relogin", "main-uuid", time.Now().Add(8*time.Hour), &seen))
+			code, out := runIn(t, dirs[0], func() int {
+				return runRelogin(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude)
+			})
+			mustExit(t, constants.ExitOK, code, out)
+			for _, dir := range dirs {
+				code, out := runIn(t, dir, func() int { return pin(t, app) })
+				mustExit(t, constants.ExitOK, code, out)
+			}
 		})
+	}
+}
+
+// A store kae cannot read now stops the move as well: its login may be another
+// account's, and the label that says so would be gone when it is readable again.
+func TestPinKeepsADirectoryWhoseStoreCannotBeRead(t *testing.T) {
+	app, dirs, storeFile := storeMoveFixture(t, "side", 2)
+	if err := os.Chmod(storeFile, 0); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runIn(t, dirs[0], func() int { return claudeMainPins["tool form"](t, app) })
+	if code != constants.ExitUnsafeRefused || !strings.Contains(out, "run the command again") {
+		t.Fatalf("pin = %d: %s", code, out)
+	}
+	if err := os.Chmod(storeFile, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out = runIn(t, dirs[1], func() int { return claudeMainPins["tool form"](t, app) })
+	mustExit(t, constants.ExitUnsafeRefused, code, out)
+	if strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
+		t.Fatal("another account's login was saved as main's")
+	}
+}
+
+// What the store holds does not stop a directory that does not read it, or a move to
+// the other account.
+func TestAnotherAccountsLoginInAStoreDoesNotStopOtherPins(t *testing.T) {
+	t.Run("a binding already on the managed login", func(t *testing.T) {
+		app, dirs, storeFile := storeMoveFixture(t, "main", 2)
+		for _, later := range []bool{false, true} {
+			if later {
+				writeFile(t, storeFile, claudeOAuthPayload(storeMoveNewerToken, time.Now().Add(9*time.Hour)))
+				labelStoreMoveDir(t, app, dirs[1], "side")
+			}
+			code, out := runIn(t, dirs[0], func() int { return claudeMainPins["tool form"](t, app) })
+			mustExit(t, constants.ExitOK, code, out)
+		}
+	})
+	t.Run("a move to the other account", func(t *testing.T) {
+		app, dirs, _ := storeMoveFixture(t, "side", 1)
+		enrollClaudeManagedLogin(t, app, "side")
+		code, out := runIn(t, dirs[0], func() int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	})
+}
+
+// A refused move prints no note about a mode change, and the guarded apply reports it
+// as refused with the way on, because the binding is unchanged.
+func TestARefusedStoreMoveReportsTheUnchangedBinding(t *testing.T) {
+	app, dirs, _ := storeMoveFixture(t, "side", 1)
+	code, out := runIn(t, dirs[0], func() int {
+		return runPin(t.Context(), app, commonOpts{Format: formatText}, "main", modeIsolated, false)
+	})
+	if code != constants.ExitUnsafeRefused || strings.Contains(out, "kae: note: changing this directory") {
+		t.Fatalf("a refused mode change = %d: %s", code, out)
+	}
+	plan, err := app.planRebind(t.Context(), constants.ToolClaude, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out = runIn(t, dirs[0], func() int {
+		return runGuardedRebind(t.Context(), func() *App { fresh := *app; return &fresh }, constants.ToolClaude, "main", plan.Report.ReviewDigest)
+	})
+	if code != constants.ExitUnsafeRefused || !strings.Contains(out, `"outcome": "`+string(constants.RebindOutcomeRefused)+`"`) || !strings.Contains(out, "kae relogin claude") {
+		t.Fatalf("guarded apply = %d: %s", code, out)
 	}
 }
 
 // The same for a login a binding from before the credential split keeps in its config
 // store, which a second pin would otherwise find under the label the first one wrote.
 func TestPinKeepsAPreSplitDirectoryHoldingAnotherAccountsLogin(t *testing.T) {
-	app, dirs, storeFile := storeMoveFixture(t, "side", 1)
+	app, dirs, _ := storeMoveFixture(t, "side", 1)
 	config := app.Paths.SharedDir(paths.PinID(dirs[0]), constants.ToolClaude)
 	makePreSplit(t, app, constants.ToolClaude, "main", dirs[0], config)
-	if err := os.Rename(storeFile, filepath.Join(config, ".credentials.json")); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
 	writeFile(t, filepath.Join(config, ".credentials.json"), claudeOAuthPayload(storeMoveNewerToken, time.Now().Add(2*time.Hour)))
 	labelStoreMoveDir(t, app, dirs[0], "side")
 	for range 2 {

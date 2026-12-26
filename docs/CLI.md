@@ -8173,7 +8173,10 @@ into guarded Apply. A stale digest is refused with `unsafe_refused` (exit `10`).
 `applied` is returned after the CLI reads back the validated fragment and the
 target's expected home and credential exports. It does not verify live login or successful link and Git exclude
 maintenance. Those retain the existing stderr warnings. `refused` means the
-guard stopped before the project binding or credentials could change. An error
+guard stopped before the project binding or credentials could change. That includes a
+bind that would leave a store whose login kae cannot confirm as the account's
+([ADAPTERS.md](ADAPTERS.md#managed-login-source)); a newer login of the account that
+another store of the directory held may then already be in its saved login. An error
 after the mutation phase starts gives `indeterminate`; some changes may already
 have occurred. Both failures set `ok: false`, include `error_code` and a message,
 and omit `binding`. Requested scope is included once established. If the

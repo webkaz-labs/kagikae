@@ -481,20 +481,33 @@ func (app *App) adoptPinLogin(ctx context.Context, absDir, tool, account string,
 }
 
 // refuseLeavingUnattributedStore refuses to move a binding of account from the store
-// credDir to that account's own managed login while the store holds a newer login kae
-// could not attribute to it. The directory's identity cache is evidence of whose login
-// that is; the move relabels it and takes the directory off the store's readers, after
-// which another bind would save the login under account.
+// credDir to that account's own managed login unless the harvest took the store's login
+// or found none newer: any refusal, one to read included, leaves open whose login it is.
+// The directory's identity cache is evidence of that; the move relabels it and takes the
+// directory off the store's readers, after which another bind would save the login under
+// account. The binding is unchanged, which the reason tells a guarded apply.
 func (app *App) refuseLeavingUnattributedStore(account, dir, credDir, loginDir string, refused harvestRefusal) error {
-	if !refused.Conflicting && !refused.Unattributed {
+	if refused.Why.Empty() {
 		return nil
 	}
 	owner, err := app.claudeManagedLineOwner(loginDir)
 	if err != nil || owner != account {
 		return err
 	}
-	return errf(constants.ExitUnsafeRefused, "the claude credential in %s may be another account's login (%s), so kae did not move this directory to the managed login of claude/%s; %s",
-		credDir, refused.Why, account, pinLoginRemedy(constants.ToolClaude, dir))
+	remedy := pinLoginRemedy(constants.ToolClaude, dir)
+	switch {
+	case len(refused.Disagreeing) > 0:
+		// A login here leaves the other directory's name as it is.
+		shown := make([]string, 0, len(refused.Disagreeing))
+		for _, other := range refused.Disagreeing {
+			shown = append(shown, app.displayPath(other))
+		}
+		remedy = msgf("kae read another account's name in %s; run kae pin here again once claude/%s is the account named there", l10n.List(shown), account)
+	case !refused.Conflicting && !refused.Unattributed:
+		remedy = msgf("run the command again; if it still fails, %s", remedy)
+	}
+	return errf(constants.ExitUnsafeRefused, "kae could not confirm that the claude credential in %s is claude/%s's (%s), so this directory stays on it and was not moved to the account's managed login; %s",
+		credDir, account, refused.Why, remedy).withReason(constants.ReloginReasonOwnershipUnverified)
 }
 
 // claudeDirOwnsManagedLine reports whether the bound directory absDir uses a

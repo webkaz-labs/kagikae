@@ -206,10 +206,12 @@ var jaWarnings = map[string]string{
 	", or in the bound directory": "、または固定したディレクトリの中で",
 	"the live %s login kae declined to adopt is kept in backup %s, but it holds other saved logins, so do not add it as an account; it is no longer live, so if the saved login of %s/%s stops refreshing, run: kae add %s %s": "kae が取り込みを見送った %[1]s の現在のログインはバックアップ %[2]s に残しましたが、他の保存済みログインを持っているため、アカウントとして登録しないでください。もう現在のログインではないため、%[3]s/%[4]s の保存済みのログインが更新されなくなったら、kae add %[5]s %[6]s を実行してください",
 
-	"the live %s login is kept in backup %s; to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s": "%s の現在のログインは、バックアップ %s に残しました。%s/%s として保存するには、kae rollback --to %s を実行してから kae add --no-login %s %s を実行してください。",
-	"the new %s login stays live instead of the previous one, because kae could not back it up: %v":                         "%s の新しいログインをバックアップできなかったため、元のログインに戻さず、現在のログインのままにしました: %v",
-	"the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s":                             "%[1]s の現在のログイン（スナップショットより古いもの）は、バックアップ %[2]s に残しました。そのログインに戻すには、kae rollback --to %[3]s を実行してください。",
-	"after that rollback, the live %s login is %s/%s's while kae still records %s/%s as the active account":                 "この復元の後は、現在の %[1]s のログインが %[2]s/%[3]s のものになりますが、kae が記録する有効なアカウントは %[4]s/%[5]s のままです。",
+	"the live %s login is kept in backup %s; to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s":                                          "%s の現在のログインは、バックアップ %s に残しました。%s/%s として保存するには、kae rollback --to %s を実行してから kae add --no-login %s %s を実行してください。",
+	"the live %s login is kept in backup %s (restoring it reverts this whole switch); to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s": "%s の現在のログインは、バックアップ %s に残しました（これを復元すると、今回の切替がすべて元に戻ります）。%s/%s として保存するには、kae rollback --to %s を実行してから kae add --no-login %s %s を実行してください。",
+	"the new %s login stays live instead of the previous one, because kae could not back it up: %v":                                                                  "%s の新しいログインをバックアップできなかったため、元のログインに戻さず、現在のログインのままにしました: %v",
+	"the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s":                                                                      "%[1]s の現在のログイン（スナップショットより古いもの）は、バックアップ %[2]s に残しました。そのログインに戻すには、kae rollback --to %[3]s を実行してください。",
+	"the older live %s login is kept in backup %s (restoring it reverts this whole switch); to go back to it, run: kae rollback --to %s":                             "%[1]s の現在のログイン（スナップショットより古いもの）は、バックアップ %[2]s に残しました（これを復元すると、今回の切替がすべて元に戻ります）。そのログインに戻すには、kae rollback --to %[3]s を実行してください。",
+	"after that rollback, the live %s login is %s/%s's while kae still records %s/%s as the active account":                                                          "この復元の後は、現在の %[1]s のログインが %[2]s/%[3]s のものになりますが、kae が記録する有効なアカウントは %[4]s/%[5]s のままです。",
 
 	"the live %s login kae declined to adopt is kept in backup %s, but it mixes two accounts, so do not add it as an account; an account whose login was overwritten may need a fresh %s login": "kae が取り込みを見送った現在の %[1]s のログインはバックアップ %[2]s に残しましたが、2 つのアカウントが混ざっているため、アカウントとして登録しないでください。ログインを上書きされたアカウントは、%[3]s に改めてログインする必要があるかもしれません。",
 

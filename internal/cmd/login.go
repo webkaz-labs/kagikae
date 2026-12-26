@@ -815,7 +815,7 @@ func (app *App) keepUnsavedLogin(ctx context.Context, be secret.Backend, plan to
 		warnf("the new %s login stays live instead of the previous one, because kae could not back it up: %v", plan.Tool, backupErr)
 		return false
 	}
-	infoLoginInBackup(plan.Tool, plan.Account, kept.ID, unsavedKind(err))
+	infoLoginInBackup(plan.Tool, plan.Account, kept.ID, declinedByRun, unsavedKind(err))
 	return true
 }
 

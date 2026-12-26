@@ -14,9 +14,10 @@ import (
 // recaptureTargetBeforeSwitch refreshes the switch target's snapshot from the live
 // store when the live login is the target's own and later than that snapshot
 // (targetRecaptureValues), so the apply that follows writes the live login back
-// rather than an older one over it. It returns the tools it refreshed; the caller
-// leaves those out of the switch-away recapture, whose refusal would otherwise
-// name a backup and a remedy for a login kae has just kept.
+// rather than an older one over it. It returns the tools it refreshed, and those
+// whose Claude login it could not save; the caller leaves those out of the
+// switch-away recapture, whose refusal would otherwise name another remedy for the
+// same login.
 //
 // It keeps each refreshed plan's Meta the account just saved: the apply and the
 // freshness warning read the snapshot through it, and an older record can lack an
@@ -26,7 +27,7 @@ import (
 // switch to apply the snapshot as before. The switch's backup, taken before this
 // runs, holds the live copy either way, and backupID names it.
 func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backend, st *state.State, plans []toolPlan, backupID string) map[string]bool {
-	refreshed := map[string]bool{}
+	handled := map[string]bool{}
 	for i, plan := range plans {
 		values := app.targetRecaptureValues(ctx, be, plan, st.Active[plan.Tool])
 		if values == nil {
@@ -38,6 +39,7 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 		targetPlan.Identity = plan.Meta.Identity
 		acc, err := app.persistSnapshot(ctx, be, targetPlan, values)
 		if err != nil {
+			handled[plan.Tool] = rotatesSingleUse(plan.Tool)
 			if rotatesSingleUse(plan.Tool) && plan.Reference == "" {
 				warnRecaptureDeclined(plan.Tool, plan.Account, recaptureFailed(plan.Tool, plan.Account, err), backupID, declinedByUse, unsavedKind(err))
 				continue
@@ -46,11 +48,11 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 			continue
 		}
 		plans[i].Meta = acc
-		refreshed[plan.Tool] = true
+		handled[plan.Tool] = true
 		infof("refreshed %s/%s snapshot from the live store, which holds a later login of that account; the switch keeps it live",
 			plan.Tool, plan.Account)
 	}
-	return refreshed
+	return handled
 }
 
 // targetRecaptureValues returns the live values when a switch to plan.Account

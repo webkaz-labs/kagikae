@@ -177,11 +177,12 @@ func TestDeclinedOlderCodexLoginIsKept(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, active, reason string
+		covers               string // what the message says the backup covers besides the login
 		run                  func(*testing.T, *App) int
 	}{
-		{"kae run -s", "main", constants.BackupReasonRunUnattributable, runMain},
-		{"kae run -s of another account", "side", constants.BackupReasonRunUnattributable, runMain},
-		{"kae use", "main", constants.BackupReasonSwitch, func(t *testing.T, app *App) int {
+		{"kae run -s", "main", constants.BackupReasonRunUnattributable, "", runMain},
+		{"kae run -s of another account", "side", constants.BackupReasonRunUnattributable, "", runMain},
+		{"kae use", "main", constants.BackupReasonSwitch, " (restoring it reverts this whole switch)", func(t *testing.T, app *App) int {
 			writeFile(t, codexAuthFile(app), older(app))
 			return runSwitch(context.Background(), app, commonOpts{Format: formatText, NoRestart: true}, constants.ToolCodex, "side")
 		}},
@@ -201,7 +202,7 @@ func TestDeclinedOlderCodexLoginIsKept(t *testing.T) {
 			if kept, _ := backupCredential(testBackend(t, app), metas[i], constants.ToolCodex)(context.Background()); !strings.Contains(string(kept), "rt-main-older") {
 				t.Errorf("backup %s holds %s", metas[i].ID, kept)
 			}
-			if want := "the older live codex login is kept in backup " + metas[i].ID + "; to go back to it, run: kae rollback --to " + metas[i].ID; !strings.Contains(stderr, want) || strings.Contains(stderr, "kae add") {
+			if want := "the older live codex login is kept in backup " + metas[i].ID + tc.covers + "; to go back to it, run: kae rollback --to " + metas[i].ID; !strings.Contains(stderr, want) || strings.Contains(stderr, "kae add") {
 				t.Errorf("want %q and no kae add: %s", want, stderr)
 			}
 			mismatch := "after that rollback, the live codex login is codex/main's while kae still records codex/side as the active account"

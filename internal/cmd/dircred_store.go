@@ -339,10 +339,10 @@ func (app *App) saveCopiesBeforePurge(ctx context.Context, be secret.Backend, pi
 		// The sweep deletes the copy of an account that is gone (removeDirCredential), which
 		// was not so when this command started.
 		if _, found, err := account.Load(app.Paths.AccountDir(store.Tool, accountName)); err == nil && !found {
-			return errf(constants.ExitUnsafeRefused, "the binding was not removed, because %s/%s was removed or renamed meanwhile and this directory holds a login of it that is not saved; run kae ls first: running the command again deletes that login", store.Tool, accountName)
+			return errf(constants.ExitUnsafeRefused, "the binding was not removed, because %s/%s is gone and its login in this directory is not saved; if kae ls shows it under a new name, first make sure that login works, or sign in to it again; then run the command again, which deletes the login here", store.Tool, accountName)
 		}
 		if refused.Unsaved != nil {
-			return errf(exitOf(refused.Unsaved), "the binding was not removed, because kae could not save the %s/%s login of this directory; run the command again", store.Tool, accountName)
+			return errf(exitOf(refused.Unsaved), "the binding was not removed, because kae could not save the %s/%s login of this directory; run the command again; if it keeps failing, kae unpin without --purge removes the binding and keeps the login here", store.Tool, accountName)
 		}
 	}
 	return nil

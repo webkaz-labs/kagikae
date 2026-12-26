@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
+	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -345,7 +347,8 @@ func TestASharedRunKeepsTheLoginItsChildRefreshed(t *testing.T) {
 func checkUnsavedLogin(t *testing.T, app *App, out string, older bool) {
 	t.Helper()
 	_, rest, found := strings.Cut(out, "live claude login is kept in backup ")
-	id, remedy, _ := strings.Cut(rest, ";")
+	where, remedy, _ := strings.Cut(rest, ";")
+	id, _, _ := strings.Cut(where, " ")
 	if !found || !backupHolds(t, app, id, constants.ToolClaude, olderCopyToken) {
 		t.Fatalf("no backup %q holds the login: %s", id, out)
 	}
@@ -410,7 +413,87 @@ func TestABusySnapshotKeepsTheOverwrittenLoginInABackup(t *testing.T) {
 			if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); strings.Contains(live, olderCopyToken) {
 				t.Fatalf("the live login was not replaced, so this proves nothing: %s", live)
 			}
+			if said := strings.Contains(out, "(restoring it reverts this whole switch)"); said != strings.HasPrefix(name, "switch") {
+				t.Errorf("said that the backup covers a switch: %v; %s", said, out)
+			}
+			if strings.Contains(out, "declined to adopt") {
+				t.Errorf("two remedies for one login: %s", out)
+			}
 			checkUnsavedLogin(t, app, out, false)
+		})
+	}
+	t.Run("add --restore without a backup", func(t *testing.T) {
+		app := overlayTestApp(t)
+		captureClaudeAt(t, app, "main", "main-first", time.Now().Add(time.Hour))
+		captureClaudeAt(t, app, "side", "side-first", time.Now().Add(time.Hour))
+		withoutAssumedClaudeManagedLogins(app)
+		failing := &failingBackups{Backend: testBackend(t, app)}
+		app.backendForTest = failing
+		withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+			liveMain(t, app)
+			holdSnapshotLock(t, app, "main")
+			failing.on = true
+			return 0, nil
+		})
+		code, out := runIn(t, t.TempDir(), func() int { return runLogin(t.Context(), app, opts, constants.ToolClaude, "main", true) })
+		mustExit(t, constants.ExitLockBusy, code, out)
+		if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(live, olderCopyToken) {
+			t.Fatalf("the only copy of the new login was overwritten: %s", out)
+		}
+	})
+}
+
+// failingBackups refuses to store a backup's payloads once on.
+type failingBackups struct {
+	secret.Backend
+	on bool
+}
+
+func (b *failingBackups) Set(ctx context.Context, key string, value []byte) error {
+	if b.on && strings.HasPrefix(key, "backup/") {
+		return errors.New("the backup store is full")
+	}
+	return b.Backend.Set(ctx, key, value)
+}
+
+// A refusal over a login kae could not save is shown in Japanese, its cause and remedy
+// included.
+func TestUnsavedLoginRefusalsReadInJapanese(t *testing.T) {
+	bound := func(t *testing.T, run func(app *App) int) (int, string) {
+		app, dirs, _ := storeMoveFixture(t, "main", 1)
+		enrollClaudeManagedLogin(t, app, "side")
+		writeFile(t, ownCopy(t, app, dirs[0]), claudeOAuthPayload(storeMoveNewerToken, time.Now().Add(4*time.Hour)))
+		holdSnapshotLock(t, app, "main")
+		return runIn(t, dirs[0], func() int { return run(app) })
+	}
+	for name, tc := range map[string]struct {
+		says string
+		run  func(t *testing.T) (int, string)
+	}{
+		"rename": {"古いスナップショットを確認できず", func(t *testing.T) (int, string) {
+			app := renameFixtureApp(t)
+			captureClaudeAt(t, app, "main", mainToken, time.Now().Add(time.Hour))
+			holdSnapshotLock(t, app, "main")
+			return runIn(t, t.TempDir(), func() int {
+				return cmdAccountRename(t.Context(), []string{constants.ToolClaude, "main", "alt"}, func(string) *App { return app })
+			})
+		}},
+		"unpin --purge": {"固定は解除しませんでした", func(t *testing.T) (int, string) {
+			return bound(t, func(app *App) int { return runUnpin(t.Context(), app, commonOpts{Format: formatText}, true) })
+		}},
+		"pin": {"固定の内容は変更しませんでした", func(t *testing.T) (int, string) {
+			return bound(t, func(app *App) int {
+				return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+			})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l10ntest.UseJapanese(t)
+			code, out := tc.run(t)
+			mustExit(t, constants.ExitLockBusy, code, out)
+			if !strings.Contains(out, tc.says) {
+				t.Errorf("not in Japanese: %s", out)
+			}
 		})
 	}
 }
@@ -479,6 +562,12 @@ func TestARenameLosesNoLoginSavedMeanwhile(t *testing.T) {
 		}
 		if !strings.Contains(readFile(t, copy), storeMoveNewerToken) {
 			t.Fatal("a copy that was not saved was removed")
+		}
+		// Run again, as the refusal says, the purge deletes the copy.
+		code, out = runIn(t, dir, func() int { return purge(t, app) })
+		mustExit(t, constants.ExitOK, code, out)
+		if left, _ := os.ReadFile(copy); strings.Contains(string(left), storeMoveNewerToken) {
+			t.Errorf("the second purge kept the login: %s", out)
 		}
 	})
 	// The account a save read before its lock is gone, or is another login's by then.

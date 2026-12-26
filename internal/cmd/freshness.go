@@ -610,7 +610,7 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 		return
 	}
 	if kind == declinedOlder || kind == declinedUnsaved {
-		infoLoginInBackup(tool, accountName, backupID, kind)
+		infoLoginInBackup(tool, accountName, backupID, scope, kind)
 		return
 	}
 	if kind == declinedMixed {
@@ -639,13 +639,20 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 
 // infoLoginInBackup says how to get back a live login that backupID holds: one older than
 // the snapshot, which kae add refuses, or one whose save as tool/accountName failed.
-func infoLoginInBackup(tool, accountName, backupID string, kind declinedKind) {
-	if kind == declinedOlder {
+// The backup of a switch (declinedByUse) holds more than the login.
+func infoLoginInBackup(tool, accountName, backupID string, scope declinedScope, kind declinedKind) {
+	switch older := kind == declinedOlder; {
+	case older && scope == declinedByUse:
+		infof("the older live %s login is kept in backup %s (restoring it reverts this whole switch); to go back to it, run: kae rollback --to %s", tool, backupID, backupID)
+	case older:
 		infof("the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s", tool, backupID, backupID)
-		return
+	case scope == declinedByUse:
+		infof("the live %s login is kept in backup %s (restoring it reverts this whole switch); to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s",
+			tool, backupID, tool, accountName, backupID, tool, accountName)
+	default:
+		infof("the live %s login is kept in backup %s; to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s",
+			tool, backupID, tool, accountName, backupID, tool, accountName)
 	}
-	infof("the live %s login is kept in backup %s; to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s",
-		tool, backupID, tool, accountName, backupID, tool, accountName)
 }
 
 // unsavedKind is the kind of a live login that persistSnapshot refused to save with err.

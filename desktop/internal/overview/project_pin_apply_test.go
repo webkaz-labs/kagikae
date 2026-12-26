@@ -247,6 +247,7 @@ func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
 	}{
 		{"pinApplied", runner.ReadResult{Stdout: []byte(pinAppliedFixture)}},
 		{"pinRefused", runner.ReadResult{ExitCode: 10, Stdout: []byte(pinRefusedFixture)}},
+		{"pinRefusedBusy", runner.ReadResult{ExitCode: 4, Stdout: []byte(strings.Replace(pinRefusedFixture, "unsafe_refused", "lock_busy", 1))}},
 		{"pinIndeterminate", runner.ReadResult{ExitCode: -1}},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

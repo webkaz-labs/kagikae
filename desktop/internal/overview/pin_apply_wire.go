@@ -15,8 +15,11 @@ const (
 	pinIndeterminate = "indeterminate"
 )
 
+// pinApplyOutcome is what a guarded re-bind reported. Busy marks a refusal over a lock:
+// another kae or an open conversation holds the project or the account.
 type pinApplyOutcome struct {
 	State   string
+	Busy    bool
 	Warning bool
 }
 
@@ -28,7 +31,7 @@ func (s *Switcher) applyPin(ctx context.Context, target pinPreviewTarget, plan p
 	raw, ok := s.runGuardedPin(ctx, target.directory, "pin", "--json", "--expect-plan", plan.ReviewDigest, target.tool, target.account)
 	result.Warning = raw.Warning
 	if ok {
-		result.State = decodePinApply(raw, target, plan)
+		result.State, result.Busy = decodePinApply(raw, target, plan)
 	}
 	return result
 }
@@ -67,7 +70,7 @@ func guardedPinFailure(exit int, ok, scopeMatches, scopeOmitted bool, errorCode,
 	return code, true
 }
 
-func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPreview) string {
+func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPreview) (state string, busy bool) {
 	var report struct {
 		Schema    int            `json:"schema_version"`
 		OK        *bool          `json:"ok"`
@@ -81,7 +84,7 @@ func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPrev
 		Message   jsontext.Value `json:"message"`
 	}
 	if json.Unmarshal(raw.Stdout, &report, json.RejectUnknownMembers(true)) != nil || report.Schema != 1 || report.OK == nil {
-		return pinIndeterminate
+		return pinIndeterminate, false
 	}
 	matchingScope := jsonStringIs(report.Directory, target.directory) && jsonStringIs(report.Tool, target.tool) &&
 		jsonStringIs(report.Account, target.account) && jsonStringIs(report.Mode, target.mode)
@@ -96,14 +99,14 @@ func decodePinApply(raw runner.ReadResult, target pinPreviewTarget, plan pinPrev
 			binding.Profile != nil && *binding.Profile == plan.AfterProfile &&
 			binding.Mode == target.mode && binding.Accounts[target.tool] == target.account &&
 			maps.Equal(binding.Accounts, plan.AfterAccounts) {
-			return pinApplied
+			return pinApplied, false
 		}
 	}
 	// A refusal can arrive before the CLI has established any request scope.
 	scopeOmitted := report.Directory == nil && report.Tool == nil && report.Account == nil && report.Mode == nil
-	if _, failed := guardedPinFailure(raw.ExitCode, *report.OK, matchingScope, scopeOmitted, report.ErrorCode, report.Message, report.Binding); failed &&
+	if code, failed := guardedPinFailure(raw.ExitCode, *report.OK, matchingScope, scopeOmitted, report.ErrorCode, report.Message, report.Binding); failed &&
 		report.Outcome == pinRefused {
-		return pinRefused
+		return pinRefused, code == "lock_busy"
 	}
-	return pinIndeterminate
+	return pinIndeterminate, false
 }

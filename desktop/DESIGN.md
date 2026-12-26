@@ -1373,7 +1373,9 @@ running, and ordinary Quit opens its Project status until it finishes. Resume
 collection according to its existing preference. Show the verified target on
 success and keep stderr as a warning indicator. Clear the old binding inventory
 on Apply. For a refusal or an unknown result, prompt the user to read the exact
-project before constructing another plan.
+project before constructing another plan. A refusal over a busy lock (`lock_busy`), of a first
+binding too, names both possible holders: another kae on the folder or the account, and a
+`kae run` conversation of the account.
 Expose the operation result and its visible target together in one screen-reader
 status region. Update the region in place for that project.
 An explicit reread after a confirmed Apply compares the selected project's

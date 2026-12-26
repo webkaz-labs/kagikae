@@ -165,6 +165,9 @@ func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 		label = "pinApplied"
 	case operation.outcome.State == pinRefused:
 		label = "pinRefused"
+		if operation.outcome.Busy {
+			label = "pinRefusedBusy"
+		}
 		color = t.Warning
 	default:
 		label = "pinIndeterminate"
@@ -172,7 +175,7 @@ func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 	}
 	status.FillWidth().Gap(t.Space(1)).Padding(t.Space(2)).Radius(t.Radius).Background(t.Surface).Children(func() {
 		notice := ui.Text(c, a.text(label)).FillWidth().Bold().TextColor(color)
-		if label == "pinRefused" || label == "pinIndeterminate" {
+		if !operation.running && operation.outcome.State != pinApplied {
 			read.DescribedBy(notice)
 		}
 		target := operation.target

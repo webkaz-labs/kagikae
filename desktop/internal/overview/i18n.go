@@ -1090,6 +1090,7 @@ var messages = map[string][2]string{
 	"pinApplied":              {"Project binding updated.", "作業先の固定を変更しました。"},
 	"pinReadBinding":          {"Reread project binding", "固定の内容を読み直す"},
 	"pinRefused":              {"The change was refused. Read the project again before making a new plan.", "変更は適用されませんでした。作業先を読み直してから、もう一度確認してください。"},
+	"pinRefusedBusy":          {"The change was refused: another kae is working on this project or the Claude account, or a Claude conversation opened with kae run uses the account. Let the other kae finish or close the conversation, then read the project again.", "変更は適用されませんでした。別の kae がこの作業先か Claude アカウントを操作中、または kae run で開いた Claude の会話がそのアカウントを使用中です。操作が終わるのを待つか会話を閉じてから、作業先を読み直してください。"},
 	"pinIndeterminate":        {"Result unknown. Read this project's binding before retrying.", "変更結果を確認できませんでした。再実行する前に、この作業先の固定を読み直してください。"},
 
 	"pinRereadRequestedMatches": {"The recorded binding matches the requested account and mode. The outcome of Apply is unconfirmed.", "現在の固定は依頼したアカウントとモードに一致しています。変更操作の結果は未確認です。"},
@@ -1148,7 +1149,7 @@ var messages = map[string][2]string{
 	"pinCreateCannotBind":             {"kae cannot bind this folder: for example it already has a binding file, it is the home folder, or the profile has no saved login kae can bind here.", "kae はこのフォルダを固定できません。固定のファイルが既にある、ホームフォルダである、このプロファイルにここで固定できる保存済みのログインがない、などの理由です。"},
 	"pinCreateCheckFailed":            {"The binding could not be checked.", "固定の内容を確認できませんでした。"},
 	"pinCreateRefusedChanged":         {"Nothing was bound: the folder, the profile or a binding above changed after the check. Check again.", "固定しませんでした。確認の後で、フォルダ・プロファイル・上の固定のいずれかが変わりました。確認し直してください。"},
-	"pinCreateRefusedBusy":            {"Nothing was bound: another kae is working on this folder. Check again.", "固定しませんでした。別の kae がこのフォルダを操作中です。確認し直してください。"},
+	"pinCreateRefusedBusy":            {"Nothing was bound: another kae is working on this folder or its Claude account, or a Claude conversation opened with kae run uses the account. Let the other kae finish or close the conversation, then check again.", "固定しませんでした。別の kae がこのフォルダか Claude アカウントを操作中、または kae run で開いた Claude の会話がそのアカウントを使用中です。操作が終わるのを待つか会話を閉じてから、確認し直してください。"},
 	"pinCreateRefusedOther":           {"Nothing was bound. Check again.", "固定しませんでした。確認し直してください。"},
 	"pinCreateStatusTitle":            {"Binding this folder", "このフォルダの固定"},
 	"pinCreateRequested":              {"Requested: %s to profile %s (%s)", "依頼した固定: %s をプロファイル %s に（%s）"},

@@ -4204,16 +4204,21 @@ rejection is recorded. A `retry_later` row carries that cause too, after the rea
 | `keychain_item_unverified` | the version of the login's Keychain item could not be read, or it changed during the check |
 | `check_timed_out` | `claude auth status` or the whole check took too long |
 | `status_failed` | `claude auth status` gave no usable answer |
-| `browser_login_failed` | the login was read, and the browser login that followed failed |
+| `renewal_failed` | the login was read, and renewing it failed, before the browser opened or in it |
 
-The text status then says, while `status` is `active`, in one sentence what failed and what to do. A pass
-reads an unread Keychain item version once more before it fails. It does not repeat
-`claude auth status`, because the first client can still be renewing the login.
+For a row with one of these reasons, the text status says in one sentence what failed and what to
+do, while `status` is `active`. A pass reads an unread Keychain item version once more before it
+fails. It does not repeat `claude auth status`, because the first client can still be renewing the
+login.
 A loaded Mac can fail a few checks and recover, so `kae doctor` (`login_not_renewed`), the
 statusline and the Desktop menu bar report a failure only once the checks have failed for 30
-minutes, whatever the cause of each. `failing_since` is then in the row. A check that read the
-login ends the failure, and so do 30 minutes without a check; a `retry_later` that read
-nothing, or that waits after a failed browser login, continues it with its cause.
+minutes, whatever the cause of each, and more than two in a row. A check counts as current for ten
+minutes plus two per account, because the job checks one account per pass. A longer gap between two
+checks, as while the Mac sleeps, starts the count again. `failing_since` is in the row only for
+such a lasting failure whose last check is still current. A check that read the login, with a
+deadline or without one, ends every failure but `renewal_failed`, which ends when the login is
+renewed or is no longer due. A `retry_later` that read nothing continues any failure with its
+cause, and one that read the login continues only `renewal_failed`.
 While conversations of the account are open, a login that works gives `not_due`, or
 `retry_later` once it is due. One that the pass could not verify gives `retry_later`, with
 `signed_out_unverified` when that applies; while a browser login waits for a person
@@ -9030,11 +9035,11 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
 - `login_not_renewed`: automatic login maintenance is on, and it could not renew an account's
-  login. For Codex it reports the last check, at most ten minutes old. The message says what
-  prevents it and what to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
-  is left out while `login_maintenance_stopped` reports the job. For Claude it reports only checks
-  that have failed for 30 minutes, the last one at most ten minutes old plus one minute per account
-  of the record. It reads the check record, in the full report and for `kae doctor` of the tool.
+  login. For Codex it reports the last check, at most ten minutes old, and for Claude the checks
+  with `failing_since`. The message says what prevents it and what to do, by the check's `reason`
+  ([Automatic login maintenance](#automatic-login-maintenance)). It is left out while
+  `login_maintenance_stopped` reports the job. It reads the check record, in the full report and
+  for `kae doctor` of the tool.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that

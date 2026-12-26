@@ -1123,7 +1123,9 @@ With no warning, keep the key beside Refresh and allow account selection
 without interpreting an unknown verdict as a warning.
 
 The warnings above the account list share one attention band, the same part as
-the account details' band: the plaintext Claude login, the login of another
+the account details' band: the stopped quota watch with its **Restart now**
+button ([Collection and forecasts](#collection-and-forecasts)),
+the plaintext Claude login, the login of another
 account and the moved plaintext login below. They sort by severity (danger,
 warning, then information; the band itself sorts, whatever order it is given),
 the band shows at most two lines, and the count
@@ -1600,9 +1602,10 @@ again after 5 s, 30 s, 2 min and then every 10 min; a watch that reported for
 ([Exit Codes](../docs/CLI.md#exit-codes)), which another run cannot clear. A
 watch the app stops, for quit, the stop setting, clearing, the demo or an
 account change, is not started again by this rule. While the watch is stopped,
-the account list's attention band gives the reason, says when the app restarts
-it by itself and offers **Restart now**; the menu bar adds a line only after
-three automatic restarts in a row have failed. With no refresh-capable
+the account list's attention band gives the reason, says whether the app
+restarts it by itself and offers **Restart now**; the line leaves while a new
+watch starts. The menu bar adds a line from the fourth stop without 5 minutes
+of reporting in between, until a watch reports. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.
 The foreground fallback is a bounded and coalesced local projection. Focus

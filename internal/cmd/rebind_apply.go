@@ -85,28 +85,25 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
 	}
 	// The preview reads no secret backend, so a capture without a recorded
-	// identity digest is checked here, before anything is written. The
-	// adoption checks again under the native lease.
-	if plan.Tool == constants.ToolClaude && claudeManagedLinePlace(lockedApp.Paths, reviewed.TargetCredential) != "" {
-		entry, err := lockedApp.resolveClaudeAdoption(ctx, plan.Account, claudeIdentityWithBackend)
-		if err != nil {
-			return refuseRebind(reply, exitOf(err), err.Error())
-		}
-		if entry.dir != reviewed.TargetCredential {
-			return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
-		}
-	}
-	preparation, err := lockedApp.acquireClaudeStorePreparation(ctx, runTarget{Tool: plan.Tool, Account: plan.Account})
+	// identity digest is checked here, before anything is written.
+	loginDir, release, err := lockedApp.acquirePinLogin(ctx, plan.Directory, plan.Tool, plan.Account, reviewed.Previous)
 	if err != nil {
-		return refuseRebind(reply, exitOf(err), "could not prepare the reviewed account's credential store")
+		return refuseRebind(reply, exitOf(err), err.Error())
 	}
-	defer preparation.Release()
+	defer release()
+	planned := ""
+	if plan.Tool == constants.ToolClaude && claudeManagedLinePlace(lockedApp.Paths, reviewed.TargetCredential) != "" {
+		planned = reviewed.TargetCredential
+	}
+	if loginDir != planned {
+		return refuseRebind(reply, constants.ExitUnsafeRefused, "directory re-bind plan changed; preview again")
+	}
 	// From here, even an error can follow a persistent write.
 	if err := lockedApp.recordPinnedDir(paths.PinID(plan.Directory), plan.Directory); err != nil {
 		return uncertainRebind(reply, exitOf(err))
 	}
 	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
-	if err := lockedApp.applyRebind(ctx, plan.Tool, plan.Account, plan.Directory, reviewed.Previous, false, &reviewed); err != nil {
+	if err := lockedApp.applyRebind(ctx, plan.Tool, plan.Account, plan.Directory, loginDir, reviewed.Previous, false, &reviewed); err != nil {
 		// The bind stopped before it touched the binding (refuseLeavingUnattributedStore).
 		var refusal *cmdError
 		if errors.As(err, &refusal) && refusal.reason == constants.ReloginReasonOwnershipUnverified {

@@ -30,7 +30,29 @@ func overlayTestApp(t *testing.T) *App {
 	return app
 }
 
+// A bind that writes the account's credential store stops while a conversation uses
+// it, and so does one under the file driver on macOS, where a conversation holds the
+// account alone.
 func TestPinBusyClaudePreservesLinksAndBinding(t *testing.T) {
+	for name, prepare := range map[string]func(t *testing.T, app *App){
+		"no managed login": func(t *testing.T, app *App) { dropClaudeManagedLogins(t, app, "main") },
+		"macOS file driver": func(_ *testing.T, app *App) {
+			getenv := app.Env.Getenv
+			app.Env.GOOS = "darwin"
+			app.Env.Getenv = func(key string) string {
+				if key == constants.EnvKaeClaudeDriver {
+					return constants.DriverValueFile
+				}
+				return getenv(key)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) { testPinBusyClaude(t, prepare) })
+	}
+}
+
+func testPinBusyClaude(t *testing.T, prepare func(t *testing.T, app *App)) {
+	t.Helper()
 	app := overlayTestApp(t)
 	app.Config.Profiles["side"] = config.Profile{Accounts: map[string]string{"claude": "side"}}
 	captureClaude(t, app, "main", mainToken)
@@ -53,6 +75,7 @@ func TestPinBusyClaudePreservesLinksAndBinding(t *testing.T) {
 	if err := os.Symlink(oldTarget, link); err != nil {
 		t.Fatal(err)
 	}
+	prepare(t, app)
 	plan, err := app.planRebind(t.Context(), "claude", "main")
 	if err != nil {
 		t.Fatal(err)

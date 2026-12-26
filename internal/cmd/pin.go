@@ -265,17 +265,12 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	if err != nil {
 		return progress, err
 	}
-	preparation, err := app.acquireClaudeStorePreparation(ctx, targets...)
-	if err != nil {
-		return progress, err
-	}
-	defer preparation.Release()
 	// An account with a managed login is bound to its selected generation, under
 	// leases held until the record is written.
 	var managedAccount, managedDir string
 	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {
 		e := entries[i]
-		dir, release, err := app.adoptPinLogin(ctx, absDir, e.Tool, e.Account, prevBinding)
+		dir, release, err := app.acquirePinLogin(ctx, absDir, e.Tool, e.Account, prevBinding)
 		if err != nil {
 			return progress, err
 		}

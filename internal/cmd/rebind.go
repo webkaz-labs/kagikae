@@ -42,19 +42,20 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 		return finish(opts, err)
 	}
 	defer pinLock.Release()
-	preparation, err := app.acquireClaudeStorePreparation(ctx, runTarget{Tool: tool, Account: accountName})
+	loginDir, release, err := app.acquirePinLogin(ctx, absDir, tool, accountName, info)
 	if err != nil {
 		return finish(opts, err)
 	}
-	defer preparation.Release()
+	defer release()
 	if err := app.recordPinnedDir(paths.PinID(absDir), absDir); err != nil {
 		return finish(opts, err)
 	}
-	return finish(opts, app.applyRebind(ctx, tool, accountName, absDir, info, noLink, nil))
+	return finish(opts, app.applyRebind(ctx, tool, accountName, absDir, loginDir, info, noLink, nil))
 }
 
-// applyRebind requires the directory's pin lock and the target's Claude preparation lock, when applicable.
-func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir string, info fragmentInfo,
+// applyRebind requires the directory's pin lock and the leases of acquirePinLogin, whose
+// managed login is managedDir.
+func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir, managedDir string, info fragmentInfo,
 	noLink bool, reviewed *rebindPlan,
 ) error {
 	pinID := paths.PinID(absDir)
@@ -108,14 +109,8 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// The credential entry moves in **every** mode, because the account selects the
 	// store: a shared-mode re-bind keeps one config dir and still has to point the
 	// credential at the new account's own store. An account with a managed login is
-	// bound to its selected generation instead, under leases held until the record is
-	// written.
+	// bound to its selected generation instead.
 	credDir := app.credStoreDir(tool, accountName)
-	managedDir, release, err := app.adoptPinLogin(ctx, absDir, tool, accountName, info)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if managedDir != "" {
 		credDir = managedDir
 	}

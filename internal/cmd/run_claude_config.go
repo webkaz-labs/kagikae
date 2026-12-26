@@ -439,15 +439,13 @@ func (app *App) claudeRunAllowsParallel() bool {
 }
 
 // acquireClaudeStorePreparation excludes active Claude launches before changing
-// the selected account's credential store or its bindings.
-func (app *App) acquireClaudeStorePreparation(ctx context.Context, targets ...runTarget) (*lock.Lock, error) {
-	for _, target := range targets {
-		if target.Tool == constants.ToolClaude && app.credStoreDir(target.Tool, target.Account) != "" {
-			held, _, err := app.acquireClaudeSharedRun(ctx, target.Account, true)
-			return held, err
-		}
+// target's credential store.
+func (app *App) acquireClaudeStorePreparation(ctx context.Context, target runTarget) (*lock.Lock, error) {
+	if target.Tool != constants.ToolClaude || app.credStoreDir(target.Tool, target.Account) == "" {
+		return nil, nil
 	}
-	return nil, nil
+	held, _, err := app.acquireClaudeSharedRun(ctx, target.Account, true)
+	return held, err
 }
 
 // claudeSharedRunBusy names both kinds of holder of an account's leases, because a

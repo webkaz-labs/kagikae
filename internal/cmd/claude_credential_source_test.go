@@ -429,7 +429,7 @@ func TestClaudeReferenceWritersYieldToARelogin(t *testing.T) {
 	for name, write := range map[string]func() error{
 		"use -i": func() error { return app.adoptClaudeManagedGlobal(ctx, "main") },
 		"pin": func() error {
-			_, _, err := app.adoptPinLogin(ctx, dir, constants.ToolClaude, "main", fragmentInfo{})
+			_, _, err := app.acquirePinLogin(ctx, dir, constants.ToolClaude, "main", fragmentInfo{})
 			return err
 		},
 		"use -i again": func() error {

@@ -4166,10 +4166,14 @@ started a stopped job again, the text status says when; the JSON does not carry 
 Both reports carry the job's check record when one exists. Each pass
 overwrites the row of every account it checked. `last_checks` lists one row
 per registered account with `account`, `checked_at`, `result` and the
-optional `reason` and `login_expires_at`. `result` is the watch status that
+optional `reason`, `login_expires_at` and `failing_since`. `result` is the watch status that
 account's last pass reached, in the vocabulary of
 [Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
-`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
+`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`, plus
+`not_covered` for a Claude account that has no managed login. The job renews only managed
+logins, so that row has the reason `managed_login_missing`, and the text status names the
+command that makes one, `kae relogin claude <account>`, after a capture when the saved account
+lacks its identity.
 `reason` is `browser_profile_not_ready` when a Claude login ends within seven
 days and the account has no initialized dedicated Chrome profile (not when
 the profile is ready but background browser login is off), and
@@ -4188,9 +4192,29 @@ only reports it and changes no settings; the text status names
 `kae use claude <account>`, which points the settings at the selected login.
 A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
-An `unavailable` Claude row is the exception: it carries only
-`signed_out_unverified` or `reference_stale`, even while a rejection is
-recorded. While conversations of the account are open, a login that works gives `not_due`, or
+An `unavailable` Claude row is the exception: it carries
+`signed_out_unverified`, `reference_stale` or, without those, why the check failed, even while a
+rejection is recorded. A `retry_later` row carries that cause too, after the reasons above:
+
+| `reason` | What failed in the Claude check |
+|---|---|
+| `identity_missing` | the saved account lacks the email address or the identity to compare the login with |
+| `client_missing` | kae found no Claude Code |
+| `store_unverified` | the login's store or its selection could not be verified, or another setting overrides it |
+| `keychain_item_unverified` | the version of the login's Keychain item could not be read, or it changed during the check |
+| `check_timed_out` | `claude auth status` or the whole check took too long |
+| `status_failed` | `claude auth status` gave no usable answer |
+| `browser_login_failed` | the login was read, and the browser login that followed failed |
+
+The text status then says, while `status` is `active`, in one sentence what failed and what to do. A pass
+reads an unread Keychain item version once more before it fails. It does not repeat
+`claude auth status`, because the first client can still be renewing the login.
+A loaded Mac can fail a few checks and recover, so `kae doctor` (`login_not_renewed`), the
+statusline and the Desktop menu bar report a failure only once the checks have failed for 30
+minutes, whatever the cause of each. `failing_since` is then in the row. A check that read the
+login ends the failure, and so do 30 minutes without a check; a `retry_later` that read
+nothing, or that waits after a failed browser login, continues it with its cause.
+While conversations of the account are open, a login that works gives `not_due`, or
 `retry_later` once it is due. One that the pass could not verify gives `retry_later`, with
 `signed_out_unverified` when that applies; while a browser login waits for a person
 it gives `relogin_needed`, also with that reason.
@@ -7670,10 +7694,12 @@ login is no longer valid (`login_rejected`) or may be signed out
 (`signed_out_unverified`); the user settings still name the previous login
 (`reference_stale`, naming `kae use claude <account>`); the login ends
 within seven days; the job waits for Claude, because its
-record holds a stop (the note says to run `kae` in a terminal if this lasts); or the job has stopped. The job counts as stopped when neither the record nor the plist changed for 15
+record holds a stop (the note says to run `kae` in a terminal if this lasts); the job has stopped;
+or checks of the account keep failing for 30 minutes, with the cause in a few words and
+`kae doctor claude`. The job counts as stopped when neither the record nor the plist changed for 15
 minutes while the Mac has been up and awake for at least as long (boot and
 wake times from `sysctl`), so a Mac that slept is not reported. Every note
-but the settings one and the waiting one ends in `kae relogin claude <account>`. The Keychain and
+but the settings one, the waiting one and the failing one ends in `kae relogin claude <account>`. The Keychain and
 login-mismatch warnings take its place when they apply.
 
 When the process carries a managed per-account
@@ -9003,11 +9029,12 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   not finish, or the records cannot be read. A healthy app has no entry, and neither has a
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
-- `login_not_renewed`: automatic login maintenance is on for Codex, and its last check, at most
-  ten minutes old, could not renew an account's login. The message says what prevents it and what
-  to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
-  is left out while `login_maintenance_stopped` reports the Codex job. It
-  reads the check record, in the full report and for `kae doctor codex`.
+- `login_not_renewed`: automatic login maintenance is on, and it could not renew an account's
+  login. For Codex it reports the last check, at most ten minutes old. The message says what
+  prevents it and what to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
+  is left out while `login_maintenance_stopped` reports the job. For Claude it reports only checks
+  that have failed for 30 minutes, the last one at most ten minutes old plus one minute per account
+  of the record. It reads the check record, in the full report and for `kae doctor` of the tool.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that

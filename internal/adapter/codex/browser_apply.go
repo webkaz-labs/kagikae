@@ -30,12 +30,25 @@ func (e ManagedBrowserApplyVersionError) Error() string {
 	return "running Codex " + e.Version + " is not verified for browser reauthentication"
 }
 
-// managedBrowserApplyReleases are the releases that passed
-// TestUpstreamRunningCodexBrowserApply or an earlier trial of the same exchange
-// (docs/ADAPTERS.md § Verified Upstream Versions).
+// managedBrowserApplyReleases are the releases a trial verified the exchange with;
+// docs/ADAPTERS.md § Verified Upstream Versions gives the trial of each.
 var managedBrowserApplyReleases = []string{"0.172.0", "0.173.0", "0.180.0"}
 
-var managedBrowserBuild = regexp.MustCompile(`^(?:kagikae-terminal|codex_cli_rs)/[0-9]+\.[0-9]+\.[0-9]+$`)
+var managedBrowserBuild = regexp.MustCompile(`^(?:kagikae-terminal|codex_cli_rs)/([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)$`)
+
+// runningCodexVersion is the version that a running server's initialize result
+// names, or "" when it names none of a Codex that kae started.
+func runningCodexVersion(result jsontext.Value) string {
+	var hello initializeResult
+	if json.Unmarshal(result, &hello) != nil || hello.Other.hasAlias("userAgent", "user_agent") {
+		return ""
+	}
+	product, _, _ := strings.Cut(hello.UserAgent, " ")
+	if match := managedBrowserBuild.FindStringSubmatch(product); match != nil {
+		return match[1]
+	}
+	return ""
+}
 
 type managedBrowserApplyUnconfirmed struct{}
 
@@ -84,15 +97,10 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 		if err != nil {
 			return err
 		}
-		var hello initializeResult
-		if json.Unmarshal(result, &hello) != nil || hello.Other.hasAlias("userAgent", "user_agent") {
+		version := runningCodexVersion(result)
+		if version == "" {
 			return managedBrowserApplyUnconfirmed{}
 		}
-		product, _, _ := strings.Cut(hello.UserAgent, " ")
-		if !managedBrowserBuild.MatchString(product) {
-			return managedBrowserApplyUnconfirmed{}
-		}
-		_, version, _ := strings.Cut(product, "/")
 		if !slices.Contains(managedBrowserApplyReleases, version) {
 			refused = ManagedBrowserApplyVersionError{Version: version}
 			return refused

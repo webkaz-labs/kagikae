@@ -732,7 +732,7 @@ type cmdError struct {
 	// resumeChoice is what a Claude resume refused for
 	// (checkResumeAccountChoice).
 	resumeChoice *claudeResumeChoice
-	// unverifiedCodexVersion is the running Codex release that a relogin refused.
+	// unverifiedCodexVersion is the running Codex version that a relogin refused.
 	unverifiedCodexVersion string
 }
 

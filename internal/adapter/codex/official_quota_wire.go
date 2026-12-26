@@ -113,29 +113,29 @@ func ReadManagedCodexQuota(ctx context.Context, dial wsrpc.Dialer, socket string
 	return quota, connected, nil
 }
 
-// ReadManagedCodexLogin reads the current account from a caller-verified
-// server without requesting a refresh or a usage reading.
-func ReadManagedCodexLogin(ctx context.Context, dial wsrpc.Dialer, socket string) (principal OfficialQuotaPrincipal, loginRequired bool, err error) {
-	status, err := ReadManagedCodexStatus(ctx, dial, socket, nil, nil)
-	return status.Principal, status.LoginRequired, err
-}
-
 type ManagedCodexStatus struct {
 	Principal     OfficialQuotaPrincipal
 	LoginRequired bool
 	Quota         OfficialQuota
 	Connected     bool
+	// UnverifiedVersion is the server's version when ApplyRunningManagedCodexBrowserLogin
+	// refuses it, "" when it does not or the version is unreadable.
+	UnverifiedVersion string
 }
 
-// ReadManagedCodexStatus optionally reads usage on the same connection after
-// the caller authorizes the first account. Connected reports a successful
+// ReadManagedCodexStatus reads the current account from a caller-verified server
+// without requesting a refresh. It optionally reads usage on the same connection
+// after the caller authorizes that account. Connected reports a successful
 // WebSocket upgrade. Login evidence survives a quota error.
 func ReadManagedCodexStatus(ctx context.Context, dial wsrpc.Dialer, socket string, authorize func(OfficialQuotaPrincipal) bool, beginQuota func() bool) (ManagedCodexStatus, error) {
 	var status ManagedCodexStatus
 	connected, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
-		result, err := readOfficialCodexAccount(call)
+		hello, result, err := readOfficialCodexAccount(call)
 		if err != nil {
 			return err
+		}
+		if version := runningCodexVersion(hello); !slices.Contains(managedBrowserApplyReleases, version) {
+			status.UnverifiedVersion = version
 		}
 		ad := Codex{}
 		principal, valid := ad.ParseOfficialQuotaPrincipal(result)
@@ -325,11 +325,13 @@ func withManagedCodexWire(ctx context.Context, dial wsrpc.Dialer, socket string,
 	return connected, nil
 }
 
-func readOfficialCodexAccount(call func(int, ...string) (jsontext.Value, error)) (jsontext.Value, error) {
-	if _, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`); err != nil {
-		return nil, err
+func readOfficialCodexAccount(call func(int, ...string) (jsontext.Value, error)) (hello, account jsontext.Value, err error) {
+	hello, err = call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kagikae_quota_probe","version":"0.1.0"}}}`)
+	if err != nil {
+		return nil, nil, err
 	}
-	return call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+	account, err = call(2, `{"method":"initialized"}`, `{"id":2,"method":"account/read","params":{"refreshToken":false}}`)
+	return hello, account, err
 }
 
 func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (jsontext.Value, error), authorize func(OfficialQuotaPrincipal) bool) (OfficialQuota, error) {
@@ -337,7 +339,7 @@ func exchangeOfficialCodexQuota(ctx context.Context, call func(int, ...string) (
 		return OfficialQuota{}, errOfficialCodexQuota
 	}
 	ad := Codex{}
-	before, err := readOfficialCodexAccount(call)
+	_, before, err := readOfficialCodexAccount(call)
 	principal, ok := ad.ParseOfficialQuotaPrincipal(before)
 	if err != nil || !ok || ctx.Err() != nil || !authorize(principal) || ctx.Err() != nil {
 		return OfficialQuota{}, errOfficialCodexQuota

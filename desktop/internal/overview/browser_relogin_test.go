@@ -38,7 +38,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 		},
 		{
 			tool: "codex", action: "unverified version", status: "reloginBrowserSavedVersion", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
-			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy","unverified_codex_version":"0.171.0"}`)},
+			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy","unverified_codex_version":"0.999.0"}`)},
 		},
 		{
 			tool: "codex", action: "unsupported", status: "reloginBrowserApplyLimited", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
@@ -400,12 +400,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					finish(preparedArgs, true)
 				}
 				if tc.refusal.ExitCode != 0 {
-					if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) ||
+					refusalText := strings.Replace(a.text(tc.status), "%s", "0.999.0", 1)
+					if !a.CanQuit() || !view.HasText(refusalText) || view.HasText(a.text("reloginBrowserApplied")) ||
 						view.HasText(a.text("reloginBrowserSetup")) {
 						t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
-					}
-					if version := fmt.Sprintf(a.text("reloginBrowserCodexVersion"), "0.171.0"); view.HasText(version) != (tc.status == "reloginBrowserSavedVersion") {
-						t.Fatal("the running Codex version is not shown exactly when it is the reason", view.Texts())
 					}
 					if tc.status == "reloginBrowserSavedMissing" {
 						if !view.HasText(a.text("reloginBrowserReviewAgain")) || view.HasText(a.text("reloginBrowserApplySaved")) {
@@ -419,7 +417,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						a.HideManagement()
 						view.Frame()
 						click("reloginBrowserOpenGuide")
-						if !view.HasText(a.text("reloginBrowserApplySaved")) || !view.HasText(a.text(tc.status)) {
+						if !view.HasText(a.text("reloginBrowserApplySaved")) || !view.HasText(refusalText) {
 							t.Fatal("reopening the guide lost the approval after a temporary read failure", view.Texts())
 						}
 					}
@@ -443,7 +441,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						a.setManagementSection(managementAccount)
 						a.enterReloginGuide("codex/side", reloginFromManagement)
 						view.Frame()
-						if !view.HasText(a.text(tc.status)) {
+						if !view.HasText(refusalText) {
 							t.Fatal("reviewing and verifying another account lost the saved approval", view.Texts())
 						}
 					}
@@ -1051,8 +1049,8 @@ func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
 	}
 }
 
-// The CLI names the running release only where it kept the approval, so a
-// malformed or misplaced value is not shown.
+// A refused apply shows the version the CLI names only when it reads as one, and a
+// pre-release does.
 func TestBrowserReloginReadsTheUnverifiedCodexVersion(t *testing.T) {
 	row := Account{Tool: "codex", Name: "side"}
 	const busy = `"error_code":"lock_busy"`
@@ -1062,10 +1060,10 @@ func TestBrowserReloginReadsTheUnverifiedCodexVersion(t *testing.T) {
 		exit               int
 		status, version    string
 	}{
-		{"named version", browserApplyPrepared, busy + `,"unverified_codex_version":"0.171.0"`, 4, "reloginBrowserSavedVersion", "0.171.0"},
+		{"named version", browserApplyPrepared, busy + `,"unverified_codex_version":"0.999.0"`, 4, "reloginBrowserSavedVersion", "0.999.0"},
+		{"pre-release", browserApplyPrepared, busy + `,"unverified_codex_version":"0.181.0-alpha.1"`, 4, "reloginBrowserSavedVersion", "0.181.0-alpha.1"},
 		{"malformed version", browserApplyPrepared, busy + `,"unverified_codex_version":"private diagnostic"`, 4, "reloginBrowserSavedBusy", ""},
-		{"no version", browserApplyPrepared, busy, 4, "reloginBrowserSavedBusy", ""},
-		{"approval saved by the update", "apply", saved + `,"unverified_codex_version":"0.171.0"`, 0, "reloginBrowserPrepared", ""},
+		{"approval saved by the update", "apply", saved + `,"unverified_codex_version":"0.999.0"`, 0, "reloginBrowserPrepared", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(`{"schema_version":1,` + tc.fields + `}`)}

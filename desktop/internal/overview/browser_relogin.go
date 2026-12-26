@@ -65,8 +65,8 @@ type browserRelogin struct {
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
-	// codexVersion is the running Codex release that kae does not apply a saved
-	// approval to, as the CLI reported it.
+	// codexVersion is the version of the running Codex that kae does not apply a
+	// saved approval to, for reloginBrowserSavedVersion.
 	codexVersion string
 	// loginDeadline and loginExpiresAt hold a global Claude apply's official
 	// deadline readback. Only "extended" confirms renewal.
@@ -641,7 +641,7 @@ type browserReloginReply struct {
 	// LoginReplacedInPlace is a Claude Apply's report that the login went into the
 	// signed-out store already selected, so open conversations continue.
 	LoginReplacedInPlace bool `json:"login_replaced_in_place"`
-	// UnverifiedCodexVersion is the running release that a Codex apply was refused for.
+	// UnverifiedCodexVersion is the running version that a Codex apply was refused for.
 	UnverifiedCodexVersion string `json:"unverified_codex_version"`
 }
 
@@ -960,7 +960,7 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 		result.status = "reloginBrowserUpdateBusy"
 		if savedOnly {
 			result.status = "reloginBrowserSavedBusy"
-			if releaseVersionPattern.MatchString(reply.UnverifiedCodexVersion) {
+			if codexVersionPattern.MatchString(reply.UnverifiedCodexVersion) {
 				result.status, result.codexVersion = "reloginBrowserSavedVersion", reply.UnverifiedCodexVersion
 			}
 		}
@@ -1022,7 +1022,7 @@ func (a *App) browserReloginHeader(c *ui.Context) {
 		ui.Text(c, action.key).Bold()
 		a.browserReloginPendingView(c, action, &a.managementFocusTarget)
 	} else if !a.managementReloginGuide || a.managementOrigin != reloginGuidePrefix+action.key {
-		ui.Text(c, action.key+a.separator()+a.reloginScopeText(action.tool(), action.reviewedScope(), action.status)).Role(ui.RoleStatus)
+		ui.Text(c, action.key+a.separator()+a.browserReloginOutcomeText(action, action.reviewedScope())).Role(ui.RoleStatus)
 	}
 }
 
@@ -1102,10 +1102,20 @@ func (a *App) ordinaryCodexApprovalView(c *ui.Context, row Account, action *brow
 		OnClick(func() { a.runBrowserRelogin(row, browserDiscardOrdinary, browserGlobalScope, false, true) })
 }
 
+// browserReloginOutcomeText is a finished action's status, with the Codex version
+// in the one that is about it.
+func (a *App) browserReloginOutcomeText(action *browserRelogin, scope string) string {
+	text := a.reloginScopeText(action.tool(), scope, action.status)
+	if action.status == "reloginBrowserSavedVersion" {
+		return fmt.Sprintf(text, action.codexVersion)
+	}
+	return text
+}
+
 // browserReloginStatus shows a finished action's outcome; the deadline
 // readback stays in its tooltip.
 func (a *App) browserReloginStatus(c *ui.Context, action *browserRelogin, scope string) {
-	status := ui.Text(c, a.reloginScopeText(action.tool(), scope, action.status)).FillWidth().TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	status := ui.Text(c, a.browserReloginOutcomeText(action, scope)).FillWidth().TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 	if detail := a.globalClaudeDeadlineDetail(action); detail != "" {
 		status.Description(detail).Tooltip(detail)
 	}
@@ -1218,9 +1228,6 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		}
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
-		}
-		if action.codexVersion != "" {
-			ui.Text(c, fmt.Sprintf(a.text("reloginBrowserCodexVersion"), action.codexVersion)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.status != "reloginBrowserClaudeSettingsConflict" && action.claudeSessionsBlock() {
 			ui.Text(c, a.reloginScopeText(row.Tool, scope, "reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

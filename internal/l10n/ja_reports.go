@@ -585,7 +585,7 @@ var jaReports = map[string]string{
 	"Saved ordinary Codex approval for codex/%s until %s. Application is pending.":                           "codex/%s の通常起動用のブラウザー承認を保存しました。有効期限は %s です。認証への反映は待機中です。",
 	"Kept the saved ordinary Codex approval for codex/%s until %s. Application is pending.":                  "codex/%s の通常起動用に保存したブラウザー承認を再利用します。有効期限は %s です。認証への反映は待機中です。",
 	"Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.": "codex/%s のブラウザ承認を保存しました。反映するには、接続中の Codex の端末を閉じて kae relogin codex %s を実行してください。",
-	"Browser approval saved for codex/%s for 30 minutes. kae has not verified applying a login to a running Codex %s. Close its Codex clients within that time and run kae relogin codex %s to apply it.": "codex/%s のブラウザ承認を 30 分間保存しました。起動中の Codex %s にログインを反映できることは、kae で未確認です。反映するには、時間内に接続中の Codex の端末を閉じて kae relogin codex %s を実行してください。",
+	"Browser approval saved for codex/%s until %s. kae has not verified applying a login to a running Codex %s. Close its Codex clients before then and run kae relogin codex %s to apply it.": "codex/%s のブラウザ承認を %s まで保存しました。kae は、起動中の Codex %s へのログインの反映を確認していません。反映するには、それまでに接続中の Codex の端末を閉じて kae relogin codex %s を実行してください。",
 	"Reauthenticated the running Codex server for codex/%s.": "codex/%s の稼働中の Codex サーバーで再ログインしました。",
 	"Refreshed the Codex shared-config login for codex/%s.":  "codex/%s の shared-config ログインを更新しました。",
 	"Blocking item: %s %s": "再ログインを止めた項目: %s %s",

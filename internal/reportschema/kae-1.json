@@ -1560,7 +1560,7 @@
           "$ref": "#/$defs/live_state"
         },
         "unverified_codex_version": {
-          "description": "The running Codex release that kept a saved approval from being applied while its clients are open; the approval stays saved.",
+          "description": "The version of the running Codex, which kae has not verified, when a saved approval was not applied to it; the approval stays saved.",
           "type": "string"
         }
       }
@@ -4287,7 +4287,7 @@
           "$ref": "#/$defs/timestamp"
         },
         "unverified_codex_version": {
-          "description": "The running Codex release that kept a new approval from being applied while its clients are open; the approval is saved.",
+          "description": "The version of the running Codex, which kae has not verified, when an approval was saved instead of applied to it.",
           "type": "string"
         }
       }

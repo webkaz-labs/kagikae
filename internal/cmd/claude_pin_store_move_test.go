@@ -120,24 +120,49 @@ func TestPinKeepsADirectoryWhoseStoreHoldsAnotherAccountsLogin(t *testing.T) {
 	}
 }
 
-// A store kae cannot read now stops the move as well: its login may be another
-// account's, and the label that says so would be gone when it is readable again.
-func TestPinKeepsADirectoryWhoseStoreCannotBeRead(t *testing.T) {
-	app, dirs, storeFile := storeMoveFixture(t, "side", 2)
-	if err := os.Chmod(storeFile, 0); err != nil {
-		t.Fatal(err)
-	}
-	code, out := runIn(t, dirs[0], func() int { return claudeMainPins["tool form"](t, app) })
-	if code != constants.ExitUnsafeRefused || !strings.Contains(out, "run the command again") {
-		t.Fatalf("pin = %d: %s", code, out)
-	}
-	if err := os.Chmod(storeFile, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, out = runIn(t, dirs[1], func() int { return claudeMainPins["tool form"](t, app) })
-	mustExit(t, constants.ExitUnsafeRefused, code, out)
-	if strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
-		t.Fatal("another account's login was saved as main's")
+// A store or a saved login kae cannot read now stops the move as well: the store's login
+// may be another account's, and the label that says so would be gone afterwards.
+func TestPinKeepsADirectoryWhoseLoginsCannotBeCompared(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		breakIt func(t *testing.T, app *App, storeFile string) (restore func())
+	}{
+		{"the store is not readable", func(t *testing.T, _ *App, storeFile string) func() {
+			content := readFile(t, storeFile)
+			writeFile(t, storeFile, "not a credential")
+			return func() { writeFile(t, storeFile, content) }
+		}},
+		{"the saved login is missing", func(t *testing.T, app *App, _ string) func() {
+			be := testBackend(t, app)
+			_, art, err := app.snapshotCredentialMetadata(constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := mainSnapshot(t, app)
+			if err := be.Delete(t.Context(), art.SecretRef); err != nil {
+				t.Fatal(err)
+			}
+			return func() {
+				if err := be.Set(t.Context(), art.SecretRef, []byte(saved)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, dirs, storeFile := storeMoveFixture(t, "side", 2)
+			restore := tc.breakIt(t, app, storeFile)
+			code, out := runIn(t, dirs[0], func() int { return claudeMainPins["tool form"](t, app) })
+			if code != constants.ExitUnsafeRefused || !strings.Contains(out, "run the command again") {
+				t.Fatalf("pin = %d: %s", code, out)
+			}
+			restore()
+			code, out = runIn(t, dirs[1], func() int { return claudeMainPins["tool form"](t, app) })
+			mustExit(t, constants.ExitUnsafeRefused, code, out)
+			if strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
+				t.Fatal("another account's login was saved as main's")
+			}
+		})
 	}
 }
 

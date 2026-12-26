@@ -471,6 +471,13 @@ removes no generation. The prerequisites the
 2026-12-13 decisions below settled are in the owning docs; a renamed account
 reaches its managed login under the old name through a recorded login place
 until its next login of its own ([ADAPTERS.md](ADAPTERS.md#managed-login-source)).
+Open around leaving a credential store by `kae pin`: when the saved login is missing,
+the refusal names a re-login, but only a new capture (`kae add --no-login claude <account>`)
+clears it; when the store holds no JSON, the re-login refuses too, and `kae unpin`
+followed by `kae pin` moves the directory. Unpinning the directory whose identity cache
+names another account, then pinning a sibling of the same store, saves that login under
+the sibling's account, with or without a managed login.
+
 Before `use -i` and `run -i` refer to the managed login by default, this
 remains open: what `kae relogin` without an account does for the global
 isolated binding on a managed login. It keeps the global form today, which the

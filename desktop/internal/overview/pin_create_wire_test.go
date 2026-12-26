@@ -126,7 +126,7 @@ func TestDecodePinCreateApply(t *testing.T) {
 		{"applied with a failing exit", applied, 1, pinCreateOutcomeIndeterminate, "", ""},
 		{"applied elsewhere", strings.Replace(applied, "/fixture/side-project", "/fixture/other", 1), 0, pinCreateOutcomeIndeterminate, "", ""},
 		{"refused as changed", refused("unsafe_refused"), 10, pinCreateOutcomeRefused, pinCreateRefusedChanged, ""},
-		{"refused as busy", refused("lock_busy"), 4, pinCreateOutcomeRefused, pinCreateRefusedClaude, ""},
+		{"refused as busy", refused("lock_busy"), 4, pinCreateOutcomeRefused, pinCreateRefusedClaudeBusy, ""},
 		{"refused for a missing profile", refused("not_found"), 7, pinCreateOutcomeRefused, pinCreateProfileMissing, ""},
 		{"refused before any scope", `{"schema_version":1,"ok":false,"outcome":"refused","error_code":"usage","message":"invalid binding review digest"}`, 64, pinCreateOutcomeRefused, pinCreateRefusedOther, ""},
 		{"refused for another folder", strings.ReplaceAll(refused("unsafe_refused"), "/fixture/side-project", "/fixture/other"), 10, pinCreateOutcomeIndeterminate, "", ""},

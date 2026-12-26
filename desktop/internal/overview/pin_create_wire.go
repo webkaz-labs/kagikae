@@ -78,14 +78,14 @@ type pinCreatePlan struct {
 
 // The message keys of a check that gave no plan.
 const (
-	pinCreateNeedsNewerCLI  = "pinCreateNeedsNewerCLI"
-	pinCreateProfileMissing = "pinCreateProfileMissing"
-	pinCreateCannotBind     = "pinCreateCannotBind"
-	pinCreateCheckFailed    = "pinCreateCheckFailed"
-	pinCreateRefusedChanged = "pinCreateRefusedChanged"
-	pinCreateRefusedBusy    = "pinCreateRefusedBusy"
-	pinCreateRefusedClaude  = "pinCreateRefusedClaudeBusy"
-	pinCreateRefusedOther   = "pinCreateRefusedOther"
+	pinCreateNeedsNewerCLI     = "pinCreateNeedsNewerCLI"
+	pinCreateProfileMissing    = "pinCreateProfileMissing"
+	pinCreateCannotBind        = "pinCreateCannotBind"
+	pinCreateCheckFailed       = "pinCreateCheckFailed"
+	pinCreateRefusedChanged    = "pinCreateRefusedChanged"
+	pinCreateRefusedBusy       = "pinCreateRefusedBusy"
+	pinCreateRefusedClaudeBusy = "pinCreateRefusedClaudeBusy"
+	pinCreateRefusedOther      = "pinCreateRefusedOther"
 )
 
 // previewPinCreate reads the plan of binding request's folder. problem is the
@@ -379,7 +379,7 @@ func pinCreateRefusalReason(code string, plan pinCreatePlan) string {
 		return pinCreateRefusedChanged
 	case "lock_busy":
 		if slices.ContainsFunc(plan.tools, func(t pinCreateTool) bool { return t.tool == "claude" && t.binds() }) {
-			return pinCreateRefusedClaude
+			return pinCreateRefusedClaudeBusy
 		}
 		return pinCreateRefusedBusy
 	case "not_found":

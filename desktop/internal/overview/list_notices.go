@@ -5,13 +5,14 @@ import (
 )
 
 // listNoticeBand is the attention band above the account list. It gathers the
-// plaintext Claude login, the Claude login of another account and the moved
+// stopped quota watch, the plaintext Claude login, the Claude login of another account and the moved
 // plaintext login warnings, shows two and
 // counts the rest; the count opens them. The band sorts by severity; the order
 // below only breaks ties.
 func (a *App) listNoticeBand(c *ui.Context) {
 	var notices []notice
 	for _, line := range []func() (notice, bool){
+		func() (notice, bool) { return a.watchStoppedNotice(c) },
 		a.claudePlaintextWarning,
 		a.claudeLoginMismatchWarning,
 		func() (notice, bool) { return a.claudePlaintextMovedNotice(c) },

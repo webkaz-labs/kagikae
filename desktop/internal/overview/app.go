@@ -285,6 +285,8 @@ type App struct {
 	live                         bool
 	cancel                       context.CancelFunc
 	watchRefreshTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
+	watchRestartTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
+	watchRestart                 watchRestart
 }
 
 func New(japanese bool) *App {
@@ -309,6 +311,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.cancelWatchRestart()
 	a.cancelQuotaPeriod()
 	for _, renewal := range []*automaticRenewal{&a.automaticRenewal, &a.claudeRenewal} {
 		if request := renewal.request; request != nil {

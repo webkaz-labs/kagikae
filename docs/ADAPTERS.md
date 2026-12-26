@@ -1528,6 +1528,14 @@ cache names another account. The preview does not read the
 store, so only the apply reports this, as `refused` under `--expect-plan`. The generation's own item is not read either: a
 `/login` as another account inside a bound directory is not noticed by a pin.
 
+Such a pin runs beside open `kae run` conversations of the account, also from inside one,
+because it only refers to the login they use. A conversation that started before the
+account had a managed login can still use the credential store. The pin leaves that store as
+it is, and a login that Claude renews there after the harvest stays in it. A pin that harvests a store of
+the account returns `lock_busy` only while another kae holds the account alone, such as a
+re-login into that store: a copy read before that login could otherwise be saved after it. Under the
+explicit macOS file driver the pin needs the account alone, as a conversation there does.
+
 An account with no
 selected managed login refuses `use -i` of a global binding on it, and `kae pin` over a
 directory already on it, with `managed_login_required`, and is not given its credential store instead. On macOS that refusal points to
@@ -1970,7 +1978,7 @@ companions, [CLI.md](CLI.md) § kae pin and mise init Semantics):
   tree writes that one file;
 - the fragment's `CLAUDE_SECURESTORAGE_CONFIG_DIR` entry and its account record.
 
-The switch takes no lock beyond the pin lock.
+The switch takes the locks of every `kae pin` ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking).
 
 The identity cache is one per tree, so when the account changes the label there is the
 previous account's; it follows the shared bind's rule ([CLI.md](CLI.md) § kae pin
@@ -2007,8 +2015,9 @@ credential, and identity file untouched during reuse. Preparation is exclusive.
 Exclusive launch preparation for either mode refuses to replace a live
 credential when the saved copy has the same known expiry and different
 credential contents.
-The macOS explicit file path keeps the lease exclusive. Covered binding
-operations such as `kae pin` return `lock_busy` while the lease is held.
+The macOS explicit file path keeps the lease exclusive. A `kae pin` that writes the
+account's credential store returns `lock_busy` while the lease is held; one that binds to the
+managed login goes on beside open conversations (§ Managed login source).
 
 `kae run -s` uses the real home and holds the per-tool lock for the full child run.
 For claude it changes no global login: its child reads the managed login through
@@ -2223,7 +2232,7 @@ route. Claude coordinates refreshes in the credential directory used by the
 launch.
 Other kae commands that prepare credentials for that store take the exclusive
 side of the same account lock, or a tool-wide isolation writer lock, before
-migrating credentials or changing a binding. They return `lock_busy` while a
+they write it. They return `lock_busy` while a
 Claude account lease is held by `--shared-config` or `run -i`.
 Relink takes the exclusive account lease.
 The explicit macOS file driver holds the account lock exclusively for the

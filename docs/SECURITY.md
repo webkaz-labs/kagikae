@@ -997,7 +997,7 @@ Shared `kae use -s` can still switch the real home in another terminal.
 The launcher holds a path-lifecycle reader while it supervises the child so
 account rename cannot retire the home. For Claude it also holds the account
 credential lease shared with `--shared-config`. This excludes writers that
-take its exclusive side, including `kae pin`, bound relogin and preservation
+take its exclusive side: a `kae pin` that writes the store, bound relogin and preservation
 restore for that account's shared credential store. Where process-exit
 watching is available, a detached guard retains these locks for Claude
 `run -i` and `--shared-config` even if the launcher is killed. With launcher-only

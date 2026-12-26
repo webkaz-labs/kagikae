@@ -641,7 +641,7 @@ written the logins by then, so an interrupt does not end that wait. The hook
 Some other paths retry one lock of their own for a bounded time. `kae resume codex` tries
 the lock of the Codex index home for five seconds. A Claude launch that can run beside
 another one of the account tries the account's shared-run lease for five seconds; a bind, a
-re-login and a launch that needs the lease alone fail at once (`acquireClaudeSharedRun`).
+re-login and a launch that needs the lease alone fail at once.
 Placing the copy of the user settings retries its lock for a shorter time (`retryWhile`). A Codex
 on a login copy tries its clients lock for two seconds and its setup lock for 15
 (`runCodexOnCopy`). Every wait has a limit and keeps the
@@ -792,11 +792,17 @@ A launch that joins the leases shared can meet a relogin too. Each launch
 reads the selection once more after its other checks and stops with `lock_busy` when it
 moved, so it neither starts on the replaced login nor reports that login's state.
 
-`kae pin` of a Claude account that has a managed login takes the pin lock, the
-account's store preparation lease, the shared relogin and native leases, then the
-state lock. The preparation lease retries a try for up to five seconds and then
-refuses with `lock_busy`; the other two are single tries. Neither waits on
-the other side indefinitely, so it crosses enrollment the same way. `kae use
+`kae pin` of a Claude account takes the pin lock, the account's shared-run lease, the
+shared relogin and native leases, then the state lock. It takes the shared-run lease
+exclusively when it writes the account's credential store, and under the explicit macOS
+file driver; a bind to the managed login takes it shared, and only when it harvests a
+store of the directory into that account, which keeps out a kae that writes the store. The
+harvest of a store of another account, which the directory leaves, takes no lease of that
+account. A bind to the store takes neither the relogin nor the native lease; it decides
+again under the shared-run lease whether the account has a managed login, because a
+re-login holds that lease shared while it selects one. Every lease is a single
+try and a busy one refuses with `lock_busy` before anything is written, so a bind crosses
+enrollment the same way. `kae use
 -i` that keeps the
 global binding on the managed login takes the shared relogin and native leases after
 the lifecycle locks and writes the record through the synced seam. Unnamed `kae

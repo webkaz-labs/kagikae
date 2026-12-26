@@ -764,7 +764,7 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 			return outcome, err
 		}
 		applied = true
-		// Still under the exclusive relogin lease: bindings that opted into the
+		// Still under the exclusive relogin lease: bindings on the
 		// managed login follow the new selection (docs/ADAPTERS.md § Managed login source).
 		selectedHome, selectedErr := app.selectedClaudeNativeHome(ownHome)
 		if selectedErr != nil {

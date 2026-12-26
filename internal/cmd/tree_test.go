@@ -84,13 +84,14 @@ func TestTreeStoreAttributionNeverCrossesModes(t *testing.T) {
 		t.Fatalf("a tree binding must not attribute a leftover shared store, got %q", got)
 	}
 	// …and so neither is handed the binding's credential store to harvest from.
-	if got := app.attributedCredDir(tree, binding(modeShared)); got != "" {
+	if got, _ := app.attributedCredDir(tree, binding(modeShared)); got != "" {
 		t.Fatalf("a leftover tree store must keep its own credential location, got %q", got)
 	}
-	if got := app.attributedCredDir(shared, binding(modeTree)); got != "" {
+	if got, _ := app.attributedCredDir(shared, binding(modeTree)); got != "" {
 		t.Fatalf("a leftover shared store must keep its own credential location, got %q", got)
 	}
-	if got, want := app.attributedCredDir(tree, binding(modeTree)), app.credStoreDir(constants.ToolClaude, "main"); got != want {
+	want := app.credStoreDir(constants.ToolClaude, "main")
+	if got, _ := app.attributedCredDir(tree, binding(modeTree)); got != want {
 		t.Fatalf("the tree binding's own store reads its credential store: got %q, want %q", got, want)
 	}
 }

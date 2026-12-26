@@ -1517,10 +1517,16 @@ as the exact path. On macOS `kae pin`, in either form and in every mode, uses th
 managed source for an account that has a selected managed login, so automatic
 renewal covers the directory, and the credential store for an account that has
 none. Such a binding gets the account's identity cache and no copy of the
-credential, and the pin neither writes nor deletes the account's credential store. Claude derives the Keychain service from a hash of that
+credential, and the pin neither writes nor deletes the account's credential store. A
+directory that moves from that store, or from a copy of its own, has a newer login there
+harvested first. When kae cannot attribute that login to the account, the pin refuses (exit
+`10`) before it changes the fragment or the identity cache, which is the evidence of whose
+login it is, and names `kae relogin claude` in the directory. The preview does not read the
+store, so only the apply reports this. The generation's own item is not read either: a
+`/login` as another account inside a bound directory is not noticed by a pin. Claude derives the Keychain service from a hash of that
 path, so a stable link cannot stand in for the generation. An account with no
-selected managed login refuses an adoption that needs one with `managed_login_required` and is
-not given its credential store instead. On macOS that refusal points to
+selected managed login refuses `use -i` of a global binding on it, and `kae pin` over a
+directory already on it, with `managed_login_required`, and is not given its credential store instead. On macOS that refusal points to
 `kae relogin claude <account>`, and first to capturing the account again when its
 metadata records no identity. Adoption, that of `kae pin` included, also refuses (exit `10`)
 a selected generation that does not sign in as the account captured under the
@@ -1639,7 +1645,9 @@ readers of rendered fragments recognize one:
 - a managed line neither references nor reads the account's credential store
   (§ Per-account credential store). The per-directory sweep never resolves a
   generation, so prune and purge cannot delete its Keychain items or
-  directory. `state.synced` still counts as a reference to the store, which a
+  directory. `kae unpin --purge` there may still remove the store the binding left, under
+  the count, lease and harvest of § Per-account credential store, but the directory's
+  identity cache does not attribute that store's login. `state.synced` still counts as a reference to the store, which a
   global binding returns to when its record is dropped;
 - `kae doctor` leaves a managed binding out of the bound-credential
   freshness and supersession checks. The generation is a separate login, and

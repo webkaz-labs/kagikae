@@ -44,7 +44,7 @@ import (
 // kae declines to clean is a leftover secret rather than a broken bind, and a
 // warning must never change an exit code.
 func (app *App) harvestBeforeDelete(ctx context.Context, be secret.Backend, specs []artifact.Spec,
-	tool, accountName string, dirs bindDirs, purging bool,
+	tool, accountName string, dirs bindDirs, purging, unbound bool,
 ) (mayDelete bool) {
 	// Same pairing rule as harvestDirCredential, which this hands dirs to whole:
 	// attribution reads the identity in the config dir, the messages name where the
@@ -140,7 +140,7 @@ func (app *App) harvestBeforeDelete(ctx context.Context, be secret.Backend, spec
 		return false
 	default:
 		_, preserved, refused := app.harvestDirCredential(ctx, be, specs, tool, accountName, acc, dirs, snapshot,
-			attributionSource{Dir: dirs.Config, Unbound: purging})
+			attributionSource{Dir: dirs.Config, Unbound: unbound})
 		if !preserved {
 			why := refused.Why
 			if why.Empty() {
@@ -156,7 +156,8 @@ func (app *App) harvestBeforeDelete(ctx context.Context, be secret.Backend, spec
 
 // harvestSupersededDirCredentials harvests every per-directory store of one pin
 // into the account the binding **being replaced** says it holds, and deletes
-// nothing. Call it *before* the new stores are materialized.
+// nothing. An error means the bind must stop before it writes
+// (refuseLeavingUnattributedStore). Call it *before* the new stores are materialized.
 //
 // It exists because the harvest inside writeDirCredential can only see the store it
 // is writing, and the operation that hurts most moves the binding's **credential** to a
@@ -331,7 +332,7 @@ func (app *App) harvestRenamedStore(ctx context.Context, be secret.Backend,
 // tool, which docs/ROADMAP.md § Rotation is measured for claude only already gates.
 func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.Backend,
 	pinID, dir, onlyTool string, prev fragmentInfo, next map[string]bindDirs,
-) {
+) error {
 	// Cleared here, not left to live as long as the App: the coordination with
 	// writeDirCredential's backstop is scoped to **one bind**, and a stale entry
 	// suppresses a report the next bind owes. Production builds an App per command so
@@ -341,7 +342,7 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 	stores, err := app.dirCredentialStores(pinID, prev)
 	if err != nil {
 		warnMessage(err)
-		return
+		return nil
 	}
 	// Which stores this operation is actually moving away from: the ones the binding
 	// being replaced pointed at. Every other store the walk returns is history, and a
@@ -359,6 +360,11 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 		// of any other tool returns at the `rotatesSingleUse` gate below anyway. It stops
 		// being unobservable the moment a second tool's rotation is measured.
 		if onlyTool != "" && store.Tool != onlyTool {
+			continue
+		}
+		// The replaced binding read a managed login, so no store of this directory holds
+		// what it used, and its label says nothing about a copy left in one.
+		if store.LeftForManaged {
 			continue
 		}
 		accountName := storeAccount(store, prev)
@@ -387,6 +393,11 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 			// Attribution only: whether a label is stale feeds the retract, which lives in
 			// writeDirCredential and takes it as its own argument. Nothing here reads it.
 			attributionSource{Dir: next[store.Tool].Config})
+		if replaced[store.Dir] {
+			if err := app.refuseLeavingUnattributedStore(accountName, dir, store.dirs().credDirOrConfig(), next[store.Tool].Cred, refused); err != nil {
+				return err
+			}
+		}
 		// The one question both arms below need, asked once: does the write this bind is
 		// about to perform land on the very store being reported? Only then is the copy
 		// replaced — and only then may a message say so. A refusal that keeps is never a
@@ -446,6 +457,7 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 				store.Tool, store.Tool, accountName, refused.Why, consequence, pinLoginRemedy(store.Tool, dir))
 		}
 	}
+	return nil
 }
 
 // storeHarvestInputs resolves the two sides a harvest of one store compares: the

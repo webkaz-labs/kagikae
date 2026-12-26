@@ -30,7 +30,7 @@ type credentialSource uint8
 
 const (
 	// credentialSourceStore is the account's credential store (credentialEntry),
-	// for an account without a managed login.
+	// for a binding or a home that does not use a managed login.
 	credentialSourceStore credentialSource = iota
 	// credentialSourceManaged is the generation of the account's managed Claude
 	// login that its selector names.
@@ -74,7 +74,7 @@ func (app *App) resolveCredentialEntry(ctx context.Context, tool, account string
 	return envDir{credentialEnvVar(tool), generation.path}, true, nil
 }
 
-// resolveClaudeAdoption resolves account's selected generation for an opt-in
+// resolveClaudeAdoption resolves account's selected generation for a binding
 // and refuses it unless it signs in as the account captured under the name:
 // a name freed after a rename can hold generations of the account that used
 // it before. read decides whether a capture that records no digest is read
@@ -363,21 +363,6 @@ func (app *App) useClaudeManagedLogin(ctx context.Context, account string, write
 	return entry, release, nil
 }
 
-// adoptIfManaged is the adoption of a bind that takes the managed source
-// (claudePinUsesManaged): when managed, it resolves account's selected generation
-// under the leases of claudeManagedAdoption, which release ends. Otherwise it returns "" and a release that
-// does nothing, and the bind gets the credential store.
-func (app *App) adoptIfManaged(ctx context.Context, account string, managed bool) (dir string, release func(), err error) {
-	if !managed {
-		return "", func() {}, nil
-	}
-	entry, release, err := app.claudeManagedAdoption(ctx, account)
-	if err != nil {
-		return "", func() {}, err
-	}
-	return entry.dir, release, nil
-}
-
 // forPinLogin is the App that prepares tool's store for a binding whose credential
 // variable names loginDir, a managed login, or app itself for any other binding.
 func (app *App) forPinLogin(tool, loginDir string) *App {
@@ -390,9 +375,9 @@ func (app *App) forPinLogin(tool, loginDir string) *App {
 }
 
 // labelManagedPin is writeDirCredential for a binding on the managed login
-// app.claudePinLogin: configDir gets the account's identity cache alone. A copy in the
-// account's credential store would be one nothing here reads and unpin --purge would
-// not find.
+// app.claudePinLogin: configDir gets the account's identity cache alone, and no
+// credential is written or removed. The directory's earlier copy was judged before
+// (harvestSupersededDirCredentials), while its own label could still speak for it.
 func (app *App) labelManagedPin(ctx context.Context, be secret.Backend, accountName, configDir string) error {
 	const tool = constants.ToolClaude
 	artName := credentialArtifactName(tool)
@@ -407,53 +392,11 @@ func (app *App) labelManagedPin(ctx context.Context, be secret.Backend, accountN
 	if err != nil {
 		return err
 	}
-	if sp, ok := specByName(specs, artName); ok && sp.Kind == constants.KindKeychain {
-		if err := app.removePlaintextCredentials(tool, configDir); err != nil {
-			return err
-		}
-	}
 	app.applyDirIdentity(ctx, be, specs, acc, configDir)
 	return nil
 }
 
-// adoptClaudeManagedPin is the opt-in of a bound directory: it points the
-// directory's Claude credential line at the account's selected managed login
-// and records the binding. The caller holds the directory's pin lock. The
-// fragment is written before the record, so a failed record write leaves a
-// fragment the retention check still reads.
-func (app *App) adoptClaudeManagedPin(ctx context.Context, absDir, account string) error {
-	const tool = constants.ToolClaude
-	if !filepath.IsAbs(absDir) || filepath.Clean(absDir) != absDir {
-		return claudeNotBound(absDir, account)
-	}
-	entry, release, err := app.claudeManagedAdoption(ctx, account)
-	if err != nil {
-		return err
-	}
-	defer release()
-	path := filepath.Join(absDir, fragmentRelPath)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return claudeNotBound(absDir, account)
-	}
-	if err != nil {
-		return err
-	}
-	info := parseDirFragment(string(data))
-	current := info.CredDirs[tool]
-	if info.Accounts[tool] != account || current == "" {
-		return claudeNotBound(absDir, account)
-	}
-	if err := writeCredentialLine(path, string(data), current, entry.dir); err != nil {
-		return err
-	}
-	_, err = app.mutateState(func(st *state.State) {
-		setClaudeManagedBinding(st, paths.PinID(absDir), state.ClaudeManagedBinding{Account: account, LoginDir: entry.dir, Dir: absDir})
-	})
-	return err
-}
-
-// adoptClaudeManagedGlobal is the opt-in of the global isolated home. The
+// adoptClaudeManagedGlobal puts the global isolated home on the managed login. The
 // record goes through the synced seam, so the fragment derived from it changes
 // in the same state critical section.
 func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) error {
@@ -510,6 +453,50 @@ func (app *App) claudePinUsesManaged(ctx context.Context, absDir, tool, account 
 	return selected != "", err
 }
 
+// previewPinLogin is the managed login a bind of tool/account in absDir over prev
+// would use, or "" for the credential store. It takes no lease and reads no secret
+// backend: the apply resolves the login again under the leases, and checks a capture
+// without a recorded digest before it writes anything.
+func (app *App) previewPinLogin(ctx context.Context, absDir, tool, account string, prev fragmentInfo) (string, error) {
+	managed, err := app.claudePinUsesManaged(ctx, absDir, tool, account, prev)
+	if err != nil || !managed {
+		return "", err
+	}
+	entry, err := app.resolveClaudeAdoption(ctx, account, claudeIdentityRecorded)
+	return entry.dir, err
+}
+
+// adoptPinLogin is previewPinLogin for the bind itself, under the leases of
+// claudeManagedAdoption, which release ends.
+func (app *App) adoptPinLogin(ctx context.Context, absDir, tool, account string, prev fragmentInfo) (loginDir string, release func(), err error) {
+	managed, err := app.claudePinUsesManaged(ctx, absDir, tool, account, prev)
+	if err != nil || !managed {
+		return "", func() {}, err
+	}
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
+	if err != nil {
+		return "", func() {}, err
+	}
+	return entry.dir, release, nil
+}
+
+// refuseLeavingUnattributedStore refuses to move a binding of account from the store
+// credDir to that account's own managed login while the store holds a newer login kae
+// could not attribute to it. The directory's identity cache is evidence of whose login
+// that is; the move relabels it and takes the directory off the store's readers, after
+// which another bind would save the login under account.
+func (app *App) refuseLeavingUnattributedStore(account, dir, credDir, loginDir string, refused harvestRefusal) error {
+	if !refused.Conflicting && !refused.Unattributed {
+		return nil
+	}
+	owner, err := app.claudeManagedLineOwner(loginDir)
+	if err != nil || owner != account {
+		return err
+	}
+	return errf(constants.ExitUnsafeRefused, "the claude credential in %s may be another account's login (%s), so kae did not move this directory to the managed login of claude/%s; %s",
+		credDir, refused.Why, account, pinLoginRemedy(constants.ToolClaude, dir))
+}
+
 // claudeDirOwnsManagedLine reports whether the bound directory absDir uses a
 // managed login through line. A state kae cannot read answers false, so
 // uninstall treats the line as content kae did not write and keeps it.
@@ -533,7 +520,7 @@ func (app *App) claudeDirManagedAccount(absDir, fragmentAccount, line string) (s
 
 // recordClaudePinSource brings the managed-binding record of absDir in line
 // with the credential line a bind just wrote: loginDir is the generation of a
-// binding that stays managed, and "" drops a record left by an earlier opt-in.
+// binding that stays managed, and "" drops a record of an earlier managed one.
 // The caller holds the directory's pin lock and, for a managed binding, the
 // leases the generation was resolved under.
 func (app *App) recordClaudePinSource(absDir, account, loginDir string) error {
@@ -590,11 +577,11 @@ func (app *App) claudeGlobalStaysManaged(ctx context.Context, targets []runTarge
 		if target.Tool != constants.ToolClaude || target.Account != record.Account {
 			continue
 		}
-		dir, release, err := app.adoptIfManaged(ctx, record.Account, true)
+		entry, release, err := app.claudeManagedAdoption(ctx, record.Account)
 		if err != nil {
 			return state.ClaudeManagedBinding{}, none, err
 		}
-		return state.ClaudeManagedBinding{Account: record.Account, LoginDir: dir}, release, nil
+		return state.ClaudeManagedBinding{Account: record.Account, LoginDir: entry.dir}, release, nil
 	}
 	return state.ClaudeManagedBinding{}, none, nil
 }
@@ -616,8 +603,8 @@ type claudeManagedRecordLag struct{ err error }
 func (e claudeManagedRecordLag) Error() string { return e.err.Error() }
 func (e claudeManagedRecordLag) Unwrap() error { return e.err }
 
-// rerenderClaudeManagedBindings moves every binding of account that opted into
-// the managed login to selected, the generation a selection change has just
+// rerenderClaudeManagedBindings moves every binding of account on the managed
+// login to selected, the generation a selection change has just
 // published. The caller holds the account's relogin lease exclusively, so no
 // adoption resolves the selection or writes a reference meanwhile, and calls
 // this on an App with the configured data directory. Lock order: relogin lease,
@@ -766,7 +753,7 @@ func claudeManagedUseCommand(account string) string {
 
 // claudeManagedLinePlace returns the account whose managed login generation
 // dir names, or "" when dir is not a managed line: the credential value a
-// binding that opted into the managed source exports. kae renders it with the
+// binding on the managed source exports. kae renders it with the
 // canonical data directory, and every spelling that resolves to the configured
 // data directory is accepted. Readers of rendered fragments classify a
 // credential value through this (docs/ADAPTERS.md § Managed login source).
@@ -843,7 +830,7 @@ func writeCredentialLine(path, content, from, to string) error {
 	return patch.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")), 0o644)
 }
 
-// warnClaudeManagedRerender re-renders account's opted-in bindings after a
+// warnClaudeManagedRerender re-renders account's managed-login bindings after a
 // selection change and names each binding it could not update. A warning
 // leaves the exit code unchanged.
 func (app *App) warnClaudeManagedRerender(account, selected string) {
@@ -855,7 +842,7 @@ func (app *App) warnClaudeManagedRerender(account, selected string) {
 	app.rerenderClaudeManagedLogin(account, selected)
 }
 
-// rerenderClaudeManagedLogin points account's opted-in bindings at the selected
+// rerenderClaudeManagedLogin points account's managed-login bindings at the selected
 // generation and warns about each one it could not update.
 func (app *App) rerenderClaudeManagedLogin(account, selected string) {
 	stale, err := app.rerenderClaudeManagedBindings(account, selected)

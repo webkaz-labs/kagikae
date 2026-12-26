@@ -111,11 +111,7 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// bound to its selected generation instead, under leases held until the record is
 	// written.
 	credDir := app.credStoreDir(tool, accountName)
-	managed, err := app.claudePinUsesManaged(ctx, absDir, tool, accountName, info)
-	if err != nil {
-		return err
-	}
-	managedDir, release, err := app.adoptIfManaged(ctx, accountName, managed)
+	managedDir, release, err := app.adoptPinLogin(ctx, absDir, tool, accountName, info)
 	if err != nil {
 		return err
 	}
@@ -124,8 +120,10 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 		credDir = managedDir
 	}
 	nextConfig := mode.storeDir(app.Paths, pinID, tool, accountName)
-	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, tool, info,
-		map[string]bindDirs{tool: {Config: nextConfig, Cred: credDir}})
+	if err := app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, tool, info,
+		map[string]bindDirs{tool: {Config: nextConfig, Cred: credDir}}); err != nil {
+		return err
+	}
 	// One question, one answer, before the prepare: assembling it per branch is how the two
 	// bind paths came to encode the polarity as an empty literal in one arm and an
 	// expression in the other (modeLabelStale).

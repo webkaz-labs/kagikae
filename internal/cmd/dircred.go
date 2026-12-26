@@ -390,8 +390,13 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			// first would leave that older copy readable forever — and it is a copy of a
 			// *different* login by then, since the item this write just made is the one the
 			// tool reads.
-			if err := app.removePlaintextCredentials(tool, dirs.credDirOrConfig(), configDir); err != nil {
-				return err
+			for _, dir := range []string{dirs.credDirOrConfig(), configDir} {
+				for _, name := range app.pinCredItems(tool) {
+					stale := filepath.Join(dir, name)
+					if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
+						return l10n.Errorf("remove superseded credential copy %s: %w", stale, err)
+					}
+				}
 			}
 		}
 	}
@@ -467,19 +472,6 @@ func (app *App) applyDirIdentity(ctx context.Context, be secret.Backend, specs [
 			"%s may display another account until you log in inside it",
 			acc.Tool, acc.Name, err, acc.Tool)
 	}
-}
-
-// removePlaintextCredentials removes the credential files tool left in dirs.
-func (app *App) removePlaintextCredentials(tool string, dirs ...string) error {
-	for _, dir := range dirs {
-		for _, name := range app.pinCredItems(tool) {
-			stale := filepath.Join(dir, name)
-			if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
-				return l10n.Errorf("remove superseded credential copy %s: %w", stale, err)
-			}
-		}
-	}
-	return nil
 }
 
 // claudeLaunchHarvestBackend rechecks both stores before a launch can

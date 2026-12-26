@@ -32,8 +32,8 @@ func (app *App) iterSynced(st *state.State) []envDir {
 	return out
 }
 
-// globalManagedCredentialEntry is the credential entry of a global binding that
-// opted into the managed login: the generation its record names, applied only
+// globalManagedCredentialEntry is the credential entry of a global binding
+// on the managed login: the generation its record names, applied only
 // while the record names the synced account. The fragment therefore stays
 // derived from state alone (docs/ADAPTERS.md § Managed login source).
 func globalManagedCredentialEntry(st *state.State, tool, account string) (envDir, bool) {

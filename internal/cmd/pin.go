@@ -275,11 +275,7 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 	var managedAccount, managedDir string
 	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {
 		e := entries[i]
-		managed, err := app.claudePinUsesManaged(ctx, absDir, e.Tool, e.Account, prevBinding)
-		if err != nil {
-			return progress, err
-		}
-		dir, release, err := app.adoptIfManaged(ctx, e.Account, managed)
+		dir, release, err := app.adoptPinLogin(ctx, absDir, e.Tool, e.Account, prevBinding)
 		if err != nil {
 			return progress, err
 		}
@@ -322,9 +318,11 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 			next[e.Tool] = bindDirs{Config: e.Dir, Cred: e.CredDir}
 		}
 	}
-	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, "", prevBinding, next)
+	if err := app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, "", prevBinding, next); err != nil {
+		return progress, err
+	}
 	if err := app.prepareIsolationDirs(mode, entries, func(tool, account string) (string, error) {
-		return prepare(app.forPinLogin(tool, managedDir), tool, account)
+		return prepare(tool, account, managedDir)
 	}); err != nil {
 		return progress, err
 	}

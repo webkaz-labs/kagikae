@@ -224,13 +224,6 @@ func TestClaudeManagedAdoptionRefusesWithoutABinding(t *testing.T) {
 	app := managedSourceApp(t)
 	ctx := t.Context()
 	seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
-	other := seedClaudePin(t, app, "side")
-	if err := app.adoptClaudeManagedPin(ctx, other, "main"); exitOf(err) != constants.ExitUnsafeRefused {
-		t.Fatalf("adopted a directory bound to another account: %v", err)
-	}
-	if err := app.adoptClaudeManagedPin(ctx, t.TempDir()+"/unbound", "main"); exitOf(err) != constants.ExitUnsafeRefused {
-		t.Fatalf("adopted an unbound directory: %v", err)
-	}
 	if err := app.adoptClaudeManagedGlobal(ctx, "main"); exitOf(err) != constants.ExitUnsafeRefused {
 		t.Fatalf("adopted a global home that is not selected: %v", err)
 	}
@@ -434,9 +427,11 @@ func TestClaudeReferenceWritersYieldToARelogin(t *testing.T) {
 	}
 	defer relogin.Release()
 	for name, write := range map[string]func() error{
-		"pin":       func() error { return app.adoptClaudeManagedPin(ctx, dir, "main") },
-		"use -i":    func() error { return app.adoptClaudeManagedGlobal(ctx, "main") },
-		"pin again": func() error { _, _, err := app.adoptIfManaged(ctx, "main", true); return err },
+		"use -i": func() error { return app.adoptClaudeManagedGlobal(ctx, "main") },
+		"pin": func() error {
+			_, _, err := app.adoptPinLogin(ctx, dir, constants.ToolClaude, "main", fragmentInfo{})
+			return err
+		},
 		"use -i again": func() error {
 			_, _, err := app.claudeGlobalStaysManaged(ctx, []runTarget{{Tool: constants.ToolClaude, Account: "main"}})
 			return err

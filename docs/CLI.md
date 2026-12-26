@@ -560,7 +560,8 @@ matches.
   `kae add --restore claude <account>`, which keeps the active account's
   login live, or `kae relogin claude` for the active account.
 
-  Re-running `kae pin` over an opted-in directory refuses the same way. Its
+  `kae pin` of a Claude account that has a managed login refuses a selected generation the
+  same way. Its
   `--dry-run` reads no secret backend and leaves a capture without a recorded
   identity digest to the apply; `kae pin --expect-plan` checks it under the pin
   lock before the pin record is written, so that refusal leaves the binding
@@ -3690,7 +3691,8 @@ kae keeps a credential because bindings still use it, it prints how many.
 For Claude, purge also needs the exclusive account lease. If the store is
 busy, kae removes the binding and keeps the credential, with a warning.
 A fragment that names a managed Claude login generation does not reference the
-store, and purge never deletes that generation's directory or Keychain items
+store, and purge never deletes that generation's directory or Keychain items. Purge
+of such a binding removes the account's store under the same rule
 ([ADAPTERS.md](ADAPTERS.md) § Managed login source).
 
 `kae pin` defaults to **shared** (`-s`); pass `-i` for isolated or `-t` for tree.

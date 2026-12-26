@@ -792,7 +792,7 @@ A launch that joins the leases shared can meet a relogin too. Each launch
 reads the selection once more after its other checks and stops with `lock_busy` when it
 moved, so it neither starts on the replaced login nor reports that login's state.
 
-Re-running `kae pin` over an opted-in directory takes the pin lock, the
+`kae pin` of a Claude account that has a managed login takes the pin lock, the
 account's store preparation lease, the shared relogin and native leases, then the
 state lock. The preparation lease retries a try for up to five seconds and then
 refuses with `lock_busy`; the other two are single tries. Neither waits on

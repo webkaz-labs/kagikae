@@ -266,3 +266,28 @@ func applyClaudeTestApp(t *testing.T, envVars map[string]string) *App {
 	seedManagedLoginsOf(t, app, "main", "side")
 	return app
 }
+
+// adoptClaudeManagedPin puts a directory seedClaudePin bound on account's managed
+// login without the stores kae pin prepares.
+func (app *App) adoptClaudeManagedPin(ctx context.Context, absDir, account string) error {
+	const tool = constants.ToolClaude
+	entry, release, err := app.claudeManagedAdoption(ctx, account)
+	if err != nil {
+		return err
+	}
+	defer release()
+	path := filepath.Join(absDir, fragmentRelPath)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	info := parseDirFragment(string(data))
+	current := info.CredDirs[tool]
+	if info.Accounts[tool] != account || current == "" {
+		return claudeNotBound(absDir, account)
+	}
+	if err := writeCredentialLine(path, string(data), current, entry.dir); err != nil {
+		return err
+	}
+	return app.recordClaudePinSource(absDir, account, entry.dir)
+}

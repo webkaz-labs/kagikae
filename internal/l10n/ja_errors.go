@@ -8,6 +8,7 @@ var jaErrors = map[string]string{
 	// claude_credential_source.go.
 	"the managed Claude binding record %s is invalid": "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
 	"%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude": "%s は claude/%s の管理ログインを使っています。kae preservation restore は管理ログインを上書きしないため、認証情報を戻していません。再ログイン: cd %s && kae relogin claude",
+	"the claude credential in %s may be another account's login (%s), so kae did not move this directory to the managed login of claude/%s; %s":                                         "%s にある claude の認証情報は別のアカウントのログインの可能性があります（%s）。そのため、このディレクトリを claude/%s の管理ログインに移していません。%s",
 	"state.json was written by a newer kae (state version %d); upgrade kae to use it":                                                                                                   "state.json は新しい kae が書いたものです（状態の版 %d）。使うには kae を更新してください",
 	"only a Claude account can use a managed login as its credential source":                                                                                                            "管理対象のログインを認証情報の参照先にできるのは Claude のアカウントだけです",
 	"%s is not bound to %s/%s; run kae pin there first":                                                                                                                                 "%s は %s/%s に固定されていません。先にそのディレクトリで kae pin を実行してください",

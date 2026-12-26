@@ -43,6 +43,10 @@ type dirStore struct {
 	// item that is not the one in use. Reading the string kae actually exported is
 	// the same rule attribution follows (docs/ROADMAP.md).
 	CredDir string
+	// LeftForManaged says the binding reads the account's managed login: CredDir is
+	// then the store the account keeps beside it, which the directory does not read, so
+	// its identity cache is no evidence of whose login that store holds.
+	LeftForManaged bool
 }
 
 // dirs is the pair dirSpecs resolves this store's artifacts against.
@@ -82,7 +86,7 @@ func (app *App) dirCredentialStores(pinID string, prev fragmentInfo) ([]dirStore
 	}
 	stores := []dirStore{}
 	add := func(store dirStore) {
-		store.CredDir = app.attributedCredDir(store, prev)
+		store.CredDir, store.LeftForManaged = app.attributedCredDir(store, prev)
 		stores = append(stores, store)
 	}
 	for _, toolEntry := range tools {
@@ -134,15 +138,23 @@ func (app *App) dirCredentialStores(pinID string, prev fragmentInfo) ([]dirStore
 // post-split store simply has none, so the pass and the sweep find nothing and do
 // nothing. Failing towards "does nothing" is the direction that cannot destroy or
 // mislabel a login.
-func (app *App) attributedCredDir(store dirStore, prev fragmentInfo) string {
+//
+// A managed line of the store's account resolves to that account's credential store
+// too, with managed set: the generation is never this walk's to touch, and purge is
+// what may still remove the store the binding left (docs/ADAPTERS.md § Managed login
+// source).
+func (app *App) attributedCredDir(store dirStore, prev fragmentInfo) (credDir string, managed bool) {
 	recorded := prev.CredDirs[store.Tool]
 	if recorded == "" {
-		return ""
+		return "", false
 	}
-	if own := app.credStoreDir(store.Tool, storeAccount(store, prev)); own != "" && own == recorded {
-		return recorded
+	account := storeAccount(store, prev)
+	own := app.credStoreDir(store.Tool, account)
+	managed = own != "" && account == prev.Accounts[store.Tool] && claudeManagedLinePlace(app.Paths, recorded) != ""
+	if own != "" && (own == recorded || managed) {
+		return own, managed
 	}
-	return ""
+	return "", false
 }
 
 // pruneDirCredentials removes the per-directory keychain credential of every store
@@ -399,7 +411,8 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	// and only once nothing points at it. Without the count, one directory's
 	// `kae unpin --purge` logs out every sibling worktree bound to the same account.
 	if store.CredDir != "" {
-		if !purging {
+		// An account that only ever used its managed login has no store to lock.
+		if !purging || store.LeftForManaged && !dirExists(store.CredDir) {
 			return false, nil
 		}
 		lifecycle, err := app.acquireIsolationLifecycleWriters([]string{tool})
@@ -453,7 +466,7 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	// writeDirCredential, nothing can be reconstructed afterwards: a re-pin
 	// re-materializes a store's credential from the account snapshot, so a copy that
 	// was never harvested into one is simply gone.
-	if !app.harvestBeforeDelete(ctx, be, specs, tool, accountName, store.dirs(), purging) {
+	if !app.harvestBeforeDelete(ctx, be, specs, tool, accountName, store.dirs(), purging, purging && !store.LeftForManaged) {
 		return false, nil
 	}
 	if err := app.applyLive(ctx, sp, artifact.Value{Present: false}); err != nil {

@@ -170,20 +170,11 @@ func (app *App) planRebind(ctx context.Context, tool, accountName string) (rebin
 	}
 	nextHome := mode.storeDir(app.Paths, pinID, tool, accountName)
 	nextCredential := app.credStoreDir(tool, accountName)
-	managed, err := app.claudePinUsesManaged(ctx, dir, tool, accountName, info)
-	if err != nil {
+	// A selection change before the apply changes the review digest.
+	if loginDir, err := app.previewPinLogin(ctx, dir, tool, accountName, info); err != nil {
 		return rebindPlan{}, err
-	}
-	if managed {
-		// Read without the native lease: the apply resolves it again under the
-		// lease, and a selection change in between changes the review digest.
-		// The identity check reads no secret backend here; the apply checks a
-		// capture without a recorded digest before it writes anything.
-		entry, err := app.resolveClaudeAdoption(ctx, accountName, claudeIdentityRecorded)
-		if err != nil {
-			return rebindPlan{}, err
-		}
-		nextCredential = entry.dir
+	} else if loginDir != "" {
+		nextCredential = loginDir
 	}
 	exportHome := ""
 	if mode.configMovesWithAccount() {

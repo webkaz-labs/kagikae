@@ -22,8 +22,8 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
-// managedPinFixture is a directory pinned to claude/main through kae pin that
-// opted into main's managed login while its first generation was selected,
+// managedPinFixture is a directory pinned to claude/main through kae pin, on
+// main's managed login while its first generation was selected,
 // with a second generation selected afterwards. It returns the directory and
 // the canonical path of each generation.
 func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
@@ -34,9 +34,6 @@ func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
 	})
 	first = canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true))
 	dir = pinHere(t, app, modeShared)
-	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
-		t.Fatal(err)
-	}
 	second = canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true))
 	return app, dir, first, second
 }
@@ -60,7 +57,7 @@ func managedRecord(t *testing.T, app *App, key string) (state.ClaudeManagedBindi
 	return record, ok
 }
 
-// Re-running kae pin, in either form, keeps an opted-in binding on the managed
+// Re-running kae pin, in either form, keeps a binding on the managed
 // login and moves it to the selected generation.
 func TestRePinAdoptsTheSelectedGeneration(t *testing.T) {
 	for _, tc := range []struct {

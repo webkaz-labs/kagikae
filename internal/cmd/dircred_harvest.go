@@ -339,7 +339,7 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 	// this never showed, and it made a test pass for the wrong reason — its second bind
 	// was silenced by the first one's mark (measured, 2026-08-04).
 	app.refusalReported = nil
-	stores, err := app.dirCredentialStores(pinID, prev)
+	stores, err := app.supersededStores(pinID, onlyTool, prev)
 	if err != nil {
 		warnMessage(err)
 		return nil
@@ -354,35 +354,7 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 		}
 	}
 	for _, store := range stores {
-		// Scoped like the sweep: a single-tool re-bind must not speak about a sibling
-		// tool's store, which the same fragment still binds. **Unobservable today** and
-		// written down so nobody tests it or deletes it: only claude harvests, so a store
-		// of any other tool returns at the `rotatesSingleUse` gate below anyway. It stops
-		// being unobservable the moment a second tool's rotation is measured.
-		if onlyTool != "" && store.Tool != onlyTool {
-			continue
-		}
-		// The replaced binding read a managed login, so no store of this directory holds
-		// what it used, and its label says nothing about a copy left in one.
-		if store.LeftForManaged {
-			continue
-		}
 		accountName := storeAccount(store, prev)
-		if accountName == "" {
-			// Nothing kae can read attributes it. The delete sweep says so — but only where
-			// there is an item to delete, so on a file store (Linux, or the file driver) a
-			// leftover shared store's usable copy is left without anyone mentioning it.
-			// Nothing is destroyed either: the store directory stays, so the binding that
-			// created it can still reach that copy.
-			continue
-		}
-		// The pure gates first: resolving specs is not free (codex under
-		// `cli_auth_credentials_store = "auto"` probes the keychain), so a store this pass
-		// can never harvest must cost nothing.
-		artName := credentialArtifactName(store.Tool)
-		if !rotatesSingleUse(store.Tool) || artName == "" {
-			continue
-		}
 		// An unresolvable store, or no snapshot to harvest into, is the bind's or the
 		// sweep's to report.
 		specs, acc, snapshot, ok := app.storeHarvestInputs(ctx, be, store.Tool, accountName, store.dirs())
@@ -464,6 +436,48 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 		}
 	}
 	return nil
+}
+
+// supersededStores is the stores of one pin that harvestSupersededDirCredentials
+// harvests, each into the account storeAccount names, for a bind of onlyTool ("" for
+// every tool) over prev.
+func (app *App) supersededStores(pinID, onlyTool string, prev fragmentInfo) ([]dirStore, error) {
+	stores, err := app.dirCredentialStores(pinID, prev)
+	if err != nil {
+		return nil, err
+	}
+	var harvested []dirStore
+	for _, store := range stores {
+		// Scoped like the sweep: a single-tool re-bind must not speak about a sibling
+		// tool's store, which the same fragment still binds. **Unobservable today** and
+		// written down so nobody tests it or deletes it: only claude harvests, so a store
+		// of any other tool returns at the `rotatesSingleUse` gate below anyway. It stops
+		// being unobservable the moment a second tool's rotation is measured.
+		if onlyTool != "" && store.Tool != onlyTool {
+			continue
+		}
+		// The replaced binding read a managed login, so no store of this directory holds
+		// what it used, and its label says nothing about a copy left in one.
+		if store.LeftForManaged {
+			continue
+		}
+		if storeAccount(store, prev) == "" {
+			// Nothing kae can read attributes it. The delete sweep says so — but only where
+			// there is an item to delete, so on a file store (Linux, or the file driver) a
+			// leftover shared store's usable copy is left without anyone mentioning it.
+			// Nothing is destroyed either: the store directory stays, so the binding that
+			// created it can still reach that copy.
+			continue
+		}
+		// The pure gates first: resolving specs is not free (codex under
+		// `cli_auth_credentials_store = "auto"` probes the keychain), so a store this pass
+		// can never harvest must cost nothing.
+		if !rotatesSingleUse(store.Tool) || credentialArtifactName(store.Tool) == "" {
+			continue
+		}
+		harvested = append(harvested, store)
+	}
+	return harvested, nil
 }
 
 // storeHarvestInputs resolves the two sides a harvest of one store compares: the

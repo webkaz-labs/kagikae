@@ -473,39 +473,51 @@ func (app *App) previewPinLogin(ctx context.Context, absDir, tool, account strin
 //
 // A bind to the store writes it, so it excludes the account's conversations. A bind to a
 // managed login only refers to it, and shares the login with them. Leaving a store of
-// the account's, it shares that too: it reads the login there and may save it, and only
-// a kae that writes the store meanwhile, such as a re-login, could make that an older one.
+// the account's, it reads the login there and may save it, and another kae that writes
+// the store or saves a login of the account meanwhile could make that an older one: the
+// shared lease keeps out a writer of the store, such as a re-login, and the credential
+// store lock another bind that leaves one.
 func (app *App) acquirePinLogin(ctx context.Context, absDir, tool, account string, prev fragmentInfo) (loginDir string, release func(), err error) {
 	managed, err := app.claudePinUsesManaged(ctx, absDir, tool, account, prev)
 	if err != nil {
 		return "", nil, err
 	}
-	var store *lock.Lock
+	var leases []*lock.Lock
+	hold := func(lease *lock.Lock, err error) error {
+		leases = append(leases, lease)
+		return err
+	}
 	switch {
 	case !managed || !app.claudeRunAllowsParallel():
-		store, err = app.acquireClaudeStorePreparation(ctx, runTarget{Tool: tool, Account: account})
+		if app.beforePinStoreLeaseForTest != nil {
+			app.beforePinStoreLeaseForTest()
+		}
+		err = hold(app.acquireClaudeStorePreparation(ctx, runTarget{Tool: tool, Account: account}))
 		if err == nil && !managed {
 			// A login selected before the lease was held.
 			managed, err = app.claudePinUsesManaged(ctx, absDir, tool, account, prev)
 		}
 	case app.pinLeavesStoreOf(paths.PinID(absDir), account, prev):
-		store, err = app.acquireNamedSharedLock(claudeSharedRunLockName(account), claudeSharedRunBusy, account)
+		err = hold(app.acquireNamedSharedLock(claudeSharedRunLockName(account), claudeSharedRunBusy, account))
+		if err == nil {
+			err = hold(app.acquireCredentialStoreLock(tool, account))
+		}
 	}
 	if err != nil {
-		store.Release()
+		releaseLocks(leases)
 		return "", nil, err
 	}
 	if !managed {
-		return "", store.Release, nil
+		return "", func() { releaseLocks(leases) }, nil
 	}
 	entry, releaseLogin, err := app.claudeManagedAdoption(ctx, account)
 	if err != nil {
-		store.Release()
+		releaseLocks(leases)
 		return "", nil, err
 	}
 	return entry.dir, func() {
 		releaseLogin()
-		store.Release()
+		releaseLocks(leases)
 	}, nil
 }
 
@@ -513,10 +525,8 @@ func (app *App) acquirePinLogin(ctx context.Context, absDir, tool, account strin
 // directory into account (harvestSupersededDirCredentials). Stores kae cannot list
 // count as one.
 func (app *App) pinLeavesStoreOf(pinID, account string, prev fragmentInfo) bool {
-	stores, err := app.dirCredentialStores(pinID, prev)
-	return err != nil || slices.ContainsFunc(stores, func(store dirStore) bool {
-		return store.Tool == constants.ToolClaude && !store.LeftForManaged && storeAccount(store, prev) == account
-	})
+	stores, err := app.supersededStores(pinID, constants.ToolClaude, prev)
+	return err != nil || slices.ContainsFunc(stores, func(store dirStore) bool { return storeAccount(store, prev) == account })
 }
 
 // refuseLeavingUnattributedStore refuses to move a binding of account from the store

@@ -16,6 +16,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/freshness"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/secret"
 )
@@ -96,6 +97,14 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
 }
 
+// acquireCredentialStoreLock keeps apart the kae processes that prepare the account's
+// credential store, or save a login of it from a directory they move to the managed
+// login (acquirePinLogin).
+func (app *App) acquireCredentialStoreLock(tool, accountName string) (*lock.Lock, error) {
+	return app.acquireNamedLock("credential-"+tool+"-"+accountName,
+		"another kae process is preparing the credential store for %s/%s; retry shortly", tool, accountName)
+}
+
 type dirCredentialUse uint8
 
 const (
@@ -119,8 +128,7 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// directory, and making one anyway keeps the two drivers' layouts comparable.
 	dirs := bindDirs{Config: configDir, Cred: app.credStoreDir(tool, accountName)}
 	if dirs.Cred != "" {
-		storeLock, err := app.acquireNamedLock("credential-"+tool+"-"+accountName,
-			"another kae process is preparing the credential store for %s/%s; retry shortly", tool, accountName)
+		storeLock, err := app.acquireCredentialStoreLock(tool, accountName)
 		if err != nil {
 			return err
 		}

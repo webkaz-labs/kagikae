@@ -171,6 +171,7 @@ type App struct {
 	// production.
 	regenGlobalFragmentForTest          func(*state.State) error
 	beforeAccountMutationLocksForTest   func()
+	beforePinStoreLeaseForTest          func()
 	codexSocketUnusedForTest            func(context.Context, string, string) bool
 	afterAccountRmConfigEditForTest     func()
 	beforeCodexRunCopyCheckForTest      func()

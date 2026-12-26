@@ -312,7 +312,7 @@ func TestLocalCollectionKeepsManualReadsLocalAndRejectsProviderStream(t *testing
 	provider := strings.Replace(string(quotaFixture(t)), `"event":"snapshot"`, `"event":"snapshot","phase":"complete"`, 1)
 	p.lines <- []byte(provider)
 	receiveUpdate(t, queue)()
-	if a.collectionState != "unavailable" || !a.collectionWarning || len(a.Accounts) != 3 || len(a.Accounts[0].Forecasts) != 0 {
+	if a.collectionState != "unavailable" || !a.watchWarning || len(a.Accounts) != 3 || len(a.Accounts[0].Forecasts) != 0 {
 		t.Fatal("a provider-capable snapshot replaced local readings")
 	}
 }

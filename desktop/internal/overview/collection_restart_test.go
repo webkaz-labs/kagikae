@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/webkaz-labs/kagikae/desktop/internal/runner"
 )
 
@@ -27,6 +29,8 @@ type restartFixture struct {
 	started chan struct{}
 	timers  []*restartTimer
 	now     time.Time
+	// failStart makes the next starts fail.
+	failStart bool
 }
 
 func newRestartFixture(t *testing.T) *restartFixture {
@@ -40,6 +44,10 @@ func newRestartFixture(t *testing.T) *restartFixture {
 		return timer.fire, func() { timer.stopped = true }
 	}
 	collector, err := NewCollector("/tmp/kae", func(string) (runner.WatchProcess, error) {
+		if f.failStart {
+			f.started <- struct{}{}
+			return nil, errRead
+		}
 		p := newFakeWatch()
 		f.watches = append(f.watches, p)
 		f.started <- struct{}{}
@@ -56,17 +64,8 @@ func newRestartFixture(t *testing.T) *restartFixture {
 	t.Cleanup(f.a.Close)
 	f.a.live = true
 	f.a.StartCollection()
-	awaitSignal(t, f.started)
+	waitSignal(t, f.started, "no watch signal")
 	return f
-}
-
-func awaitSignal(t *testing.T, signal <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-signal:
-	case <-time.After(2 * time.Second):
-		t.Fatal("no signal")
-	}
 }
 
 func (f *restartFixture) watch() *fakeWatch { return f.watches[len(f.watches)-1] }
@@ -99,7 +98,7 @@ func (f *restartFixture) fire() {
 	f.t.Helper()
 	f.timers[len(f.timers)-1].fire <- f.now
 	f.apply()
-	awaitSignal(f.t, f.started)
+	waitSignal(f.t, f.started, "no watch signal")
 }
 
 func (f *restartFixture) delays() []time.Duration {
@@ -188,9 +187,8 @@ func TestWatchStopReasonsAndRestart(t *testing.T) {
 			}
 			for _, japanese := range []bool{false, true} {
 				f.a.Japanese = japanese
-				view := ui.NewTester(f.a.View, 450, 620)
-				if text := f.a.watchStoppedText(); text == "" || !view.HasText(text) || !view.HasText(f.a.text("watchRestartNow")) {
-					t.Fatal(text, view.Texts())
+				if text := f.a.watchStoppedText(); !strings.Contains(text, f.a.text("watchStop_"+string(tc.want))) {
+					t.Fatal(text)
 				}
 			}
 		})
@@ -213,7 +211,7 @@ func TestRestartNowStartsOneWatchAndKeepsTheReading(t *testing.T) {
 	f.a.palette.Open = true
 	f.a.restartWatch()
 	f.a.restartWatch()
-	awaitSignal(t, f.started)
+	waitSignal(t, f.started, "no watch signal")
 	if !f.timers[0].stopped || len(f.watches) != 2 || !f.a.palette.Open || f.a.collectionState != "starting" {
 		t.Fatal(f.timers[0].stopped, len(f.watches), f.a.palette.Open, f.a.collectionState)
 	}
@@ -226,28 +224,30 @@ func TestRestartNowStartsOneWatchAndKeepsTheReading(t *testing.T) {
 }
 
 func TestAppStoppedWatchDoesNotRestart(t *testing.T) {
-	for name, stop := range map[string]func(*App){
-		"close":  func(a *App) { a.Close() },
-		"off":    func(a *App) { a.SetCollectionEnabled(false) },
-		"switch": func(a *App) { a.suspendCollection("switchPaused") },
+	for _, tc := range []struct {
+		name string
+		stop func(*App)
+		// publishes is how many updates the stop queues.
+		publishes int
+	}{
+		{"close", (*App).Close, 1},
+		{"off", func(a *App) { a.SetCollectionEnabled(false) }, 2},
+		{"switch", func(a *App) { a.suspendCollection("switchPaused") }, 1},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			// A pending restart is canceled.
 			f := newRestartFixture(t)
 			f.die(1)
-			stop(f.a)
+			tc.stop(f.a)
 			if !f.timers[0].stopped || f.a.watchRestart.cancel != nil || f.a.watchStoppedText() != "" {
 				t.Fatal("restart still pending")
 			}
 			// The exit of a watch the app stopped schedules none.
 			f = newRestartFixture(t)
 			watch := f.watch()
-			stop(f.a)
-			awaitSignal(t, watch.stopped)
-			if name != "close" {
-				f.apply()
-			}
-			if name == "off" {
+			tc.stop(f.a)
+			waitSignal(t, watch.stopped, "watch not stopped")
+			for range tc.publishes {
 				f.apply()
 			}
 			if len(f.timers) != 0 || len(f.watches) != 1 {
@@ -261,18 +261,99 @@ func TestStopDuringAnOperationIsNotLost(t *testing.T) {
 	f := newRestartFixture(t)
 	f.a.switchApplying = true
 	f.die(1)
-	if f.a.collectionState != "unavailable" || len(f.timers) != 1 {
+	// The restart and the owed reads wait.
+	if f.a.collectionState != "unavailable" || len(f.timers) != 2 {
 		t.Fatal(f.a.collectionState, f.delays())
 	}
 	f.timers[0].fire <- f.now
 	f.apply()
-	if len(f.watches) != 1 || len(f.timers) != 2 || f.timers[1].delay != 5*time.Second {
+	if len(f.watches) != 1 || len(f.timers) != 3 || f.timers[2].delay != watchBusyDelay {
 		t.Fatal("restarted during an operation", f.delays())
 	}
 	f.a.switchApplying = false
 	f.fire()
 	if len(f.watches) != 2 {
 		t.Fatal(len(f.watches))
+	}
+}
+
+func TestStopDuringAnOperationKeepsTheOwedRead(t *testing.T) {
+	f := newRestartFixture(t)
+	f.a.watchAccountReadback = true
+	f.a.switchApplying = true
+	f.die(64)
+	// A long operation is checked again soon, not after the restart delays.
+	f.timers[0].fire <- f.now
+	f.apply()
+	if !f.a.watchAccountReadback || len(f.timers) != 2 || f.timers[1].delay != watchBusyDelay {
+		t.Fatal(f.a.watchAccountReadback, f.delays())
+	}
+	f.a.switchApplying = false
+	f.timers[1].fire <- f.now
+	f.apply()
+	if f.a.watchAccountReadback {
+		t.Fatal("the read after the account change was not made")
+	}
+}
+
+func TestReportDuringAnOperationClearsTheStop(t *testing.T) {
+	f := newRestartFixture(t)
+	for range watchAttentionStops {
+		f.die(1)
+		f.fire()
+	}
+	f.a.switchApplying = true
+	f.report()
+	f.a.switchApplying = false
+	if f.a.watchRestart.reason != "" || f.a.watchAttention() != "" {
+		t.Fatal("still says stopped:", f.a.watchRestart.reason)
+	}
+}
+
+func TestWatchWarningLeavesWithARecovery(t *testing.T) {
+	f := newRestartFixture(t)
+	f.watch().result = runner.WatchResult{Failed: true, ExitCode: 4}
+	f.watch().lines <- []byte(`{"schema_version":1,"ok":false,"error_code":"lock_busy","message":"x"}`)
+	f.apply()
+	warning := f.a.text("collectionWarning")
+	if !strings.Contains(f.a.collectionStatus(), warning) {
+		t.Fatal("no warning:", f.a.collectionStatus())
+	}
+	f.a.collectionWarning = true // preferences that could not be saved
+	f.fire()
+	f.report()
+	if f.a.watchWarning || !strings.Contains(f.a.collectionStatus(), warning) {
+		t.Fatal(f.a.watchWarning, f.a.collectionStatus())
+	}
+	f.a.collectionWarning = false
+	if strings.Contains(f.a.collectionStatus(), warning) {
+		t.Fatal("warning kept after recovery:", f.a.collectionStatus())
+	}
+}
+
+func TestFailedRestartStartCountsAsAStop(t *testing.T) {
+	f := newRestartFixture(t)
+	f.die(1)
+	f.failStart = true
+	f.fire()
+	f.apply()
+	if f.a.watchRestart.reason != watchStopStart || len(f.timers) != 2 || f.timers[1].delay != 30*time.Second {
+		t.Fatal(f.a.watchRestart.reason, f.delays())
+	}
+}
+
+// A timer that fired before "Restart now" leaves its update queued.
+func TestQueuedTimerAfterRestartNowStartsNothing(t *testing.T) {
+	f := newRestartFixture(t)
+	f.die(1)
+	f.timers[0].fire <- f.now
+	queued := receiveUpdate(t, f.queue)
+	f.a.restartWatch()
+	waitSignal(t, f.started, "no watch signal")
+	f.die(1)
+	queued()
+	if len(f.watches) != 2 || len(f.timers) != 2 || f.a.watchRestart.cancel == nil {
+		t.Fatal(len(f.watches), f.delays())
 	}
 }
 

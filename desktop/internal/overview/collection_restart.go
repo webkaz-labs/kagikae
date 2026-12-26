@@ -1,6 +1,7 @@
 package overview
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -73,7 +74,9 @@ const (
 	watchStableAfter = 5 * time.Minute
 	// watchAttentionStops is the stop count that follows three failed restarts.
 	watchAttentionStops = 4
-	restartWatchKey     = "collection-restart"
+	// watchBusyDelay is the wait while another operation holds the app.
+	watchBusyDelay  = 5 * time.Second
+	restartWatchKey = "collection-restart"
 )
 
 type watchRestart struct {
@@ -83,20 +86,22 @@ type watchRestart struct {
 	// stops counts the stops since the last stable run.
 	stops        int
 	healthySince time.Time
-	// cancel ends the pending timer.
-	cancel func()
+	// cancel ends the pending restart; cancelReads the reads owed to a stop
+	// that arrived during another operation.
+	cancel, cancelReads func()
 }
 
-func (a *App) stopWatchRestartTimer() {
-	if a.watchRestart.cancel != nil {
-		a.watchRestart.cancel()
-		a.watchRestart.cancel = nil
+func stopWatchTimer(cancel *func()) {
+	if *cancel != nil {
+		(*cancel)()
+		*cancel = nil
 	}
 }
 
-// cancelWatchRestart drops a pending restart and its message.
+// cancelWatchRestart drops the pending timers and the stop's message.
 func (a *App) cancelWatchRestart() {
-	a.stopWatchRestartTimer()
+	stopWatchTimer(&a.watchRestart.cancel)
+	stopWatchTimer(&a.watchRestart.cancelReads)
 	a.watchRestart.reason = ""
 	a.watchRestart.healthySince = time.Time{}
 }
@@ -104,6 +109,7 @@ func (a *App) cancelWatchRestart() {
 // noteWatchReport records that the current watch reports.
 func (a *App) noteWatchReport() {
 	a.watchRestart.reason = ""
+	a.watchWarning = false
 	if a.watchRestart.healthySince.IsZero() {
 		a.watchRestart.healthySince = a.Now()
 	}
@@ -125,40 +131,63 @@ func (a *App) noteWatchStop(reason watchStopReason) {
 
 func (a *App) scheduleWatchRestart() {
 	delay := watchRestartDelays[min(a.watchRestart.stops, len(watchRestartDelays))-1]
+	a.scheduleWatch(&a.watchRestart.cancel, delay, a.restartWatch)
+}
+
+// scheduleWatch runs fn after delay, once no other operation holds the app.
+// The function it leaves in slot cancels it, also after the timer has fired.
+func (a *App) scheduleWatch(slot *func(), delay time.Duration, fn func()) {
 	wait := a.watchRestartTimer
 	if wait == nil {
-		wait = realWatchRefreshTimer
+		wait = realTimer
 	}
 	fired, stop := wait(delay)
-	done := make(chan struct{})
-	a.watchRestart.cancel = func() {
+	ctx, cancel := context.WithCancel(context.Background())
+	*slot = func() {
 		stop()
-		close(done)
+		cancel()
 	}
-	generation, publish := a.collectionGeneration, a.Publish
+	publish := a.Publish
 	go func() {
 		select {
-		case <-done:
+		case <-ctx.Done():
 		case <-fired:
 			publish(func() {
-				// A canceled timer can have fired before its cancel ran.
-				select {
-				case <-done:
-					return
-				default:
-				}
-				if a.closed || generation != a.collectionGeneration {
+				if ctx.Err() != nil {
 					return
 				}
+				stopWatchTimer(slot)
 				if a.mutationRunning() || a.collectionBusy {
-					a.watchRestart.cancel()
-					a.scheduleWatchRestart()
+					a.scheduleWatch(slot, watchBusyDelay, fn)
 					return
 				}
-				a.restartWatch()
+				fn()
 			})
 		}
 	}()
+}
+
+// watchStopped records that the watch ended on its own.
+func (a *App) watchStopped(reason watchStopReason) {
+	a.overviewPending = false
+	a.collectionState = "unavailable"
+	a.clearLoginObservations()
+	a.noteWatchStop(reason)
+}
+
+// readAfterWatchStop makes the reads that a stopped watch leaves owing.
+func (a *App) readAfterWatchStop() {
+	readAfterMutation := a.watchAccountReadback
+	a.watchAccountReadback = false
+	switch {
+	case !a.live:
+		a.failed = true
+		a.readForeground(true)
+	case readAfterMutation:
+		a.readOverview(true, overviewReadTray)
+	case a.watchRefreshPending:
+		a.failWatchRefresh()
+	}
 }
 
 func (a *App) canRestartWatch() bool {
@@ -172,7 +201,7 @@ func (a *App) restartWatch() {
 	if !a.canRestartWatch() {
 		return
 	}
-	a.stopWatchRestartTimer()
+	stopWatchTimer(&a.watchRestart.cancel)
 	a.collectionState = "starting"
 	a.watchMarksRefresh = false
 	a.notifyMenuBarQuotaChanged()
@@ -182,7 +211,7 @@ func (a *App) restartWatch() {
 // watchStoppedText is the message of a stopped watch, or "".
 func (a *App) watchStoppedText() string {
 	reason := a.watchRestart.reason
-	if reason == "" || !a.collectionEnabled {
+	if reason == "" || !a.collectionEnabled || a.collectionState != "unavailable" {
 		return ""
 	}
 	key := "watchStopped"

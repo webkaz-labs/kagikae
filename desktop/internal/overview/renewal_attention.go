@@ -15,9 +15,9 @@ var renewalAttentionTokens = map[string]string{
 }
 
 // MenuBarNotices is the menu bar tooltip's and tray menu's lines after the
-// app line: a quota watch that stays stopped, the plaintext Claude login, a Claude login of another account and
-// what automatic renewal could not fix (desktop/DESIGN.md). Lines name the
-// provider and account only.
+// app line: a quota watch that stays stopped, the plaintext Claude login, a
+// Claude login of another account and what automatic renewal could not fix
+// (desktop/DESIGN.md). Lines name the provider and account only.
 func (a *App) MenuBarNotices() []string {
 	var lines []string
 	for _, line := range []string{a.watchAttention(), a.ClaudePlaintextNotice(), a.claudeLoginMismatchNotice()} {

@@ -73,7 +73,8 @@ type App struct {
 	claudePlaintext           []string
 	claudeLoginMismatch       *claudeLoginMismatch
 	claudePlaintextMovedFiles []claudePlaintextMovedFile
-	collectionWarning         bool
+	collectionWarning         bool // preferences could not be saved
+	watchWarning              bool // the watch warned; cleared when one reports
 	collectionCancel          context.CancelFunc
 	collectionDone            chan struct{}
 	automaticRenewal          automaticRenewal

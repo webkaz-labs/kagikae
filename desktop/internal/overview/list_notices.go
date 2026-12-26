@@ -5,9 +5,9 @@ import (
 )
 
 // listNoticeBand is the attention band above the account list. It gathers the
-// stopped quota watch, the plaintext Claude login, the Claude login of another account and the moved
-// plaintext login warnings, shows two and
-// counts the rest; the count opens them. The band sorts by severity; the order
+// stopped quota watch, the plaintext Claude login, the Claude login of another
+// account and the moved plaintext login warnings, shows two and counts the
+// rest; the count opens them. The band sorts by severity; the order
 // below only breaks ties.
 func (a *App) listNoticeBand(c *ui.Context) {
 	var notices []notice

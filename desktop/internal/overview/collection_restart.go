@@ -152,6 +152,10 @@ func (a *App) scheduleWhenIdle(slot *func(), delay time.Duration, fn func()) {
 		select {
 		case <-ctx.Done():
 		case <-fired:
+			// When both are ready, select may still pick the timer.
+			if ctx.Err() != nil {
+				return
+			}
 			publish(func() {
 				if ctx.Err() != nil {
 					return

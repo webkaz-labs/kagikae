@@ -375,8 +375,8 @@ func TestCodexWritersFailClosedOnOtherLogins(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("load: %v %v", found, err)
 		}
-		if app.fileHarvest(ctx, testBackend(t, app), constants.ToolCodex, "main", acc, "store", []byte(held)) {
-			t.Error("a login that holds other saved logins was harvested")
+		if _, result, err := app.fileHarvest(ctx, testBackend(t, app), constants.ToolCodex, "main", acc, "store", []byte(held)); result != snapshotSaveFailed || err == nil {
+			t.Errorf("a login that holds other saved logins was harvested: %v, %v", result, err)
 		}
 		if got := snapshotPayload(t, app, testBackend(t, app), constants.ToolCodex, "main"); got != snapshot {
 			t.Errorf("snapshot codex/main changed: %s", got)

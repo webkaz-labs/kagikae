@@ -215,6 +215,24 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 			return account.Account{}, err
 		}
 	}
+	var credential, identityRecord []byte
+	for i, sp := range plan.Specs {
+		switch {
+		case !values[i].Present:
+		case sp.Name == credentialArtifactName(plan.Tool):
+			credential = values[i].Data
+		case sp.Name == claudeadapter.OAuthIdentityArtifact:
+			identityRecord = values[i].Data
+		}
+	}
+	held, err := app.acquireSnapshotLock(ctx, plan.Tool, plan.Account)
+	if err != nil {
+		return account.Account{}, err
+	}
+	defer held.Release()
+	if err := app.refuseOlderCapture(ctx, be, plan.Tool, plan.Account, credential); err != nil {
+		return account.Account{}, err
+	}
 	acc := account.Account{
 		Version:    1,
 		Tool:       plan.Tool,
@@ -226,16 +244,6 @@ func (app *App) persistSnapshot(ctx context.Context, be secret.Backend, plan too
 	}
 	// Both records must be captured for a continuation to be proven, so the
 	// registered credential is read only then.
-	var credential, identityRecord []byte
-	for i, sp := range plan.Specs {
-		switch {
-		case !values[i].Present:
-		case sp.Name == credentialArtifactName(plan.Tool):
-			credential = values[i].Data
-		case sp.Name == claudeadapter.OAuthIdentityArtifact:
-			identityRecord = values[i].Data
-		}
-	}
 	if credential != nil && identityRecord != nil {
 		if continuation := app.claudeQuotaContinuationOf(ctx, be, plan.Tool, plan.Account); continuation.continues(credential, identityRecord) {
 			acc.QuotaLineage = continuation.lineage

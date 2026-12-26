@@ -375,6 +375,12 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 			if err := app.refuseLeavingUnattributedStore(accountName, dir, store.dirs().credDirOrConfig(), next[store.Tool].Cred, refused); err != nil {
 				return err
 			}
+			// The bind relabels the directory, or takes it off the store's readers, and after
+			// that nothing says whose the copy it leaves is. A bind that keeps the store
+			// writes the copy back instead.
+			if refused.Unsaved != nil && next[store.Tool].Cred != store.dirs().credDirOrConfig() {
+				return errf(exitOf(refused.Unsaved), "the binding was not changed, because kae could not save the %s/%s login that this directory leaves; run the command again", store.Tool, accountName)
+			}
 		}
 		// The one question both arms below need, asked once: does the write this bind is
 		// about to perform land on the very store being reported? Only then is the copy
@@ -519,7 +525,8 @@ func (app *App) storeHarvestInputs(ctx context.Context, be secret.Backend, tool,
 // that keeps this from filing one account's token under another's name.
 //
 // It answers three separate questions, because its three callers need different ones.
-// newest is the payload the caller should write. preserved is false when a copy
+// newest is the payload the caller should write, which is the snapshot's when another kae
+// saved a later login there meanwhile. preserved is false when a copy
 // worth more than the snapshot is only in this store — **a caller about to delete
 // the store must not proceed on it**. refused carries the reason a newer copy was
 // left where it is, for the caller to report along with what its own next write or
@@ -581,6 +588,10 @@ type harvestRefusal struct {
 	// is one new refusal away from being wrong, which is the shape this file has been
 	// bitten by (keepsUnattributedCopy says the same about its own predicate).
 	Ordered bool
+	// Unsaved is why the save of a copy kae did attribute failed. It is no refusal: Why
+	// stays empty, and fileHarvest has reported it. A caller that is about to give up the
+	// evidence of whose the copy is must stop on it.
+	Unsaved error
 }
 
 // keepsUnattributedCopy reports whether a refusal leaves the newer copy where it is
@@ -680,34 +691,35 @@ func (app *App) harvestDirCredentialWithRead(ctx context.Context, be secret.Back
 	if !found.harvest {
 		return snapshot, found.preserved, found.refused
 	}
-	return found.live, app.fileHarvest(ctx, be, tool, accountName, acc, dirs.credDirOrConfig(), found.live), harvestRefusal{}
+	newest, result, err := app.fileHarvest(ctx, be, tool, accountName, acc, dirs.credDirOrConfig(), found.live)
+	return newest, result != snapshotSaveFailed, harvestRefusal{Unsaved: err}
 }
 
-// fileHarvest is the write half of harvestDirCredential: it stores live, a copy
-// assessDirCredential found newer and attributed, as acc's snapshot credential, and
-// reports whether the snapshot now holds it.
+// fileHarvest is the write half of harvestDirCredential: it offers live, a copy
+// assessDirCredential found newer and attributed, to acc's snapshot (saveLaterLogin) and
+// reports a failure, whose err it also returns.
 func (app *App) fileHarvest(ctx context.Context, be secret.Backend, tool, accountName string,
 	acc account.Account, credDir string, live []byte,
-) bool {
+) (newest []byte, result snapshotSave, err error) {
 	// Fail closed, like persistSnapshot: a harvest never files a login that holds a
 	// second saved login as the account's snapshot. (Codex does not reach this today.)
 	if h, ok := otherLoginsHolder(tool); ok && h.HoldsOtherLogins(live) {
 		warnf("did not harvest the %s credential from %s into snapshot %s/%s: it holds other saved logins",
 			tool, credDir, tool, accountName)
-		return false
+		return live, snapshotSaveFailed, errCaptureOtherLogins(tool, accountName)
 	}
-	if err := be.Set(ctx, acc.Artifacts[credentialArtifactName(tool)].SecretRef, live); err != nil {
+	switch newest, result, err = app.saveLaterLogin(ctx, be, tool, accountName, acc, live); result {
+	case snapshotSaveFailed:
+		// live is still the one to write: putting it back where it already is preserves the
+		// working login even though the snapshot missed out. So nothing is lost by the
+		// write — only by a delete, which preserved=false stops.
 		warnf("could not harvest the newer %s credential from %s into snapshot %s/%s: %v",
 			tool, credDir, tool, accountName, err)
-		// The payload is still the one to write: putting it back where it already is
-		// preserves the working login even though the snapshot missed out. So nothing is
-		// lost by the write — only by a delete, which preserved=false stops.
-		return false
+	case snapshotSaved:
+		infof("harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)",
+			tool, credDir, tool, accountName)
 	}
-	app.recordHarvestTime(tool, accountName)
-	infof("harvested the newer %s credential from %s into snapshot %s/%s (it is the copy that can still refresh)",
-		tool, credDir, tool, accountName)
-	return true
+	return newest, result, err
 }
 
 // assessDirCredential is the read-only half of harvestDirCredential: it decides, and writes

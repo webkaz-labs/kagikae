@@ -98,14 +98,13 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 }
 
 // acquireCredentialStoreLock keeps apart the kae processes that write the account's
-// credential store or save a login of it from a copy that they then delete. A tool
-// without such a store has no lock.
+// credential store. A tool without such a store has no lock.
 func (app *App) acquireCredentialStoreLock(tool, accountName string) (*lock.Lock, error) {
 	if app.credStoreDir(tool, accountName) == "" {
 		return nil, nil
 	}
 	return app.acquireNamedLock("credential-"+tool+"-"+accountName,
-		"another kae process is preparing the credential store for %s/%s or saving a login of that account; retry shortly", tool, accountName)
+		"another kae process is preparing the credential store for %s/%s; retry shortly", tool, accountName)
 }
 
 type dirCredentialUse uint8
@@ -253,8 +252,14 @@ func (app *App) materializeLockedDirCredential(ctx context.Context, be secret.Ba
 	// harvest on the paths that have no pin at all (`kae use -i`, `kae run -i`).
 	snapshotBeforeHarvest := data
 	data, _, refused := app.harvestDirCredentialWithRead(ctx, harvestBackend, specs, tool, accountName, acc, dirs, data, attributionSource{Dir: dirs.Config}, read)
-	if guard != nil && guard.refusal != nil {
-		return guard.refusal
+	if guard != nil {
+		if guard.refusal != nil {
+			return guard.refusal
+		}
+		// data may be a login another kae saved since the check above.
+		if err := checkClaudeLaunchCredentialTie(accountName, sp, before, data); err != nil {
+			return err
+		}
 	}
 	// **A refusal that cannot preserve is a deletion, and here the store is not this
 	// directory's to spend.** When the credential is the *account's* (dirs.Cred is set,

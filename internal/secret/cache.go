@@ -82,6 +82,15 @@ func (c *readCache) invalidate(key string) {
 	delete(c.items, key)
 }
 
+// Forget drops key from ctx's read cache, if it has one, so the next Get reads the
+// backend: for a caller that has just taken the lock under which another process may
+// have written key.
+func Forget(ctx context.Context, key string) {
+	if cache := cacheFrom(ctx); cache != nil {
+		cache.invalidate(key)
+	}
+}
+
 // Cached wraps a Backend so its Get consults a context-scoped read cache when
 // one is present (WithReadCache); Set and Delete invalidate the key. Without a
 // cache in the context it delegates unchanged, so it is safe to apply

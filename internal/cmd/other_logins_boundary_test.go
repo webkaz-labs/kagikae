@@ -36,6 +36,21 @@ const (
 	siteOther = "other-tool-or-identity-only"
 )
 
+// snapshotWriters are the functions that write an account's snapshot: its secrets through
+// secret.Backend.Set, or its record through account.Save. Each decides under the account's
+// snapshot lock whether the login may replace the saved one (docs/CREDENTIAL-RULES.md
+// § One writer per snapshot), or says why it needs none. Any other Set in boundarySites
+// writes something else; a new function that writes a snapshot belongs in saveLaterLogin.
+var snapshotWriters = map[string]string{
+	"account.go buildAccountRename secret.Backend.Set":          "writes a name that no command reads yet",
+	"account.go buildAccountRename account.Save":                "writes a name that no command reads yet",
+	"account.go buildAccountSetIdentity account.Save":           "writes the identity label and no login",
+	"capture.go persistSnapshot secret.Backend.Set":             "refuses an older login under the lock",
+	"capture.go persistSnapshot account.Save":                   "refuses an older login under the lock",
+	"dircred_harvest.go recordHarvestTime account.Save":         "called under the lock by saveLaterLoginLocked",
+	"snapshot_store.go saveLaterLoginLocked secret.Backend.Set": "saves only a later login under the lock",
+}
+
 type boundarySite struct {
 	kind  string
 	count int // calls of the callee in the function
@@ -45,6 +60,7 @@ type boundarySite struct {
 const (
 	cmdPath          = "github.com/webkaz-labs/kagikae/internal/cmd"
 	secretPath       = "github.com/webkaz-labs/kagikae/internal/secret"
+	accountPath      = "github.com/webkaz-labs/kagikae/internal/account"
 	patchPath        = "github.com/webkaz-labs/kagikae/internal/patch"
 	preservationPath = "github.com/webkaz-labs/kagikae/internal/preservation"
 )
@@ -69,7 +85,6 @@ var boundarySites = map[string]boundarySite{
 	"codex_conversations.go save patch.WriteFileAtomicRoot":                                        {siteOther, 1, "names of conversations by ID"},
 	"codex_app_login.go writeCodexLoginCopy writeManagedCodexCredentialAt":                         {sitePreserved, 1, "replaces only a login copy kae made, which ReadAppLogin reads and refuses with other_sessions (CREDENTIAL-RULES § Login copies)"},
 	"companion.go runCompanionAdd secret.Backend.Set":                                              {siteOther, 1, "a companion secret"},
-	"dircred_harvest.go fileHarvest secret.Backend.Set":                                            {siteChecked, 1, "declines such a login"},
 	"dircred_identity.go retractDirIdentity applyLive":                                             {siteOther, 1, "an identity-only artifact"},
 	"dircred_identity.go writeDirIdentity applyLive":                                               {siteOther, 1, "an identity-only artifact"},
 	"dircred_store.go removeDirCredential applyLive":                                               {siteChecked, 1, "refuses a store that holds other saved logins"},
@@ -98,6 +113,7 @@ var boundarySites = map[string]boundarySite{
 	"run_codex_config.go recordCodexSharedSource patch.WriteFileAtomicRoot":                        {siteOther, 1, "the shared config's source record"},
 	"run_codex_tui.go openCodexTUI patch.WriteFileAtomicNewRoot":                                   {siteOther, 1, "a reference file"},
 	"run_codex_tui.go openCodexTUI patch.WriteFileAtomicRoot":                                      {siteOther, 1, "a manifest file"},
+	"snapshot_store.go saveLaterLoginLocked secret.Backend.Set":                                    {siteChecked, 1, "its callers decline such a login, or move a saved one"},
 	"run.go runAuthTransaction persistSnapshot":                                                    {siteChecked, 1, "declines before, and persistSnapshot refuses"},
 	"switch_target_recapture.go recaptureTargetBeforeSwitch persistSnapshot":                       {siteChecked, 1, "persistSnapshot refuses"},
 }
@@ -150,7 +166,7 @@ func TestEveryCredentialWriteSiteIsClassified(t *testing.T) {
 		return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == path && named.Obj().Name() == name
 	}
 
-	found := map[string]int{}
+	found, saves := map[string]int{}, map[string]bool{}
 	for _, file := range parsed {
 		name := filepath.Base(fset.Position(file.Pos()).Filename)
 		for _, decl := range file.Decls {
@@ -182,6 +198,8 @@ func TestEveryCredentialWriteSiteIsClassified(t *testing.T) {
 					} else if obj := info.Uses[f.Sel]; obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == patchPath &&
 						(f.Sel.Name == "WriteFileAtomicNewRoot" || f.Sel.Name == "WriteFileAtomicRoot") {
 						callee = "patch." + f.Sel.Name
+					} else if obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == accountPath && obj.Name() == "Save" {
+						saves[name+" "+fn.Name.Name+" account.Save"] = true
 					}
 				}
 				if callee != "" {
@@ -206,6 +224,16 @@ func TestEveryCredentialWriteSiteIsClassified(t *testing.T) {
 			t.Errorf("%s (%d calls) writes a credential and is not classified: refuse a login that holds other saved logins, or classify it in boundarySites", site, n)
 		case want.count != n:
 			t.Errorf("%s has %d calls, classified for %d: classify the new call", site, n, want.count)
+		}
+	}
+	for site := range saves {
+		if snapshotWriters[site] == "" {
+			t.Errorf("%s writes a snapshot outside its lock: use saveLaterLogin, or say in snapshotWriters why it needs none", site)
+		}
+	}
+	for site := range snapshotWriters {
+		if found[site] == 0 && !saves[site] {
+			t.Errorf("%s is a snapshot writer but no longer exists", site)
 		}
 	}
 	for site := range boundarySites {

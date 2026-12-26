@@ -719,8 +719,10 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return "", l10n.Errorf("create global isolated home: %w", err)
 	}
-	// Held from the save of the home's own copy to the write of the store: a bind that
-	// saves an older copy in between would leave the newer one nowhere.
+	// use -i calls this under the state lock.
+	ctx = withOneSnapshotWait(ctx)
+	// Held from the first write to the last, so a busy store refuses before the home's own
+	// copy is moved.
 	storeLock, err := app.acquireCredentialStoreLock(tool, account)
 	if err != nil {
 		return home, err
@@ -1309,7 +1311,12 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 		snapPlan := plan
 		snapPlan.Identity = plan.Meta.Identity
 		if _, err := app.persistSnapshot(ctx, be, snapPlan, values); err != nil {
-			warnRecaptureFailed(plan.Tool, plan.Account, err)
+			if !rotatesSingleUse(plan.Tool) {
+				warnRecaptureFailed(plan.Tool, plan.Account, err)
+				continue
+			}
+			// The restore below overwrites the only copy of the login the child refreshed.
+			declined = append(declined, declinedRecapture{plan, msgf("recapture of %s/%s failed: %v", plan.Tool, plan.Account, err), declinedUnsaved})
 			continue
 		}
 		recaptured[plan.Tool] = true

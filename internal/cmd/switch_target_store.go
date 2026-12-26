@@ -67,8 +67,17 @@ func (app *App) checkTargetAccountStore(ctx context.Context, be secret.Backend, 
 		check.State = constants.AccountStoreUnattributed
 	case found.harvest:
 		check.State = constants.AccountStoreNewer
-		if harvest {
-			check.Harvested = app.fileHarvest(ctx, be, plan.Tool, plan.Account, acc, credDir, found.live)
+		if !harvest {
+			return check
+		}
+		saved, result, _ := app.fileHarvest(ctx, be, plan.Tool, plan.Account, acc, credDir, found.live)
+		check.Harvested = result == snapshotSaved
+		if result == snapshotAlreadyLater {
+			// Another kae saved a login at least as late meanwhile.
+			if !claude.SameRefreshToken(found.live, saved) {
+				return nil
+			}
+			check.State = constants.AccountStoreSameLogin
 		}
 	case found.refused.Conflicting || found.refused.ForeignToReaders:
 		// Another account's login: copying this account's snapshot leaves it alone.

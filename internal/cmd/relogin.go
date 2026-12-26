@@ -807,7 +807,8 @@ func (app *App) preserveBeforeRelogin(ctx context.Context, be secret.Backend,
 // that does not supersede the snapshot, and one it cannot attribute to this
 // account.
 //
-// It reports capture only when the harvest saved the observed post-login bytes.
+// It reports capture only when the snapshot holds the observed post-login bytes, and did
+// not before.
 func (app *App) captureBackAfterRelogin(ctx context.Context, be secret.Backend,
 	specs []artifact.Spec, tool, accountName string, dirs bindDirs, observed []byte,
 ) bool {

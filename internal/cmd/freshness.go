@@ -523,6 +523,8 @@ const (
 	// declinedOtherLogins: the login holds a second saved login, so no account
 	// owns it whole; the remedy keeps it and never adds it.
 	declinedOtherLogins
+	// declinedUnsaved: the login is the snapshot's own account's, and the save failed.
+	declinedUnsaved
 )
 
 // warningsDetail renders an adapter's Detect warnings as a parenthesised suffix, or the
@@ -612,6 +614,11 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 		infof("the live %s login kae declined to adopt is kept in backup %s, but it holds other saved logins, "+
 			"so do not add it as an account; it is no longer live, so if the saved login of %s/%s stops refreshing, run: kae add %s %s",
 			tool, backupID, tool, accountName, tool, accountName)
+		return
+	}
+	if kind == declinedUnsaved {
+		infof("the live %s login is kept in backup %s; if the saved login of %s/%s stops refreshing, run: kae rollback --to %s, then kae add --no-login %s %s",
+			tool, backupID, tool, accountName, backupID, tool, accountName)
 		return
 	}
 	switch scope {

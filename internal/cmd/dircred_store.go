@@ -466,7 +466,9 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	// writeDirCredential, nothing can be reconstructed afterwards: a re-pin
 	// re-materializes a store's credential from the account snapshot, so a copy that
 	// was never harvested into one is simply gone.
-	if !app.harvestBeforeDelete(ctx, be, specs, tool, accountName, store.dirs(), purging, purging && !store.LeftForManaged) {
+	// Read afresh, not from the command's cache: the tool may have refreshed the copy since
+	// this command first read it.
+	if !app.harvestBeforeDelete(keychain.WithReadCache(ctx), be, specs, tool, accountName, store.dirs(), purging, purging && !store.LeftForManaged) {
 		return false, nil
 	}
 	if err := app.applyLive(ctx, sp, artifact.Value{Present: false}); err != nil {

@@ -849,16 +849,57 @@ func buildAccountRename(ctx context.Context, app *App, opts commonOpts, tool, ol
 			return nil, l10n.Errorf("remove the login copy of codex/%s: %w", oldName, err)
 		}
 	}
-	for _, ref := range supersededRefs {
-		if err := be.Delete(ctx, ref); err != nil {
-			return nil, l10n.Errorf("delete old secret %s: %w", ref, err)
-		}
-	}
-	if err := os.RemoveAll(app.Paths.AccountDir(tool, oldName)); err != nil {
-		return nil, l10n.Errorf("remove old snapshot dir: %w", err)
+	if err := app.removeRenamedSnapshot(ctx, be, oldName, acc, supersededRefs); err != nil {
+		return nil, err
 	}
 	app.warnPinnedAccountGone(tool, oldName, newName)
 	return report, nil
+}
+
+// removeRenamedSnapshot deletes the snapshot of oldName, whose payloads at refs a rename
+// copied to renamed. A bind can save a later login under the old name until this holds that
+// name's snapshot lock, so such a login goes to the new name first; a save that waits for
+// the lock then finds no account and keeps its copy.
+func (app *App) removeRenamedSnapshot(ctx context.Context, be secret.Backend, oldName string, renamed account.Account, refs []string) error {
+	tool := renamed.Tool
+	if ref := account.SecretRef(tool, oldName, credentialArtifactName(tool)); rotatesSingleUse(tool) && slices.Contains(refs, ref) {
+		kept := func(err error) error {
+			return errf(exitOf(err), "%s/%s is now %s/%s, but its old snapshot was left in place, because kae could not check it for a later login: %v; to remove it, run: kae account rm %s %s",
+				tool, oldName, tool, renamed.Name, err, tool, oldName)
+		}
+		held, err := app.acquireSnapshotLock(ctx, tool, oldName)
+		if err != nil {
+			return kept(err)
+		}
+		defer held.Release()
+		// Names that differ only in case share one lock.
+		if !strings.EqualFold(oldName, renamed.Name) {
+			other, err := app.acquireSnapshotLock(ctx, tool, renamed.Name)
+			if err != nil {
+				return kept(err)
+			}
+			defer other.Release()
+		}
+		secret.Forget(ctx, ref)
+		saved, found, err := be.Get(ctx, ref)
+		if err != nil {
+			return kept(err)
+		}
+		if found {
+			if _, _, err := app.saveLaterLoginLocked(ctx, be, tool, renamed.Name, renamed, saved); err != nil {
+				return kept(err)
+			}
+		}
+	}
+	for _, ref := range refs {
+		if err := be.Delete(ctx, ref); err != nil {
+			return l10n.Errorf("delete old secret %s: %w", ref, err)
+		}
+	}
+	if err := os.RemoveAll(app.Paths.AccountDir(tool, oldName)); err != nil {
+		return l10n.Errorf("remove old snapshot dir: %w", err)
+	}
+	return nil
 }
 
 // renameLoginPlaceRefusal refuses giving oldName a name another Claude

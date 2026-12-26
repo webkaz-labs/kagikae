@@ -4309,7 +4309,8 @@ repaired it meanwhile, the job discards its approval, writes and selects nothing
 reports `not_due`. The retry wait and the browser handoff are those of any other
 attempt. When the browser
 requires user action, the job waits for named relogin and skips repeat
-browser attempts for the same selected store and profile.
+browser attempts for the same selected store and profile. A Mac that cannot connect to the
+approval page is not such a case ([Login maintenance watch](#login-maintenance-watch)).
 
 Claude enablement also authorizes reminders for the ordinary global login.
 If you enabled the preceding managed-only feature, run
@@ -4456,8 +4457,13 @@ and no startup window. If the flow needs user action, the worker leaves a
 pending result for named relogin and does not retry the same profile and
 credential after restart. The worker does not activate a browser window.
 A failure before navigating to a supported approval
-page can be retried after the cooldown. Once navigation starts, an
-unconfirmed result keeps the handoff for the same credential and profile.
+page can be retried after the cooldown. So can a navigation that Chrome ends because it could
+not connect: no network, a name that does not resolve, an unreachable address or a refused
+connection, for the one request of the page and before any redirect. The provider received
+nothing then, so the job removes the handoff it had recorded for this attempt and reports
+`retry_later`. Any other unconfirmed result after navigation starts, such as a timeout or a
+connection that broke off, keeps the handoff for the same credential and profile, because the
+provider may have the request.
 Claude applies a fifteen-minute cooldown to due browser login attempts for
 the same registered name. The foreground watch starts no Claude process and
 runs no model requests. A Claude row can include `managed_renewal_status:

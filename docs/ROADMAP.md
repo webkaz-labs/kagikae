@@ -633,8 +633,7 @@ explicitly named `kae run` keep their account selections.
   directory can still hide a secure-storage redirect. Team and Enterprise
   [server-managed settings](https://code.claude.com/docs/en/server-managed-settings#fetch-and-caching-behavior)
   can change configuration and provider environment during a session.
-  Record a bounded retry for confirmed pre-approval transient failures.
-  An uncertain approval stays pending for the user across restarts.
+  Replace the fixed wait between repeated pre-approval attempts with a growing one.
   Complete the [required automated approval and human handoff](PRODUCT.md#renewal-and-re-login).
   Confirm Anthropic's permission and the user's separate consent before
   enabling unattended browser approval. Exercise the approved flow and the

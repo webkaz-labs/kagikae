@@ -575,15 +575,17 @@ Acceptance checks:
   that, Settings lists the report's `last_checks` as a table under small column
   headings: one row per account with its name, check time, result and, when
   any row has one, the Claude login deadline. A result that needs a person
-  (the menu bar's attention table) takes the warning color. Each row reads to
+  (the menu bar's attention table) or that keeps failing (`failing_since`) takes the warning color. Each row reads to
   assistive technology as the whole check line with exact times. A note sits
   under its row when the
   dedicated Chrome profile is not ready, the login is no longer valid
   (`login_rejected`), it may be signed out without confirmation
   (`signed_out_unverified`) or the Claude settings still name an earlier login
   (`reference_stale`, with `kae use claude` naming the account), or when a
-  Codex login was not renewed (`ownership_unverified`, `store_in_use`,
-  `store_unverified`, `retry_record_unusable`), which a stopped job's rows leave out. Rows name
+  login was not checked or renewed, for Codex (`ownership_unverified`, `store_in_use`,
+  `store_unverified`, `retry_record_unusable`) or Claude (the causes in ../docs/CLI.md
+  § Automatic login maintenance), which a stopped job's rows leave out, or when the
+  Claude account has no managed login (`not_covered`, with the command that makes one). Rows name
   accounts only, never an email. A check
   `reason` the app does not know keeps its row without the note. A report
   with an unknown result or other token, an account name that cannot be a
@@ -595,7 +597,9 @@ Acceptance checks:
   browser approval (`pending_browser_accounts`), and an account whose last
   check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
   a login that may be signed out, `signed_out_unverified`, or a Codex login that kae
-  cannot tell apart from the others, `ownership_unverified`). A Claude account line ends with the
+  cannot tell apart from the others, `ownership_unverified`), and a Claude account whose checks
+  keep failing (`failing_since`), which names `kae doctor claude` because the cause decides the
+  command. It does not count as an approval that is needed. Any other Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an
   email or path. The tokens that need a person are one table, so a new

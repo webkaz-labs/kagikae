@@ -231,7 +231,7 @@ func TestResumeAutomaticJobStartsOnlyAStoppedJobThatIsOn(t *testing.T) {
 			// The next pass ends the count, and status names a start only if there was one.
 			app.recordAutomaticChecks(t.Context(), tc.tool, nil, nil)
 			var report automaticReloginReport
-			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), tc.tool))
+			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), tc.tool), app.Now())
 			started := tc.want != nil || tc.confirmed
 			if _, text := captureStdout(t, func() int { report.printResumed(); return 0 }); (text != "") != started {
 				t.Fatalf("status after the next pass = %q", text)

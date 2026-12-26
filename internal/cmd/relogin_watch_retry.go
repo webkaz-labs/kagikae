@@ -32,6 +32,14 @@ type codexWatchRetries struct {
 	ClaudeBrowserTarget map[string]string    `json:"claude_browser_target,omitempty"`
 }
 
+// browserTargets are the browser handoffs of tool's accounts.
+func (retries *codexWatchRetries) browserTargets(tool string) *map[string]string {
+	if tool == constants.ToolClaude {
+		return &retries.ClaudeBrowserTarget
+	}
+	return &retries.BrowserTarget
+}
+
 func (retries codexWatchRetries) waiting(name string, now time.Time) bool {
 	at, recorded := retries.AttemptedAt[name]
 	return recorded && now.Before(at.Add(reloginWatchRetryWait))
@@ -184,10 +192,7 @@ func (app *App) reserveWatchBrowser(ctx context.Context, tool, name, target stri
 		return constants.ReloginWatchUnavailable
 	}
 	return app.changeWatchRetries(ctx, reloginWatchBrowserFile, func(retries *codexWatchRetries) (string, bool) {
-		targets := &retries.BrowserTarget
-		if tool == constants.ToolClaude {
-			targets = &retries.ClaudeBrowserTarget
-		}
+		targets := retries.browserTargets(tool)
 		if (*targets)[name] == target {
 			return constants.ReloginWatchReloginNeeded, false
 		}
@@ -197,6 +202,31 @@ func (app *App) reserveWatchBrowser(ctx context.Context, tool, name, target stri
 		(*targets)[name] = target
 		return "", true
 	})
+}
+
+// releaseWatchBrowser removes the handoff reserveWatchBrowser recorded for target and
+// reports whether it is gone. A handoff of another target stays. It waits a moment for a
+// busy record, because a handoff left behind keeps the job from trying again.
+func (app *App) releaseWatchBrowser(ctx context.Context, tool, name, target string) bool {
+	left := typedLockWait.state
+	_, err := app.retryBusy(ctx, &left, func() error {
+		switch app.changeWatchRetries(ctx, reloginWatchBrowserFile, func(retries *codexWatchRetries) (string, bool) {
+			targets := *retries.browserTargets(tool)
+			if targets[name] != target {
+				return "", false
+			}
+			delete(targets, name)
+			return "", true
+		}) {
+		case "":
+			return nil
+		case constants.ReloginWatchRetryLater:
+			return errf(constants.ExitLockBusy, reloginWatchBusy)
+		default:
+			return os.ErrInvalid
+		}
+	})
+	return err == nil
 }
 
 // dropClaudeBrowserTarget forgets name's Claude browser handoff, as when the

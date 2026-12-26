@@ -4166,10 +4166,14 @@ started a stopped job again, the text status says when; the JSON does not carry 
 Both reports carry the job's check record when one exists. Each pass
 overwrites the row of every account it checked. `last_checks` lists one row
 per registered account with `account`, `checked_at`, `result` and the
-optional `reason` and `login_expires_at`. `result` is the watch status that
+optional `reason`, `login_expires_at` and `failing_since`. `result` is the watch status that
 account's last pass reached, in the vocabulary of
 [Login maintenance watch](#login-maintenance-watch): `not_due`, `refreshed`,
-`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`.
+`refresh_unconfirmed`, `retry_later`, `relogin_needed` or `unavailable`, plus
+`not_covered` for a Claude account that has no managed login. The job renews only managed
+logins, so that row has the reason `managed_login_missing`, and the text status names the
+command that makes one, `kae relogin claude <account>`, after a capture when the saved account
+lacks its identity.
 `reason` is `browser_profile_not_ready` when a Claude login ends within seven
 days and the account has no initialized dedicated Chrome profile (not when
 the profile is ready but background browser login is off), and
@@ -4188,9 +4192,50 @@ only reports it and changes no settings; the text status names
 `kae use claude <account>`, which points the settings at the selected login.
 A row carries one reason, in this order: `login_rejected`,
 `signed_out_unverified`, `reference_stale`, `browser_profile_not_ready`.
-An `unavailable` Claude row is the exception: it carries only
-`signed_out_unverified` or `reference_stale`, even while a rejection is
-recorded. While conversations of the account are open, a login that works gives `not_due`, or
+An `unavailable` Claude row is the exception: it carries
+`signed_out_unverified`, `reference_stale` or, without those, why the check failed, even while a
+rejection is recorded. A `retry_later` row carries that cause too, after the reasons above:
+
+| `reason` | What failed in the Claude check |
+|---|---|
+| `identity_missing` | the saved account lacks the email address or the identity to compare the login with |
+| `client_missing` | kae found no Claude Code |
+| `store_unverified` | the login's store or its selection could not be verified, or another setting overrides it |
+| `keychain_item_unverified` | the version of the login's Keychain item could not be read, or it changed during the check |
+| `check_timed_out` | `claude auth status` or the whole check took too long |
+| `status_failed` | `claude auth status` gave no usable answer |
+| `renewal_failed` | the login was read, and renewing it failed or ran out of time, before the browser opened or in it. An attempt that found no network or could not start Chrome gives this with `retry_later` |
+
+For a row with one of these reasons, the text status says in one sentence what failed and what to
+do, while `status` is `active`. A pass reads an unread Keychain item version once more before it
+fails. It does not repeat `claude auth status`, because the first client can still be renewing the
+login.
+A loaded Mac can fail a few checks and recover. So `kae doctor` (`login_not_renewed`), the
+statusline and the Desktop menu bar report only a lasting failure: at least three failures, with 30
+minutes or more between the first and the last. The row then has `failing_since`, the time of the
+first one. If its own `reason` is absent or in the table above, `reason` names the lasting failure.
+
+- Only a failure counts. A `retry_later` whose check did not fail and that did not try to renew, as
+  between two attempts, is a wait: it neither counts nor makes the time longer.
+- A failure also counts when the row shows `reference_stale` or `login_rejected` as its `reason`:
+  the first one's next step does not end the failure, and the second does not say that the job
+  tried and failed. `signed_out_unverified` alone is no failure: its next step is the re-login.
+- Failed checks and failed renewals (`renewal_failed`) count apart. A failed renewal ends the count
+  of failed checks. So does a check that read the login, or found it signed out, and did not fail
+  after that. A failed check between two renewals does not end the count of failed renewals.
+- Any result but `retry_later` and `unavailable` ends both counts: the login was renewed
+  (`refreshed`, `refresh_unconfirmed`) or is not due, the account has no managed login
+  (`not_covered`), or a person has to act (`relogin_needed`).
+- A Mac without a network for that long is reported too when a login is due: the job cannot renew it
+  until the network is back, and the message says to check the connection first. The next attempt
+  that succeeds, or that needs a person, ends it.
+- A failure is current for ten minutes plus two per account, because the job checks one account per
+  pass, and a failed renewal for 15 minutes more, because the job waits that long before it tries
+  again. When the last failure is older, as after conversations that keep the job from trying, it is
+  no longer reported. A failure that comes later than that, as after a sleep, starts the count again,
+  and so does a clock set back.
+
+While conversations of the account are open, a login that works gives `not_due`, or
 `retry_later` once it is due. One that the pass could not verify gives `retry_later`, with
 `signed_out_unverified` when that applies; while a browser login waits for a person
 it gives `relogin_needed`, also with that reason.
@@ -4309,7 +4354,8 @@ repaired it meanwhile, the job discards its approval, writes and selects nothing
 reports `not_due`. The retry wait and the browser handoff are those of any other
 attempt. When the browser
 requires user action, the job waits for named relogin and skips repeat
-browser attempts for the same selected store and profile.
+browser attempts for the same selected store and profile. A Mac that cannot connect to the
+approval page is not such a case ([Login maintenance watch](#login-maintenance-watch)).
 
 Claude enablement also authorizes reminders for the ordinary global login.
 If you enabled the preceding managed-only feature, run
@@ -4456,8 +4502,13 @@ and no startup window. If the flow needs user action, the worker leaves a
 pending result for named relogin and does not retry the same profile and
 credential after restart. The worker does not activate a browser window.
 A failure before navigating to a supported approval
-page can be retried after the cooldown. Once navigation starts, an
-unconfirmed result keeps the handoff for the same credential and profile.
+page can be retried after the cooldown. So can a navigation that Chrome ends because it could
+not connect: no network, a name that does not resolve, an unreachable address or a refused
+connection, for the one request of the page and before any redirect. The provider received
+nothing then, so the job removes the handoff it had recorded for this attempt and reports
+`retry_later`. Any other unconfirmed result after navigation starts, such as a timeout or a
+connection that broke off, keeps the handoff for the same credential and profile, because the
+provider may have the request.
 Claude applies a fifteen-minute cooldown to due browser login attempts for
 the same registered name. The foreground watch starts no Claude process and
 runs no model requests. A Claude row can include `managed_renewal_status:
@@ -7673,10 +7724,12 @@ login is no longer valid (`login_rejected`) or may be signed out
 (`signed_out_unverified`); the user settings still name the previous login
 (`reference_stale`, naming `kae use claude <account>`); the login ends
 within seven days; the job waits for Claude, because its
-record holds a stop (the note says to run `kae` in a terminal if this lasts); or the job has stopped. The job counts as stopped when neither the record nor the plist changed for 15
+record holds a stop (the note says to run `kae` in a terminal if this lasts); the job has stopped;
+or checks or renewals of the account keep failing (`failing_since`), with the cause in a few words and
+`kae doctor claude`. The job counts as stopped when neither the record nor the plist changed for 15
 minutes while the Mac has been up and awake for at least as long (boot and
 wake times from `sysctl`), so a Mac that slept is not reported. Every note
-but the settings one and the waiting one ends in `kae relogin claude <account>`. The Keychain and
+but the settings one, the waiting one and the failing one ends in `kae relogin claude <account>`. The Keychain and
 login-mismatch warnings take its place when they apply.
 
 When the process carries a managed per-account
@@ -9006,11 +9059,13 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   not finish, or the records cannot be read. A healthy app has no entry, and neither has a
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
-- `login_not_renewed`: automatic login maintenance is on for Codex, and its last check, at most
-  ten minutes old, could not renew an account's login. The message says what prevents it and what
-  to do, by the check's `reason` ([Automatic login maintenance](#automatic-login-maintenance)). It
-  is left out while `login_maintenance_stopped` reports the Codex job. It
-  reads the check record, in the full report and for `kae doctor codex`.
+- `login_not_renewed`: automatic login maintenance is on, and it could not renew an account's
+  login. For Codex it reports the last check, at most ten minutes old, by its `reason`. For Claude
+  it reports the lasting failure of each account with `failing_since`, by the cause of that
+  failure, which can differ from the row's `reason`. The message says what prevents the renewal and
+  what to do ([Automatic login maintenance](#automatic-login-maintenance)). It is left out while
+  `login_maintenance_stopped` reports the job. It reads the check record, in the full report and
+  for `kae doctor` of the tool.
 - `upstream_version`: the installed tool's `--version` is a newer **major or
   minor** than the version its adapter's behaviour assumptions were verified
   against (`VerifiedVersion()`). A patch bump is silent by design, except that

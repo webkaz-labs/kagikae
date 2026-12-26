@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +33,24 @@ type headlessReloginHandoff struct{}
 
 func (headlessReloginHandoff) Error() string { return os.ErrDeadlineExceeded.Error() }
 
+type reloginRequestUnsentError struct{}
+
+func (reloginRequestUnsentError) Error() string { return "the approval page request was not sent" }
+
+// errReloginRequestUnsent: Chrome could not connect to the approval page's server,
+// so the provider received nothing of this attempt.
+var errReloginRequestUnsent error = reloginRequestUnsentError{}
+
+// reloginUnsentNetErrors are the Chrome network errors that end a navigation before
+// a connection exists. A timeout, a reset or a changed network is not one: the server
+// may have the request.
+var reloginUnsentNetErrors = []string{
+	"net::ERR_INTERNET_DISCONNECTED",
+	"net::ERR_NAME_NOT_RESOLVED",
+	"net::ERR_ADDRESS_UNREACHABLE",
+	"net::ERR_CONNECTION_REFUSED",
+}
+
 type reloginChromePipe struct {
 	backgroundTargets  bool
 	in                 io.Writer
@@ -47,6 +66,8 @@ type reloginChromePipe struct {
 	frameID            string
 	terminalID         int
 	navigating         bool
+	pageRequests       int  // requests Chrome started for the approval page
+	pageAnswered       bool // a server answered one of them, with a page or a redirect
 	started            bool
 	delivered          bool
 }
@@ -60,6 +81,9 @@ type reloginChromeFrame struct {
 	Params    struct {
 		FrameID, RequestID, ResourceType string
 		Request                          struct{ URL, Method string }
+		// Of the Network events.
+		Type             string
+		RedirectResponse json.RawMessage
 	}
 }
 
@@ -118,6 +142,15 @@ func (p *reloginChromePipe) next(session string) (reloginChromeFrame, error) {
 	}
 	if frame.Method == "Fetch.requestPaused" && session != "" && frame.SessionID == session {
 		return frame, p.continuePausedLoginRequest(session, frame)
+	}
+	if p.navigating && session != "" && frame.SessionID == session && frame.Params.FrameID == p.frameID && frame.Params.Type == "Document" {
+		switch frame.Method {
+		case "Network.requestWillBeSent":
+			p.pageRequests++
+			p.pageAnswered = p.pageAnswered || len(frame.Params.RedirectResponse) != 0
+		case "Network.responseReceived":
+			p.pageAnswered = true
+		}
 	}
 	if p.terminalID != 0 && frame.ID == p.terminalID {
 		if len(frame.Error) != 0 {
@@ -384,7 +417,7 @@ func runReloginBrowser(ctx context.Context, launch adapter.Env, root, authURL st
 			childEnv = append(childEnv, name+"="+value)
 		}
 	}
-	var uncertain, profileUnverified, waitExpired bool
+	var uncertain, profileUnverified, waitExpired, unsent bool
 	var navigationDenied, callbackDenied error
 	var callbackMu sync.Mutex
 	checkNavigation := func() error {
@@ -436,6 +469,7 @@ func runReloginBrowser(ctx context.Context, launch adapter.Env, root, authURL st
 		// Once navigation starts, losing observation can hide callback delivery.
 		navErr := pipe.navigate(authURL, func(session string) error { return blocker.verify(ctx, &pipe, session) }, checkNavigation)
 		uncertain = pipe.started || (pipe.navigating && navErr != nil)
+		unsent = errors.Is(navErr, errReloginRequestUnsent)
 		waitExpired = !pipe.started && !pipe.callbackPaused && errors.Is(navErr, os.ErrDeadlineExceeded)
 		if uncertain && !pipe.delivered {
 			// Kill the owned browser while request interception is still active.
@@ -458,6 +492,9 @@ func runReloginBrowser(ctx context.Context, launch adapter.Env, root, authURL st
 	callbackMu.Unlock()
 	if denied != nil {
 		return false, denied
+	}
+	if unsent {
+		return false, errReloginRequestUnsent
 	}
 	if profileUnverified || uncertain && !delivered {
 		return delivered, os.ErrInvalid
@@ -563,10 +600,23 @@ func (p *reloginChromePipe) navigate(authURL string, verifyHTTP func(string) err
 		}
 		if frame.ID == navigateID {
 			var outcome struct{ ErrorText string }
-			if len(frame.Error) != 0 || json.Unmarshal(frame.Result, &outcome) != nil || outcome.ErrorText != "" {
+			if len(frame.Error) != 0 || json.Unmarshal(frame.Result, &outcome) != nil {
 				return os.ErrInvalid
+			}
+			if outcome.ErrorText != "" {
+				return p.navigationFailure(outcome.ErrorText)
 			}
 		}
 	}
 	return nil
+}
+
+// navigationFailure is the error of a navigation Chrome ended with errorText:
+// errReloginRequestUnsent only when the one request for the approval page failed
+// before a connection, with no redirect that an earlier connection answered.
+func (p *reloginChromePipe) navigationFailure(errorText string) error {
+	if p.pageRequests == 1 && !p.pageAnswered && !p.callbackPaused && slices.Contains(reloginUnsentNetErrors, errorText) {
+		return errReloginRequestUnsent
+	}
+	return os.ErrInvalid
 }

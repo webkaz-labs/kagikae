@@ -326,7 +326,8 @@ func stubHeadlessReloginTimeout(t *testing.T, url string, end error, background 
 	return stubHeadlessReloginPipe(t, url, end, false, false, background)
 }
 
-func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout, mismatch, background bool) *int {
+// navigation replaces the frames that follow Page.navigate.
+func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout, mismatch, background bool, navigation ...string) *int {
 	t.Helper()
 	old := runner.RunOwnedProtocolPipeGroup
 	t.Cleanup(func() { runner.RunOwnedProtocolPipeGroup = old })
@@ -363,8 +364,11 @@ func stubHeadlessReloginPipe(t *testing.T, url string, end error, startupTimeout
 			`{"id":9,"result":{}}`,
 			`{"id":10,"result":{}}`,
 			`{"id":11,"result":{}}`,
-			`{"id":12,"result":{"frameId":"top"}}`,
 		}
+		if len(navigation) == 0 {
+			frames = append(frames, `{"id":12,"result":{"frameId":"top"}}`)
+		}
+		frames = append(frames, navigation...)
 		if startupTimeout {
 			frames = frames[:2]
 		}

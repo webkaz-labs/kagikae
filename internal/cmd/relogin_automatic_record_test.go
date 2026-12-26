@@ -45,7 +45,7 @@ func TestAutomaticCheckRecordKeepsOneRowPerRegisteredAccount(t *testing.T) {
 	report := claudeAutomaticReport{automaticReloginReport: automaticReloginReport{
 		SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive,
 	}}
-	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude))
+	report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude), app.Now())
 	out, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)
@@ -431,7 +431,7 @@ func TestClaudeAutomaticStatusAndPassReportStaleBinding(t *testing.T) {
 		if code != constants.ExitOK || report.Running || report.Reason != constants.ReloginAutomaticJobBindingStale {
 			t.Fatalf("status hid the stale binding: %+v (exit %d)", report, code)
 		}
-		report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolClaude))
+		report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolClaude), app.Now())
 		if report.JobStoppedReason != constants.ReloginAutomaticStopBindingStale {
 			t.Fatalf("the stop was not recorded: %+v", report)
 		}

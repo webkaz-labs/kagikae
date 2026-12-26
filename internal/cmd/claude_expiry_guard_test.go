@@ -264,12 +264,13 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 	later := now.Add(20 * 24 * time.Hour)
 	const relogin = "run kae relogin claude main"
 	for _, tc := range []struct {
-		name   string
-		plist  bool
-		checks []automaticAccountCheck
-		stop   bool
-		awake  time.Duration // how long the machine has been awake; 0 unknown
-		want   string
+		name    string
+		plist   bool
+		checks  []automaticAccountCheck
+		failing bool // main's checks failed until fresh
+		stop    bool
+		awake   time.Duration // how long the machine has been awake; 0 unknown
+		want    string
 	}{
 		{name: "fine", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchNotDue, LoginExpiresAt: later}}, awake: 24 * time.Hour},
 		{name: "job disabled", checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}},
@@ -297,6 +298,13 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 		{
 			name: "ends soon", plist: true, checks: []automaticAccountCheck{{Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchNotDue, LoginExpiresAt: soon}},
 			want: "main login ends " + soon.Local().Format(time.DateOnly) + "; " + relogin,
+		},
+		{name: "a check failed", plist: true, checks: []automaticAccountCheck{{
+			Account: "main", CheckedAt: fresh, Result: constants.ReloginWatchUnavailable, Reason: constants.ReloginAutomaticCheckTimedOut,
+		}}, awake: 24 * time.Hour},
+		{
+			name: "checks keep failing", plist: true, failing: true, awake: 24 * time.Hour,
+			want: "checks of the main login keep failing (no answer in time); run kae doctor claude",
 		},
 		{name: "another account's row", plist: true, checks: []automaticAccountCheck{{Account: "side", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}, awake: 24 * time.Hour},
 		{
@@ -327,6 +335,9 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 				mkdirs(t, app.Paths.AccountDir(constants.ToolClaude, name))
 			}
 			app.recordAutomaticChecks(t.Context(), constants.ToolClaude, []string{"main", "side"}, tc.checks)
+			if tc.failing {
+				recordFailingClaudeChecks(t, app, constants.ReloginAutomaticCheckTimedOut, fresh)
+			}
 			if tc.stop {
 				app.Now = func() time.Time { return now }
 				app.recordAutomaticStop(t.Context(), constants.ToolClaude, constants.ReloginAutomaticStopBindingStale)

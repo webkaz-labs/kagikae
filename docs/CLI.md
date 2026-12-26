@@ -6088,6 +6088,8 @@ classifications are not saved in quota history.
 A terminal error uses the standard error-report fields (`schema_version`, `ok`,
 `error_code`, `message`) as one compact JSON line, without `event`, followed by a
 nonzero exit. A consumer must accept that object as well as snapshot events.
+A consumer that restarts the watch can treat `usage`, `invalid_config` and
+`unsupported` (§ Exit Codes) as not cleared by another run.
 SIGINT/SIGTERM cancellation exits normally and does not emit a partial tick.
 A failed restart-marker revocation is still reported as a terminal error.
 

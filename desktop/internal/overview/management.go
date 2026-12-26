@@ -841,7 +841,7 @@ func (a *App) ManagementView(c *ui.Context) {
 			}
 			if a.Collector != nil && a.managementCollectionPinned() {
 				role, color := ui.RoleStatus, t.TextMuted
-				if a.collectionWarning || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
+				if a.collectionWarned() || a.collectionState == "clearFailed" || a.collectionState == "prefsFailed" || a.collectionState == "unavailable" {
 					role, color = ui.RoleAlert, t.Warning
 				}
 				ui.Text(c, a.collectionStatus()).
@@ -972,7 +972,7 @@ func (a *App) refreshManagementTab(c *ui.Context) {
 
 func (a *App) managementCollectionPinned() bool {
 	// Keep progress and failures visible while the App tab's settings scroll.
-	return a.managementSection != managementSettings || a.collectionWarning || a.collectionBusy ||
+	return a.managementSection != managementSettings || a.collectionWarned() || a.collectionBusy ||
 		(a.collectionState != "stopped" && a.collectionState != "demo")
 }
 

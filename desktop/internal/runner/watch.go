@@ -40,6 +40,8 @@ const (
 
 type WatchResult struct {
 	Warning, Failed bool
+	// ExitCode is the child's exit status, -1 when a signal ended it.
+	ExitCode int
 }
 
 // WatchProcess owns only the child it starts. RequestStop sends its signal
@@ -156,6 +158,7 @@ func (h *QuotaHandoff) startWatch(binary, scope string, options ...string) (Watc
 		<-refresh.finished
 		p.result = WatchResult{
 			Warning: bool(warning), Failed: err != nil || output.failed || len(output.pending) > 0,
+			ExitCode: cmd.ProcessState.ExitCode(),
 		}
 		close(p.lines)
 		close(p.done)

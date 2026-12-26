@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Desktop app starts its quota collection again when it stops on its own, after 5 s, 30 s,
+  2 min and then every 10 min; before, it stayed stopped until the app was reopened. The account
+  list says why it stopped and offers **Restart now**. After a usage, configuration or
+  unsupported-platform exit the app waits for that button ([desktop/DESIGN.md](desktop/DESIGN.md)).
 - On macOS `kae pin` binds a Claude account that has a managed login to that login, so automatic
   login maintenance keeps a bound directory signed in too. An account without one is bound to its
   credential store as before. For a directory that is already bound, run `kae pin claude <account>`

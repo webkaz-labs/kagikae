@@ -338,6 +338,19 @@ printf '%s\n' '{"refreshed":true}'
 	}
 }
 
+func TestWatchReportsTheChildExitCode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX inert child script")
+	}
+	binary := filepath.Join(t.TempDir(), "inert-watch")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 64\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if result := waitInertRefreshWatch(t, startInertRefreshWatch(t, binary)); !result.Failed || result.ExitCode != 64 {
+		t.Fatalf("usage exit: %#v", result)
+	}
+}
+
 func TestRefreshableLocalWatchReleasesUnresponsiveChild(t *testing.T) {
 	binary, err := os.Executable()
 	if err != nil {

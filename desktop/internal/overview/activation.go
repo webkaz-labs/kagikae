@@ -265,7 +265,7 @@ func (a *App) requestWatchRefresh() bool {
 	}
 	wait := a.watchRefreshTimer
 	if wait == nil {
-		wait = realWatchRefreshTimer
+		wait = realTimer
 	}
 	fired, stop := wait(watchRefreshDeadline)
 	go func() {
@@ -285,7 +285,7 @@ func (a *App) requestWatchRefresh() bool {
 
 const watchRefreshDeadline = 20 * time.Second
 
-func realWatchRefreshTimer(d time.Duration) (<-chan time.Time, func()) {
+func realTimer(d time.Duration) (<-chan time.Time, func()) {
 	t := time.NewTimer(d)
 	return t.C, func() { t.Stop() }
 }

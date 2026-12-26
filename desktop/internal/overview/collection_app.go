@@ -57,12 +57,32 @@ func (a *App) startCollection(afterAccountMutation bool) {
 	a.watchAccountReadback = afterAccountMutation
 	a.watchMarksRefresh = false
 	generation := a.collectionGeneration
-	collector, publish := a.Collector, a.Publish
+	a.cancelWatchRestart()
 	a.collectionState = "starting"
 	a.notifyMenuBarQuotaChanged()
+	a.runWatch(generation)
+}
+
+// runWatch starts a watch for generation and applies its events.
+func (a *App) runWatch(generation uint64) {
+	collector, publish := a.Collector, a.Publish
 	go collector.Start(generation, func(event CollectionEvent) {
 		publish(func() {
-			if a.closed || a.mutationRunning() || !a.collectionEnabled || event.Generation != a.collectionGeneration {
+			if a.closed || !a.collectionEnabled || event.Generation != a.collectionGeneration {
+				return
+			}
+			if event.Warning {
+				a.watchWarning = true
+			}
+			if a.mutationRunning() {
+				// The reading waits for the operation's own restart or read;
+				// a report or a stop still counts, as no later event repeats it.
+				if event.Unavailable {
+					a.watchStopped(event.Stop)
+					a.scheduleWhenIdle(&a.watchRestart.cancelReads, watchBusyDelay, a.readAfterWatchStop)
+				} else if event.Snapshot != nil && event.Snapshot.Phase != "baseline" {
+					a.noteWatchReport()
+				}
 				return
 			}
 			if event.Snapshot != nil {
@@ -73,25 +93,15 @@ func (a *App) startCollection(afterAccountMutation bool) {
 				a.collectionState = "collecting"
 				if event.Snapshot.Phase == "baseline" {
 					a.collectionState = "starting"
+				} else {
+					// The report replaces the reads an earlier stop owes.
+					stopWatchTimer(&a.watchRestart.cancelReads)
+					a.noteWatchReport()
 				}
 			}
 			if event.Unavailable {
-				readAfterMutation := a.watchAccountReadback
-				a.watchAccountReadback = false
-				a.overviewPending = false
-				a.collectionState = "unavailable"
-				a.clearLoginObservations()
-				if !a.live {
-					a.failed = true
-					a.readForeground(true)
-				} else if readAfterMutation {
-					a.readOverview(true, overviewReadTray)
-				} else if a.watchRefreshPending {
-					a.failWatchRefresh()
-				}
-			}
-			if event.Warning {
-				a.collectionWarning = true
+				a.watchStopped(event.Stop)
+				a.readAfterWatchStop()
 			}
 		})
 	})
@@ -297,8 +307,9 @@ func (a *App) SetCollectionEnabled(enabled bool) {
 		return
 	}
 	a.collectionEnabled = enabled
-	a.collectionWarning = false
+	a.collectionWarning, a.watchWarning = false, false
 	if enabled {
+		a.watchRestart.stops = 0
 		a.StartCollection()
 	} else {
 		a.suspendCollection("stopping")
@@ -343,6 +354,7 @@ func (a *App) suspendCollection(state string) {
 		return
 	}
 	a.CloseOverview()
+	a.cancelWatchRestart()
 	a.overviewPending = false
 	a.collectionGeneration = a.Collector.SetEnabled(false)
 	a.collectionState = state
@@ -362,7 +374,7 @@ func (a *App) ClearCollection() {
 	a.collectionEnabled = false
 	a.suspendCollection("clearing")
 	a.collectionBusy = true
-	a.collectionWarning = false
+	a.collectionWarning, a.watchWarning = false, false
 	generation := a.collectionGeneration
 	collector, prefs, publish := a.Collector, a.collectionPrefs, a.Publish
 	ctx, cancel := context.WithCancel(context.Background())

@@ -179,9 +179,9 @@ measurement **and** an identity-only artifact for attribution to read; `docs/ROA
 
 ## One writer per snapshot
 
-**A Claude copy may be deleted or overwritten only once its login, or a later one, is saved or in a
-backup that the command names, and whether it is saved is decided under the account's snapshot lock.** A comparison made before the lock
-is stale: another kae can save a later login from another copy in between. `saveLaterLogin` is the
+**When kae offers a Claude login to its account's snapshot, the copy may be deleted or overwritten
+only once that login, or a later one, is saved or in a backup that the command names, and whether it
+is saved is decided under the account's snapshot lock.** A comparison made before the lock is stale: another kae can save a later login from another copy in between. `saveLaterLogin` is the
 one function that saves a login from a copy. Under the lock it reads the account and its saved login
 again, past the command's read cache, and answers one of three things:
 
@@ -606,8 +606,8 @@ decline to *overwrite* or *delete*, so refusing keeps what exists. The two recap
 `credentialConflicted`, and `holdsOtherLogins`) decline
 to *preserve*, and their caller then overwrites
 the live store — so refusing **destroys** the copy unless a backup holds it. The restore of
-`kae add --restore` is a third such seam when the new login cannot be saved, and takes the same
-backup as `kae run -s`. `kae use`
+`kae add --restore` is a third such seam when writing the new Claude login to the snapshot fails, and
+takes the same backup as `kae run -s`; a failure before that write takes none. `kae use`
 gets that for free (`createBackup` runs before its recapture), and a claude switch by
 reference does not overwrite the live store at all, so its refusal leaves the copy where
 it was and names no backup; `kae run -s` does not (its

@@ -195,7 +195,7 @@ and a group without a subcommand (`kae env`) prints its usage line and exits `64
 | `--profile <name>` / `-P <name>` | bare `use`, `run`, `mise init` | resolve a named profile instead of the default; `-P` is the short form |
 | `--restore` / `--no-login` | `add` | `--restore`: after capturing `<account>`, put the previously live login back, so `<account>` is **not** made live (login flow only); `--no-login`: snapshot the current login without a login flow |
 | `--auto` / `--write` | `mise init` | add the enter hook (`kae use --auto --quiet`); write/update `.mise.toml` |
-| `--to <backup-id>` | `rollback` | backup to restore (default: the most recent **restorable** one — the newest that records a state kae was about to change. A `run-unattributable` backup is skipped by the default because it records a state kae *declined to adopt*, not one it changed; `--to` still reaches it, which is what the refusal that created it tells you to type) |
+| `--to <backup-id>` | `rollback` | backup to restore (default: the most recent **restorable** one — the newest that records a state kae was about to change. A `run-unattributable` backup is skipped by the default because it records a state kae *declined to adopt*, or a new Claude login that `kae add --restore` could not save, not one it changed; `--to` still reaches it, which is what the refusal that created it tells you to type) |
 
 ## Working directory
 
@@ -2188,10 +2188,11 @@ They reach the official login as they reach the child of
 kae then goes on as after any other login:
 
 - a login that had changed nothing exits `11` (`auth_unchanged`);
-- one that had finished is captured, and `--restore` puts the previous login back. If a Claude
-  login cannot be saved, such as with the account's snapshot lock busy, kae first keeps it in a
+- one that had finished is captured, and `--restore` puts the previous login back. If writing a
+  Claude login to the account's snapshot fails, such as with its lock busy, kae first keeps it in a
   backup with reason `run-unattributable` and names the commands that save it from there. If that
-  backup fails too, the new login stays live. This holds without an interrupt as well;
+  backup fails too, the new login stays live. A failure before that write, such as an account
+  name kae cannot detect, takes no such backup. This holds without an interrupt as well;
 - one that had logged the tool out and left no login fails `auth_missing` (exit `3`), and
   the previous login is restored from the backup without `--restore` too. This holds for
   a login that ends so without an interrupt as well. Without an account name kae cannot
@@ -3681,7 +3682,10 @@ from the account snapshots. Because the sweep harvests first, `--purge` needs ka
 secret store: if it cannot be opened, kae warns and leaves the credentials in place
 rather than deleting logins it has no way to preserve. A newer Claude login in the directory's own
 store is saved before the binding goes. When that save fails, such as with the account's snapshot
-lock busy (exit `4`), nothing changes and the command can be run again.
+lock busy (exit `4`), nothing changes and the command can be run again; if it keeps failing, plain
+`kae unpin` removes the binding and keeps the login. When the account was removed or renamed
+meanwhile (exit `10`), a second run deletes the login. When `kae ls` shows the account under a new
+name, make sure first that its login works, or sign in to it again.
 
 A **file** credential is deleted in exactly the two cases where it is not the copy
 its own store still reads: the account's credential store, which holds the credential

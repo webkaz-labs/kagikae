@@ -2479,6 +2479,14 @@ Alongside the slices:
 
 ## Hardening backlog — daily-use robustness
 
+- **Two account commands change a Claude snapshot without its lock** (recorded 2026-12-26).
+  `kae account rm` deletes a snapshot, and `kae account set-identity` reads and rewrites
+  `account.toml`, outside `snapshot-claude-<account>` ([ARCHITECTURE.md](ARCHITECTURE.md)
+  § Locking), so a save of a login beside them can leave a secret of a removed account or a
+  reverted record. With every save under that lock, the shared-run lease that a bind to a managed
+  login takes to harvest a store may also be unnecessary. Done when both commands take the lock
+  and that lease is dropped or its reason is written down.
+
 - **A launch from a workspace that turns an MCP server off can stop beside one that
   uses it** (recorded 2026-12-22). A shared-config configuration serves every
   workspace, so a server added from one workspace makes a launch from another that
@@ -2669,15 +2677,11 @@ Alongside the slices:
   of the `rotatesSingleUse` check at the top of `warnRestoringSupersededCredential`,
   never the ordering one. **A superseded *global* isolated home is never harvested**
   for a tool that cannot separate its credential from its home (every tool but
-  claude, whose credential split leaves no second copy). The harvest writes an
-  account snapshot under a per-directory lock that no tool lock covers, so a
-  concurrent `kae add` or switch-away recapture can leave the snapshot holding the
-  copy that **cannot** refresh ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking states why
-  that is recorded rather than locked, and how it self-heals).
-  What it does **not** fix, by construction: two sessions live at once on one account
-  in two stores. The refresh happens inside the tool with kae absent; only one copy of
-  the credential can fix it ([ADAPTERS.md](ADAPTERS.md) § Per-account credential
-  store), and no message may imply otherwise.
+  claude, whose credential split leaves no second copy). What it does **not** fix,
+  by construction: two sessions live at once on one account in two stores. The refresh
+  happens inside the tool with kae absent; only one copy of the credential can fix it
+  ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store), and no message may imply
+  otherwise.
 
 - **A mode toggle and a same-mode re-pin answer a poisoned store differently** (recorded
   2026-08-08 by a reading-type review, **not fixed, and deliberately so**). `Conflicting`

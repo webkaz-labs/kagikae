@@ -644,7 +644,8 @@ another one of the account tries the account's shared-run lease for five seconds
 re-login and a launch that needs the lease alone fail at once.
 Placing the copy of the user settings retries its lock for a shorter time (`retryWhile`). A Codex
 on a login copy tries its clients lock for two seconds and its setup lock for 15
-(`runCodexOnCopy`). Every wait has a limit and keeps the
+(`runCodexOnCopy`). A save of a Claude login tries the snapshot lock of its account for two
+seconds (`acquireSnapshotLock`). Every wait has a limit and keeps the
 lock order, so two of them cannot deadlock. The holder of the state lock never
 waits for `claude-user-settings`, whose writers take the state lock inside it.
 
@@ -801,16 +802,14 @@ in this order and before the state lock:
 - for a bind to the managed login that harvests a store of the directory into that account, the
   shared-run lease shared, which keeps out a kae that writes the store. Under the explicit macOS
   file driver every bind to the managed login takes it exclusively instead;
-- for every bind, `credential-claude-<account>` of each account it harvests a store into, the
-  account it leaves included, and of the account whose credential store it writes, in name order;
+- for a bind that writes the account's credential store, `credential-claude-<account>` of that
+  account;
 - for a bind to the managed login, the shared relogin and native leases.
 
-`credential-claude-<account>` is held by whoever saves a login of the account from a copy and then
-deletes the copy, until the copy is gone: it reads the saved login, compares it and may replace it, so
-two of them at once could save the older copy last. `kae use -i` and `kae run -i` hold it from the
-move of the isolated home's own copy to the write of the credential store, and a shared-config launch
-for the write. `kae unpin --purge`, a re-login in a bound directory and `kae account rename` do not
-take it.
+`credential-claude-<account>` is held by whoever writes that store. `kae use -i` and
+`kae run -i` hold it from the move of the isolated home's own copy to the write of the store, and a
+shared-config launch for the write. The saves that a bind makes from the copies it leaves take the
+snapshot lock described below instead, whichever account they belong to.
 Every lock in the list is a single try, and a busy one refuses with `lock_busy` before the bind writes
 anything, so a bind crosses enrollment the same way. `kae use
 -i` that keeps the
@@ -857,33 +856,41 @@ copies a newer usable copy into the account snapshot — which is what keeps
 "re-running `kae pin <tool> <account>` reproduces it" true under claude's token
 rotation (docs/CLI.md § kae pin).
 
-**The harvest writes an account snapshot from inside a per-directory lock, which no
-tool lock covers.** A concurrent `kae add --no-login <tool> <account>`, a
-switch-away recapture or a switch's target recapture of the same account writes the
-same two files, so the pair can interleave and the last writer wins. **Do not describe that as losing one of two
-equally good payloads** — under single-use rotation at most one copy is refreshable,
-so the writer that loses may be the one that had the live credential, leaving the
-snapshot holding a copy that cannot refresh while every offline check stays green. The
-pin-level pass widens the window rather than narrowing it: one snapshot write per
-store per pin, in any bound directory.
-It is still recorded rather than locked, for two reasons that are about cost, not
-about the loss being small: the state self-heals the next time the directory holding
-the live copy is bound (the harvest picks the larger `expiresAt` again), and
-bound relogin leaves unrelated tool operations available during browser approval.
-Any change to the harvest's locks must preserve the documented
-acquisition order (docs/ROADMAP.md).
+**Every save of a Claude login into its account's snapshot happens under
+`snapshot-claude-<account>`**, whatever other locks the command holds: a harvest under a
+per-directory lock, and a capture, a switch's recapture or the end of `kae run -s` under the
+tool lock, all reach the same two files. Under single-use rotation at most one copy can still
+refresh, so an older login saved last would lose the account's login while every offline check
+stays green. Under the lock the save reads `account.toml` and the saved login again, past the
+command's read cache, compares, writes and moves `captured_at`
+([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § One writer per snapshot).
 
-What is **not** left to that argument is the shape of the write. The harvest stores
-the payload, then re-reads `account.toml` before stamping `captured_at`, rather than
-saving the copy it loaded earlier — the same seam rule `App.mutateState` states for
-`state.json`, and for the same reason: writing back an older copy would silently
-revert artifact records a concurrent `kae add` had just rewritten. The re-read's
-*missing* case matters most: `account.Save` starts with
-`MkdirAll`, so saving a stale copy after a concurrent `kae account rm` would
-**resurrect** an `account.toml` whose payloads are already being deleted — metadata
-naming secrets that are not there, which is exactly the class of half-state
-`active_orphan` and `secret_missing` exist to report. A snapshot that has gone away
-is therefore left gone.
+The lock is the innermost of all, the state lock included: its holder takes no other lock. Only
+`kae account rename` holds two, those of its old and new names, and the tool lock keeps two
+renames apart. The account name in it is folded, so names that differ only in case share one lock.
+It is held for a few reads and writes, and a save waits two seconds for it at most;
+`kae use -i` and `kae run -i`, which can hold the state lock meanwhile, wait two seconds for all
+their saves together (`withOneSnapshotWait`). A save that gets no lock keeps its copy, and what the
+command does then depends on what it was about to do:
+
+| The save comes before | With the lock still busy |
+|---|---|
+| the writes of a bind that leaves the copy's store | the bind is refused with `lock_busy`, the binding unchanged |
+| the write of the store that holds the copy | the copy itself is written back |
+| a delete (the cleanup after a bind, `kae unpin --purge`, the move of an isolated home's own copy) | the copy stays, with a warning |
+| the restore at the end of `kae run -s` | the login goes into a backup, which the run names |
+| a switch | the switch warns and goes on; what it overwrites is in its backup |
+| nothing (`kae add`, `kae capture`) | the command stops with `lock_busy` |
+| the removal of the old name's snapshot by a rename | the rename is done, the old snapshot stays, and the error says how to remove it |
+
+Other tools' snapshots have no such lock, because kae does not order their copies.
+
+A snapshot that has gone away is left gone. The save stores the payload and then re-reads
+`account.toml` before it stamps `captured_at`, and does not write back the copy it loaded earlier:
+that would revert artifact records a capture had rewritten, and `account.Save` starts with
+`MkdirAll`, so it would **resurrect** an `account.toml` whose payloads a concurrent
+`kae account rm`, which does not take the snapshot lock, is deleting. Such metadata names secrets
+that are not there, the half-state `active_orphan` and `secret_missing` report.
 
 **One file `kae pin` writes falls outside every per-directory lock**, and is meant
 to: the ignore rule for the fragment goes in the repository's shared exclude file
@@ -903,7 +910,8 @@ through an `App` state seam: normally `mutateState`, with the synced-and-fragmen
 variant described below. Each takes this lock, **re-reads the file**, applies
 the mutation and saves — the re-read is what makes the update lost-free, the
 lock is what makes the re-read atomic. Two consequences for callers: the state
-lock is always innermost (isolation lifecycle → tool → config → state), and the
+lock comes last (isolation lifecycle → tool → config → state), with only the Claude snapshot
+lock inside it, and the
 ordinary seam holds it only for the read plus the write. The longer-lived exceptions
 are the generated-fragment transaction below and account removal's config/state
 transaction described here. In every variant,

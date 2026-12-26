@@ -1534,15 +1534,14 @@ from inside one, because it writes no login that they use. A `kae run -i` withou
 the credential store. The pin leaves that store as it is, and a login that Claude renews there
 after the harvest stays in it.
 
-The pin returns `lock_busy` in these cases:
+The cases in which the pin returns `lock_busy` include:
 
 - a re-login of the managed login goes on, its browser approval included. That re-login replaces
   the login the pin would name;
 - the pin harvests a store of the account, and another kae holds the account alone, such as a
   re-login into that store;
-- the pin harvests a store of any account, and another kae prepares that account's credential
-  store or harvests a copy of its login, such as a pin of another directory or `kae use -i`. Of two
-  copies, the older one could otherwise be saved last;
+- the pin leaves a store whose login is to be saved, and another kae keeps that account's snapshot
+  busy for two seconds ([ARCHITECTURE.md](ARCHITECTURE.md) § Locking);
 - the explicit macOS file driver is set and a conversation of the account is open.
 
 An account with no

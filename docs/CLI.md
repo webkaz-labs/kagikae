@@ -1363,7 +1363,9 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   second backup — reason `run-unattributable` — of the post-child state and names it in
   the warning. For an unattributable copy the warning adds the `kae rollback --to <id>`
   then `kae add --no-login` pair that turns it into an account; for a mixed codex login
-  it gives no `kae add` (§ kae use Semantics).
+  it gives no `kae add` (§ kae use Semantics). A claude login of the account itself that kae could
+  not save, such as with its snapshot lock busy, goes into that backup too, with the pair that
+  puts it back under the same account.
   A tombstone, or a copy that is **provably** older and can no longer refresh, gets no such
   backup: there is nothing there to keep. An older codex login of the same owner gets it:
   whether it still refreshes is unmeasured ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
@@ -3312,6 +3314,10 @@ keep — `kae ls` shows both:
   `kae account rm <tool> <old>`. The order matters — until the pointer moves,
   `<old>` is still the active account and `kae account rm` refuses it with exit
   `10` unless you pass `--force`.
+
+For claude, stage 3 first moves a later login that another kae saved under `<old>`
+meanwhile to `<new>`. When it cannot check for one, such as with that account's snapshot
+lock busy (exit `4`), the old snapshot stays and the error names the removal below.
 
 If the pointers already select `<new>`, stage 2 completed and `<old>` is a cleanup
 remnant, possibly with some missing secret refs from a partial stage 3. Resolve

@@ -177,6 +177,32 @@ tool's rotation is measured. Adding a tool needs a
 measurement **and** an identity-only artifact for attribution to read; `docs/ROADMAP.md`
 § Rotation is measured for claude only owns that rule.
 
+## One writer per snapshot
+
+**A Claude copy may be deleted or overwritten only once its login, or a later one, is known to be
+saved, and that is decided under the account's snapshot lock.** A comparison made before the lock
+is stale: another kae can save a later login from another copy in between. `saveLaterLogin` is the
+one function that saves a login from a copy. Under the lock it reads the account and its saved login
+again, past the command's read cache, and answers one of three things:
+
+- *saved*: the copy was later and is now the snapshot;
+- *already later*: the snapshot holds this login or a later one. The caller uses that login, not the
+  copy, for the store it writes;
+- *failed*: the lock stayed busy, the account is gone, the name now belongs to another login, or the
+  write failed. The caller keeps the copy.
+
+A capture (`persistSnapshot`) replaces the record as well, so it writes for itself, under the same
+lock, and refuses when the saved login is later than the live one. A rename carries a login saved under
+the old name meanwhile to the new one before it deletes the old snapshot. A new path that writes a
+snapshot goes through one of these; `TestEveryCredentialWriteSiteIsClassified` fails until it is
+classified. A delete reads the copy afresh just before, since Claude may have refreshed it after the
+command's first read.
+
+What this does not cover: Claude itself takes no kae lock, so a refresh between that last read and the
+delete or overwrite is lost; and two logins with the same `expiresAt` have no order, so the saved one
+stays. The lock order, the wait and what each command does with a busy lock are in
+[ARCHITECTURE.md](ARCHITECTURE.md) § Locking.
+
 ## A chokepoint is not complete coverage
 
 **A chokepoint is not the same as complete coverage.** `writeDirCredential` is where

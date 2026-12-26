@@ -1534,9 +1534,10 @@ macOS では、通常の再ログインと `--browser-login apply` は、termina
 その場合は、対象のクライアントを閉じて、macOS で `--browser-login prepare` のあとに
 `--browser-login apply` を実行すると、ストアを更新できます。
 Chrome 承認が必要になったら、macOS では Codex を開いたまま、同じコマンドで承認できます。
-条件を満たす terminal-local サーバー（kae が[確認済みの Codex の版](ADAPTERS.md#verified-upstream-versions)）では、稼働中のサーバーで
-新しい認証が読み込まれたことを確認します。それ以外の版では反映せずに承認を保存し、起動中の版と承認の期限を表示します。
-承認が保存されたと表示されたら、端末を閉じた後に30分以内に同じコマンドを再実行してください。
+terminal-local サーバーが [kae が確認した版](ADAPTERS.md#verified-upstream-versions)の Codex なら、条件を満たせば稼働中のサーバーに反映し、
+新しい認証が読み込まれたことを確認します。それ以外の版では反映せずに承認を保存し、承認の期限を表示します。
+起動中の版も、分かる範囲で表示します。
+承認が保存されたと表示されたら、期限までに端末を閉じて同じコマンドを再実行してください。
 次の対話起動でも、適用できる保存済みの承認があればそのまま反映します。
 Chrome をもう一度開く必要はありません。
 以前の認証は完了時に表示される ID で復元できます。
@@ -1554,7 +1555,7 @@ Chrome 承認と適用を個別に実行するには、macOS で
 `kae relogin codex <account> --browser-login prepare` を実行します。
 承認結果は kae の秘密ストアに保存されます。30分以内に
 `kae relogin codex <account> --browser-login apply` で適用します。
-kae が[確認済みの版](ADAPTERS.md#verified-upstream-versions)の Codex の共有 App Server が端末別接続を使っていれば、そのまま適用できます。
+端末別接続の共有 App Server が [kae が確認した版](ADAPTERS.md#verified-upstream-versions)の Codex なら、そのまま適用できます。
 それ以外の版では、終了コード `4` で起動中の版と承認の期限を表示します。承認は保存されたままです。
 期限までに Codex を閉じて、同じコマンドを実行してください。
 対象を使う Codex を閉じるよう案内された場合は、閉じてから適用し直してください。

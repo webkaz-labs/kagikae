@@ -1205,21 +1205,19 @@ can be lost when a shared server stops. A shared server whose process ID the
 guard cannot record is killed right after it starts. A machine shutdown, a crash
 or a signal from outside kae ends the server at once.
 
-Default named relogin and explicit prepared approval can apply a browser
-login to a verified managed terminal-local App Server running a stock Codex release
-that kae verified ([ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)). Another version is refused before the approval is
-consumed or a file is written. For explicit apply, kae rechecks the preparation deadline and consumes
-the pending secret before replacing the file under the native commit locks.
+Default named relogin and explicit prepared approval can apply a browser login to a verified
+managed terminal-local App Server running a stock Codex release that kae verified
+([ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)). Another version is refused before the
+approval is consumed or a file is written. For explicit apply, kae rechecks the preparation
+deadline and consumes the pending secret before replacing the file under the native commit locks.
 The official approval completes in a separate temporary store. Kae rechecks the initial private
-file, saved capture, and authenticated socket peer after approval. The old
-and new credentials must share the verified user and workspace and use
-grants independent of the saved capture and global file login. Kae verifies
-the server's active login owner, preserves the previous private credential,
-and replaces the unchanged private file while retaining that owner. The file
-writer takes the home `auth.lock` followed by the resolved file's
-`auth.json.lock` and rechecks both locks before replacing the file. The reload
-takes place after releasing the write locks. A refresh can exchange a token
-before it takes these commit locks.
+file, saved capture, and authenticated socket peer after approval. The old and new credentials
+must share the verified user and workspace and use grants independent of the saved capture and
+global file login. Kae verifies the server's active login owner, preserves the previous private
+credential, and replaces the unchanged private file while retaining that owner. The file writer
+takes the home `auth.lock` followed by the resolved file's `auth.json.lock` and rechecks both
+locks before replacing the file. The reload takes place after releasing the write locks. A refresh
+can exchange a token before it takes these commit locks.
 
 These refresh and running-server browser flows check the recorded launch
 source, when present, and the effective global home for shared grants. After

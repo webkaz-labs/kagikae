@@ -5075,21 +5075,20 @@ even when the account is also used globally or in a bound directory.
   server to refresh its existing login. Kae checks the user, workspace, and
   grant against the private file and requires an independent grant from the
   saved capture and global file login. It confirms a new saved refresh time.
-  On macOS, if an eligible native renewal leaves the login expired or
-  indicates sign-in is needed, the command
-  verifies a new browser approval in the configured Chrome profile and a
-  temporary store. For a verified terminal-local App Server running a stock
-  Codex release that kae verified for it ([ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)),
-  it can preserve the previous login, replace the private login
-  with the original login owner, and confirm the running server loaded the new
-  credential. This requires the running server to retain the matching login
-  owner. Other supported browser flows keep the approval in the configured
-  secret store for up to 30 minutes. When kae has not verified the running
-  version, the result names it and the time until which the approval stays saved; repeating the
-  command while the clients are open says the same. Repeat the same command after the clients
-  close to apply it. If they close during Chrome approval, the same invocation
-  can apply it. The next eligible interactive launch also uses a valid saved
-  approval without opening Chrome again.
+  On macOS, if an eligible native renewal leaves the login expired or indicates sign-in is needed,
+  the command verifies a new browser approval in the configured Chrome profile and a temporary
+  store. For a terminal-local App Server whose identity kae confirmed and whose stock Codex
+  release is [verified for this](ADAPTERS.md#verified-upstream-versions), it can preserve the
+  previous login, replace the private login with the original login owner, and confirm the running
+  server loaded the new credential. This requires the running server to retain the matching login
+  owner. Other supported browser flows keep the approval in the configured secret store for up to
+  30 minutes. The result gives the time until which the approval stays saved. It also names a
+  running version that kae has not verified, except for a shared connection or a login that shares
+  its grant with the saved capture or the global file. The first result also omits it when the
+  server was already signed out before the approval; repeating the command names it. Repeat the
+  same command after the clients close to apply it. If they close during Chrome approval, the same
+  invocation can apply it. The next eligible interactive launch also uses a valid saved approval
+  without opening Chrome again.
 - **After the clients close.** The command applies a valid pending approval
   or attempts official renewal of an independent login using a short-lived
   App Server and the same managed store. A login counts as independent when it
@@ -5162,9 +5161,9 @@ A confirmed browser reauthentication on a running server also reports
 `method: "app_server_reauth"`. Browser login includes `preservation_id` when the previous credential was
 present. Pass that ID to `kae preservation restore` to recover the previous credential in its
 original managed store. `expires_at` beside `status: "prepared"` is the time until which the approval
-stays saved. `unverified_codex_version` gives the version of the running Codex when kae has not
-verified applying a login to it and so saved the approval: beside `status: "prepared"`, and in the error
-object of a refused `--browser-login apply`. Raw authorization URLs and credential data are omitted.
+stays saved. `unverified_codex_version` gives the running Codex version that kae has not verified, whenever the
+text names it: beside `status: "prepared"`, and in the error object of a refused `--browser-login
+apply`. Raw authorization URLs and credential data are omitted.
 
 ### Device-code approval for a managed Codex login
 
@@ -5188,20 +5187,20 @@ Kae checks the user and workspace in the isolated App Server and saves one
 prepared login for this account in its configured secret backend. Repeating
 `prepare` replaces the stored preparation after successful approval.
 
-Run `kae relogin codex <account> --browser-login apply` within 30 minutes.
-Apply rechecks the target directory and the captured and current credentials,
-then preserves the previous login before applying the prepared one. Verified
-terminal-local servers on a [verified](ADAPTERS.md#verified-upstream-versions) stock Codex release
-can apply without closing their clients. On another version, a pre-release included, the command
-exits `4` (`lock_busy`), leaves the approval saved, and names the running version and the time until which closing the clients and repeating the command
-applies it. If the command asks you to close the managed store's clients, do so
-and retry before the preparation expires. If the native auth lock is busy,
-retry after the credential update completes. Kae consumes a running-store preparation
-before replacing the file. If acknowledgement fails after that point, check the
-managed login and use the reported preservation ID for recovery. Apply requires
-another approval if the target or credential changes, or the preparation expires. Use
-`--browser-login discard` to remove a preparation explicitly, including an expired one. Removing
-or renaming the account also discards its preparation.
+Run `kae relogin codex <account> --browser-login apply` within 30 minutes. Apply rechecks the
+target directory and the captured and current credentials, then preserves the previous login
+before applying the prepared one. A terminal-local server whose identity kae confirmed and whose
+stock Codex release is [verified for this](ADAPTERS.md#verified-upstream-versions) can take the
+login without closing its clients. On another version, a pre-release included, the command exits
+`4` (`lock_busy`), leaves the approval saved, and names the running version and the time until
+which closing the clients and repeating the command applies it. If the command asks you to close
+the managed store's clients, do so and retry before the preparation expires. If the native auth
+lock is busy, retry after the credential update completes. Kae consumes a running-store
+preparation before replacing the file. If acknowledgement fails after that point, check the
+managed login and use the reported preservation ID for recovery. Apply requires another approval
+if the target or credential changes, or the preparation expires. Use `--browser-login discard` to
+remove a preparation explicitly, including an expired one. Removing or renaming the account also
+discards its preparation.
 
 Without `--scope`, these actions select the existing `shared-config` store. In JSON, they add
 `status` set to `prepared`, `applied`, or `discarded`. New preparations also

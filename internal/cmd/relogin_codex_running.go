@@ -115,6 +115,7 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		return errManagedCodexBrowserNeeded
 	}
 	if route.mode == constants.RunConnectionShared || opts.pending || missing {
+		// verifyForBrowser fills report, so it runs before report is returned.
 		err := verifyForBrowser()
 		return report, err
 	}

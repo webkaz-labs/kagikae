@@ -250,12 +250,13 @@ func sharedCodexReloginReport(name string) managedCodexReloginReport {
 
 func printManagedCodexRelogin(report managedCodexReloginReport) {
 	if report.Status == constants.ReloginStatusPrepared {
+		until := report.ExpiresAt.Local().Format(time.Kitchen)
 		if report.UnverifiedCodexVersion != "" {
 			reportf("Browser approval saved for codex/%s until %s. kae has not verified applying a login to a running Codex %s. Close its Codex clients before then and run kae relogin codex %s to apply it.",
-				report.Account, report.ExpiresAt.Local().Format(time.Kitchen), report.UnverifiedCodexVersion, report.Account)
+				report.Account, until, report.UnverifiedCodexVersion, report.Account)
 			return
 		}
-		reportf("Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.", report.Account, report.Account)
+		reportf("Browser approval saved for codex/%s until %s. Close its Codex clients before then and run kae relogin codex %s to apply it.", report.Account, until, report.Account)
 		return
 	}
 	if report.Method == constants.ReloginMethodAppServerReauth {

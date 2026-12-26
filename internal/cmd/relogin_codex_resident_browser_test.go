@@ -225,7 +225,8 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 	}
 }
 
-// preparedCodexFixture is staged as an approval for the login that codex/main has now.
+// preparedCodexFixture returns the unsaved approval that holds staged and applies to the
+// current login of codex/main, with its store.
 func preparedCodexFixture(t *testing.T, app *App, capture, staged []byte) (preparedCodexStore, preparedCodexLogin) {
 	t.Helper()
 	origin, spec, err := app.codexSharedStoreOrigin(t.Context(), "main")

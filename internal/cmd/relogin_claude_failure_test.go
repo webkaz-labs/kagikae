@@ -109,6 +109,12 @@ func (f *claudePassFixture) readyProfile(t *testing.T) {
 	writeFile(t, filepath.Join(dedicatedChromeRoot(pinned.Paths, profile.dedicatedID), "Default", "Preferences"), "{}")
 }
 
+// failures are the runs that the passes recorded.
+func (f *claudePassFixture) failures(t *testing.T) claudeFailureRuns {
+	t.Helper()
+	return f.app.readAutomaticChecks(t.Context(), constants.ToolClaude).ClaudeFailures[f.capture.Name]
+}
+
 func (f *claudePassFixture) pass(t *testing.T) automaticAccountCheck {
 	t.Helper()
 	if err := scheduledClaudeBrowserPass(t.Context(), f.app, func() bool { return true }); err != nil {
@@ -206,8 +212,14 @@ func TestScheduledClaudePassNamesWhyItFailed(t *testing.T) {
 			if check.Result != tc.result || check.Reason != tc.reason || tc.probes >= 0 && f.probes != tc.probes {
 				t.Fatalf("check = %+v after %d probes", check, f.probes)
 			}
-			if failed := tc.reason != "" && tc.result != constants.ReloginWatchNotCovered; check.FailingSince.IsZero() == failed {
-				t.Fatalf("the failure is dated %v", check.FailingSince)
+			var checks, renewals int
+			if tc.reason == constants.ReloginAutomaticRenewalFailed {
+				renewals = 1
+			} else if tc.reason != "" && tc.result != constants.ReloginWatchNotCovered {
+				checks = 1
+			}
+			if runs := f.failures(t); runs.Checks.Count != checks || runs.Renewals.Count != renewals {
+				t.Fatalf("counted %+v", runs)
 			}
 			report := automaticReloginReport{SchemaVersion: constants.SchemaVersion, Status: constants.ReloginAutomaticActive}
 			report.setAutomaticChecks(f.app.readAutomaticChecks(t.Context(), constants.ToolClaude), f.now)
@@ -233,20 +245,66 @@ func TestScheduledClaudePassNamesWhyItFailed(t *testing.T) {
 }
 
 // Beside an open conversation a login without a deadline waits with retry_later and no
-// login_expires_at. It was read, so one earlier failure ends there.
+// login_expires_at. It was read, so an earlier failed check ends there.
 func TestScheduledClaudePassThatReadsAnUndatedLoginEndsAFailure(t *testing.T) {
 	f := newClaudePassFixture(t)
 	f.openConversation(t)
 	f.status = errors.New("exit status 1")
-	if check := f.pass(t); check.Reason != constants.ReloginAutomaticStatusFailed || check.FailingSince.IsZero() {
+	if check := f.pass(t); f.failures(t).Checks.Count != 1 {
 		t.Fatalf("first check = %+v", check)
 	}
 	f.status, f.deadline = nil, nil
 	for range 12 {
 		f.now = f.now.Add(3 * time.Minute)
-		if check := f.pass(t); check.Result != constants.ReloginWatchRetryLater || check.Reason != "" || !check.FailingSince.IsZero() {
+		if check := f.pass(t); check.Result != constants.ReloginWatchRetryLater || check.Reason != "" || f.failures(t).Checks.Count != 0 {
 			t.Fatalf("the login was read, and the check reports a failure: %+v", check)
 		}
+	}
+}
+
+// A renewal that failed once is not tried again beside an open conversation, so the
+// passes that wait there do not make it a lasting failure.
+func TestScheduledClaudePassesThatWaitCountNoFailedRenewal(t *testing.T) {
+	f := newClaudePassFixture(t)
+	f.readyProfile(t)
+	f.deadline = f.now.Add(6 * time.Hour)
+	if check := f.pass(t); f.failures(t).Renewals.Count != 1 {
+		t.Fatalf("first check = %+v", check)
+	}
+	f.openConversation(t)
+	for range 40 {
+		f.now = f.now.Add(time.Minute)
+		check := f.pass(t)
+		if check.Result != constants.ReloginWatchRetryLater || f.failures(t).Renewals.Count != 1 {
+			t.Fatalf("check = %+v", check)
+		}
+		record := f.app.readAutomaticChecks(t.Context(), constants.ToolClaude)
+		if run, lasts := record.lastingClaudeFailure(check.Account, f.now); lasts {
+			t.Fatalf("one failed renewal is reported: %+v", run)
+		}
+	}
+}
+
+// The read beside a conversation leaves the pass its own guard.
+func TestBusyClaudeObservationRestoresTheGuard(t *testing.T) {
+	f := newClaudePassFixture(t)
+	f.openConversation(t)
+	schedule := &claudeBrowserSchedule{allowed: func(context.Context) bool { return true }}
+	f.app.observeBusyScheduledClaudeDeadline(t.Context(), f.capture.Name, schedule)
+	f.app.Paths.RuntimeDir = t.TempDir()
+	if schedule.failure == "" || !schedule.allowed(t.Context()) {
+		t.Fatalf("failure = %q, or the guard of the runtime directory stayed", schedule.failure)
+	}
+}
+
+// recordFailingClaudeChecks records main's failed checks of the last claudeFailureLasting
+// until last, as passes do.
+func recordFailingClaudeChecks(t *testing.T, app *App, reason constants.ReloginAutomaticCheckReason, last time.Time) {
+	t.Helper()
+	for at := last.Add(-claudeFailureLasting); !at.After(last); at = at.Add(claudeFailureLasting / 6) {
+		app.recordAutomaticChecks(t.Context(), constants.ToolClaude, []string{"main"}, []automaticAccountCheck{{
+			Account: "main", CheckedAt: at, Result: constants.ReloginWatchUnavailable, Reason: reason,
+		}})
 	}
 }
 
@@ -266,11 +324,7 @@ func TestDoctorAndStatusExplainFailingClaudeChecks(t *testing.T) {
 	agent := newAutomaticClaudeAgent(app.Env.Home)
 	writeAgentPlist(t, agent, binding)
 	mkdirs(t, app.Paths.AccountDir(constants.ToolClaude, "main"))
-	now := app.Now()
-	app.recordAutomaticChecks(t.Context(), constants.ToolClaude, []string{"main"}, []automaticAccountCheck{{
-		Account: "main", CheckedAt: now, Result: constants.ReloginWatchUnavailable,
-		Reason: constants.ReloginAutomaticStatusFailed, FailingSince: now.Add(-claudeFailureLasting),
-	}})
+	recordFailingClaudeChecks(t, app, constants.ReloginAutomaticStatusFailed, app.Now())
 	const want = "Claude Code did not report its sign-in status"
 	launcher := &claudeLaunchctlFixture{t: t, app: app, agent: agent, binding: binding, interval: "60 seconds", loaded: true}
 	runner.With(launcher, func() {
@@ -337,8 +391,8 @@ func TestScheduledClaudeObservationTellsATimeout(t *testing.T) {
 	}
 }
 
-// Doctor and the JSON status report a failure once it has lasted; a check that read the
-// login, or a gap that is too long for the number of accounts, ends it.
+// Doctor and the JSON status report failures once they have lasted. Waits count for
+// nothing, and failed checks and failed renewals each have their own run and end.
 func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 	const unavailable, waits = constants.ReloginWatchUnavailable, constants.ReloginWatchRetryLater
 	timedOut := automaticAccountCheck{Result: unavailable, Reason: constants.ReloginAutomaticCheckTimedOut}
@@ -347,6 +401,8 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 	fine := automaticAccountCheck{Result: constants.ReloginWatchNotDue, loginRead: true}
 	unreadWait := automaticAccountCheck{Result: waits}
 	readWait := automaticAccountCheck{Result: waits, loginRead: true}
+	approval := automaticAccountCheck{Result: constants.ReloginWatchReloginNeeded, loginRead: true}
+	refreshed := automaticAccountCheck{Result: constants.ReloginWatchRefreshed, loginRead: true}
 	start := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
 	// every repeats check every interval until total has passed.
 	type step struct {
@@ -361,6 +417,22 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 		return steps
 	}
 	const cadence = 3 * time.Minute
+	// failed is a failure and the waits until the next one, 9 minutes later. retry is the
+	// same for a renewal, 15 minutes later, with other checks after the first wait.
+	failed := func(failure, wait automaticAccountCheck) []step {
+		return []step{{cadence, failure}, {cadence, wait}, {cadence, wait}}
+	}
+	retry := func(failure automaticAccountCheck, between ...automaticAccountCheck) []step {
+		steps := []step{{cadence, failure}, {cadence, readWait}}
+		for i := range 3 {
+			check := readWait
+			if i < len(between) {
+				check = between[i]
+			}
+			steps = append(steps, step{cadence, check})
+		}
+		return steps
+	}
 	three, twenty := []string{"main", "side", "alt"}, make([]string, 20)
 	for i := range twenty {
 		twenty[i] = "main" + strconv.Itoa(i)
@@ -379,9 +451,18 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 		{"failures on both sides of a sleep", three, slices.Concat(every(cadence, 9*time.Minute, timedOut), []step{{25 * time.Minute, timedOut}}), ""},
 		{"many accounts", twenty, every(25*time.Minute, 100*time.Minute, timedOut), constants.ReloginAutomaticCheckTimedOut},
 		{"two failures of many accounts", twenty, every(40*time.Minute, 80*time.Minute, timedOut), ""},
-		{"unread while waiting", three, append([]step{{cadence, unread}}, every(cadence, 30*time.Minute, unreadWait)...), constants.ReloginAutomaticKeychainItemUnverified},
-		{"read while waiting", three, append([]step{{cadence, unread}}, every(cadence, 30*time.Minute, readWait)...), ""},
-		{"waiting after a failed renewal", three, slices.Concat([]step{{cadence, renewal}}, every(cadence, 15*time.Minute, readWait), []step{{cadence, renewal}}, every(cadence, 15*time.Minute, readWait)), constants.ReloginAutomaticRenewalFailed},
+		{"clock set back", three, append(every(cadence, 33*time.Minute, timedOut), step{-2 * time.Hour, unreadWait}, step{cadence, timedOut}), ""},
+		{"failed check, then unread waits", three, append([]step{{cadence, unread}}, every(cadence, 36*time.Minute, unreadWait)...), ""},
+		{"failed check, then read waits", three, append([]step{{cadence, unread}}, every(cadence, 36*time.Minute, readWait)...), ""},
+		{"unread waits between failed checks", three, slices.Repeat(failed(unread, unreadWait), 5), constants.ReloginAutomaticKeychainItemUnverified},
+		{"read waits between failed checks", three, slices.Repeat(failed(unread, readWait), 5), ""},
+		{"failed renewal, then read waits", three, append([]step{{cadence, renewal}}, every(cadence, 36*time.Minute, readWait)...), ""},
+		{"two failed renewals, then read waits", three, append(slices.Repeat(retry(renewal), 2), every(cadence, 15*time.Minute, readWait)...), ""},
+		{"three failed renewals", three, slices.Repeat(retry(renewal), 3), constants.ReloginAutomaticRenewalFailed},
+		{"three failed renewals of one account", []string{"main"}, slices.Repeat(retry(renewal), 3), constants.ReloginAutomaticRenewalFailed},
+		{"failed checks between failed renewals", three, slices.Concat(retry(renewal, timedOut), retry(renewal, unread), retry(renewal, timedOut)), constants.ReloginAutomaticRenewalFailed},
+		{"approval after failed renewals", three, append(slices.Repeat(retry(renewal), 3), step{cadence, approval}, step{cadence, readWait}), ""},
+		{"renewed after failed renewals", three, append(slices.Repeat(retry(renewal), 3), step{cadence, refreshed}, step{cadence, renewal}), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := testApp(t, nil)
@@ -409,6 +490,9 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 			}
 			var report automaticReloginReport
 			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolClaude), now)
+			if len(report.LastChecks) != len(tc.accounts) {
+				t.Fatalf("the record was started again: %+v", report.LastChecks)
+			}
 			checks := app.claudeCheckFailedChecks(t.Context(), nil)
 			if tc.want == "" {
 				if len(checks) != 0 || !row(report).FailingSince.IsZero() {
@@ -420,15 +504,18 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 			message := failure.explain(app, "main")
 			if len(checks) != 1 || checks[0].Tool != constants.ToolClaude || checks[0].Code != constants.CheckLoginNotRenewed ||
 				checks[0].Status != constants.StatusWarn || checks[0].Message.Error() != message.Error() ||
-				!row(report).FailingSince.Equal(start) {
+				!row(report).FailingSince.Equal(start) || row(report).Reason != tc.want {
 				t.Fatalf("doctor = %+v, status = %+v", checks, report.LastChecks)
 			}
 			stopped := adapter.Check{Tool: constants.ToolClaude, Code: constants.CheckLoginMaintenanceStopped}
 			if got := app.claudeCheckFailedChecks(t.Context(), []adapter.Check{stopped}); len(got) != 0 {
 				t.Errorf("a stopped job explains its last check: %+v", got)
 			}
-			current := claudeCheckCurrent(len(tc.accounts))
-			now = now.Add(current + time.Second)
+			record := app.readAutomaticChecks(t.Context(), constants.ToolClaude)
+			run, _ := record.lastingClaudeFailure("main", now)
+			current := run.current(len(tc.accounts))
+			reported := now
+			now = run.Last.Add(current + time.Second)
 			// The app reads the JSON status and sends the user to doctor, so both agree.
 			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolClaude), now)
 			if !row(report).FailingSince.IsZero() {
@@ -438,7 +525,7 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 				t.Errorf("an old check is reported: %+v", got)
 			}
 			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = false\n")
-			now = now.Add(-current)
+			now = reported
 			if got := app.claudeCheckFailedChecks(t.Context(), nil); len(got) != 0 {
 				t.Errorf("a job that is off is reported: %+v", got)
 			}
@@ -446,9 +533,8 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 	}
 }
 
-// A record from before failing_since still reads, and a failure in it starts to count
-// with the next check.
-func TestAutomaticCheckRecordWithoutFailingSinceStillReads(t *testing.T) {
+// A record from before the counts still reads, and the next failure is the first.
+func TestAutomaticCheckRecordWithoutFailureCountsStillReads(t *testing.T) {
 	app := testApp(t, nil)
 	mkdirs(t, app.Paths.AccountDir(constants.ToolClaude, "main"))
 	writeFile(t, filepath.Join(app.Paths.StateDir, automaticCheckFile(constants.ToolClaude)),
@@ -460,7 +546,7 @@ func TestAutomaticCheckRecordWithoutFailingSinceStillReads(t *testing.T) {
 	app.recordAutomaticChecks(t.Context(), constants.ToolClaude, []string{"main"}, []automaticAccountCheck{
 		{Account: "main", CheckedAt: next, Result: constants.ReloginWatchUnavailable, Reason: constants.ReloginAutomaticStatusFailed},
 	})
-	if got := app.readAutomaticChecks(t.Context(), constants.ToolClaude); len(got.Accounts) != 1 || !got.Accounts[0].FailingSince.Equal(next) {
+	if got := app.readAutomaticChecks(t.Context(), constants.ToolClaude); len(got.Accounts) != 1 || !got.ClaudeFailures["main"].Checks.First.Equal(next) || got.ClaudeFailures["main"].Checks.Count != 1 {
 		t.Fatalf("record = %+v", got)
 	}
 }

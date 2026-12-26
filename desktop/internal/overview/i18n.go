@@ -228,7 +228,7 @@ var messages = map[string][2]string{
 	"renewalAttention:relogin_needed":        {"Re-login needed", "再ログインが必要"},
 	"renewalAttention:login_rejected":        {"Login no longer valid", "ログインが無効"},
 	"renewalAttention:signed_out_unverified": {"Login may be signed out", "サインアウトした可能性"},
-	"renewalAttentionFailing":                {"Automatic checks keep failing; run kae doctor claude", "自動の確認が失敗し続けています。kae doctor claude を確認してください"},
+	"renewalAttentionFailing":                {"Automatic checks keep failing; run kae doctor claude", "自動の確認が失敗し続けています。kae doctor claude を実行してください"},
 	"claudeSignedInAs":                       {"Signed in as %s", "%s でログイン中"},
 	"claudeSignedInAsAnother":                {"Signed in as another account", "別のアカウントでログイン中"},
 	"claudeReloginAs":                        {"Re-login as %s", "%s で再ログイン"},

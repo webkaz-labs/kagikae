@@ -158,7 +158,7 @@ var jaReports = map[string]string{
 	"kae could not check the login of claude/%s in time; to see whether Claude Code answers, run: claude auth status; if this remains, %s":                                      "claude/%s のログインの確認が時間内に終わりませんでした。Claude Code が応答するかの確認: claude auth status。続く場合は %s",
 	"kae could not check the login of claude/%s because Claude Code did not report its sign-in status; to see whether it answers, run: claude auth status; if this remains, %s": "Claude Code がログインの状態を返さないため、claude/%s のログインを確認できませんでした。Claude Code が応答するかの確認: claude auth status。続く場合は %s",
 	"kae read the login of claude/%s but could not renew it; %s":                                                                                                                "claude/%s のログインは確認できましたが、更新できませんでした。%s",
-	"checks of the %s login keep failing (%s); run kae doctor claude":                                                                                                           "%s のログインの確認が失敗し続けています（%s）。kae doctor claude を確認してください",
+	"checks of the %s login keep failing (%s); run kae doctor claude":                                                                                                           "%s のログインの確認が失敗し続けています（%s）。kae doctor claude を実行してください",
 	"no saved identity":                  "識別情報の保存なし",
 	"Claude Code not found":              "Claude Code が見つからない",
 	"Keychain item not verified":         "キーチェーン項目を確かめられない",

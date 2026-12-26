@@ -156,6 +156,17 @@ accounts[].failing_since? time
 job_resumed_at? time
 job_resume_tries? integer
 job_resume_failed? bool
+claude_failures? map{object}
+claude_failures{}.checks? object
+claude_failures{}.checks.reason string
+claude_failures{}.checks.first time
+claude_failures{}.checks.last time
+claude_failures{}.checks.count integer
+claude_failures{}.renewals? object
+claude_failures{}.renewals.reason string
+claude_failures{}.renewals.first time
+claude_failures{}.renewals.last time
+claude_failures{}.renewals.count integer
 
 # claude-keychain-access-<session>.json (cmd.claudeKeychainAccess, json)
 session string

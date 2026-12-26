@@ -99,10 +99,9 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 	if now.Sub(latest) >= claudeStatuslineStopAfter && claudeStatuslineAwakeFor(now, claudeStatuslineStopAfter) {
 		return l10n.Sprintf("automatic re-login has stopped; run %s", relogin)
 	}
-	if row != nil && record.lastingClaudeFailure(*row, now) {
-		if failure, ok := claudeCheckFailureOf(row.Reason); ok {
-			return l10n.Sprintf("checks of the %s login keep failing (%s); run kae doctor claude", account, failure.note)
-		}
+	if run, ok := record.lastingClaudeFailure(account, now); ok {
+		failure, _ := claudeCheckFailureOf(run.Reason)
+		return l10n.Sprintf("checks of the %s login keep failing (%s); run kae doctor claude", account, failure.note)
 	}
 	return ""
 }

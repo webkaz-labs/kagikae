@@ -55,41 +55,92 @@ func claudeCheckFailureOf(reason constants.ReloginAutomaticCheckReason) (failure
 	return claudeCheckFailures[i], true
 }
 
-// claudeCheckCurrent is how long a check stands for the present state among accounts
-// that the job checks in turn, one per pass. A pass on a loaded Mac can miss its minute.
-func claudeCheckCurrent(accounts int) time.Duration {
-	return automaticCheckCurrent + 2*time.Duration(accounts)*reloginWatchInterval
+// claudeFailureRun is a run of failures of one kind of an account in the check record:
+// checks that read no login, or renewals that failed. Only a failure counts, so a job that
+// waits makes no run last longer.
+type claudeFailureRun struct {
+	// Reason is that of the last failure.
+	Reason constants.ReloginAutomaticCheckReason `json:"reason"`
+	First  time.Time                             `json:"first"`
+	Last   time.Time                             `json:"last"`
+	Count  int                                   `json:"count"`
 }
 
-// trackFailure dates a failure of check, from the account's previous check when that one
-// was still current: a Mac that slept between them says nothing about the time asleep. A
-// wait that read no login continues the previous failure with its reason, and so does any
-// wait after a failed renewal, which only another try can end.
-func (check *automaticAccountCheck) trackFailure(previous automaticAccountCheck, accounts int) {
-	gap := check.CheckedAt.Sub(previous.CheckedAt)
-	continues := !previous.FailingSince.IsZero() && gap >= 0 && gap <= claudeCheckCurrent(accounts)
-	if continues && check.Reason == "" && check.Result == constants.ReloginWatchRetryLater &&
-		(!check.loginRead || previous.Reason == constants.ReloginAutomaticRenewalFailed) {
-		check.Reason = previous.Reason
-	}
-	if _, failed := claudeCheckFailureOf(check.Reason); !failed {
-		return
-	}
-	if !check.FailingSince.IsZero() {
-		return
-	}
-	check.FailingSince = check.CheckedAt
-	if continues {
-		check.FailingSince = previous.FailingSince
-	}
+// valid reports whether run is empty or one that add made. It is not compared with the
+// clock or the row, which can be earlier after the clock was set back.
+func (run claudeFailureRun) valid() bool {
+	_, failed := claudeCheckFailureOf(run.Reason)
+	return run == claudeFailureRun{} || failed && run.Count > 0 && !run.First.IsZero() && !run.Last.Before(run.First)
 }
 
-// lastingClaudeFailure reports a failure of row that has lasted and is still news. It took
-// more than two checks, however many accounts take turns.
-func (record automaticCheckRecord) lastingClaudeFailure(row automaticAccountCheck, now time.Time) bool {
-	current := claudeCheckCurrent(len(record.Accounts))
-	lasted := row.CheckedAt.Sub(row.FailingSince)
-	return !row.FailingSince.IsZero() && lasted >= claudeFailureLasting && lasted > current && now.Sub(row.CheckedAt) <= current
+// current is how long a failure of run stands for the present state among accounts that
+// the job checks in turn, one per pass. A pass on a loaded Mac can miss its minute, and
+// after a failed renewal the job waits before it tries again.
+func (run claudeFailureRun) current(accounts int) time.Duration {
+	current := automaticCheckCurrent + 2*time.Duration(accounts)*reloginWatchInterval
+	if run.Reason == constants.ReloginAutomaticRenewalFailed {
+		current += reloginWatchRetryWait
+	}
+	return current
+}
+
+// add counts a failure. One that comes too long after the last, as after a sleep, or
+// before it, after the clock was set back, starts the run again.
+func (run *claudeFailureRun) add(reason constants.ReloginAutomaticCheckReason, at time.Time, accounts int) {
+	if gap := at.Sub(run.Last); run.Count == 0 || gap < 0 || gap > run.current(accounts) {
+		*run = claudeFailureRun{First: at}
+	}
+	run.Reason, run.Last = reason, at
+	run.Count++
+}
+
+// lasts reports a run of three failures or more over claudeFailureLasting, the last of
+// which is still current.
+func (run claudeFailureRun) lasts(accounts int, now time.Time) bool {
+	age := now.Sub(run.Last)
+	return run.Count >= 3 && run.Last.Sub(run.First) >= claudeFailureLasting && age >= 0 && age <= run.current(accounts)
+}
+
+// claudeFailureRuns are the runs of an account.
+type claudeFailureRuns struct {
+	Checks   claudeFailureRun `json:"checks,omitzero"`
+	Renewals claudeFailureRun `json:"renewals,omitzero"`
+}
+
+// countFailure updates the runs of check's account. A check that read the login ends the
+// run of failed checks. A result other than a wait or a failure ends both: the login was
+// renewed or is not due, or a person has to act.
+func (record *automaticCheckRecord) countFailure(check automaticAccountCheck, accounts int) {
+	runs := record.ClaudeFailures[check.Account]
+	if check.loginRead {
+		runs.Checks = claudeFailureRun{}
+	}
+	if check.Result != constants.ReloginWatchRetryLater && check.Result != constants.ReloginWatchUnavailable {
+		runs = claudeFailureRuns{}
+	} else if check.Reason == constants.ReloginAutomaticRenewalFailed {
+		runs.Renewals.add(check.Reason, check.CheckedAt, accounts)
+	} else if _, failed := claudeCheckFailureOf(check.Reason); failed {
+		runs.Checks.add(check.Reason, check.CheckedAt, accounts)
+	}
+	if runs == (claudeFailureRuns{}) {
+		delete(record.ClaudeFailures, check.Account)
+		return
+	}
+	if record.ClaudeFailures == nil {
+		record.ClaudeFailures = map[string]claudeFailureRuns{}
+	}
+	record.ClaudeFailures[check.Account] = runs
+}
+
+// lastingClaudeFailure is the run of failures of account that kae reports, if one lasts.
+func (record automaticCheckRecord) lastingClaudeFailure(account string, now time.Time) (claudeFailureRun, bool) {
+	runs := record.ClaudeFailures[account]
+	for _, run := range []claudeFailureRun{runs.Checks, runs.Renewals} {
+		if run.lasts(len(record.Accounts), now) {
+			return run, true
+		}
+	}
+	return claudeFailureRun{}, false
 }
 
 // printClaudeCheckFailures follows the text status of an active job, for each account the
@@ -118,7 +169,8 @@ func (app *App) claudeCheckFailedChecks(ctx context.Context, reported []adapter.
 	var checks []adapter.Check
 	record := app.readAutomaticChecks(ctx, constants.ToolClaude)
 	for _, row := range record.Accounts {
-		if failure, ok := claudeCheckFailureOf(row.Reason); ok && record.lastingClaudeFailure(row, app.Now()) {
+		if run, ok := record.lastingClaudeFailure(row.Account, app.Now()); ok {
+			failure, _ := claudeCheckFailureOf(run.Reason)
 			checks = append(checks, adapter.Check{
 				Tool: constants.ToolClaude, Code: constants.CheckLoginNotRenewed, Status: constants.StatusWarn,
 				Message: failure.explain(app, row.Account),

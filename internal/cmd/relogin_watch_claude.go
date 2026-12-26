@@ -92,7 +92,7 @@ type claudePassObservation struct {
 	referenceStale bool
 	// failure is why the check failed, "" when it did not or kae cannot tell.
 	failure constants.ReloginAutomaticCheckReason
-	// loginRead: the pass read the login, which can have no deadline.
+	// loginRead: the pass read the login, which can have no deadline, or its sign-out.
 	loginRead bool
 }
 
@@ -198,7 +198,7 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 		// Read after the re-login, whose re-render may have moved the settings.
 		referenceStale: app.claudeReferenceStale(acc.Name),
 		failure:        schedule.failure,
-		loginRead:      schedule.observed.current != nil,
+		loginRead:      schedule.observed.current != nil || schedule.observed.signedOutUnverified,
 	}
 	if row.ManagedRenewalStatus == constants.ReloginWatchUnavailable && observed.failure == "" {
 		switch {

@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,8 @@ type automaticCheckRecord struct {
 	JobResumedAt    time.Time `json:"job_resumed_at,omitzero"`
 	JobResumeTries  int       `json:"job_resume_tries,omitzero"`
 	JobResumeFailed bool      `json:"job_resume_failed,omitzero"`
+	// ClaudeFailures has the runs of failures by Claude account (countFailure).
+	ClaudeFailures map[string]claudeFailureRuns `json:"claude_failures,omitempty"`
 }
 
 type automaticAccountCheck struct {
@@ -47,10 +50,11 @@ type automaticAccountCheck struct {
 	Result         constants.ReloginAutomaticCheckResult `json:"result"`
 	Reason         constants.ReloginAutomaticCheckReason `json:"reason,omitempty"`
 	LoginExpiresAt time.Time                             `json:"login_expires_at,omitzero"`
-	// FailingSince is when the checks of a Claude account began to fail without a
-	// break (trackFailure). A status report has it only while it is a lasting failure.
+	// FailingSince is when a lasting failure of a Claude account began. Only a status
+	// report has it (setAutomaticChecks).
 	FailingSince time.Time `json:"failing_since,omitzero"`
-	// loginRead: this pass read the login, whether or not it has a deadline.
+	// loginRead: this pass read the login or its sign-out, whether or not it has a
+	// deadline.
 	loginRead bool
 }
 
@@ -85,7 +89,12 @@ func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, er
 	}
 	for _, check := range record.Accounts {
 		if !config.ValidFileName(check.Account) || check.CheckedAt.IsZero() || !validToken(check.Result) ||
-			check.Reason != "" && !validToken(check.Reason) || check.FailingSince.After(check.CheckedAt) {
+			check.Reason != "" && !validToken(check.Reason) {
+			return automaticCheckRecord{}, fs.ErrInvalid
+		}
+	}
+	for account, runs := range record.ClaudeFailures {
+		if !config.ValidFileName(account) || !runs.Checks.valid() || !runs.Renewals.valid() {
 			return automaticCheckRecord{}, fs.ErrInvalid
 		}
 	}
@@ -102,18 +111,13 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 	}
 	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.clearStop()
-		checks := slices.Clone(checks)
 		if tool == constants.ToolClaude {
-			for i := range checks {
-				check := &checks[i]
-				var previous automaticAccountCheck
-				for _, row := range record.Accounts {
-					if row.Account == check.Account {
-						previous = row
-					}
-				}
-				check.trackFailure(previous, len(registered))
+			for _, check := range checks {
+				record.countFailure(check, len(registered))
 			}
+			maps.DeleteFunc(record.ClaudeFailures, func(account string, _ claudeFailureRuns) bool {
+				return !slices.Contains(registered, account)
+			})
 		}
 		kept := record.Accounts[:0]
 		for _, row := range record.Accounts {
@@ -244,14 +248,18 @@ func readAutomaticCheckRecord(ctx context.Context, p paths.Paths, tool string) a
 	return record
 }
 
-// setAutomaticChecks copies the checks recorded until now into a status report.
+// setAutomaticChecks copies the checks recorded until now into a status report. A row
+// with a lasting failure names it, unless a reason of its own asks for a person.
 func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord, now time.Time) {
 	if len(record.Accounts) != 0 {
 		report.LastChecks = slices.Clone(record.Accounts)
 		for i := range report.LastChecks {
-			if check := &report.LastChecks[i]; !record.lastingClaudeFailure(*check, now) {
-				check.FailingSince = time.Time{}
+			check := &report.LastChecks[i]
+			run, _ := record.lastingClaudeFailure(check.Account, now)
+			if _, failed := claudeCheckFailureOf(check.Reason); run.Count != 0 && (failed || check.Reason == "") {
+				check.Reason = run.Reason
 			}
+			check.FailingSince = run.First
 		}
 	}
 	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt

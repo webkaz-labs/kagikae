@@ -30,9 +30,10 @@ func (e ManagedBrowserApplyVersionError) Error() string {
 	return "running Codex " + e.Version + " is not verified for browser reauthentication"
 }
 
-// managedBrowserApplyReleases are the releases whose exchange was verified
+// managedBrowserApplyReleases are the releases that passed
+// TestUpstreamRunningCodexBrowserApply or an earlier trial of the same exchange
 // (docs/ADAPTERS.md § Verified Upstream Versions).
-var managedBrowserApplyReleases = []string{"0.172.0", "0.173.0"}
+var managedBrowserApplyReleases = []string{"0.172.0", "0.173.0", "0.180.0"}
 
 var managedBrowserBuild = regexp.MustCompile(`^(?:kagikae-terminal|codex_cli_rs)/[0-9]+\.[0-9]+\.[0-9]+$`)
 

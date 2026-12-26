@@ -37,6 +37,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 	}{
 		{"same owner and exact acknowledgement", "confirmed", constants.ExitOK, true},
 		{"same owner on stock 0.173.0", "confirmed-0.173.0", constants.ExitOK, true},
+		{"same owner on stock 0.180.0", "confirmed-0.180.0", constants.ExitOK, true},
 		{"unconfirmed acknowledgement consumes approval", "stale", constants.ExitAuthMissing, true},
 		{"cancellation before consumption keeps approval", "cancel-before-consume", constants.ExitCancelled, false},
 		{"unsupported stock version keeps approval", "unsupported", constants.ExitLockBusy, false},

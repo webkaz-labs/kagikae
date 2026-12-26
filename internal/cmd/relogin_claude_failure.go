@@ -165,9 +165,9 @@ func (app *App) printClaudeCheckFailures(ctx context.Context, report automaticRe
 	}
 }
 
-// claudeCheckFailedChecks is doctor's login_not_renewed finding for Claude: the job is on,
+// claudeFailingLoginChecks is doctor's login_not_renewed finding for Claude: the job is on,
 // and its checks of an account keep failing. reported are doctor's earlier findings.
-func (app *App) claudeCheckFailedChecks(ctx context.Context, reported []adapter.Check) []adapter.Check {
+func (app *App) claudeFailingLoginChecks(ctx context.Context, reported []adapter.Check) []adapter.Check {
 	if !app.claudeAutomaticConsented() || slices.ContainsFunc(reported, func(check adapter.Check) bool {
 		return check.Tool == constants.ToolClaude && check.Code == constants.CheckLoginMaintenanceStopped
 	}) {

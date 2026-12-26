@@ -24,7 +24,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
-const claudeWatchCursor = "claude-renewal-cursor"
+const (
+	claudeWatchCursor          = "claude-renewal-cursor"
+	automaticCheckRecordBudget = 5 * time.Second
+)
 
 func runScheduledClaudeReloginWatch(ctx context.Context, app *App, ticks <-chan time.Time,
 	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
@@ -70,6 +73,12 @@ func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowe
 		registered := make([]string, len(report.Accounts))
 		for i, row := range report.Accounts {
 			registered[i] = row.Account
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// A pass that used up its time still records why; a stopped job records nothing.
+			record, cancel := context.WithTimeout(context.WithoutCancel(ctx), automaticCheckRecordBudget)
+			defer cancel()
+			ctx = record
 		}
 		app.recordAutomaticChecks(ctx, constants.ToolClaude, registered, checks)
 	}

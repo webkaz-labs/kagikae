@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/user"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/keychain"
+	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 )
@@ -360,6 +363,79 @@ func TestScheduledClaudeRenewalThatKeepsFailingIsReported(t *testing.T) {
 	}
 }
 
+// outOfTime is a context whose deadline passes when done closes.
+type outOfTime struct {
+	context.Context
+	done chan struct{}
+}
+
+func (c outOfTime) Done() <-chan struct{} { return c.done }
+
+func (c outOfTime) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+// A pass that used up its time records the failure; one that was stopped records nothing.
+func TestScheduledClaudePassOutOfTimeIsRecorded(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stopped=%t", stopped), func(t *testing.T) {
+			f := newClaudePassFixture(t)
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			end := stop
+			if !stopped {
+				late := outOfTime{t.Context(), make(chan struct{})}
+				ctx, end = late, sync.OnceFunc(func() { close(late.done) })
+			}
+			f.revision = func(int) (keychain.LoginItemRevision, error) {
+				end()
+				return keychain.LoginItemRevision{}, os.ErrInvalid
+			}
+			if err := scheduledClaudeBrowserPass(ctx, f.app, func() bool { return true }); err != nil {
+				t.Fatal(err)
+			}
+			want := 1
+			if stopped {
+				want = 0
+			}
+			if got := f.failures(t).Checks; got.Count != want {
+				t.Errorf("recorded failures = %+v, want %d", got, want)
+			}
+		})
+	}
+}
+
+// A renewal that cannot space its attempts does not start, and counts as failed.
+func TestScheduledClaudeRenewalWithoutARetryRecordFails(t *testing.T) {
+	revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)}
+	app, capture, _, _, _ := scheduledClaudeBrowserFixture(t, &revision)
+	state, err := filepath.EvalSymlinks(filepath.Dir(app.Paths.StateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mkdirs(t, lock.Path(filepath.Join(state, filepath.Base(app.Paths.StateDir)), reloginWatchRetryLock))
+	schedule := &claudeBrowserSchedule{
+		configuredData: app.Paths.DataDir, capture: capture, allowed: func(context.Context) bool { return true },
+		observe: func(context.Context, string, adapter.Env, string, func(context.Context) error) (claude.LoginDeadline, error) {
+			return claude.LoginDeadline{Reported: true, Latest: app.Now().Add(3 * 24 * time.Hour)}, nil
+		},
+	}
+	err = app.reloginManagedClaudeWithSchedule(t.Context(), capture.Name, func(context.Context, string, adapter.Env, string, func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+		t.Error("the browser login started")
+		return claude.BrowserLoginIdentity{}, nil, os.ErrInvalid
+	}, false, schedule)
+	status := claudeScheduledBrowserStatus(err)
+	check := claudeAutomaticCheck(capture.Name, status, app.claudePassObserved(t.Context(), capture.Name, schedule, status), app.Now())
+	if check.Result != constants.ReloginWatchUnavailable || check.failure != constants.ReloginAutomaticRenewalFailed {
+		t.Errorf("check = %+v", check)
+	}
+}
+
 // The read beside a conversation leaves the pass its own guard.
 func TestBusyClaudeObservationRestoresTheGuard(t *testing.T) {
 	f := newClaudePassFixture(t)
@@ -569,7 +645,7 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 			if len(report.LastChecks) != len(tc.accounts) {
 				t.Fatalf("the record was started again: %+v", report.LastChecks)
 			}
-			checks := app.claudeCheckFailedChecks(t.Context(), nil)
+			checks := app.claudeFailingLoginChecks(t.Context(), nil)
 			if tc.want == "" {
 				if len(checks) != 0 || !row(report).FailingSince.IsZero() {
 					t.Fatalf("doctor = %+v, status = %+v", checks, report.LastChecks)
@@ -584,7 +660,7 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 				t.Fatalf("doctor = %+v, status = %+v", checks, report.LastChecks)
 			}
 			stopped := adapter.Check{Tool: constants.ToolClaude, Code: constants.CheckLoginMaintenanceStopped}
-			if got := app.claudeCheckFailedChecks(t.Context(), []adapter.Check{stopped}); len(got) != 0 {
+			if got := app.claudeFailingLoginChecks(t.Context(), []adapter.Check{stopped}); len(got) != 0 {
 				t.Errorf("a stopped job explains its last check: %+v", got)
 			}
 			record := app.readAutomaticChecks(t.Context(), constants.ToolClaude)
@@ -597,12 +673,12 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 			if !row(report).FailingSince.IsZero() {
 				t.Errorf("an old check is in the status as failing: %+v", row(report))
 			}
-			if got := app.claudeCheckFailedChecks(t.Context(), nil); len(got) != 0 {
+			if got := app.claudeFailingLoginChecks(t.Context(), nil); len(got) != 0 {
 				t.Errorf("an old check is reported: %+v", got)
 			}
 			writeFile(t, app.ConfigPath, "version = 1\nclaude_automatic_login_maintenance = false\n")
 			now = reported
-			if got := app.claudeCheckFailedChecks(t.Context(), nil); len(got) != 0 {
+			if got := app.claudeFailingLoginChecks(t.Context(), nil); len(got) != 0 {
 				t.Errorf("a job that is off is reported: %+v", got)
 			}
 		})

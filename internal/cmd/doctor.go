@@ -322,7 +322,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 	}
 
 	if toolFilter == "" || toolFilter == constants.ToolClaude {
-		report.Checks = append(report.Checks, app.claudeCheckFailedChecks(ctx, report.Checks)...)
+		report.Checks = append(report.Checks, app.claudeFailingLoginChecks(ctx, report.Checks)...)
 	}
 
 	// companion binding health (config-level). Companions are not tools, so

@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -484,6 +485,10 @@ func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backe
 		activePlan.Account = active
 		activePlan.Identity = acc.Identity
 		if _, err := app.persistSnapshot(ctx, be, activePlan, values); err != nil {
+			if rotatesSingleUse(plan.Tool) {
+				declined(recaptureFailed(plan.Tool, active, err), unsavedKind(err))
+				continue
+			}
 			warnRecaptureFailed(plan.Tool, active, err)
 			continue
 		}
@@ -569,7 +574,11 @@ func warnLoggedOutDuringRunUnchanged(tool, accountName string, detail message) {
 // declined: a live read that errored, or a snapshot write that did. Both are honestly the
 // same sentence — the cause is in the error — and it is emitted from three places.
 func warnRecaptureFailed(tool, accountName string, err error) {
-	warnf("recapture of %s/%s failed: %v", tool, accountName, err)
+	warnMessage(recaptureFailed(tool, accountName, err))
+}
+
+func recaptureFailed(tool, accountName string, err error) message {
+	return msgf("recapture of %s/%s failed: %v", tool, accountName, err)
 }
 
 // warnRecaptureDeclined reports a recapture kae declined and, unless the copy is
@@ -600,8 +609,8 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 			"previous state is restored", tool)
 		return
 	}
-	if kind == declinedOlder {
-		infof("the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s", tool, backupID, backupID)
+	if kind == declinedOlder || kind == declinedUnsaved {
+		infoLoginInBackup(tool, accountName, backupID, kind)
 		return
 	}
 	if kind == declinedMixed {
@@ -616,11 +625,6 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 			tool, backupID, tool, accountName, tool, accountName)
 		return
 	}
-	if kind == declinedUnsaved {
-		infof("the live %s login is kept in backup %s; if the saved login of %s/%s stops refreshing, run: kae rollback --to %s, then kae add --no-login %s %s",
-			tool, backupID, tool, accountName, backupID, tool, accountName)
-		return
-	}
 	switch scope {
 	case declinedByRun:
 		infof("the live %s login kae declined to adopt is preserved only in backup %s (that backup covers only the tools whose recapture kae declined) — "+
@@ -631,6 +635,26 @@ func warnRecaptureDeclined(tool, accountName string, why message, backupID strin
 			"to keep it as its own account, run: kae rollback --to %s, then kae add --no-login %s <account>",
 			tool, backupID, backupID, tool)
 	}
+}
+
+// infoLoginInBackup says how to get back a live login that backupID holds: one older than
+// the snapshot, which kae add refuses, or one whose save as tool/accountName failed.
+func infoLoginInBackup(tool, accountName, backupID string, kind declinedKind) {
+	if kind == declinedOlder {
+		infof("the older live %s login is kept in backup %s; to go back to it, run: kae rollback --to %s", tool, backupID, backupID)
+		return
+	}
+	infof("the live %s login is kept in backup %s; to save it as %s/%s, run: kae rollback --to %s, then kae add --no-login %s %s",
+		tool, backupID, tool, accountName, backupID, tool, accountName)
+}
+
+// unsavedKind is the kind of a live login that persistSnapshot refused to save with err.
+func unsavedKind(err error) declinedKind {
+	var refusal *cmdError
+	if errors.As(err, &refusal) && refusal.laterSaved {
+		return declinedOlder
+	}
+	return declinedUnsaved
 }
 
 // snapshotArtifactDiffers reports whether one live artifact value differs from

@@ -375,12 +375,14 @@ func (app *App) harvestSupersededDirCredentials(ctx context.Context, be secret.B
 			if err := app.refuseLeavingUnattributedStore(accountName, dir, store.dirs().credDirOrConfig(), next[store.Tool].Cred, refused); err != nil {
 				return err
 			}
-			// The bind relabels the directory, or takes it off the store's readers, and after
-			// that nothing says whose the copy it leaves is. A bind that keeps the store
-			// writes the copy back instead.
-			if refused.Unsaved != nil && next[store.Tool].Cred != store.dirs().credDirOrConfig() {
-				return errf(exitOf(refused.Unsaved), "the binding was not changed, because kae could not save the %s/%s login that this directory leaves; run the command again", store.Tool, accountName)
-			}
+		}
+		// The bind relabels the directory, or takes it off the store's readers, and after
+		// that nothing reads the copy it leaves or says whose it is. That includes a copy in
+		// a store the bind returns to for its sessions, whose credential now lives elsewhere.
+		// A bind that keeps the store writes the copy back instead.
+		if left := replaced[store.Dir] || next[store.Tool].Config == store.Dir; left && refused.Unsaved != nil &&
+			next[store.Tool].Cred != store.dirs().credDirOrConfig() {
+			return errf(exitOf(refused.Unsaved), "the binding was not changed, because kae could not save the %s/%s login that this directory leaves; run the command again", store.Tool, accountName).beforeBindingChange()
 		}
 		// The one question both arms below need, asked once: does the write this bind is
 		// about to perform land on the very store being reported? Only then is the copy

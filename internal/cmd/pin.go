@@ -499,7 +499,22 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	// The binding names the account behind a shared store's credential, so --purge
 	// has to read it before removing it (storeAccount). Not fatal: without it the
 	// sweep keeps a credential it cannot attribute.
-	prevBinding, _, _ := readDirFragment()
+	prevBinding, bound, _ := readDirFragment()
+	var be secret.Backend
+	var beErr error
+	if purge {
+		if be, beErr = app.secretBackend(); beErr == nil {
+			// Same coalescing as a bind: the sweep reads each store to classify it and again
+			// inside the harvest, and no child process runs here either.
+			ctx = keychain.WithReadCache(secret.WithReadCache(ctx))
+			be = secret.Cached(be)
+			if bound {
+				if err := app.saveCopiesBeforePurge(ctx, be, paths.PinID(absDir), prevBinding); err != nil {
+					return finish(opts, err)
+				}
+			}
+		}
+	}
 	removedFragment, err := removeDirFragment()
 	if err != nil {
 		return finish(opts, err)
@@ -554,16 +569,11 @@ func runUnpin(ctx context.Context, app *App, opts commonOpts, purge bool) int {
 	// destroying logins it has no way to preserve, which is worse than leaving the
 	// items for a later run.
 	if purge {
-		be, err := app.secretBackend()
-		if err != nil {
+		if beErr != nil {
 			warnf("could not open the secret store (%v); this directory's per-directory "+
-				"credentials are left in place rather than deleted without being harvested", err)
+				"credentials are left in place rather than deleted without being harvested", beErr)
 			return finishUnpin(jsonMode, report)
 		}
-		// Same coalescing as a bind: the sweep reads each store to classify it and again
-		// inside the harvest, and no child process runs here either.
-		ctx = keychain.WithReadCache(secret.WithReadCache(ctx))
-		be = secret.Cached(be)
 		pruned := app.pruneDirCredentials(ctx, be, paths.PinID(absDir), "", nil, prevBinding, true)
 		report.CredentialsRemoved = len(pruned)
 		if !jsonMode {

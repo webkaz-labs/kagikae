@@ -473,8 +473,9 @@ func (app *App) previewPinLogin(ctx context.Context, absDir, tool, account strin
 //
 // A bind to the store writes it, so it excludes the account's conversations and the other
 // kae processes that prepare the store. A bind to a managed login only refers to it, and
-// shares the login with them; where it also harvests a store into the account, the shared
-// lease keeps out a kae that writes that store, such as a re-login.
+// shares the login with them. Where it also harvests a store into the account, the shared
+// lease keeps out a re-login into that store: until it ends, the store can hold another
+// account's login while the directory's identity cache still names this one.
 func (app *App) acquirePinLogin(ctx context.Context, absDir, tool, account string, prev fragmentInfo) (loginDir string, release func(), err error) {
 	if tool != constants.ToolClaude {
 		return "", func() {}, nil
@@ -557,7 +558,7 @@ func (app *App) refuseLeavingUnattributedStore(account, dir, credDir, loginDir s
 		remedy = msgf("run the command again; if it still fails, %s", remedy)
 	}
 	return errf(constants.ExitUnsafeRefused, "kae could not confirm that the claude credential in %s is claude/%s's (%s), so this directory stays on it and was not moved to the account's managed login; %s",
-		credDir, account, refused.Why, remedy).withReason(constants.ReloginReasonOwnershipUnverified)
+		credDir, account, refused.Why, remedy).withReason(constants.ReloginReasonOwnershipUnverified).beforeBindingChange()
 }
 
 // claudeDirOwnsManagedLine reports whether the bound directory absDir uses a

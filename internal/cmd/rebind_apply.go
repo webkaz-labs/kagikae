@@ -104,9 +104,8 @@ func runGuardedRebind(ctx context.Context, load func() *App, tool, accountName, 
 	}
 	ctx = context.WithValue(ctx, rebindCaptureCheckKey{}, true)
 	if err := lockedApp.applyRebind(ctx, plan.Tool, plan.Account, plan.Directory, loginDir, reviewed.Previous, false, &reviewed); err != nil {
-		// The bind stopped before it touched the binding (refuseLeavingUnattributedStore).
 		var refusal *cmdError
-		if errors.As(err, &refusal) && refusal.reason == constants.ReloginReasonOwnershipUnverified {
+		if errors.As(err, &refusal) && refusal.bindingUnchanged {
 			return refuseRebind(reply, exitOf(err), err.Error())
 		}
 		return uncertainRebind(reply, exitOf(err))

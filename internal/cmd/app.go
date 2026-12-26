@@ -724,10 +724,14 @@ type cmdError struct {
 	reason       string
 	codexStartup *codexStartupFailure
 	codexInUse   bool // another process uses the Codex login this launch needs
-	conflicts    []reloginSettingsConflict
-	account      string // names the commands that clear conflicts
-	relogin      []string
-	recapture    *claudeRecapture
+	// bindingUnchanged: a bind stopped before it touched the binding.
+	bindingUnchanged bool
+	// laterSaved: a capture was refused, because the saved login is later.
+	laterSaved bool
+	conflicts  []reloginSettingsConflict
+	account    string // names the commands that clear conflicts
+	relogin    []string
+	recapture  *claudeRecapture
 	// accountChoice is what a kae use refused for (accountChoiceError).
 	accountChoice *claudeAccountChoice
 	// resumeChoice is what a Claude resume refused for
@@ -750,6 +754,11 @@ func (e *cmdError) MessageFormat() (string, []any) { return e.msg.MessageFormat(
 // that accepts %w.
 func errf(exit int, format string, args ...any) *cmdError {
 	return &cmdError{exit: exit, msg: l10n.Errorf(format, args...)}
+}
+
+func (e *cmdError) beforeBindingChange() *cmdError {
+	e.bindingUnchanged = true
+	return e
 }
 
 func (e *cmdError) forCodexInUse() *cmdError {

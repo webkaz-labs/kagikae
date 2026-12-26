@@ -299,6 +299,55 @@ func (app *App) pruneDirCredentials(ctx context.Context, be secret.Backend, pinI
 	return removals
 }
 
+// sweptCredential reports whether a sweep may delete the credential sp of store at all;
+// removeDirCredential says why the rest stays.
+func sweptCredential(sp artifact.Spec, store dirStore, migrating bool) bool {
+	if sp.Kind == constants.KindKeychain {
+		return sp.KeychainDirBindable
+	}
+	return store.CredDir != "" || migrating
+}
+
+// saveCopiesBeforePurge saves the logins that kae unpin --purge is about to delete from
+// the directory's own stores, while the binding is still there. Once it is gone no kae
+// command reads those copies, so a failed save refuses the purge with the binding
+// unchanged. A copy kae would not save at all is the sweep's to report, and so is the
+// account's shared store, which a later bind reads again.
+func (app *App) saveCopiesBeforePurge(ctx context.Context, be secret.Backend, pinID string, prev fragmentInfo) error {
+	stores, err := app.dirCredentialStores(pinID, prev)
+	if err != nil {
+		return nil // the sweep reports it
+	}
+	for _, store := range stores {
+		accountName := storeAccount(store, prev)
+		if store.CredDir != "" || accountName == "" || !rotatesSingleUse(store.Tool) {
+			continue
+		}
+		specs, acc, snapshot, ok := app.storeHarvestInputs(ctx, be, store.Tool, accountName, store.dirs())
+		if !ok {
+			continue
+		}
+		sp, ok := specByName(specs, credentialArtifactName(store.Tool))
+		if !ok || !sweptCredential(sp, store, app.credentialMovedOutOf(store, pinID, prev)) {
+			continue
+		}
+		_, preserved, refused := app.harvestDirCredential(ctx, be, specs, store.Tool, accountName, acc, store.dirs(), snapshot,
+			attributionSource{Dir: store.Dir})
+		if preserved {
+			continue
+		}
+		// The sweep deletes the copy of an account that is gone (removeDirCredential), which
+		// was not so when this command started.
+		if _, found, err := account.Load(app.Paths.AccountDir(store.Tool, accountName)); err == nil && !found {
+			return errf(constants.ExitUnsafeRefused, "the binding was not removed, because %s/%s was removed or renamed meanwhile and this directory holds a login of it that is not saved; run kae ls first: running the command again deletes that login", store.Tool, accountName)
+		}
+		if refused.Unsaved != nil {
+			return errf(exitOf(refused.Unsaved), "the binding was not removed, because kae could not save the %s/%s login of this directory; run the command again", store.Tool, accountName)
+		}
+	}
+	return nil
+}
+
 // credentialMovedOutOf reports whether this store's credential has just been
 // relocated to the account's own store — i.e. the binding being replaced kept it
 // inside the store (no recorded entry) and the tool now has somewhere else to put
@@ -395,10 +444,7 @@ func (app *App) removeDirCredential(ctx context.Context, be secret.Backend, stor
 	// Getting this wrong is invisible: every reader resolves through the new location,
 	// so `doctor` sees nothing. The global-isolated migration has always deleted the
 	// file (migratePreSplitHome), and the two paths must not disagree about one state.
-	if sp.Kind != constants.KindKeychain && store.CredDir == "" && !migrating {
-		return false, nil
-	}
-	if sp.Kind == constants.KindKeychain && !sp.KeychainDirBindable {
+	if !sweptCredential(sp, store, migrating) {
 		return false, nil
 	}
 	// A per-account credential store is not this directory's to delete. It belongs to

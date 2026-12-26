@@ -571,12 +571,14 @@ func loginFlow(ctx context.Context, app *App, opts commonOpts, req loginRequest)
 			}
 		}
 	}
-	if captureValues != nil {
-		_, err = app.persistSnapshot(ctx, be, plan, captureValues)
-	} else {
-		err = app.captureSnapshot(ctx, be, plan)
+	toSave := captureValues
+	if toSave == nil {
+		if toSave, err = readCapturableValues(ctx, app.Env.Keychain(), plan, artifact.ReadLive); err != nil {
+			return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
+		}
 	}
-	if err != nil {
+	if _, err = app.persistSnapshot(ctx, be, plan, toSave); err != nil {
+		restore = restore && app.keepUnsavedLogin(ctx, be, plan, err)
 		return finishLoginFailure(ctx, app, opts, be, meta, plan, restore, loginStepCapture, err), nil, message{}
 	}
 
@@ -794,6 +796,27 @@ func loginChangedAuth(ctx context.Context, kc keychain.Keychain, be secret.Backe
 		}
 	}
 	return false, nil
+}
+
+// keepUnsavedLogin backs up the new live login of plan, whose save failed with err, and
+// says how to get it back, before a restore overwrites its only copy. It reports whether
+// the restore may go on: with no such backup the new login stays live. It answers for a
+// tool whose saves take the snapshot lock.
+func (app *App) keepUnsavedLogin(ctx context.Context, be secret.Backend, plan toolPlan, err error) bool {
+	if !rotatesSingleUse(plan.Tool) {
+		return true
+	}
+	st, backupErr := app.loadState()
+	var kept backup.Meta
+	if backupErr == nil {
+		kept, backupErr = app.createBackup(ctx, be, []toolPlan{plan}, st, constants.BackupReasonRunUnattributable)
+	}
+	if backupErr != nil {
+		warnf("the new %s login stays live instead of the previous one, because kae could not back it up: %v", plan.Tool, backupErr)
+		return false
+	}
+	infoLoginInBackup(plan.Tool, plan.Account, kept.ID, unsavedKind(err))
+	return true
 }
 
 // finishLoginFailure reports a failed post-login step. With --restore the

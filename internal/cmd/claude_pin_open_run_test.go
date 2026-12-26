@@ -132,8 +132,8 @@ func TestPinBesideAnOpenClaudeKeepsAnotherAccountsLogin(t *testing.T) {
 }
 
 // A kae that writes the credential store, as a re-login into it does, stops only the
-// bind that reads the store: read halfway through that login, an older copy could be
-// saved over the new one. The refused bind changes nothing.
+// bind that reads the store: halfway through that login the store can hold another
+// account's login under the old label, and the bind would save it as this account's. The refused bind changes nothing.
 func TestPinYieldsOnlyToAWriterOfAStoreItReads(t *testing.T) {
 	app, dirs, storeFile := storeMoveFixture(t, "main", 1)
 	canonical, err := app.canonicalClaudeApp(t.Context())

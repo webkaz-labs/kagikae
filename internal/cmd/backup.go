@@ -387,7 +387,7 @@ func (app *App) rollbackTarget(toID string) (backup.Meta, error) {
 // that records a state kae was **about to change**. Four reasons do; one does not.
 //
 // A `run-unattributable` backup records the post-child state `kae run -s` *declined to
-// adopt*, kept only so that a refusal is not a deletion — a preserved artifact rather
+// adopt*, or a login `kae add --restore` could not save (keepUnsavedLogin), kept only so that a refusal is not a deletion — a preserved artifact rather
 // than an undo target. It is also the newest backup in existence at exactly the moment a
 // user is most likely to type `kae rollback` meaning "undo that run", and targeting it
 // installs a login kae explicitly refused to name into the real home while `state.json`

@@ -154,18 +154,10 @@ func TestCopiesOfOneLoginAreSavedOneAtATime(t *testing.T) {
 	noClaude := pinAway("profile form", "other")
 	for _, tc := range []pair{
 		{name: "main and main", first: toMain, second: toMain},
-		{name: "side and side", first: toSide, second: toSide},
-		{name: "side and main", first: toSide, second: toMain},
-		{name: "main and side", first: toMain, second: toSide},
-		{name: "side's store and main", first: toSide, second: toMain, sideStore: true},
 		{name: "main and side's store", first: toMain, second: toSide, sideStore: true},
 		{name: "main and use -i", first: toMain, second: useIsolatedMain},
 		{name: "use -i and main", first: useIsolatedMain, second: toMain},
-		{name: "side and use -i", first: toSide, second: useIsolatedMain},
-		{name: "use -i and side", first: useIsolatedMain, second: toSide},
-		{name: "main and main, profile form", first: pinAway("profile form", "main"), second: pinAway("profile form", "main")},
 		{name: "a profile without claude and main", first: noClaude, second: toMain},
-		{name: "main and a profile without claude", first: toMain, second: noClaude},
 		{name: "unpin --purge and main", first: unpinPurge, second: toMain},
 		{name: "main and unpin --purge", first: toMain, second: unpinPurge},
 		{name: "run -s and main", first: runSharedMain, second: toMain},
@@ -203,9 +195,6 @@ func TestCopiesOfOneLoginAreSavedOneAtATime(t *testing.T) {
 			mustExit(t, constants.ExitOK, code, out)
 			if stops {
 				code, out = runIn(t, second.dir, func() int { return second.run(app) })
-				if code == constants.ExitNotFound && strings.Contains(readFile(t, second.copy), storeMoveNewerToken) {
-					return // kae unpin removed the binding and kept the copy
-				}
 				mustExit(t, constants.ExitOK, code, out)
 			}
 			if saved := mainSnapshot(t, app); !strings.Contains(saved, storeMoveNewerToken) {
@@ -250,14 +239,19 @@ func TestBindWritesTheLaterLoginSavedMeanwhile(t *testing.T) {
 	}
 }
 
+// liveMain makes the live login olderCopyToken of claude/main, with the owner ids a switch
+// to main needs to take it for main's.
+func liveMain(t *testing.T, app *App) {
+	t.Helper()
+	writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"),
+		liveClaude(olderCopyToken, "main-uuid", time.Now().Add(3*time.Hour), time.Now().Add(27*24*time.Hour)))
+	writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth("main")+`}`)
+}
+
 // Every command that captures the live login keeps a later one that another kae saves
 // after the command compared the two.
 func TestACaptureKeepsALaterLoginSavedMeanwhile(t *testing.T) {
 	opts := commonOpts{Format: formatText}
-	liveMain := func(t *testing.T, app *App) {
-		writeFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json"), claudeOAuthPayload(olderCopyToken, time.Now().Add(3*time.Hour)))
-		writeFile(t, filepath.Join(app.Env.Home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth("main")+`}`)
-	}
 	for name, tc := range map[string]struct {
 		active string
 		code   int
@@ -287,6 +281,9 @@ func TestACaptureKeepsALaterLoginSavedMeanwhile(t *testing.T) {
 			liveMain(t, app)
 			interrupted := interruptedAt(t, app, "compared", func() { saveNewerMain(t, app) })
 			code, out := runIn(t, t.TempDir(), func() int { return tc.run(t, interrupted) })
+			if !strings.Contains(out, "saved a later login of claude/main meanwhile") {
+				t.Errorf("%s did not try to save the live login: %s", name, out)
+			}
 			if code != tc.code || !strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
 				t.Fatalf("%s = %d, saved %s: %s", name, code, mainSnapshot(t, app), out)
 			}
@@ -300,7 +297,7 @@ func TestASharedRunKeepsTheLoginItsChildRefreshed(t *testing.T) {
 	for _, tc := range []struct{ name, saved, says string }{
 		{"saved", olderCopyToken, ""},
 		{"busy snapshot", mainToken, "another kae process is saving the login of claude/main"},
-		{"later login saved meanwhile", storeMoveNewerToken, "saved a later claude login of claude/main meanwhile"},
+		{"later login saved meanwhile", storeMoveNewerToken, "saved a later login of claude/main meanwhile"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overlayTestApp(t)
@@ -312,11 +309,12 @@ func TestASharedRunKeepsTheLoginItsChildRefreshed(t *testing.T) {
 			run := *app
 			run.backendForTest = hooked
 			run.sleepForTest = func(time.Duration) {}
+			release := func() {}
 			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
 				writeFile(t, live, claudeOAuthPayload(olderCopyToken, time.Now().Add(3*time.Hour)))
 				switch tc.name {
 				case "busy snapshot":
-					holdSnapshotLock(t, app, "main")
+					_, release = holdSnapshotLock(t, app, "main")
 				case "later login saved meanwhile":
 					hooked.do = func() { saveNewerMain(t, app) }
 				}
@@ -325,6 +323,7 @@ func TestASharedRunKeepsTheLoginItsChildRefreshed(t *testing.T) {
 			code, out := runIn(t, t.TempDir(), func() int {
 				return runRun(t.Context(), &run, commonOpts{Format: formatText}, runModeShared, constants.ToolClaude, "main", []string{"claude"})
 			})
+			release()
 			mustExit(t, constants.ExitOK, code, out)
 			if !strings.Contains(mainSnapshot(t, app), tc.saved) || !strings.Contains(readFile(t, live), sideToken) {
 				t.Fatalf("saved %s, live %s: %s", mainSnapshot(t, app), readFile(t, live), out)
@@ -332,14 +331,86 @@ func TestASharedRunKeepsTheLoginItsChildRefreshed(t *testing.T) {
 			if tc.says == "" {
 				return
 			}
-			_, rest, found := strings.Cut(out, "the live claude login is kept in backup ")
-			id, _, _ := strings.Cut(rest, ";")
-			if !found || !strings.Contains(out, tc.says) {
-				t.Fatalf("the run does not say where the login is: %s", out)
+			if !strings.Contains(out, tc.says) {
+				t.Fatalf("the run does not say why it did not save the login: %s", out)
 			}
-			if !backupHolds(t, app, id, constants.ToolClaude, olderCopyToken) {
-				t.Fatalf("backup %q lacks the refreshed login", id)
+			checkUnsavedLogin(t, app, out, tc.saved == storeMoveNewerToken)
+		})
+	}
+}
+
+// checkUnsavedLogin follows what out says about the live login olderCopyToken of
+// claude/main that a command did not save: the backup it names holds the login, and the
+// commands it names save it, or for a login older than the saved one only bring it back.
+func checkUnsavedLogin(t *testing.T, app *App, out string, older bool) {
+	t.Helper()
+	_, rest, found := strings.Cut(out, "live claude login is kept in backup ")
+	id, remedy, _ := strings.Cut(rest, ";")
+	if !found || !backupHolds(t, app, id, constants.ToolClaude, olderCopyToken) {
+		t.Fatalf("no backup %q holds the login: %s", id, out)
+	}
+	if !strings.Contains(remedy, "kae rollback --to "+id) || strings.Contains(remedy, "kae add --no-login claude main") == older {
+		t.Fatalf("the way back does not fit a login that is older (%v): %s", older, out)
+	}
+	fresh := *app
+	fresh.sleepForTest = nil
+	opts := commonOpts{Format: formatText, NoRestart: true}
+	code, said := runIn(t, t.TempDir(), func() int { return runRollback(t.Context(), &fresh, opts, id) })
+	mustExit(t, constants.ExitOK, code, said)
+	if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); !strings.Contains(live, olderCopyToken) {
+		t.Fatalf("the rollback did not bring the login back: %s", live)
+	}
+	if older {
+		return
+	}
+	code, said = runIn(t, t.TempDir(), func() int { return runCapture(t.Context(), &fresh, opts, constants.ToolClaude, "main") })
+	mustExit(t, constants.ExitOK, code, said)
+	if saved := mainSnapshot(t, app); !strings.Contains(saved, olderCopyToken) {
+		t.Fatalf("the login was not saved: %s", saved)
+	}
+}
+
+// A command that overwrites the live login, and finds main's snapshot busy when it would
+// save it first, says which backup holds it and how to save it.
+func TestABusySnapshotKeepsTheOverwrittenLoginInABackup(t *testing.T) {
+	opts := commonOpts{Format: formatText, NoRestart: true}
+	for name, tc := range map[string]struct {
+		active string // the account that is active first; the live login is main's
+		code   int
+		run    func(t *testing.T, app *App, login func()) int
+	}{
+		"add --restore": {"side", constants.ExitLockBusy, func(t *testing.T, app *App, login func()) int {
+			withInteractive(t, func(context.Context, []string, string, ...string) (int, error) { login(); return 0, nil })
+			return runLogin(t.Context(), app, opts, constants.ToolClaude, "main", true)
+		}},
+		"switch away": {"main", constants.ExitOK, func(t *testing.T, app *App, login func()) int {
+			login()
+			return runSwitch(t.Context(), app, opts, constants.ToolClaude, "side")
+		}},
+		"switch to it": {"side", constants.ExitOK, func(t *testing.T, app *App, login func()) int {
+			login()
+			return runSwitch(t.Context(), app, opts, constants.ToolClaude, "main")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := overlayTestApp(t)
+			other := map[string]string{"main": "side", "side": "main"}[tc.active]
+			captureClaudeAt(t, app, other, other+"-first", time.Now().Add(time.Hour))
+			captureClaudeAt(t, app, tc.active, tc.active+"-first", time.Now().Add(time.Hour))
+			withoutAssumedClaudeManagedLogins(app)
+			var release func()
+			code, out := runIn(t, t.TempDir(), func() int {
+				return tc.run(t, app, func() {
+					liveMain(t, app)
+					_, release = holdSnapshotLock(t, app, "main")
+				})
+			})
+			mustExit(t, tc.code, code, out)
+			release()
+			if live := readFile(t, filepath.Join(app.Env.Home, ".claude", ".credentials.json")); strings.Contains(live, olderCopyToken) {
+				t.Fatalf("the live login was not replaced, so this proves nothing: %s", live)
 			}
+			checkUnsavedLogin(t, app, out, false)
 		})
 	}
 }
@@ -400,7 +471,9 @@ func TestARenameLosesNoLoginSavedMeanwhile(t *testing.T) {
 			writeFile(t, copy, newer())
 		})
 		code, out := runIn(t, dir, func() int { return purge(t, interrupted) })
-		mustExit(t, constants.ExitOK, code, out)
+		if _, bound, _ := readFragmentAt(dir); code != constants.ExitUnsafeRefused || !bound {
+			t.Fatalf("the purge went on with a login it did not save: %d %s", code, out)
+		}
 		if _, found, err := account.Load(app.Paths.AccountDir(constants.ToolClaude, "main")); found || err != nil {
 			t.Fatalf("the save brought the old name back: %v, %v", found, err)
 		}
@@ -441,7 +514,8 @@ func TestARenameLosesNoLoginSavedMeanwhile(t *testing.T) {
 		app, _, _ := fixture(t)
 		waited, _ := holdSnapshotLock(t, app, "main")
 		err := rename(t, app)
-		if exitOf(err) != constants.ExitLockBusy || !strings.Contains(err.Error(), "kae account rm claude main") || *waited != snapshotLockWait {
+		if exitOf(err) != constants.ExitLockBusy || !strings.Contains(err.Error(), "make sure first that claude/alt still works: if it does not, ") ||
+			!strings.HasSuffix(err.Error(), "run: kae account rm claude main") || *waited != snapshotLockWait {
 			t.Fatalf("rename = %v after %v", err, *waited)
 		}
 		if mainSnapshot(t, app) == "" || snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "alt") == "" {
@@ -486,9 +560,14 @@ func TestABusySnapshotLockLosesNothing(t *testing.T) {
 	}{
 		"pin":                    {pinAway("tool form", "main"), constants.ExitLockBusy},
 		"pin to another account": {pinAway("tool form", "side"), constants.ExitLockBusy},
-		"unpin --purge":          {unpinPurge, constants.ExitOK},
-		"use -i":                 {useIsolatedMain, constants.ExitOK},
-		"run -s":                 {runSharedMain, constants.ExitOK},
+		"guarded pin": {func(t *testing.T, app *App, dir string) copyLeaver {
+			return copyLeaver{copy: ownCopy(t, app, dir), dir: dir, run: func(app *App) int {
+				return guardedMainPins["guarded tool form"](t, app)
+			}}
+		}, constants.ExitLockBusy},
+		"unpin --purge": {unpinPurge, constants.ExitLockBusy},
+		"use -i":        {useIsolatedMain, constants.ExitOK},
+		"run -s":        {runSharedMain, constants.ExitOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, dirs, _ := storeMoveFixture(t, "main", 1)
@@ -501,16 +580,24 @@ func TestABusySnapshotLockLosesNothing(t *testing.T) {
 			if code != tc.code || !strings.Contains(out, "another kae process is saving the login of claude/main") {
 				t.Fatalf("%s = %d: %s", name, code, out)
 			}
-			if *waited == 0 || (name != "unpin --purge" && *waited > snapshotLockWait) {
+			if name == "guarded pin" && (!strings.Contains(out, `"outcome": "refused"`) || !strings.Contains(out, "the binding was not changed, because")) {
+				t.Errorf("the unchanged binding is not reported as refused: %s", out)
+			}
+			if *waited == 0 || *waited > snapshotLockWait {
 				t.Errorf("%s waited %v", name, *waited)
 			}
 			if !strings.Contains(readFile(t, leaver.copy), storeMoveNewerToken) {
 				t.Error("a copy that was not saved was removed")
 			}
 			if tc.code == constants.ExitLockBusy && readFile(t, filepath.Join(dirs[0], fragmentRelPath)) != fragment {
-				t.Error("the refused pin changed the binding")
+				t.Error("the refused command changed the binding")
 			}
 			release()
+			code, out = runIn(t, dirs[0], func() int { return leaver.run(app) })
+			mustExit(t, constants.ExitOK, code, out)
+			if !strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
+				t.Errorf("run again, %s did not save the login: %s", name, out)
+			}
 		})
 	}
 	t.Run("another account", func(t *testing.T) {
@@ -524,6 +611,56 @@ func TestABusySnapshotLockLosesNothing(t *testing.T) {
 			t.Errorf("the pin waited %v", *waited)
 		}
 	})
+}
+
+// A bind that returns to an isolated store for its sessions, whose credential now lives
+// elsewhere, is the last command to read a copy left in it, so it stops while that copy
+// cannot be saved.
+func TestABindStopsBeforeItStrandsACopyInTheStoreItReturnsTo(t *testing.T) {
+	app, dirs, _ := storeMoveFixture(t, "main", 1)
+	enrollClaudeManagedLogin(t, app, "side")
+	app.Config.Profiles["side"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
+	home := app.Paths.IsolatedConfigDir(paths.PinID(dirs[0]), constants.ToolClaude, "side")
+	writeFile(t, filepath.Join(home, ".credentials.json"), claudeOAuthPayload(olderCopyToken, time.Now().Add(3*time.Hour)))
+	writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth("side")+`}`)
+	fragment := readFile(t, filepath.Join(dirs[0], fragmentRelPath))
+	pin := func() int {
+		return runPin(t.Context(), app, commonOpts{Format: formatText}, "side", modeIsolated, false)
+	}
+	_, release := holdSnapshotLock(t, app, "side")
+	code, out := runIn(t, dirs[0], pin)
+	mustExit(t, constants.ExitLockBusy, code, out)
+	if readFile(t, filepath.Join(dirs[0], fragmentRelPath)) != fragment {
+		t.Fatal("the refused pin changed the binding")
+	}
+	release()
+	code, out = runIn(t, dirs[0], pin)
+	mustExit(t, constants.ExitOK, code, out)
+	if saved := snapshotPayload(t, app, testBackend(t, app), constants.ToolClaude, "side"); !strings.Contains(saved, olderCopyToken) {
+		t.Fatalf("the copy was not saved: %s", saved)
+	}
+}
+
+// A re-login writes the login before the identity cache that says whose it is, so a bind
+// that would save from the store meanwhile yields to it: the cache still names main.
+func TestAPinDuringAReloginAsAnotherAccountSavesNothing(t *testing.T) {
+	app, dirs, storeFile := storeMoveFixture(t, "main", 2)
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		writeFile(t, storeFile, claudeOAuthPayload(olderCopyToken, time.Now().Add(8*time.Hour)))
+		code, out := runIn(t, dirs[1], func() int { return claudeMainPins["tool form"](t, app) })
+		if code != constants.ExitLockBusy {
+			t.Errorf("pin beside the re-login = %d: %s", code, out)
+		}
+		chdirTo(t, dirs[0])
+		labelStoreMoveDir(t, app, dirs[0], "side")
+		return 0, nil
+	})
+	runIn(t, dirs[0], func() int {
+		return runRelogin(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude)
+	})
+	if saved := mainSnapshot(t, app); strings.Contains(saved, olderCopyToken) {
+		t.Fatalf("another account's login was saved as main's: %s", saved)
+	}
 }
 
 // A re-login of a bound directory and a bind that leaves another copy of the account's

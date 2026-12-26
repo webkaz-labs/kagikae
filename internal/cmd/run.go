@@ -1316,7 +1316,7 @@ func (app *App) runAuthTransaction(ctx context.Context, opts commonOpts, targets
 				continue
 			}
 			// The restore below overwrites the only copy of the login the child refreshed.
-			declined = append(declined, declinedRecapture{plan, msgf("recapture of %s/%s failed: %v", plan.Tool, plan.Account, err), declinedUnsaved})
+			declined = append(declined, declinedRecapture{plan, recaptureFailed(plan.Tool, plan.Account, err), unsavedKind(err)})
 			continue
 		}
 		recaptured[plan.Tool] = true

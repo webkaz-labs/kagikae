@@ -15,8 +15,8 @@
 - Commands that run at the same time no longer lose the latest login of a Claude account. When two
   of them saved copies of one login, such as two `kae pin`, `kae use -i`, `kae unpin --purge` or
   a capture, the older copy could be saved last and the newer one deleted. A command now keeps a copy
-  whose login it could not save, and a `kae run -s` that cannot save the login it refreshed names the
-  backup that holds it ([CREDENTIAL-RULES.md](docs/CREDENTIAL-RULES.md) § One writer per snapshot).
+  whose login it could not save: a `kae pin` that leaves its store and `kae unpin --purge` then change
+  nothing, and `kae run -s`, `kae add --restore` and a switch name the backup that holds it ([CREDENTIAL-RULES.md](docs/CREDENTIAL-RULES.md) § One writer per snapshot).
 - On macOS, a kae started with `USER` absent or empty (`env -i`, a hook that clears the environment)
   gives `USER` to the programs it starts, so a Claude that it starts uses the same Keychain item as
   kae and as an ordinary terminal. Before, a Claude of `kae run` there looked at another item. A

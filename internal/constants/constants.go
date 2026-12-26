@@ -599,8 +599,8 @@ const (
 //
 // Four of them record "the live state before kae changed it", which is what makes a
 // rollback a rollback. RunUnattributable does not: it records the post-child state
-// `kae run -s` **declined to adopt**, kept only so a refusal is not a deletion
-// (docs/CLI.md § kae run Semantics). A consumer that treats every backup as an undo
+// `kae run -s` **declined to adopt**, or the new Claude login `kae add --restore` could
+// not save, kept only so a refusal is not a deletion (docs/CLI.md § kae run Semantics). A consumer that treats every backup as an undo
 // target has to reckon with that difference.
 const (
 	BackupReasonSwitch            = "switch"

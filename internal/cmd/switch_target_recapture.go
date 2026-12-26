@@ -24,8 +24,8 @@ import (
 //
 // Best-effort like the switch-away recapture: a failed write warns and leaves the
 // switch to apply the snapshot as before. The switch's backup, taken before this
-// runs, holds the live copy either way.
-func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backend, st *state.State, plans []toolPlan) map[string]bool {
+// runs, holds the live copy either way, and backupID names it.
+func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backend, st *state.State, plans []toolPlan, backupID string) map[string]bool {
 	refreshed := map[string]bool{}
 	for i, plan := range plans {
 		values := app.targetRecaptureValues(ctx, be, plan, st.Active[plan.Tool])
@@ -38,6 +38,10 @@ func (app *App) recaptureTargetBeforeSwitch(ctx context.Context, be secret.Backe
 		targetPlan.Identity = plan.Meta.Identity
 		acc, err := app.persistSnapshot(ctx, be, targetPlan, values)
 		if err != nil {
+			if rotatesSingleUse(plan.Tool) && plan.Reference == "" {
+				warnRecaptureDeclined(plan.Tool, plan.Account, recaptureFailed(plan.Tool, plan.Account, err), backupID, declinedByUse, unsavedKind(err))
+				continue
+			}
 			warnRecaptureFailed(plan.Tool, plan.Account, err)
 			continue
 		}

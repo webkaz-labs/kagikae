@@ -434,7 +434,7 @@ func buildSwitchTargets(ctx context.Context, app *App, opts commonOpts, targets 
 	// A live login that is the switch target's own and later than its snapshot
 	// refreshes the target's snapshot instead, and the recapture leaves that tool
 	// alone: the login is not the active account's, and kae has just kept it.
-	refreshed := app.recaptureTargetBeforeSwitch(ctx, be, st, plans)
+	refreshed := app.recaptureTargetBeforeSwitch(ctx, be, st, plans, meta.ID)
 	app.recaptureActiveBeforeSwitch(ctx, be, st, plans, meta.ID, refreshed)
 	// The warnings are printed here, after the lock and the backup but before the
 	// first live-store write, so each describes the snapshot the switch now applies.

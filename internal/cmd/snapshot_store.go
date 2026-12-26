@@ -65,11 +65,8 @@ const (
 // when it is later than the one saved there, and returns the login the snapshot then
 // holds; a failure returns live.
 //
-// The caller read acc and compared the two before the lock, so both are read again
-// under it: another kae may have saved a later login, renamed the account or captured
-// another one under its name meanwhile. Every writer decides here, or as persistSnapshot
-// and a rename do under the same lock, so a snapshot never goes back to an older login and
-// a copy found to be no later may be deleted after the lock is released.
+// The caller read acc and compared the two before the lock, so both are read again under
+// it (docs/CREDENTIAL-RULES.md § One writer per snapshot).
 func (app *App) saveLaterLogin(ctx context.Context, be secret.Backend, tool, accountName string,
 	acc account.Account, live []byte,
 ) (newest []byte, result snapshotSave, err error) {
@@ -106,9 +103,10 @@ func (app *App) saveLaterLoginLocked(ctx context.Context, be secret.Backend, too
 
 // refuseOlderCapture refuses to replace tool/accountName's saved login by credential, a
 // login read before the snapshot lock was held, when the saved one is later: another kae
-// saved it meanwhile. It is recaptureWouldDowngrade's comparison, asked again under the
-// lock. A name that is not registered holds no login to keep, and a saved login kae cannot
-// read is replaced, as that comparison lets it be.
+// saved it meanwhile. It asks only whether the saved login supersedes the live one, the
+// part of recaptureWouldDowngrade that another save can have changed. A name that is not
+// registered holds no login to keep, and a saved login kae cannot read is replaced, as that
+// comparison lets it be.
 func (app *App) refuseOlderCapture(ctx context.Context, be secret.Backend, tool, accountName string, credential []byte) error {
 	if !rotatesSingleUse(tool) {
 		return nil
@@ -123,6 +121,8 @@ func (app *App) refuseOlderCapture(ctx context.Context, be secret.Backend, tool,
 	if !ok || !supersedes(freshnessOf(tool, saved), freshnessOf(tool, credential)) {
 		return nil
 	}
-	return errf(constants.ExitUnsafeRefused,
-		"another kae process saved a later %s login of %s/%s meanwhile, and kae kept it", tool, tool, accountName)
+	refusal := errf(constants.ExitUnsafeRefused,
+		"another kae process saved a later login of %s/%s meanwhile, and kae kept it", tool, accountName)
+	refusal.laterSaved = true
+	return refusal
 }

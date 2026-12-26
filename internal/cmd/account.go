@@ -864,8 +864,10 @@ func (app *App) removeRenamedSnapshot(ctx context.Context, be secret.Backend, ol
 	tool := renamed.Tool
 	if ref := account.SecretRef(tool, oldName, credentialArtifactName(tool)); rotatesSingleUse(tool) && slices.Contains(refs, ref) {
 		kept := func(err error) error {
-			return errf(exitOf(err), "%s/%s is now %s/%s, but its old snapshot was left in place, because kae could not check it for a later login: %v; to remove it, run: kae account rm %s %s",
-				tool, oldName, tool, renamed.Name, err, tool, oldName)
+			active := app.activeAccounts()[tool] == renamed.Name
+			return errf(exitOf(err), "%s/%s is now %s/%s, but its old snapshot was left in place and may hold the only later login, because kae could not check it: %v; make sure first that %s/%s still works: if it does not, %s; then, to remove the old snapshot, run: kae account rm %s %s",
+				tool, oldName, tool, renamed.Name, err, tool, renamed.Name,
+				accountLoginRemedy(tool, renamed.Name, app.loginRoute(tool, active)), tool, oldName)
 		}
 		held, err := app.acquireSnapshotLock(ctx, tool, oldName)
 		if err != nil {

@@ -97,8 +97,9 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	return app.materializeLockedDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
 }
 
-// acquireCredentialStoreLock keeps apart the kae processes that write the account's
-// credential store. A tool without such a store has no lock.
+// acquireCredentialStoreLock keeps apart the kae processes that prepare the account's
+// credential store for a bind or a launch. A re-login, a purge and a preservation restore
+// write it without this lock. A tool without such a store has none.
 func (app *App) acquireCredentialStoreLock(tool, accountName string) (*lock.Lock, error) {
 	if app.credStoreDir(tool, accountName) == "" {
 		return nil, nil

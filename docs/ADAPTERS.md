@@ -1528,12 +1528,17 @@ cache names another account. The preview does not read the
 store, so only the apply reports this, as `refused` under `--expect-plan`. The generation's own item is not read either: a
 `/login` as another account inside a bound directory is not noticed by a pin.
 
-Such a pin runs beside open `kae run` conversations of the account, also from inside one,
-because it only refers to the login they use. A conversation that started before the
-account had a managed login can still use the credential store. The pin leaves that store as
-it is, and a login that Claude renews there after the harvest stays in it. A pin that harvests a store of
-the account returns `lock_busy` only while another kae holds the account alone, such as a
-re-login into that store: a copy read before that login could otherwise be saved after it. Under the
+A `kae pin` to the managed login runs beside open `kae run` conversations of the account, also
+from inside one, because it writes no login that they use. A `kae run -i` without
+`--managed-login`, and a conversation that started before the account had a managed login, use
+the credential store. The pin leaves that store as it is, and a login that Claude renews there
+after the harvest stays in it.
+
+The pin returns `lock_busy` while a re-login of the managed login goes on, its browser approval
+included, because that re-login replaces the login the pin would name. A pin that harvests a store of
+the account into its saved login also returns it while another kae holds the account alone, such as a
+re-login into that store, prepares the credential store, or harvests for a pin of another
+directory: of two copies, the older one could otherwise be saved last. Under the
 explicit macOS file driver the pin needs the account alone, as a conversation there does.
 
 An account with no

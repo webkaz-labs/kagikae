@@ -792,17 +792,24 @@ A launch that joins the leases shared can meet a relogin too. Each launch
 reads the selection once more after its other checks and stops with `lock_busy` when it
 moved, so it neither starts on the replaced login nor reports that login's state.
 
-`kae pin` of a Claude account takes the pin lock, the account's shared-run lease, the
-shared relogin and native leases, then the state lock. It takes the shared-run lease
-exclusively when it writes the account's credential store, and under the explicit macOS
-file driver; a bind to the managed login takes it shared, and only when it harvests a
-store of the directory into that account, which keeps out a kae that writes the store. The
-harvest of a store of another account, which the directory leaves, takes no lease of that
-account. A bind to the store takes neither the relogin nor the native lease; it decides
-again under the shared-run lease whether the account has a managed login, because a
-re-login holds that lease shared while it selects one. Every lease is a single
-try and a busy one refuses with `lock_busy` before anything is written, so a bind crosses
-enrollment the same way. `kae use
+What `kae pin` of a Claude account locks depends on what it writes. Inside the pin lock it takes,
+in this order and before the state lock:
+
+- for a bind that writes the account's credential store, the account's shared-run lease
+  exclusively. The bind decides again under it whether the account has a managed login, because a
+  re-login holds that lease shared while it selects one;
+- for a bind to the managed login, the shared relogin and native leases. When it also harvests a
+  store of the directory into that account, it takes two locks before them: the shared-run lease
+  shared, which keeps out a kae that writes the store, and `credential-claude-<account>`
+  exclusively, which keeps out another such bind. Both read the saved login, compare it with the
+  copy they leave and may replace it, and the copy itself can be deleted at the end;
+- for a bind to the managed login under the explicit macOS file driver, the shared-run lease
+  exclusively, then the relogin and native leases.
+
+Whoever prepares the credential store also takes `credential-claude-<account>`, for the time of the
+write. A bind that leaves a store of another account harvests it without a lease of that account.
+Every lock in the list is a single try, and a busy one refuses with `lock_busy` before the bind writes
+anything, so a bind crosses enrollment the same way. `kae use
 -i` that keeps the
 global binding on the managed login takes the shared relogin and native leases after
 the lifecycle locks and writes the record through the synced seam. Unnamed `kae

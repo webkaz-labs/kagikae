@@ -3732,8 +3732,8 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   one credential while keeping its own sessions ([ADAPTERS.md](ADAPTERS.md)
   § Per-account credential store). On macOS a Claude account with a selected managed
   login is bound to that login instead, and kae writes no copy of the credential, so the
-  account's `kae run` conversations can stay open; a bind that writes the credential store
-  exits `4` (`lock_busy`) until they are closed
+  account's `kae run` conversations can stay open; a bind that writes the credential store,
+  and any bind under the explicit macOS file driver, exits `4` (`lock_busy`) until they are closed
   ([ADAPTERS.md](ADAPTERS.md#managed-login-source)). A directory bound before v0.17.0 keeps its
   own copy until it is re-pinned; `kae doctor` names it (`credential_unsplit`). It is
   written where the tool bound to that directory actually reads it — a file at

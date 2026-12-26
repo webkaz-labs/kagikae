@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -64,7 +65,7 @@ const (
 	automaticCheckKeychainItem      = "keychain_item_unverified"
 	automaticCheckTimedOut          = "check_timed_out"
 	automaticCheckStatusFailed      = "status_failed"
-	automaticCheckBrowserFailed     = "browser_login_failed"
+	automaticCheckRenewalFailed     = "renewal_failed"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
@@ -72,7 +73,7 @@ const (
 var renewalBlockedReasons = []string{
 	automaticCheckOwnership, automaticCheckStoreInUse, automaticCheckStoreUnverified, automaticCheckRetryRecord,
 	automaticCheckIdentityMissing, automaticCheckClientMissing, automaticCheckKeychainItem,
-	automaticCheckTimedOut, automaticCheckStatusFailed, automaticCheckBrowserFailed,
+	automaticCheckTimedOut, automaticCheckStatusFailed, automaticCheckRenewalFailed,
 }
 
 // automaticCheckReasons maps each check reason the app explains to its text.
@@ -93,7 +94,7 @@ var automaticCheckReasons = map[string]string{
 	automaticCheckKeychainItem:    "automaticCheckKeychainItem",
 	automaticCheckTimedOut:        "automaticCheckTimedOut",
 	automaticCheckStatusFailed:    "automaticCheckStatusFailed",
-	automaticCheckBrowserFailed:   "automaticCheckBrowserFailed",
+	automaticCheckRenewalFailed:   "automaticCheckRenewalFailed",
 }
 
 var automaticCheckResults = []string{
@@ -843,21 +844,14 @@ func (a *App) automaticCheckText(tool string, check automaticRenewalCheck, form 
 	return text
 }
 
-// automaticCheckNote is the note of a check reason the app knows, or "".
+// automaticCheckNote is the note of a check reason the app knows, or "". Its text can name
+// the {tool} and the {account} of the check.
 func (a *App) automaticCheckNote(tool string, check automaticRenewalCheck) string {
 	key, ok := automaticCheckReasons[check.Reason]
-	switch {
-	case !ok:
+	if !ok {
 		return ""
-	case check.Reason == automaticCheckStoreUnverified:
-		return fmt.Sprintf(a.text(key), tool, check.Account)
-	case check.Reason == automaticCheckReferenceStale, check.Reason == automaticCheckManagedMissing,
-		check.Reason == automaticCheckKeychainItem, check.Reason == automaticCheckTimedOut,
-		check.Reason == automaticCheckStatusFailed, check.Reason == automaticCheckBrowserFailed:
-		return fmt.Sprintf(a.text(key), check.Account)
-	default:
-		return a.text(key)
 	}
+	return strings.NewReplacer("{tool}", tool, "{account}", check.Account).Replace(a.text(key))
 }
 
 func (a *App) renewalSettingsRetry(c *ui.Context, key, provider string) ui.Element {

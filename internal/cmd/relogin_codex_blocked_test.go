@@ -41,7 +41,7 @@ func TestCodexRenewalBlockedIsExplained(t *testing.T) {
 			app.recordCodexAutomaticChecks(t.Context(), reloginWatchReport{CheckedAt: app.Now(), Accounts: []reloginWatchRow{row}})
 
 			report := automaticReloginReport{Status: constants.ReloginAutomaticEnabled, Running: true}
-			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolCodex))
+			report.setAutomaticChecks(app.readAutomaticChecks(t.Context(), constants.ToolCodex), app.Now())
 			_, text := captureStdout(t, func() int { app.printCodexRenewalBlocked(t.Context(), report); return 0 })
 			claudeStopped := adapter.Check{Tool: constants.ToolClaude, Code: constants.CheckLoginMaintenanceStopped}
 			checks := app.codexRenewalBlockedChecks(t.Context(), "", []adapter.Check{claudeStopped})

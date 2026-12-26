@@ -101,9 +101,9 @@ const (
 	ReloginAutomaticCheckTimedOut ReloginAutomaticCheckReason = "check_timed_out"
 	// ReloginAutomaticStatusFailed: claude auth status gave no usable answer.
 	ReloginAutomaticStatusFailed ReloginAutomaticCheckReason = "status_failed"
-	// ReloginAutomaticBrowserLoginFailed: the login was read, and the browser
-	// login that followed failed.
-	ReloginAutomaticBrowserLoginFailed ReloginAutomaticCheckReason = "browser_login_failed"
+	// ReloginAutomaticRenewalFailed: the login was read, and renewing it
+	// failed.
+	ReloginAutomaticRenewalFailed ReloginAutomaticCheckReason = "renewal_failed"
 )
 
 func (ReloginAutomaticCheckReason) Tokens() []string {
@@ -114,7 +114,7 @@ func (ReloginAutomaticCheckReason) Tokens() []string {
 		ReloginAutomaticManagedLoginMissing, ReloginAutomaticIdentityMissing,
 		ReloginAutomaticClientMissing, ReloginAutomaticKeychainItemUnverified,
 		ReloginAutomaticCheckTimedOut, ReloginAutomaticStatusFailed,
-		ReloginAutomaticBrowserLoginFailed)
+		ReloginAutomaticRenewalFailed)
 }
 
 // ReloginAutomaticCheckResult is the watch status a scheduled pass recorded

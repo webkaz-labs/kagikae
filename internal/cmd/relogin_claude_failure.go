@@ -10,94 +10,86 @@ import (
 )
 
 // claudeFailureLasting is how long the checks of an account fail before kae doctor, the
-// statusline and the app report it, and the longest gap between two checks of one
-// failure. A loaded Mac fails a few checks and recovers by itself.
+// statusline and the app report it. A loaded Mac fails a few checks and recovers by itself.
 const claudeFailureLasting = 30 * reloginWatchInterval
 
-// claudeCheckFailures are the reasons of a Claude check that read no login or renewed none.
-var claudeCheckFailures = []constants.ReloginAutomaticCheckReason{
-	constants.ReloginAutomaticIdentityMissing, constants.ReloginAutomaticClientMissing,
-	constants.ReloginAutomaticKeychainItemUnverified, constants.ReloginAutomaticStoreUnverified,
-	constants.ReloginAutomaticCheckTimedOut, constants.ReloginAutomaticStatusFailed,
-	constants.ReloginAutomaticBrowserLoginFailed,
+// claudeCheckFailure is a reason of a Claude check that read no login or renewed none:
+// the cause as the statusline names it, and the sentence with what to do.
+type claudeCheckFailure struct {
+	reason  constants.ReloginAutomaticCheckReason
+	note    message
+	explain func(app *App, name string) message
 }
 
-// continueFailure carries the failure of the account's previous check into check when
-// check fails too, or only waits: a wait that read no login, or that follows a failed
-// browser login, does not end the failure.
-func (check *automaticAccountCheck) continueFailure(previous automaticAccountCheck) {
-	gap := check.CheckedAt.Sub(previous.CheckedAt)
-	if previous.FailingSince.IsZero() || gap < 0 || gap > claudeFailureLasting {
-		return
+var claudeCheckFailures = []claudeCheckFailure{
+	{constants.ReloginAutomaticIdentityMissing, msgf("no saved identity"), func(app *App, name string) message {
+		_, remedy := app.claudeRecaptureRemedy(name)
+		return msgf("kae could not check the login of claude/%s because the saved account lacks the identity to compare it with; capture the account again: %s", name, remedy)
+	}},
+	{constants.ReloginAutomaticClientMissing, msgf("Claude Code not found"), func(_ *App, name string) message {
+		return msgf("kae could not check the login of claude/%s because it could not find Claude Code; to see whether it starts, run: claude --version", name)
+	}},
+	{constants.ReloginAutomaticStoreUnverified, msgf("login or its store not verified"), func(_ *App, name string) message {
+		return msgf("kae could not check the login of claude/%s because it could not verify the login or its store; for the cause or a new sign-in, run: kae relogin claude %s", name, name)
+	}},
+	{constants.ReloginAutomaticKeychainItemUnverified, msgf("Keychain item not verified"), func(_ *App, name string) message {
+		return msgf("kae could not check the login of claude/%s because it could not verify its Keychain item; unlock the login Keychain, and if this remains, %s", name, claudeReloginGuide(name))
+	}},
+	{constants.ReloginAutomaticCheckTimedOut, msgf("no answer in time"), func(_ *App, name string) message {
+		return msgf("kae could not check the login of claude/%s in time; to see whether Claude Code answers, run: claude auth status; if this remains, %s", name, claudeReloginGuide(name))
+	}},
+	{constants.ReloginAutomaticStatusFailed, msgf("no sign-in status from Claude Code"), func(_ *App, name string) message {
+		return msgf("kae could not check the login of claude/%s because Claude Code did not report its sign-in status; to see whether it answers, run: claude auth status; if this remains, %s", name, claudeReloginGuide(name))
+	}},
+	{constants.ReloginAutomaticRenewalFailed, msgf("renewal failed"), func(_ *App, name string) message {
+		return msgf("kae read the login of claude/%s but could not renew it; %s", name, claudeReloginGuide(name))
+	}},
+}
+
+// claudeCheckFailureOf is the failure that reason names. ok is false for another reason.
+func claudeCheckFailureOf(reason constants.ReloginAutomaticCheckReason) (failure claudeCheckFailure, ok bool) {
+	i := slices.IndexFunc(claudeCheckFailures, func(failure claudeCheckFailure) bool { return failure.reason == reason })
+	if i < 0 {
+		return claudeCheckFailure{}, false
 	}
-	if check.Reason == "" && check.Result == constants.ReloginWatchRetryLater &&
-		(check.LoginExpiresAt.IsZero() || previous.Reason == constants.ReloginAutomaticBrowserLoginFailed) {
+	return claudeCheckFailures[i], true
+}
+
+// claudeCheckCurrent is how long a check stands for the present state among accounts
+// that the job checks in turn, one per pass. A pass on a loaded Mac can miss its minute.
+func claudeCheckCurrent(accounts int) time.Duration {
+	return automaticCheckCurrent + 2*time.Duration(accounts)*reloginWatchInterval
+}
+
+// trackFailure dates a failure of check, from the account's previous check when that one
+// was still current: a Mac that slept between them says nothing about the time asleep. A
+// wait that read no login continues the previous failure with its reason, and so does any
+// wait after a failed renewal, which only another try can end.
+func (check *automaticAccountCheck) trackFailure(previous automaticAccountCheck, accounts int) {
+	gap := check.CheckedAt.Sub(previous.CheckedAt)
+	continues := !previous.FailingSince.IsZero() && gap >= 0 && gap <= claudeCheckCurrent(accounts)
+	if continues && check.Reason == "" && check.Result == constants.ReloginWatchRetryLater &&
+		(!check.loginRead || previous.Reason == constants.ReloginAutomaticRenewalFailed) {
 		check.Reason = previous.Reason
 	}
-	if slices.Contains(claudeCheckFailures, check.Reason) {
+	if _, failed := claudeCheckFailureOf(check.Reason); !failed {
+		return
+	}
+	if !check.FailingSince.IsZero() {
+		return
+	}
+	check.FailingSince = check.CheckedAt
+	if continues {
 		check.FailingSince = previous.FailingSince
 	}
 }
 
-// startFailure dates a failure that continues none.
-func (check *automaticAccountCheck) startFailure() {
-	if check.FailingSince.IsZero() && slices.Contains(claudeCheckFailures, check.Reason) {
-		check.FailingSince = check.CheckedAt
-	}
-}
-
-// failureLasts reports whether the checks have failed for claudeFailureLasting.
-func (check automaticAccountCheck) failureLasts() bool {
-	return !check.FailingSince.IsZero() && check.CheckedAt.Sub(check.FailingSince) >= claudeFailureLasting
-}
-
-// lastingClaudeFailure reports a lasting failure of row that is still news. The job checks
-// one of its accounts per pass.
-func lastingClaudeFailure(record automaticCheckRecord, row automaticAccountCheck, now time.Time) bool {
-	return row.failureLasts() && now.Sub(row.CheckedAt) <= automaticCheckCurrent+time.Duration(len(record.Accounts))*reloginWatchInterval
-}
-
-// claudeCheckFailedMessage says why the automatic job could not check or renew the login
-// of claude/name and what to do. ok is false for another reason.
-func (app *App) claudeCheckFailedMessage(name string, reason constants.ReloginAutomaticCheckReason) (m message, ok bool) {
-	switch reason {
-	case constants.ReloginAutomaticIdentityMissing:
-		_, remedy := app.claudeRecaptureRemedy(name)
-		return msgf("kae could not check the login of claude/%s because the saved account lacks the identity to compare it with; capture the account again: %s", name, remedy), true
-	case constants.ReloginAutomaticClientMissing:
-		return msgf("kae could not check the login of claude/%s because it could not find Claude Code; to see whether it starts, run: claude --version", name), true
-	case constants.ReloginAutomaticKeychainItemUnverified:
-		return msgf("kae could not check the login of claude/%s because it could not verify its Keychain item; unlock the login Keychain, and if this remains, %s", name, claudeReloginGuide(name)), true
-	case constants.ReloginAutomaticStoreUnverified:
-		return msgf("kae could not check the login of claude/%s because it could not verify the login or its store; for the cause or a new sign-in, run: kae relogin claude %s", name, name), true
-	case constants.ReloginAutomaticCheckTimedOut:
-		return msgf("kae could not check the login of claude/%s in time; to see whether Claude Code answers, run: claude auth status; if this remains, %s", name, claudeReloginGuide(name)), true
-	case constants.ReloginAutomaticStatusFailed:
-		return msgf("kae could not check the login of claude/%s because Claude Code did not report its sign-in status; to see whether it answers, run: claude auth status; if this remains, %s", name, claudeReloginGuide(name)), true
-	case constants.ReloginAutomaticBrowserLoginFailed:
-		return msgf("kae could not renew the login of claude/%s because the browser sign-in failed; %s", name, claudeReloginGuide(name)), true
-	}
-	return message{}, false
-}
-
-// claudeCheckFailedNote is the cause as the statusline names it.
-func claudeCheckFailedNote(reason constants.ReloginAutomaticCheckReason) message {
-	switch reason {
-	case constants.ReloginAutomaticIdentityMissing:
-		return msgf("no saved identity")
-	case constants.ReloginAutomaticClientMissing:
-		return msgf("Claude Code not found")
-	case constants.ReloginAutomaticKeychainItemUnverified:
-		return msgf("Keychain item not verified")
-	case constants.ReloginAutomaticCheckTimedOut:
-		return msgf("no answer in time")
-	case constants.ReloginAutomaticStatusFailed:
-		return msgf("no sign-in status from Claude Code")
-	case constants.ReloginAutomaticBrowserLoginFailed:
-		return msgf("browser sign-in failed")
-	default:
-		return msgf("login or its store not verified")
-	}
+// lastingClaudeFailure reports a failure of row that has lasted and is still news. It took
+// more than two checks, however many accounts take turns.
+func (record automaticCheckRecord) lastingClaudeFailure(row automaticAccountCheck, now time.Time) bool {
+	current := claudeCheckCurrent(len(record.Accounts))
+	lasted := row.CheckedAt.Sub(row.FailingSince)
+	return !row.FailingSince.IsZero() && lasted >= claudeFailureLasting && lasted > current && now.Sub(row.CheckedAt) <= current
 }
 
 // printClaudeCheckFailures follows the text status of an active job, for each account the
@@ -109,8 +101,8 @@ func (app *App) printClaudeCheckFailures(ctx context.Context, report automaticRe
 	for _, check := range report.LastChecks {
 		if check.Reason == constants.ReloginAutomaticManagedLoginMissing {
 			reportMessage(app.claudeManagedLoginMissingHere(ctx, constants.ExitUnsafeRefused, check.Account))
-		} else if m, ok := app.claudeCheckFailedMessage(check.Account, check.Reason); ok {
-			reportMessage(m)
+		} else if failure, ok := claudeCheckFailureOf(check.Reason); ok {
+			reportMessage(failure.explain(app, check.Account))
 		}
 	}
 }
@@ -126,12 +118,10 @@ func (app *App) claudeCheckFailedChecks(ctx context.Context, reported []adapter.
 	var checks []adapter.Check
 	record := app.readAutomaticChecks(ctx, constants.ToolClaude)
 	for _, row := range record.Accounts {
-		if !lastingClaudeFailure(record, row, app.Now()) {
-			continue
-		}
-		if m, ok := app.claudeCheckFailedMessage(row.Account, row.Reason); ok {
+		if failure, ok := claudeCheckFailureOf(row.Reason); ok && record.lastingClaudeFailure(row, app.Now()) {
 			checks = append(checks, adapter.Check{
-				Tool: constants.ToolClaude, Code: constants.CheckLoginNotRenewed, Status: constants.StatusWarn, Message: m,
+				Tool: constants.ToolClaude, Code: constants.CheckLoginNotRenewed, Status: constants.StatusWarn,
+				Message: failure.explain(app, row.Account),
 			})
 		}
 	}

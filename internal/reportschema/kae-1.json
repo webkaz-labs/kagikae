@@ -3986,7 +3986,7 @@
             "keychain_item_unverified",
             "check_timed_out",
             "status_failed",
-            "browser_login_failed"
+            "renewal_failed"
           ]
         },
         "login_expires_at": {

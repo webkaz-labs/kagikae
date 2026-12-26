@@ -891,15 +891,13 @@ func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name str
 	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
 		return
 	}
-	guarded := *schedule
-	guarded.allowed = func(ctx context.Context) bool {
+	allowed := schedule.allowed
+	defer func() { schedule.allowed = allowed }()
+	schedule.allowed = func(ctx context.Context) bool {
 		currentDir, err := filepath.EvalSymlinks(app.Paths.RuntimeDir)
-		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && schedule.allowed(ctx)
+		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && allowed(ctx)
 	}
-	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, &guarded)
-	// The pass records what the guarded copy observed: the deadline, or the
-	// rejection or unconfirmed sign-out, of a login in use.
-	schedule.observed, schedule.failure, schedule.probedAgain = guarded.observed, guarded.failure, guarded.probedAgain
+	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, schedule)
 }
 
 func (app *App) claudeNativeRootLocation(shared string) (string, string, error) {

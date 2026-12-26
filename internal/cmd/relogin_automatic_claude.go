@@ -68,7 +68,7 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	if action == "status" {
 		app.setOrdinaryClaudeReloginStatus(ctx, &report, opts)
 		if report.Reason != constants.ReloginAutomaticEnvironment && app.requireConfigFile() == nil {
-			report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude))
+			report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude), app.Now())
 		}
 	}
 	if opts.Format == formatJSON {

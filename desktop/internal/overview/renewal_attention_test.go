@@ -76,7 +76,7 @@ func TestRenewalShowsUncoveredAccountsAndLastingFailures(t *testing.T) {
 		a.claudeRenewal.report = report
 		for i, want := range []string{"kae relogin claude main", "kae relogin claude side", "kae relogin claude alt"} {
 			text := a.automaticCheckText("claude", report.lastChecks[i], exactForm)
-			if !strings.Contains(text, want) || strings.Contains(text, "%!") || !strings.Contains(text, a.text("automaticCheck:"+report.lastChecks[i].Result)) {
+			if !strings.Contains(text, want) || strings.Contains(text, "{") || !strings.Contains(text, a.text("automaticCheck:"+report.lastChecks[i].Result)) {
 				t.Errorf("row %d = %q", i, text)
 			}
 		}

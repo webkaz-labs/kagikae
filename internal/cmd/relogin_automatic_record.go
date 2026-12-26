@@ -21,6 +21,10 @@ const (
 	automaticCheckLimit = 64 << 10
 )
 
+// automaticCheckCurrent is how long a check stands for the present state. A running job
+// checks every reloginWatchInterval.
+const automaticCheckCurrent = 10 * reloginWatchInterval
+
 // automaticCheckRecord is the automatic job's last result per registered
 // account, overwritten in place, plus the reason the job last stopped. It
 // holds account names, tokens and times only: no credential, email or path.
@@ -44,8 +48,10 @@ type automaticAccountCheck struct {
 	Reason         constants.ReloginAutomaticCheckReason `json:"reason,omitempty"`
 	LoginExpiresAt time.Time                             `json:"login_expires_at,omitzero"`
 	// FailingSince is when the checks of a Claude account began to fail without a
-	// break (continueFailure). A status report has it only once it has lasted.
+	// break (trackFailure). A status report has it only while it is a lasting failure.
 	FailingSince time.Time `json:"failing_since,omitzero"`
+	// loginRead: this pass read the login, whether or not it has a deadline.
+	loginRead bool
 }
 
 // validToken reports whether value is one of its enum's tokens.
@@ -100,12 +106,13 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 		if tool == constants.ToolClaude {
 			for i := range checks {
 				check := &checks[i]
-				for _, previous := range record.Accounts {
-					if previous.Account == check.Account {
-						check.continueFailure(previous)
+				var previous automaticAccountCheck
+				for _, row := range record.Accounts {
+					if row.Account == check.Account {
+						previous = row
 					}
 				}
-				check.startFailure()
+				check.trackFailure(previous, len(registered))
 			}
 		}
 		kept := record.Accounts[:0]
@@ -237,12 +244,12 @@ func readAutomaticCheckRecord(ctx context.Context, p paths.Paths, tool string) a
 	return record
 }
 
-// setAutomaticChecks copies the recorded checks into a status report.
-func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord) {
+// setAutomaticChecks copies the checks recorded until now into a status report.
+func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord, now time.Time) {
 	if len(record.Accounts) != 0 {
 		report.LastChecks = slices.Clone(record.Accounts)
 		for i := range report.LastChecks {
-			if check := &report.LastChecks[i]; !check.failureLasts() {
+			if check := &report.LastChecks[i]; !record.lastingClaudeFailure(*check, now) {
 				check.FailingSince = time.Time{}
 			}
 		}

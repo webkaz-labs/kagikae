@@ -11,10 +11,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// automaticCheckCurrent is how long doctor takes a Codex check for the present
-// state. A running job checks every reloginWatchInterval.
-const automaticCheckCurrent = 10 * reloginWatchInterval
-
 // codexRenewalBlocked is why the watch could not renew a login, from the error
 // of the refused renewal.
 func codexRenewalBlocked(err error) constants.ReloginAutomaticCheckReason {

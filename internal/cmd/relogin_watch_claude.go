@@ -92,6 +92,8 @@ type claudePassObservation struct {
 	referenceStale bool
 	// failure is why the check failed, "" when it did not or kae cannot tell.
 	failure constants.ReloginAutomaticCheckReason
+	// loginRead: the pass read the login, which can have no deadline.
+	loginRead bool
 }
 
 // claudeAutomaticCheck is the recorded result of one account's scheduled
@@ -100,7 +102,8 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 	expires := observed.expires
 	check := automaticAccountCheck{
 		Account: name, CheckedAt: now.UTC(),
-		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
+		Result:    constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
+		loginRead: observed.loginRead,
 	}
 	if check.Result == constants.ReloginWatchNotCovered {
 		check.Reason = constants.ReloginAutomaticManagedLoginMissing
@@ -195,13 +198,14 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 		// Read after the re-login, whose re-render may have moved the settings.
 		referenceStale: app.claudeReferenceStale(acc.Name),
 		failure:        schedule.failure,
+		loginRead:      schedule.observed.current != nil,
 	}
 	if row.ManagedRenewalStatus == constants.ReloginWatchUnavailable && observed.failure == "" {
 		switch {
 		case ctx.Err() != nil:
 			observed.failure = constants.ReloginAutomaticCheckTimedOut
-		case schedule.observed.current != nil:
-			observed.failure = constants.ReloginAutomaticBrowserLoginFailed
+		case observed.loginRead:
+			observed.failure = constants.ReloginAutomaticRenewalFailed
 		default:
 			observed.failure = constants.ReloginAutomaticStoreUnverified
 		}

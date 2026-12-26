@@ -40,7 +40,7 @@ func pinCreateFixture(t *testing.T) (app *App, parent, project string) {
 func previewPinCreateJSON(t *testing.T, args ...string) pinCreatePreview {
 	t.Helper()
 	code, out := captureStdout(t, func() int {
-		return root(append([]string{"pin", "--dry-run", "--json"}, args...), testNewApp)
+		return root(append([]string{"pin", "--dry-run", "--json"}, args...), testNewManagedLoginApp)
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	return decodeReport[pinCreatePreview](t, out, "pin_create_preview_report")
@@ -61,7 +61,7 @@ func TestPinCreatePreviewIsReadOnlyAndNamesThePlan(t *testing.T) {
 	app, parent, _ := pinCreateFixture(t)
 	before := pinPreviewTree(t, app.Env.Home, parent)
 	code, out := captureStdout(t, func() int {
-		return root([]string{"pin", "--dry-run", "--json", "side"}, testNewApp)
+		return root([]string{"pin", "--dry-run", "--json", "side"}, testNewManagedLoginApp)
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	assertNoPrivateFixtureData(t, out)
@@ -105,7 +105,7 @@ func TestPinCreatePreviewIsReadOnlyAndNamesThePlan(t *testing.T) {
 	if isolated.Mode != constants.PinModeIsolated || isolated.ReviewDigest == report.ReviewDigest {
 		t.Fatalf("isolated preview = %+v", isolated)
 	}
-	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "side"}, testNewApp) })
+	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "side"}, testNewManagedLoginApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "Would bind") || !strings.Contains(out, "claude: account side") {
 		t.Fatalf("text preview = %s", out)
@@ -177,7 +177,7 @@ func TestPinCreatePreviewRefusesWhatItMustNotBind(t *testing.T) {
 				append([]string{"pin", "--dry-run", "--json"}, tc.args...),
 				append([]string{"pin", "--json", "--expect-plan", strings.Repeat("0", 64)}, tc.args...),
 			} {
-				code, out := captureStdout(t, func() int { return root(args, testNewApp) })
+				code, out := captureStdout(t, func() int { return root(args, testNewManagedLoginApp) })
 				mustExit(t, tc.exit, code, out)
 				// The guarded apply words refusals of its first plan alike, apart from
 				// usage errors, which say what was wrong.
@@ -229,7 +229,7 @@ func TestPinCreatePreviewReportsTheBindingAboveAndAnEarlierStore(t *testing.T) {
 			t.Fatalf("a replaced tool's now/after = %+v", tool)
 		}
 	}
-	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "side"}, testNewApp) })
+	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "side"}, testNewManagedLoginApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "claude: account side, replacing account main from the binding of") {
 		t.Fatalf("text preview below a binding = %s", out)
@@ -240,7 +240,7 @@ func TestPinCreatePreviewReportsTheBindingAboveAndAnEarlierStore(t *testing.T) {
 	writeConfigFile(t, app, applyFixtureConfig+"[profiles.main.companions.gh]\nGH_TOKEN = \"\"\n[profiles.solo.accounts]\nclaude = \"side\"\n")
 	t.Chdir(parent)
 	if code, out := captureStdout(t, func() int {
-		return runPin(ctx, testNewApp(""), commonOpts{Format: formatText}, "main", modeShared, false)
+		return runPin(ctx, testNewManagedLoginApp(""), commonOpts{Format: formatText}, "main", modeShared, false)
 	}); code != constants.ExitOK {
 		t.Fatalf("re-pin main: %d %s", code, out)
 	}
@@ -258,13 +258,13 @@ func TestPinCreatePreviewReportsTheBindingAboveAndAnEarlierStore(t *testing.T) {
 		!slices.Equal(solo.CompanionKept, []pinKeptEnv{{Name: "GH_TOKEN", Directory: solo.GoverningBinding.Directory}}) {
 		t.Fatalf("claude-only preview = %+v kept %+v", solo.Tools, solo.CompanionKept)
 	}
-	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "solo"}, testNewApp) })
+	code, out = captureStdout(t, func() int { return root([]string{"pin", "--dry-run", "solo"}, testNewManagedLoginApp) })
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "codex: stays on account main from the binding of") || !strings.Contains(out, "GH_TOKEN stays as the binding of") {
 		t.Fatalf("text preview of a claude-only binding = %s", out)
 	}
 	code, out = captureStdout(t, func() int {
-		return root([]string{"pin", "--json", "--expect-plan", report.ReviewDigest, "side"}, testNewApp)
+		return root([]string{"pin", "--json", "--expect-plan", report.ReviewDigest, "side"}, testNewManagedLoginApp)
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	applied := decodeReport[pinCreateApplyReport](t, out, "pin_create_apply_report")
@@ -313,7 +313,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 			digest := preview.ReviewDigest
 			args := []string{"pin", "--json", "--expect-plan", digest, "side"}
 			applyCLI := true
-			load := func() *App { return testNewApp("") }
+			load := func() *App { return testNewManagedLoginApp("") }
 			var afterChange map[string]pinPreviewEntry
 			const foreign = "# a fragment kae did not write\n"
 			swapped := false
@@ -376,7 +376,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 						writeFile(t, app.ConfigPath, strings.Replace(applyFixtureConfig, `name = "Side"`, `name = "Changed"`, 1))
 						afterChange = pinPreviewTree(t, app.Env.Home, parent)
 					}
-					return testNewApp("")
+					return testNewManagedLoginApp("")
 				}
 			case "fragment appears before the write":
 				originalSync := patch.SyncFile
@@ -433,7 +433,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 				if !applyCLI {
 					return runGuardedPinCreate(ctx, load, "side", modeShared, digest)
 				}
-				return root(args, testNewApp)
+				return root(args, testNewManagedLoginApp)
 			})
 			mustExit(t, tc.exit, code, out)
 			assertNoPrivateFixtureData(t, out)
@@ -493,7 +493,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 				}
 				retry := previewPinCreateJSON(t, "side")
 				code, out := captureStdout(t, func() int {
-					return root([]string{"pin", "--json", "--expect-plan", retry.ReviewDigest, "side"}, testNewApp)
+					return root([]string{"pin", "--json", "--expect-plan", retry.ReviewDigest, "side"}, testNewManagedLoginApp)
 				})
 				mustExit(t, constants.ExitOK, code, out)
 			case constants.PinCreateApplied:
@@ -515,7 +515,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 					}
 				}
 				beforeReplay := pinPreviewTree(t, app.Env.Home, parent)
-				code, replay := captureStdout(t, func() int { return root(args, testNewApp) })
+				code, replay := captureStdout(t, func() int { return root(args, testNewManagedLoginApp) })
 				mustExit(t, constants.ExitUnsafeRefused, code, replay)
 				if !maps.Equal(beforeReplay, pinPreviewTree(t, app.Env.Home, parent)) {
 					t.Fatal("replay changed the fixture")
@@ -529,13 +529,13 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 // write, so the bind never reads it as the binding it replaces.
 func TestPinCreateBindRefusesAFragmentThatAppearsAfterThePlan(t *testing.T) {
 	app, parent, project := pinCreateFixture(t)
-	plan, err := testNewApp("").planPinCreate(context.Background(), "side", modeShared)
+	plan, err := testNewManagedLoginApp("").planPinCreate(context.Background(), "side", modeShared)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(project, fragmentRelPath), "# a fragment kae did not write\n")
 	before := pinPreviewTree(t, app.Env.Home, parent)
-	progress, err := testNewApp("").bindDirectory(context.Background(), plan.Report.Directory, "side", modeShared, false, &plan)
+	progress, err := testNewManagedLoginApp("").bindDirectory(context.Background(), plan.Report.Directory, "side", modeShared, false, &plan)
 	if exitOf(err) != constants.ExitUnsafeRefused || progress.wrote {
 		t.Fatalf("bind over a new fragment: wrote=%v err=%v", progress.wrote, err)
 	}
@@ -560,7 +560,7 @@ func TestPinCreateBindsWhatKaePinBinds(t *testing.T) {
 			}
 			preview := previewPinCreateJSON(t, flag, "side")
 			code, out := captureStdout(t, func() int {
-				return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, flag, "side"}, testNewApp)
+				return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, flag, "side"}, testNewManagedLoginApp)
 			})
 			mustExit(t, constants.ExitOK, code, out)
 			guarded := strings.ReplaceAll(readFile(t, filepath.Join(project, fragmentRelPath)), paths.PinID(preview.Directory), "PIN")
@@ -598,7 +598,7 @@ func TestPinCreateRecordsTheExcludeItPreviewed(t *testing.T) {
 		t.Fatalf("git exclude preview = %+v", preview.GitExclude)
 	}
 	code, out := captureStdout(t, func() int {
-		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewApp)
+		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewManagedLoginApp)
 	})
 	mustExit(t, constants.ExitOK, code, out)
 	applied := decodeReport[pinCreateApplyReport](t, out, "pin_create_apply_report")
@@ -623,7 +623,7 @@ func TestPinCreateRefusesAChangeToAnOuterBinding(t *testing.T) {
 		t.Helper()
 		t.Chdir(dir)
 		code, out := captureStdout(t, func() int {
-			return runPin(ctx, testNewApp(""), commonOpts{Format: formatText}, profile, mode, false)
+			return runPin(ctx, testNewManagedLoginApp(""), commonOpts{Format: formatText}, profile, mode, false)
 		})
 		mustExit(t, constants.ExitOK, code, out)
 	}
@@ -638,7 +638,7 @@ func TestPinCreateRefusesAChangeToAnOuterBinding(t *testing.T) {
 	}
 	before := pinPreviewTree(t, app.Env.Home, parent)
 	code, out := captureStdout(t, func() int {
-		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewApp)
+		return root([]string{"pin", "--json", "--expect-plan", preview.ReviewDigest, "side"}, testNewManagedLoginApp)
 	})
 	mustExit(t, constants.ExitUnsafeRefused, code, out)
 	if !maps.Equal(before, pinPreviewTree(t, app.Env.Home, parent)) {

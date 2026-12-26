@@ -48,6 +48,14 @@ func assumeClaudeManagedLogins(app *App) {
 	app.assumeManagedLogins = true
 }
 
+// testNewManagedLoginApp is testNewApp on such a platform, for a command that builds
+// its own App over a fixture with managed logins.
+func testNewManagedLoginApp(configPath string) *App {
+	app := testNewApp(configPath)
+	assumeClaudeManagedLogins(app)
+	return app
+}
+
 // withoutAssumedClaudeManagedLogins undoes assumeClaudeManagedLogins, for a case
 // that checks a platform where kae enrolls no managed login after a fixture that
 // assumed one.

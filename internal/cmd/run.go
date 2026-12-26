@@ -719,6 +719,13 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return "", l10n.Errorf("create global isolated home: %w", err)
 	}
+	// Held from the save of the home's own copy to the write of the store: a bind that
+	// saves an older copy in between would leave the newer one nowhere.
+	storeLock, err := app.acquireCredentialStoreLock(tool, account)
+	if err != nil {
+		return home, err
+	}
+	defer storeLock.Release()
 	// Before the write, like the pin-level pass: a home bound before the credential
 	// split still holds its own copy, and writing the snapshot over the account's
 	// store without harvesting that one first is a logout.
@@ -728,7 +735,7 @@ func (app *App) prepareGlobalIsolatedHome(ctx context.Context, be secret.Backend
 	// Never a stale label: this home is keyed by the account, so anything in it was written
 	// while bound to that account and a disagreement is a live login (modeLabelStale states
 	// the same rule for the isolated bind mode).
-	err := app.materializeDirCredential(ctx, be, tool, account, home, false, use)
+	err = app.materializeLockedDirCredential(ctx, be, tool, account, home, false, use)
 	if err != nil && fromProfile && warnUnisolatableCredential(err, tool, account) {
 		err = nil
 	}

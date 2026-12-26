@@ -73,7 +73,7 @@ var boundarySites = map[string]boundarySite{
 	"dircred_identity.go retractDirIdentity applyLive":                                             {siteOther, 1, "an identity-only artifact"},
 	"dircred_identity.go writeDirIdentity applyLive":                                               {siteOther, 1, "an identity-only artifact"},
 	"dircred_store.go removeDirCredential applyLive":                                               {siteChecked, 1, "refuses a store that holds other saved logins"},
-	"dircred.go materializeDirCredential applyLive":                                                {siteChecked, 1, "refuseStoreOtherLogins"},
+	"dircred.go materializeLockedDirCredential applyLive":                                          {siteChecked, 1, "refuseStoreOtherLogins"},
 	"dircred.go Set secret.Backend.Set":                                                            {siteOther, 1, "claude's launch harvest wrapper, which delegates the write"},
 	"env.go runEnvSet secret.Backend.Set":                                                          {siteOther, 1, "an environment secret"},
 	"freshness.go recaptureActiveBeforeSwitch persistSnapshot":                                     {siteChecked, 1, "declines before, and persistSnapshot refuses"},

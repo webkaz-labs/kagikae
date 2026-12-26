@@ -94,15 +94,18 @@ func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool,
 	if tool == constants.ToolClaude && app.claudePinLogin != "" {
 		return app.labelManagedPin(ctx, be, accountName, configDir)
 	}
-	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
+	return app.materializeLockedDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
 }
 
-// acquireCredentialStoreLock keeps apart the kae processes that prepare the account's
-// credential store, or save a login of it from a directory they move to the managed
-// login (acquirePinLogin).
+// acquireCredentialStoreLock keeps apart the kae processes that write the account's
+// credential store or save a login of it from a copy that they then delete. A tool
+// without such a store has no lock.
 func (app *App) acquireCredentialStoreLock(tool, accountName string) (*lock.Lock, error) {
+	if app.credStoreDir(tool, accountName) == "" {
+		return nil, nil
+	}
 	return app.acquireNamedLock("credential-"+tool+"-"+accountName,
-		"another kae process is preparing the credential store for %s/%s; retry shortly", tool, accountName)
+		"another kae process is preparing the credential store for %s/%s or saving a login of that account; retry shortly", tool, accountName)
 }
 
 type dirCredentialUse uint8
@@ -113,7 +116,20 @@ const (
 	dirCredentialClaudeSharedRun
 )
 
+// materializeDirCredential is materializeLockedDirCredential for a caller that does not
+// hold the account's credential store lock.
 func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
+	staleLabel bool, use dirCredentialUse,
+) error {
+	storeLock, err := app.acquireCredentialStoreLock(tool, accountName)
+	if err != nil {
+		return err
+	}
+	defer storeLock.Release()
+	return app.materializeLockedDirCredential(ctx, be, tool, accountName, configDir, staleLabel, use)
+}
+
+func (app *App) materializeLockedDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
 	staleLabel bool, use dirCredentialUse,
 ) error {
 	requireAttributed := use == dirCredentialClaudeSharedRun
@@ -128,11 +144,6 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// directory, and making one anyway keeps the two drivers' layouts comparable.
 	dirs := bindDirs{Config: configDir, Cred: app.credStoreDir(tool, accountName)}
 	if dirs.Cred != "" {
-		storeLock, err := app.acquireCredentialStoreLock(tool, accountName)
-		if err != nil {
-			return err
-		}
-		defer storeLock.Release()
 		if err := os.MkdirAll(dirs.Cred, 0o700); err != nil {
 			return l10n.Errorf("create per-account credential store: %w", err)
 		}
@@ -553,7 +564,8 @@ func (app *App) checkAttributedDirLayout(spec artifact.Spec, tool, accountName s
 
 // migratePreSplitHome harvests and then removes the credential a **global isolated
 // home** still holds at its own name, from before kae gave each account one
-// credential store. Call it before materializing that home.
+// credential store. Call it before materializing that home, under one hold of the
+// account's credential store lock.
 //
 // It is the global-isolated counterpart of harvestSupersededDirCredentials, and it
 // exists for the same reason that pass does: the write path can only see the store

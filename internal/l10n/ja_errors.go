@@ -512,7 +512,7 @@ var jaErrors = map[string]string{
 	"Codex authentication appeared while preparing %s; retry --shared-config":                                                                               "%s の準備中に Codex の認証情報が作成されました。--shared-config を再試行してください",
 	"Claude's credential store for %s is in use":                                                                                                            "アカウント %s の Claude 認証ストアは使用中です",
 	"could not match the recorded Claude credential store to an account":                                                                                    "記録された Claude 認証ストアに対応するアカウントを特定できません",
-	"another kae process is preparing the credential store for %s/%s; retry shortly":                                                                        "別の kae プロセスが %s/%s の認証ストアを準備中です。しばらくしてから再試行してください",
+	"another kae process is preparing the credential store for %s/%s or saving a login of that account; retry shortly":                                      "別の kae プロセスが %s/%s の認証ストアを準備中か、そのアカウントのログインを保存中です。しばらくしてから再試行してください",
 	"create shared-config store: %w":                                                                                                                        "共有設定用のストアを作成できません: %w",
 	"claude/%s is in use; close its Claude conversations opened with kae run, or let another kae command on that account finish, then run this again": "claude/%s は使用中です。kae run で開いた Claude の会話を閉じるか、同じアカウントを扱う別の kae コマンドの終了を待ってから、もう一度実行してください",
 	"another kae is logging in to claude/%s again or changing what uses that login; let it finish or cancel it, then run this again":                  "別の kae が claude/%s の再ログイン中か、そのログインを使う設定の変更中です。終了を待つか取り消してから、もう一度実行してください",

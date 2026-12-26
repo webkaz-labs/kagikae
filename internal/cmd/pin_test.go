@@ -37,14 +37,8 @@ func TestPinBusyClaudePreservesLinksAndBinding(t *testing.T) {
 	for name, prepare := range map[string]func(t *testing.T, app *App){
 		"no managed login": func(t *testing.T, app *App) { dropClaudeManagedLogins(t, app, "main") },
 		"macOS file driver": func(_ *testing.T, app *App) {
-			getenv := app.Env.Getenv
 			app.Env.GOOS = "darwin"
-			app.Env.Getenv = func(key string) string {
-				if key == constants.EnvKaeClaudeDriver {
-					return constants.DriverValueFile
-				}
-				return getenv(key)
-			}
+			setAppEnv(app, constants.EnvKaeClaudeDriver, constants.DriverValueFile)
 		},
 	} {
 		t.Run(name, func(t *testing.T) { testPinBusyClaude(t, prepare) })

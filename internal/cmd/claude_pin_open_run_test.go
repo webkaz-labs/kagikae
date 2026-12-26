@@ -1,18 +1,17 @@
 package cmd
 
 import (
-	"context"
 	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
-	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -77,7 +76,7 @@ func TestPinToAManagedLoginBesideAnOpenClaude(t *testing.T) {
 		}},
 		{"first binding from inside the conversation", firstBinding, func(t *testing.T) (*App, string, string, string) {
 			app, _, _, login := managedPinFixture(t)
-			exportClaudeConfigDir(app, login)
+			setAppEnv(app, isolationEnvVar(constants.ToolClaude), login)
 			return app, chdirTo(t, t.TempDir()), login, ""
 		}},
 		{"binding on an earlier login", rebind, func(t *testing.T) (*App, string, string, string) {
@@ -138,6 +137,18 @@ func TestPinBesideAnOpenClaudeKeepsAnotherAccountsLogin(t *testing.T) {
 // saved over the new one. The refused bind changes nothing.
 func TestPinYieldsOnlyToAWriterOfAStoreItReads(t *testing.T) {
 	app, dirs, storeFile := storeMoveFixture(t, "main", 1)
+	canonical, err := app.canonicalClaudeApp(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	relogin, err := canonical.acquireClaudeReloginLease(t.Context(), "main", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := runIn(t, dirs[0], func() int { return claudeMainPins["tool form"](t, app) })
+	mustExit(t, constants.ExitLockBusy, code, out)
+	relogin.Release()
+	// The pin a re-login refused keeps none of the locks it had taken.
 	writer, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("main"))
 	if err != nil {
 		t.Fatal(err)
@@ -168,75 +179,129 @@ func TestPinYieldsOnlyToAWriterOfAStoreItReads(t *testing.T) {
 	}
 }
 
-// saveHookBackend runs beforeSave once, when a login that was compared with key's saved
-// one is about to replace it.
-type saveHookBackend struct {
-	secret.Backend
-	key        string
-	beforeSave func()
+// copyLeaver is a command that saves claude/main's login from a copy of its own and
+// then deletes the copy.
+type copyLeaver struct {
+	copy, dir string
+	run       func(app *App) int
 }
 
-func (b *saveHookBackend) Set(ctx context.Context, key string, value []byte) error {
-	if hook := b.beforeSave; key == b.key && hook != nil {
-		b.beforeSave = nil
-		hook()
+// Two commands leave copies of one account's login, the second's the newer. Run while
+// the first is about to save its own, the second would delete the newer copy and have the
+// older one saved over it; it is refused instead, and saves the newer one when it runs
+// again. That holds whichever accounts the directories move to.
+func TestCopiesOfOneLoginAreSavedOneAtATime(t *testing.T) {
+	const olderToken = "fixture-store-move-older-copy"
+	pinTo := func(form, account string) func(t *testing.T, app *App, dir string) copyLeaver {
+		return func(t *testing.T, app *App, dir string) copyLeaver {
+			config := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
+			makePreSplit(t, app, constants.ToolClaude, "main", dir, config)
+			labelStoreMoveDir(t, app, dir, "main")
+			return copyLeaver{filepath.Join(config, ".credentials.json"), dir, func(app *App) int {
+				if form == "tool form" {
+					return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, account, false)
+				}
+				return runPin(t.Context(), app, commonOpts{Format: formatText}, account, modeShared, false)
+			}}
+		}
 	}
-	return b.Backend.Set(ctx, key, value)
-}
-
-// Two directories leave copies of one account's login, the second's the newer. A pin of
-// the second while the first is about to save its own would have the older copy saved
-// last, after the newer one is gone from its directory; it is refused instead, and saves
-// the newer one when it runs again.
-func TestPinsThatLeaveCopiesOfOneLoginRunOneAtATime(t *testing.T) {
-	for form, pin := range claudeMainPins {
-		t.Run(form, func(t *testing.T) {
+	useIsolated := func(t *testing.T, app *App, dir string) copyLeaver {
+		home := app.Paths.GlobalIsolatedHomeDir(constants.ToolClaude, "main")
+		writeFile(t, filepath.Join(home, ".claude.json"), `{"oauthAccount":`+fixtureClaudeOAuth("main")+`}`)
+		return copyLeaver{filepath.Join(home, ".credentials.json"), dir, func(app *App) int {
+			return runUseIsolated(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main")
+		}}
+	}
+	type leaver = func(t *testing.T, app *App, dir string) copyLeaver
+	type pair struct {
+		name          string
+		first, second leaver
+		sideStore     bool // side has no managed login, so a bind to it writes its store
+	}
+	var cases []pair
+	for form := range claudeMainPins {
+		cases = append(cases,
+			pair{form + "/main and main", pinTo(form, "main"), pinTo(form, "main"), false},
+			pair{form + "/side and side", pinTo(form, "side"), pinTo(form, "side"), false},
+			pair{form + "/side and main", pinTo(form, "side"), pinTo(form, "main"), false},
+			pair{form + "/main and side", pinTo(form, "main"), pinTo(form, "side"), false},
+			pair{form + "/side's store and main", pinTo(form, "side"), pinTo(form, "main"), true},
+			pair{form + "/main and side's store", pinTo(form, "main"), pinTo(form, "side"), true},
+			pair{form + "/main and use -i", pinTo(form, "main"), useIsolated, false},
+			pair{form + "/use -i and main", useIsolated, pinTo(form, "main"), false},
+			pair{form + "/side and use -i", pinTo(form, "side"), useIsolated, false},
+			pair{form + "/use -i and side", useIsolated, pinTo(form, "side"), false},
+		)
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			app, dirs, _ := storeMoveFixture(t, "main", 2)
-			const olderToken = "fixture-store-move-older-copy"
-			copies := make([]string, len(dirs))
-			for i, token := range []string{olderToken, storeMoveNewerToken} {
-				config := app.Paths.SharedDir(paths.PinID(dirs[i]), constants.ToolClaude)
-				makePreSplit(t, app, constants.ToolClaude, "main", dirs[i], config)
-				copies[i] = filepath.Join(config, ".credentials.json")
-				writeFile(t, copies[i], claudeOAuthPayload(token, time.Now().Add(time.Duration(2+i)*time.Hour)))
-				labelStoreMoveDir(t, app, dirs[i], "main")
+			app.Config.Profiles["side"] = config.Profile{Accounts: map[string]string{constants.ToolClaude: "side"}}
+			if !tc.sideStore {
+				enrollClaudeManagedLogin(t, app, "side")
 			}
+			first, second := tc.first(t, app, dirs[0]), tc.second(t, app, dirs[1])
+			writeFile(t, first.copy, claudeOAuthPayload(olderToken, time.Now().Add(2*time.Hour)))
+			writeFile(t, second.copy, claudeOAuthPayload(storeMoveNewerToken, time.Now().Add(3*time.Hour)))
 			acc, _, _, err := app.snapshotCredential(t.Context(), testBackend(t, app), constants.ToolClaude, "main", credentialArtifactName(constants.ToolClaude))
 			if err != nil {
 				t.Fatal(err)
 			}
 			hooked := false
-			first := *app
-			first.backendForTest = &saveHookBackend{
-				Backend: testBackend(t, app), key: acc.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef,
-				beforeSave: func() {
-					hooked = true
+			interrupted := *app
+			interrupted.backendForTest = &beforeSet{testBackend(t, app), acc.Artifacts[credentialArtifactName(constants.ToolClaude)].SecretRef, func() {
+				if hooked {
+					return
+				}
+				hooked = true
+				if strings.HasSuffix(tc.name, "/main and main") {
 					if writer, err := lock.Acquire(app.Paths.LocksDir(), claudeSharedRunLockName("main")); err == nil {
 						writer.Release()
 						t.Error("a writer of the store could start while a pin saves the login it left")
 					}
-					code, out := runIn(t, dirs[1], func() int { return pin(t, app) })
-					if code != constants.ExitLockBusy {
-						t.Errorf("the second pin = %d, want %d: %s", code, constants.ExitLockBusy, out)
-					}
-					chdirTo(t, dirs[0])
-				},
-			}
-			code, out := runIn(t, dirs[0], func() int { return pin(t, &first) })
+				}
+				code, out := runIn(t, second.dir, func() int { return second.run(app) })
+				if code != constants.ExitLockBusy {
+					t.Errorf("the second command = %d, want %d: %s", code, constants.ExitLockBusy, out)
+				}
+				chdirTo(t, first.dir)
+			}}
+			code, out := runIn(t, first.dir, func() int { return first.run(&interrupted) })
 			mustExit(t, constants.ExitOK, code, out)
 			if !hooked {
-				t.Fatal("the first pin saved no login")
+				t.Fatal("the first command saved no login")
 			}
-			if !strings.Contains(mainSnapshot(t, app), olderToken) || !strings.Contains(readFile(t, copies[1]), storeMoveNewerToken) {
-				t.Fatal("the refused pin saved or removed the newer login")
+			if !strings.Contains(mainSnapshot(t, app), olderToken) || !strings.Contains(readFile(t, second.copy), storeMoveNewerToken) {
+				t.Fatal("the refused command saved or removed the newer login")
 			}
-			code, out = runIn(t, dirs[1], func() int { return pin(t, app) })
+			code, out = runIn(t, second.dir, func() int { return second.run(app) })
 			mustExit(t, constants.ExitOK, code, out)
 			if !strings.Contains(mainSnapshot(t, app), storeMoveNewerToken) {
 				t.Fatal("the newer login was lost")
 			}
 		})
 	}
+}
+
+// A bind that writes the credential store, and leaves no other, yields to another kae
+// that prepares it, before it writes anything.
+func TestPinYieldsToAnotherWriterOfItsStore(t *testing.T) {
+	app, _, _ := storeMoveFixture(t, "main", 1)
+	withoutAssumedClaudeManagedLogins(app)
+	writer, err := app.acquireCredentialStoreLock(constants.ToolClaude, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	pin := func() int { return claudeMainPins["profile form"](t, app) }
+	code, out := runIn(t, dir, pin)
+	mustExit(t, constants.ExitLockBusy, code, out)
+	if dirExists(filepath.Dir(filepath.Join(dir, fragmentRelPath))) || dirExists(app.Paths.PinDir(paths.PinID(mustCwdAbs(t)))) {
+		t.Fatal("the refused pin wrote something")
+	}
+	writer.Release()
+	code, out = runIn(t, dir, pin)
+	mustExit(t, constants.ExitOK, code, out)
 }
 
 // A login selected after a pin found none, and before it holds the account's lease, is
@@ -255,27 +320,5 @@ func TestPinDecidesTheLoginAgainUnderTheStoreLease(t *testing.T) {
 				t.Fatalf("the directory names %s, want the login selected meanwhile %q", got, login)
 			}
 		})
-	}
-}
-
-// exportClaudeConfigDir makes app run in the environment of a kae run child on the
-// managed login dir.
-func exportClaudeConfigDir(app *App, dir string) {
-	getenv, lookup := app.Env.Getenv, app.Env.LookupEnv
-	name := isolationEnvVar(constants.ToolClaude)
-	app.Env.Getenv = func(key string) string {
-		if key == name {
-			return dir
-		}
-		return getenv(key)
-	}
-	app.Env.LookupEnv = func(key string) (string, bool) {
-		if key == name {
-			return dir, true
-		}
-		if lookup == nil {
-			return "", false
-		}
-		return lookup(key)
 	}
 }

@@ -101,7 +101,7 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 	}
 	if run, ok := record.lastingClaudeFailure(account, now); ok {
 		failure, _ := claudeCheckFailureOf(run.Reason)
-		return l10n.Sprintf("checks of the %s login keep failing (%s); run kae doctor claude", account, failure.note)
+		return l10n.Sprintf("checks or renewals of the %s login keep failing (%s); run kae doctor claude", account, failure.note)
 	}
 	return ""
 }

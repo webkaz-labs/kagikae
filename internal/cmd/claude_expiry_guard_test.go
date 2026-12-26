@@ -304,7 +304,7 @@ func TestClaudeStatuslineLoginNote(t *testing.T) {
 		}}, awake: 24 * time.Hour},
 		{
 			name: "checks keep failing", plist: true, failing: true, awake: 24 * time.Hour,
-			want: "checks of the main login keep failing (no answer in time); run kae doctor claude",
+			want: "checks or renewals of the main login keep failing (no answer in time); run kae doctor claude",
 		},
 		{name: "another account's row", plist: true, checks: []automaticAccountCheck{{Account: "side", CheckedAt: fresh, Result: constants.ReloginWatchReloginNeeded}}, awake: 24 * time.Hour},
 		{

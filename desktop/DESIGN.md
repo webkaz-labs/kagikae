@@ -597,8 +597,8 @@ Acceptance checks:
   browser approval (`pending_browser_accounts`), and an account whose last
   check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
   a login that may be signed out, `signed_out_unverified`, or a Codex login that kae
-  cannot tell apart from the others, `ownership_unverified`), and a Claude account whose checks
-  keep failing (`failing_since`), which names `kae doctor claude` because the cause decides the
+  cannot tell apart from the others, `ownership_unverified`), and a Claude account whose checks or
+  renewals keep failing (`failing_since`), which names `kae doctor claude` because the cause decides the
   command. It does not count as an approval that is needed. Any other Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an

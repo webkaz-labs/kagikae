@@ -63,15 +63,14 @@
   `store_unverified` and `retry_record_unusable`. A login that is not due reads `not_due` also while
   something would prevent its renewal ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - `kae relogin codex <account>` and the Desktop app apply a browser approval while Codex 0.180.0 is
-  open. For a version that kae has not verified, a pre-release included, they now name it and say
-  how long the approval stays saved for use after Codex is closed; before, the message named only
-  another run, and a pre-release lost the approval. The JSON has it as `unverified_codex_version`,
-  and `expires_at` for every saved approval
-  ([CLI.md](docs/CLI.md) § Prepare a managed Codex browser login).
+  open. For a version that kae has not verified, they now name it and say until when the approval
+  stays saved, to be applied after Codex is closed. Before, they did not name the version, and on a
+  pre-release the approval was lost. In JSON, `unverified_codex_version` has the version, and every
+  saved approval has `expires_at` ([CLI.md](docs/CLI.md) § Prepare a managed Codex browser login).
 - Automatic login maintenance says why it could not check a Claude login and what to do, instead of
   a bare `unavailable`. An account without a managed login reads `not_covered`, not `not_due`, with
   the command that makes one. When checks or renewals keep failing for 30 minutes, `kae doctor`
-  (`login_not_renewed`), the Claude statusline and the desktop app report it. In JSON, a check can
+  (`login_not_renewed`), the Claude statusline and the Desktop app report it. In JSON, a check can
   have new `reason` values and `failing_since` ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - The scheduled browser login tries again after 15 minutes when the Mac could not connect to the
   approval page. Before, one pass without a network left an approval waiting, and the job stopped

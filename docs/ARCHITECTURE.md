@@ -798,16 +798,19 @@ in this order and before the state lock:
 - for a bind that writes the account's credential store, the account's shared-run lease
   exclusively. The bind decides again under it whether the account has a managed login, because a
   re-login holds that lease shared while it selects one;
-- for a bind to the managed login, the shared relogin and native leases. When it also harvests a
-  store of the directory into that account, it takes two locks before them: the shared-run lease
-  shared, which keeps out a kae that writes the store, and `credential-claude-<account>`
-  exclusively, which keeps out another such bind. Both read the saved login, compare it with the
-  copy they leave and may replace it, and the copy itself can be deleted at the end;
-- for a bind to the managed login under the explicit macOS file driver, the shared-run lease
-  exclusively, then the relogin and native leases.
+- for a bind to the managed login that harvests a store of the directory into that account, the
+  shared-run lease shared, which keeps out a kae that writes the store. Under the explicit macOS
+  file driver every bind to the managed login takes it exclusively instead;
+- for every bind, `credential-claude-<account>` of each account it harvests a store into, the
+  account it leaves included, and of the account whose credential store it writes, in name order;
+- for a bind to the managed login, the shared relogin and native leases.
 
-Whoever prepares the credential store also takes `credential-claude-<account>`, for the time of the
-write. A bind that leaves a store of another account harvests it without a lease of that account.
+`credential-claude-<account>` is held by whoever saves a login of the account from a copy and then
+deletes the copy, until the copy is gone: it reads the saved login, compares it and may replace it, so
+two of them at once could save the older copy last. `kae use -i` and `kae run -i` hold it from the
+move of the isolated home's own copy to the write of the credential store, and a shared-config launch
+for the write. `kae unpin --purge`, a re-login in a bound directory and `kae account rename` do not
+take it.
 Every lock in the list is a single try, and a busy one refuses with `lock_busy` before the bind writes
 anything, so a bind crosses enrollment the same way. `kae use
 -i` that keeps the

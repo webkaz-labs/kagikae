@@ -1534,12 +1534,16 @@ from inside one, because it writes no login that they use. A `kae run -i` withou
 the credential store. The pin leaves that store as it is, and a login that Claude renews there
 after the harvest stays in it.
 
-The pin returns `lock_busy` while a re-login of the managed login goes on, its browser approval
-included, because that re-login replaces the login the pin would name. A pin that harvests a store of
-the account into its saved login also returns it while another kae holds the account alone, such as a
-re-login into that store, prepares the credential store, or harvests for a pin of another
-directory: of two copies, the older one could otherwise be saved last. Under the
-explicit macOS file driver the pin needs the account alone, as a conversation there does.
+The pin returns `lock_busy` in these cases:
+
+- a re-login of the managed login goes on, its browser approval included. That re-login replaces
+  the login the pin would name;
+- the pin harvests a store of the account, and another kae holds the account alone, such as a
+  re-login into that store;
+- the pin harvests a store of any account, and another kae prepares that account's credential
+  store or harvests a copy of its login, such as a pin of another directory or `kae use -i`. Of two
+  copies, the older one could otherwise be saved last;
+- the explicit macOS file driver is set and a conversation of the account is open.
 
 An account with no
 selected managed login refuses `use -i` of a global binding on it, and `kae pin` over a

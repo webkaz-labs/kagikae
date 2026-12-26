@@ -398,8 +398,9 @@ func utcStamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // kae-owned isolation dirs and never the real store.
 // backupID names the backup this switch already took of the live state; it is what
 // makes a refusal non-destructive, so the caller must pass the real one. skip names
-// the tools whose live login recaptureTargetBeforeSwitch has already filed under
-// the switch target, which is not the active account's to take.
+// the tools whose live login recaptureTargetBeforeSwitch already filed under the
+// switch target, or failed to save there and named the backup of: it is not the
+// active account's to take.
 func (app *App) recaptureActiveBeforeSwitch(ctx context.Context, be secret.Backend, st *state.State,
 	plans []toolPlan, backupID string, skip map[string]bool,
 ) {

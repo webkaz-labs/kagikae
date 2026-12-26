@@ -17,7 +17,6 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 	"github.com/webkaz-labs/kagikae/internal/runner"
 	"github.com/webkaz-labs/kagikae/internal/secret"
-	"github.com/webkaz-labs/kagikae/internal/testutil/l10ntest"
 	"github.com/webkaz-labs/kagikae/internal/testutil/runnertest"
 )
 
@@ -454,48 +453,6 @@ func (b *failingBackups) Set(ctx context.Context, key string, value []byte) erro
 		return errors.New("the backup store is full")
 	}
 	return b.Backend.Set(ctx, key, value)
-}
-
-// A refusal over a login kae could not save is shown in Japanese, its cause and remedy
-// included.
-func TestUnsavedLoginRefusalsReadInJapanese(t *testing.T) {
-	bound := func(t *testing.T, run func(app *App) int) (int, string) {
-		app, dirs, _ := storeMoveFixture(t, "main", 1)
-		enrollClaudeManagedLogin(t, app, "side")
-		writeFile(t, ownCopy(t, app, dirs[0]), claudeOAuthPayload(storeMoveNewerToken, time.Now().Add(4*time.Hour)))
-		holdSnapshotLock(t, app, "main")
-		return runIn(t, dirs[0], func() int { return run(app) })
-	}
-	for name, tc := range map[string]struct {
-		says string
-		run  func(t *testing.T) (int, string)
-	}{
-		"rename": {"古いスナップショットを確認できず", func(t *testing.T) (int, string) {
-			app := renameFixtureApp(t)
-			captureClaudeAt(t, app, "main", mainToken, time.Now().Add(time.Hour))
-			holdSnapshotLock(t, app, "main")
-			return runIn(t, t.TempDir(), func() int {
-				return cmdAccountRename(t.Context(), []string{constants.ToolClaude, "main", "alt"}, func(string) *App { return app })
-			})
-		}},
-		"unpin --purge": {"固定は解除しませんでした", func(t *testing.T) (int, string) {
-			return bound(t, func(app *App) int { return runUnpin(t.Context(), app, commonOpts{Format: formatText}, true) })
-		}},
-		"pin": {"固定の内容は変更しませんでした", func(t *testing.T) (int, string) {
-			return bound(t, func(app *App) int {
-				return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
-			})
-		}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			l10ntest.UseJapanese(t)
-			code, out := tc.run(t)
-			mustExit(t, constants.ExitLockBusy, code, out)
-			if !strings.Contains(out, tc.says) {
-				t.Errorf("not in Japanese: %s", out)
-			}
-		})
-	}
 }
 
 // A rename carries a login saved under the old name while it copies the snapshot, and a

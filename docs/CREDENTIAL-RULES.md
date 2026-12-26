@@ -495,9 +495,9 @@ of one credential) and does not hold other saved logins, and the active account'
 is not of the same owner.
 
 Any other case leaves the live copy to the switch's backup, taken before, and the
-switch-away recapture decides about it. A refreshed tool
-is left out of that recapture, whose refusal would otherwise name a backup and a remedy
-for a login kae has kept. Every form of `kae use` that applies a snapshot shares this
+switch-away recapture decides about it. A refreshed tool, and a Claude login of T that
+could not be saved, are left out of that recapture: its refusal would name a backup and a
+remedy for a login that kae has kept, or a second remedy beside the one already given. Every form of `kae use` that applies a snapshot shares this
 seam, `--auto` included. `kae run -s` does not recapture its target: it leaves the
 global login as it is and runs its child on T's managed login (§ Checking the switch
 target's account store).

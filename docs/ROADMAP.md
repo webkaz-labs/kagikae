@@ -2483,9 +2483,7 @@ Alongside the slices:
   `kae account rm` deletes a snapshot, and `kae account set-identity` reads and rewrites
   `account.toml`, outside `snapshot-claude-<account>` ([ARCHITECTURE.md](ARCHITECTURE.md)
   § Locking), so a save of a login beside them can leave a secret of a removed account or a
-  reverted record. With every save under that lock, the shared-run lease that a bind to a managed
-  login takes to harvest a store may also be unnecessary. Done when both commands take the lock
-  and that lease is dropped or its reason is written down.
+  reverted record. Done when both commands take the lock.
 
 - **A launch from a workspace that turns an MCP server off can stop beside one that
   uses it** (recorded 2026-12-22). A shared-config configuration serves every

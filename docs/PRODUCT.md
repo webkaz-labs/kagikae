@@ -617,8 +617,8 @@ The others are what `kae` will not do:
 - Secrets are stored in the OS credential store by default; a plaintext file
   backend exists only as an explicit opt-in.
 - Every mutation is preceded by a backup, and `kae rollback` puts the recorded bytes
-  back. One backup is not that: a `run-unattributable` backup records a post-child copy
-  kae **declined to adopt**, kept so that a refusal is not a deletion, so a bare
+  back. One backup is not that: a `run-unattributable` backup records a login kae
+  **declined to adopt** or could not save, kept so that a refusal is not a deletion, so a bare
   `kae rollback` deliberately skips it and `--to <id>` is how you reach it
   ([CLI.md](CLI.md) § kae rollback, § kae run Semantics). What a backup does **not**
   promise either way is that a restored credential still works:

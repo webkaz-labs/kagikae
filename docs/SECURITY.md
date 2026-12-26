@@ -975,7 +975,8 @@ from refreshing tokens concurrently. Therefore:
   refresh failed all leave the snapshot alone with a warning. Because the restore then
   overwrites the live store, a refusal on the first two takes a **second backup** of the
   post-child state (reason `run-unattributable`) and names it, so nothing kae declines to
-  adopt is destroyed ([CLI.md](CLI.md) § kae run Semantics). The restore
+  adopt is destroyed ([CLI.md](CLI.md) § kae run Semantics). `kae add --restore` does the same
+  for a new Claude login it could not save. The restore
   itself is skipped for a tool where putting the
   pre-child copy back would overwrite a credential the child superseded — for claude
   that is a logout rather than a regression, because its refresh token rotates

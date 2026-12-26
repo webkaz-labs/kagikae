@@ -456,7 +456,9 @@ matches.
   copy, and the two-step that turns it into an account of its own. A claude switch by
   reference writes no login and backs none up, so the declined copy stays in the
   global item and the refusal says only that the snapshot was left unchanged, with no
-  backup and no two-step. A codex login that
+  backup and no two-step. A claude login of the account itself that kae could not save, such as
+  with its snapshot lock busy, is reported with the backup and the pair that saves it from there.
+  A codex login that
   mixes two accounts is the exception to the two-step: adopting it under any name files
   a login that is partly another account's ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)),
   so its remedy says only that the backup keeps it and that an account whose login was
@@ -1365,7 +1367,8 @@ and still requires `-- <cmd>`, erroring (exit `64`) when it is missing.
   then `kae add --no-login` pair that turns it into an account; for a mixed codex login
   it gives no `kae add` (§ kae use Semantics). A claude login of the account itself that kae could
   not save, such as with its snapshot lock busy, goes into that backup too, with the pair that
-  puts it back under the same account.
+  puts it back under the same account. When another kae saved a later login meanwhile, the warning
+  names only the `kae rollback --to <id>` that goes back to the older one.
   A tombstone, or a copy that is **provably** older and can no longer refresh, gets no such
   backup: there is nothing there to keep. An older codex login of the same owner gets it:
   whether it still refreshes is unmeasured ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md)
@@ -2185,7 +2188,10 @@ They reach the official login as they reach the child of
 kae then goes on as after any other login:
 
 - a login that had changed nothing exits `11` (`auth_unchanged`);
-- one that had finished is captured, and `--restore` puts the previous login back;
+- one that had finished is captured, and `--restore` puts the previous login back. If a Claude
+  login cannot be saved, such as with the account's snapshot lock busy, kae first keeps it in a
+  backup with reason `run-unattributable` and names the commands that save it from there. If that
+  backup fails too, the new login stays live. This holds without an interrupt as well;
 - one that had logged the tool out and left no login fails `auth_missing` (exit `3`), and
   the previous login is restored from the backup without `--restore` too. This holds for
   a login that ends so without an interrupt as well. Without an account name kae cannot
@@ -3317,11 +3323,12 @@ keep — `kae ls` shows both:
 
 For claude, stage 3 first moves a later login that another kae saved under `<old>`
 meanwhile to `<new>`. When it cannot check for one, such as with that account's snapshot
-lock busy (exit `4`), the old snapshot stays and the error names the removal below.
+lock busy (exit `4`), the old snapshot stays and may hold the only later login. The error says so:
+make sure that `<new>` still works, or sign in to it again, before the removal below.
 
 If the pointers already select `<new>`, stage 2 completed and `<old>` is a cleanup
 remnant, possibly with some missing secret refs from a partial stage 3. Resolve
-the backend or filesystem error reported by rename, then run
+the error reported by rename, for claude check `<new>` as above, then run
 `kae account rm <tool> <old>`; no `--force` is needed. Re-running rename cannot
 perform this cleanup because the existing-target guard still applies.
 
@@ -3672,7 +3679,9 @@ re-running `kae pin` moves the credential and takes the old copy with it.
 settings survive `--purge` too; only the credentials go, and a re-pin restores them
 from the account snapshots. Because the sweep harvests first, `--purge` needs kae's
 secret store: if it cannot be opened, kae warns and leaves the credentials in place
-rather than deleting logins it has no way to preserve.
+rather than deleting logins it has no way to preserve. A newer Claude login in the directory's own
+store is saved before the binding goes. When that save fails, such as with the account's snapshot
+lock busy (exit `4`), nothing changes and the command can be run again.
 
 A **file** credential is deleted in exactly the two cases where it is not the copy
 its own store still reads: the account's credential store, which holds the credential

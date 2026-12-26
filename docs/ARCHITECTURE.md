@@ -800,16 +800,19 @@ in this order and before the state lock:
   exclusively. The bind decides again under it whether the account has a managed login, because a
   re-login holds that lease shared while it selects one;
 - for a bind to the managed login that harvests a store of the directory into that account, the
-  shared-run lease shared, which keeps out a kae that writes the store. Under the explicit macOS
-  file driver every bind to the managed login takes it exclusively instead;
+  shared-run lease shared, which keeps out a re-login into the store: it writes the login before the
+  identity cache that says whose it is. Under the explicit macOS file driver every bind to the
+  managed login takes it exclusively instead;
 - for a bind that writes the account's credential store, `credential-claude-<account>` of that
   account;
 - for a bind to the managed login, the shared relogin and native leases.
 
-`credential-claude-<account>` is held by whoever writes that store. `kae use -i` and
-`kae run -i` hold it from the move of the isolated home's own copy to the write of the store, and a
-shared-config launch for the write. The saves that a bind makes from the copies it leaves take the
-snapshot lock described below instead, whichever account they belong to.
+`credential-claude-<account>` is held while kae prepares that store for a bind or a launch:
+`kae use -i` and `kae run -i` hold it from the move of the isolated home's own copy to the write of
+the store, and a shared-config launch for the write. Not every writer takes it: a re-login into the
+store, the restore of a preserved login and the delete of an unused store do not. The saves that a
+bind makes from the copies it leaves take the snapshot lock described below instead, whichever
+account they belong to.
 Every lock in the list is a single try, and a busy one refuses with `lock_busy` before the bind writes
 anything, so a bind crosses enrollment the same way. `kae use
 -i` that keeps the
@@ -859,11 +862,9 @@ rotation (docs/CLI.md § kae pin).
 **Every save of a Claude login into its account's snapshot happens under
 `snapshot-claude-<account>`**, whatever other locks the command holds: a harvest under a
 per-directory lock, and a capture, a switch's recapture or the end of `kae run -s` under the
-tool lock, all reach the same two files. Under single-use rotation at most one copy can still
-refresh, so an older login saved last would lose the account's login while every offline check
-stays green. Under the lock the save reads `account.toml` and the saved login again, past the
-command's read cache, compares, writes and moves `captured_at`
-([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § One writer per snapshot).
+tool lock, all reach the same two files.
+[CREDENTIAL-RULES.md](CREDENTIAL-RULES.md) § One writer per snapshot owns what a save does under
+it and when a copy may go.
 
 The lock is the innermost of all, the state lock included: its holder takes no other lock. Only
 `kae account rename` holds two, those of its old and new names, and the tool lock keeps two
@@ -877,20 +878,22 @@ command does then depends on what it was about to do:
 |---|---|
 | the writes of a bind that leaves the copy's store | the bind is refused with `lock_busy`, the binding unchanged |
 | the write of the store that holds the copy | the copy itself is written back |
-| a delete (the cleanup after a bind, `kae unpin --purge`, the move of an isolated home's own copy) | the copy stays, with a warning |
+| `kae unpin --purge` of a directory with a copy of its own | the unpin is refused with `lock_busy`, the binding unchanged |
+| any other delete (the cleanup after a bind, the move of an isolated home's own copy) | the copy stays, with a warning |
 | the restore at the end of `kae run -s` | the login goes into a backup, which the run names |
-| a switch | the switch warns and goes on; what it overwrites is in its backup |
-| nothing (`kae add`, `kae capture`) | the command stops with `lock_busy` |
-| the removal of the old name's snapshot by a rename | the rename is done, the old snapshot stays, and the error says how to remove it |
+| the restore of `kae add --restore` | the same, and the command ends with `lock_busy` |
+| a switch | the switch warns, names its backup, which holds what it overwrites, and goes on |
+| nothing (`kae add`, `kae capture`) | the command stops with `lock_busy`, the login still live |
+| the removal of the old name's snapshot by a rename | the rename is done, the old snapshot stays, and the error says what to check before removing it |
 
 Other tools' snapshots have no such lock, because kae does not order their copies.
 
 A snapshot that has gone away is left gone. The save stores the payload and then re-reads
-`account.toml` before it stamps `captured_at`, and does not write back the copy it loaded earlier:
-that would revert artifact records a capture had rewritten, and `account.Save` starts with
-`MkdirAll`, so it would **resurrect** an `account.toml` whose payloads a concurrent
-`kae account rm`, which does not take the snapshot lock, is deleting. Such metadata names secrets
-that are not there, the half-state `active_orphan` and `secret_missing` report.
+`account.toml` before it stamps `captured_at`, and does not write back the copy it loaded earlier.
+Two commands change that file without the snapshot lock: writing the earlier copy back would revert
+what `kae account set-identity` recorded, and, as `account.Save` starts with `MkdirAll`, would
+**resurrect** an `account.toml` whose payloads `kae account rm` is deleting. Such metadata names
+secrets that are not there, the half-state `active_orphan` and `secret_missing` report.
 
 **One file `kae pin` writes falls outside every per-directory lock**, and is meant
 to: the ignore rule for the fragment goes in the repository's shared exclude file

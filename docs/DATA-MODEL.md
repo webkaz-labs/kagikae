@@ -1066,8 +1066,9 @@ Before any live mutation, `switch`, `rollback`, `run -s` (real-home mode), and
 reversible. The `reason` field's vocabulary is
 `internal/constants` (the `BackupReason*` block); read it there. One of them is **not**
 a pre-mutation record and a consumer must not treat it as an undo target:
-`run-unattributable` is the post-child state `kae run -s` declined to adopt, kept so
-that a refusal is not a deletion ([CLI.md](CLI.md) § kae run Semantics). A bare
+`run-unattributable` is the post-child state `kae run -s` declined to adopt, or a new Claude
+login that `kae add --restore` could not save, kept so that a refusal is not a deletion
+([CLI.md](CLI.md) § kae run Semantics). A bare
 `kae rollback` therefore skips it (`latestRestorable`) even though it is the newest;
 `kae backup list` still shows it:
 

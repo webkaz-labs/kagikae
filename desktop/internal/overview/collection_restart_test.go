@@ -38,7 +38,7 @@ func newRestartFixture(t *testing.T) *restartFixture {
 	f := &restartFixture{t: t, a: testApp(), queue: make(chan func(), 8), started: make(chan struct{}, 16), now: testNow}
 	f.a.Now = func() time.Time { return f.now }
 	f.a.Publish = func(fn func()) { f.queue <- fn }
-	f.a.watchRestartTimer = func(d time.Duration) (<-chan time.Time, func()) {
+	f.a.watchTimer = func(d time.Duration) (<-chan time.Time, func()) {
 		timer := &restartTimer{delay: d, fire: make(chan time.Time, 1)}
 		f.timers = append(f.timers, timer)
 		return timer.fire, func() { timer.stopped = true }
@@ -73,11 +73,22 @@ func (f *restartFixture) apply()            { receiveUpdate(f.t, f.queue)() }
 
 func (f *restartFixture) report() {
 	f.t.Helper()
+	f.send("complete")
+}
+
+// send delivers a snapshot of phase from the current watch.
+func (f *restartFixture) send(phase string) {
+	f.t.Helper()
 	snapshot, err := decodeQuota(quotaFixture(f.t))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	snapshot.Phase = "complete"
+	snapshot.Phase = phase
+	if phase == "baseline" {
+		for i := range snapshot.Accounts {
+			snapshot.Accounts[i].State, snapshot.Accounts[i].Forecasts = "pending", []Forecast{}
+		}
+	}
 	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		f.t.Fatal(err)
@@ -151,6 +162,18 @@ func TestStoppedWatchRestartsWithGrowingDelaysUntilStable(t *testing.T) {
 	if got := f.timers[len(f.timers)-1].delay; got != 5*time.Second {
 		t.Fatal("stable run:", got)
 	}
+	// Turning collection on again starts the delays again.
+	f.fire()
+	f.die(1)
+	f.a.SetCollectionEnabled(false)
+	f.apply()
+	f.a.SetCollectionEnabled(true)
+	waitSignal(t, f.started, "no watch signal")
+	f.apply()
+	f.die(1)
+	if got := f.timers[len(f.timers)-1].delay; got != 5*time.Second {
+		t.Fatal("enabled again:", got)
+	}
 }
 
 func TestWatchStopReasonsAndRestart(t *testing.T) {
@@ -167,6 +190,8 @@ func TestWatchStopReasonsAndRestart(t *testing.T) {
 		{"clean exit", "", 0, watchStopExit, true},
 		{"signal", "", -1, watchStopExit, true},
 		{"lock busy", report("lock_busy"), -1, watchStopBusy, true},
+		{"lock busy exit", "", 4, watchStopBusy, true},
+		{"invalid config exit", "", 2, watchStopConfig, false},
 		{"unreadable line", `{"new_field":1}`, -1, watchStopOutput, true},
 		{"general error", report("error"), 1, watchStopExit, true},
 		{"old kae usage", "", 64, watchStopUsage, false},
@@ -215,6 +240,9 @@ func TestRestartNowStartsOneWatchAndKeepsTheReading(t *testing.T) {
 	if !f.timers[0].stopped || len(f.watches) != 2 || !f.a.palette.Open || f.a.collectionState != "starting" {
 		t.Fatal(f.timers[0].stopped, len(f.watches), f.a.palette.Open, f.a.collectionState)
 	}
+	if text := f.a.watchStoppedText(); text != "" {
+		t.Fatal("a starting watch is called stopped:", text)
+	}
 	// The canceled timer's late firing starts nothing.
 	f.timers[0].fire <- f.now
 	f.report()
@@ -235,12 +263,14 @@ func TestAppStoppedWatchDoesNotRestart(t *testing.T) {
 		{"switch", func(a *App) { a.suspendCollection("switchPaused") }, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// A pending restart is canceled.
+			// A pending restart and owed reads are canceled.
 			f := newRestartFixture(t)
+			f.a.switchApplying = true
 			f.die(1)
+			f.a.switchApplying = false
 			tc.stop(f.a)
-			if !f.timers[0].stopped || f.a.watchRestart.cancel != nil || f.a.watchStoppedText() != "" {
-				t.Fatal("restart still pending")
+			if len(f.timers) != 2 || !f.timers[0].stopped || !f.timers[1].stopped || f.a.watchStoppedText() != "" {
+				t.Fatal("restart or reads still pending", f.delays())
 			}
 			// The exit of a watch the app stopped schedules none.
 			f = newRestartFixture(t)
@@ -259,11 +289,12 @@ func TestAppStoppedWatchDoesNotRestart(t *testing.T) {
 
 func TestStopDuringAnOperationIsNotLost(t *testing.T) {
 	f := newRestartFixture(t)
+	f.a.live, f.a.overviewPending = false, true // before the first reading
 	f.a.switchApplying = true
 	f.die(1)
 	// The restart and the owed reads wait.
-	if f.a.collectionState != "unavailable" || len(f.timers) != 2 {
-		t.Fatal(f.a.collectionState, f.delays())
+	if f.a.collectionState != "unavailable" || len(f.timers) != 2 || !f.a.overviewPending {
+		t.Fatal(f.a.collectionState, f.a.overviewPending, f.delays())
 	}
 	f.timers[0].fire <- f.now
 	f.apply()
@@ -274,6 +305,11 @@ func TestStopDuringAnOperationIsNotLost(t *testing.T) {
 	f.fire()
 	if len(f.watches) != 2 {
 		t.Fatal(len(f.watches))
+	}
+	// Its report replaces the reads still owed.
+	f.report()
+	if !f.timers[1].stopped || f.a.watchRestart.cancelReads != nil {
+		t.Fatal("owed reads outlive the report")
 	}
 }
 
@@ -302,7 +338,13 @@ func TestReportDuringAnOperationClearsTheStop(t *testing.T) {
 		f.die(1)
 		f.fire()
 	}
+	// A baseline is not yet a report, during an operation or not.
+	f.send("baseline")
 	f.a.switchApplying = true
+	f.send("baseline")
+	if f.a.watchRestart.reason == "" || !f.a.watchRestart.healthySince.IsZero() {
+		t.Fatal("a baseline counted as a report")
+	}
 	f.report()
 	f.a.switchApplying = false
 	if f.a.watchRestart.reason != "" || f.a.watchAttention() != "" {

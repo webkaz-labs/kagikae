@@ -286,7 +286,7 @@ type App struct {
 	live                         bool
 	cancel                       context.CancelFunc
 	watchRefreshTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
-	watchRestartTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
+	watchTimer                   func(time.Duration) (<-chan time.Time, func()) // tests replace it
 	watchRestart                 watchRestart
 }
 

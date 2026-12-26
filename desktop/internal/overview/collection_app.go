@@ -79,7 +79,7 @@ func (a *App) runWatch(generation uint64) {
 				// a report or a stop still counts, as no later event repeats it.
 				if event.Unavailable {
 					a.watchStopped(event.Stop)
-					a.scheduleWatch(&a.watchRestart.cancelReads, watchBusyDelay, a.readAfterWatchStop)
+					a.scheduleWhenIdle(&a.watchRestart.cancelReads, watchBusyDelay, a.readAfterWatchStop)
 				} else if event.Snapshot != nil && event.Snapshot.Phase != "baseline" {
 					a.noteWatchReport()
 				}
@@ -94,6 +94,8 @@ func (a *App) runWatch(generation uint64) {
 				if event.Snapshot.Phase == "baseline" {
 					a.collectionState = "starting"
 				} else {
+					// The report replaces the reads an earlier stop owes.
+					stopWatchTimer(&a.watchRestart.cancelReads)
 					a.noteWatchReport()
 				}
 			}

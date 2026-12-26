@@ -131,13 +131,13 @@ func (a *App) noteWatchStop(reason watchStopReason) {
 
 func (a *App) scheduleWatchRestart() {
 	delay := watchRestartDelays[min(a.watchRestart.stops, len(watchRestartDelays))-1]
-	a.scheduleWatch(&a.watchRestart.cancel, delay, a.restartWatch)
+	a.scheduleWhenIdle(&a.watchRestart.cancel, delay, a.restartWatch)
 }
 
-// scheduleWatch runs fn after delay, once no other operation holds the app.
+// scheduleWhenIdle runs fn after delay, once no other operation holds the app.
 // The function it leaves in slot cancels it, also after the timer has fired.
-func (a *App) scheduleWatch(slot *func(), delay time.Duration, fn func()) {
-	wait := a.watchRestartTimer
+func (a *App) scheduleWhenIdle(slot *func(), delay time.Duration, fn func()) {
+	wait := a.watchTimer
 	if wait == nil {
 		wait = realTimer
 	}
@@ -158,7 +158,7 @@ func (a *App) scheduleWatch(slot *func(), delay time.Duration, fn func()) {
 				}
 				stopWatchTimer(slot)
 				if a.mutationRunning() || a.collectionBusy {
-					a.scheduleWatch(slot, watchBusyDelay, fn)
+					a.scheduleWhenIdle(slot, watchBusyDelay, fn)
 					return
 				}
 				fn()
@@ -169,7 +169,6 @@ func (a *App) scheduleWatch(slot *func(), delay time.Duration, fn func()) {
 
 // watchStopped records that the watch ended on its own.
 func (a *App) watchStopped(reason watchStopReason) {
-	a.overviewPending = false
 	a.collectionState = "unavailable"
 	a.clearLoginObservations()
 	a.noteWatchStop(reason)
@@ -179,6 +178,7 @@ func (a *App) watchStopped(reason watchStopReason) {
 func (a *App) readAfterWatchStop() {
 	readAfterMutation := a.watchAccountReadback
 	a.watchAccountReadback = false
+	a.overviewPending = false
 	switch {
 	case !a.live:
 		a.failed = true

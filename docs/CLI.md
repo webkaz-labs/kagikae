@@ -5743,6 +5743,11 @@ try the official SDK through the verified managed login. Claude Code can renew
 that login itself while handling the read. Accounts without usable observations
 remain in the inventory. Watch does not initiate sign-in or switch accounts.
 
+A watch that an error stops exits with that error's code (§ Exit Codes). With
+`--json` it prints the JSON error object as its last line; a flag or usage error
+prints to stderr instead. A consumer that restarts the watch can treat
+`usage`, `invalid_config` and `unsupported` as not cleared by another run.
+
 By default, unlike a listing, watch does not read local usage files or replay local-origin
 cache entries. A fresh shared **remote** cache entry or a recent failed request
 can delay acquisition. Watch runs at most one acquisition cycle per account

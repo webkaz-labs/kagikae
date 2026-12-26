@@ -1591,9 +1591,18 @@ when someone opens account details or Outlook. Standard refreshes can use the
 verified selected or dedicated Codex file route when a saved access token has expired.
 A retained sample uses its original response and snapshot time for forecast
 eligibility. Claude provider replays show their verified original receipt time
-in account details. When the owned watch exits, including a usage error before
-its first output, collection becomes unavailable and keeps the displayed
-overview; the app does not start another watch command. With no refresh-capable
+in account details. When the owned watch ends without the app stopping it,
+including a failed lock, an unreadable line or a failed start, collection
+becomes unavailable and keeps the displayed overview. The app starts the watch
+again after 5 s, 30 s, 2 min and then every 10 min; a watch that reported for
+5 minutes resets the delays. It does not start it again by itself after a
+`usage`, `invalid_config` or `unsupported` exit
+([Exit Codes](../docs/CLI.md#exit-codes)), which another run cannot clear. A
+watch the app stops, for quit, the stop setting, clearing, the demo or an
+account change, is not started again by this rule. While the watch is stopped,
+the account list's attention band gives the reason, says when the app restarts
+it by itself and offers **Restart now**; the menu bar adds a line only after
+three automatic restarts in a row have failed. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.
 The foreground fallback is a bounded and coalesced local projection. Focus

@@ -250,7 +250,10 @@ known reset or an incomplete Claude local reading within the existing cooldown
 rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. A watch that exits, including one that
 rejects the refresh flag, leaves collection unavailable and keeps the displayed
-overview; the app does not start another watch command.
+overview. The app starts the watch again after a growing delay, up to once every
+10 minutes. After a usage, configuration or unsupported-platform exit it waits
+for you instead. The account list says why collection stopped and offers
+**Restart now**.
 Refresh is bounded to 20 seconds and coalesced while running. Refresh
 triggered by focus or detail navigation is throttled to one attempt per 30
 seconds. Cached-only refresh reads local and

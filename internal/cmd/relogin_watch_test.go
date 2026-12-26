@@ -538,6 +538,16 @@ func TestCodexHeadlessWatchRemembersBrowserPending(t *testing.T) {
 	if !errors.Is(err, errReloginWatchPending) || providerAttempts != 0 {
 		t.Fatalf("startup retried during its cooldown: %v", err)
 	}
+	// A request that never left the Mac leaves no handoff.
+	stubHeadlessReloginPipe(t, approval, nil, false, false, false, approvalPageRequest, approvalPageFailure("net::ERR_NAME_NOT_RESOLVED"))
+	_, err = app.watchCodexBrowserRelogin(t.Context(), name, preparedCodexStore{}, func() bool { return true },
+		func(ctx context.Context, _ string, _ string, _ []string, open func(context.Context, string) error) (codex.OfficialQuotaPrincipal, error) {
+			return codex.OfficialQuotaPrincipal{}, open(ctx, approval)
+		}, stillDue, begin)
+	if rows := app.pendingBrowserAccounts(t.Context(), constants.ToolCodex, ""); !errors.Is(err, errReloginWatchPending) || len(rows) != 0 {
+		t.Fatalf("an unsent request left the handoff %v: %v", rows, err)
+	}
+	chromeStarts = stubHeadlessReloginTimeout(t, approval, os.ErrDeadlineExceeded, false)
 	for range 2 {
 		worker := testAppAtHome(home, map[string]string{"KAE_RELOGIN_HEADLESS": "1"})
 		configureBrowserVerificationFixture(t, worker)

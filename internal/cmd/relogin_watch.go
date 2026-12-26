@@ -405,7 +405,9 @@ func (app *App) watchCodexBrowserRelogin(ctx context.Context, name string, store
 			return managedBrowserCredential{}, errReloginWatchPending
 		}
 		staged, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run,
-			codexBrowserLoginOptions{stage: true, scheduled: &scheduledBrowserRelogin{authorize: authorize, reserve: reserve}})
+			codexBrowserLoginOptions{stage: true, scheduled: &scheduledBrowserRelogin{authorize: authorize, reserve: reserve, release: func(ctx context.Context) bool {
+				return app.releaseWatchBrowser(ctx, constants.ToolCodex, name, target)
+			}}})
 		if exitOf(err) == constants.ExitLockBusy {
 			return managedBrowserCredential{}, errReloginWatchPending
 		}

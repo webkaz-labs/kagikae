@@ -30,7 +30,10 @@ type codexBrowserLoginOptions struct {
 
 type scheduledBrowserRelogin struct {
 	authorize func(context.Context) bool
-	reserve   func(context.Context) error
+	// reserve records the handoff this attempt leaves if it does not finish.
+	reserve func(context.Context) error
+	// release removes that handoff, after a request that was never sent.
+	release func(context.Context) bool
 }
 
 type reloginVerificationReport struct {
@@ -357,6 +360,9 @@ func (app *App) openScheduledReloginChrome(ctx context.Context, profile *relogin
 		return errScheduledBrowserApproval
 	}
 	delivered, err := runReloginBrowser(ctx, app.Env, root, url, profile.tool == constants.ToolCodex, allowed, reserve)
+	if reserved && errors.Is(err, errReloginRequestUnsent) && schedule.release(ctx) {
+		return errReloginWatchPending
+	}
 	if exitOf(err) == constants.ExitUnsafeRefused {
 		return err
 	}

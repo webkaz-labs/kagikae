@@ -260,7 +260,9 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 			return errReloginWatchPending
 		}
 	}
-	return &scheduledBrowserRelogin{authorize: allowed, reserve: reserve}, uncarried, nil
+	return &scheduledBrowserRelogin{authorize: allowed, reserve: reserve, release: func(ctx context.Context) bool {
+		return app.releaseWatchBrowser(ctx, constants.ToolClaude, name, target)
+	}}, uncarried, nil
 }
 
 func claudeWatchBrowserTarget(profile *reloginChromeProfile, generation string, revision keychain.LoginItemRevision) string {

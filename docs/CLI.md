@@ -4204,7 +4204,7 @@ rejection is recorded. A `retry_later` row carries that cause too, after the rea
 | `keychain_item_unverified` | the version of the login's Keychain item could not be read, or it changed during the check |
 | `check_timed_out` | `claude auth status` or the whole check took too long |
 | `status_failed` | `claude auth status` gave no usable answer |
-| `renewal_failed` | the login was read, and renewing it failed, before the browser opened or in it |
+| `renewal_failed` | the login was read, and renewing it failed or ran out of time, before the browser opened or in it. An attempt that found no network or could not start Chrome gives this with `retry_later` |
 
 For a row with one of these reasons, the text status says in one sentence what failed and what to
 do, while `status` is `active`. A pass reads an unread Keychain item version once more before it
@@ -4215,13 +4215,20 @@ statusline and the Desktop menu bar report only a lasting failure: at least thre
 minutes or more between the first and the last. The row then has `failing_since`, the time of the
 first one. If its own `reason` is absent or in the table above, `reason` names the lasting failure.
 
-- Only a failure counts. A `retry_later` without a reason in the table is a wait: it neither counts
-  nor makes the time longer.
-- Failed checks and failed renewals (`renewal_failed`) count apart. A check that read the login, or
-  found it signed out, ends the count of failed checks. A failed check between two renewals does not
-  end the count of failed renewals.
-- Any result but `retry_later` and `unavailable` ends both counts: the login was renewed or is not
-  due, or a person has to act (`relogin_needed`).
+- Only a failure counts. A `retry_later` whose check did not fail and that did not try to renew, as
+  between two attempts, is a wait: it neither counts nor makes the time longer.
+- A failure also counts when the row shows `reference_stale` or `login_rejected` as its `reason`:
+  the first one's next step does not end the failure, and the second does not say that the job
+  tried and failed. `signed_out_unverified` alone is no failure: its next step is the re-login.
+- Failed checks and failed renewals (`renewal_failed`) count apart. A failed renewal ends the count
+  of failed checks. So does a check that read the login, or found it signed out, and did not fail
+  after that. A failed check between two renewals does not end the count of failed renewals.
+- Any result but `retry_later` and `unavailable` ends both counts: the login was renewed
+  (`refreshed`, `refresh_unconfirmed`) or is not due, the account has no managed login
+  (`not_covered`), or a person has to act (`relogin_needed`).
+- A Mac without a network for that long is reported too when a login is due: the job cannot renew it
+  until the network is back, and the message says to check the connection first. The next attempt
+  that succeeds, or that needs a person, ends it.
 - A failure is current for ten minutes plus two per account, because the job checks one account per
   pass, and a failed renewal for 15 minutes more, because the job waits that long before it tries
   again. When the last failure is older, as after conversations that keep the job from trying, it is
@@ -9044,9 +9051,10 @@ Upstream-assumption checks (warn-level, per-tool so they honor `kae doctor
   closed one whose copy is old, because the next open replaces it. It reads files only, in
   the full report and for `kae doctor codex`.
 - `login_not_renewed`: automatic login maintenance is on, and it could not renew an account's
-  login. For Codex it reports the last check, at most ten minutes old, and for Claude the checks
-  with `failing_since`. The message says what prevents it and what to do, by the check's `reason`
-  ([Automatic login maintenance](#automatic-login-maintenance)). It is left out while
+  login. For Codex it reports the last check, at most ten minutes old, by its `reason`. For Claude
+  it reports the lasting failure of each account with `failing_since`, by the cause of that
+  failure, which can differ from the row's `reason`. The message says what prevents the renewal and
+  what to do ([Automatic login maintenance](#automatic-login-maintenance)). It is left out while
   `login_maintenance_stopped` reports the job. It reads the check record, in the full report and
   for `kae doctor` of the tool.
 - `upstream_version`: the installed tool's `--version` is a newer **major or

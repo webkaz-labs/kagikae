@@ -60,7 +60,7 @@
   something would prevent its renewal ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - Automatic login maintenance says why it could not check a Claude login and what to do, instead of
   a bare `unavailable`. An account without a managed login reads `not_covered`, not `not_due`, with
-  the command that makes one. When the checks have failed for 30 minutes, `kae doctor`
+  the command that makes one. When checks or renewals keep failing for 30 minutes, `kae doctor`
   (`login_not_renewed`), the Claude statusline and the desktop app report it. In JSON, a check can
   have new `reason` values and `failing_since` ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - The scheduled browser login tries again after 15 minutes when the Mac could not connect to the

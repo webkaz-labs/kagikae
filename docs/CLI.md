@@ -4210,15 +4210,24 @@ For a row with one of these reasons, the text status says in one sentence what f
 do, while `status` is `active`. A pass reads an unread Keychain item version once more before it
 fails. It does not repeat `claude auth status`, because the first client can still be renewing the
 login.
-A loaded Mac can fail a few checks and recover, so `kae doctor` (`login_not_renewed`), the
-statusline and the Desktop menu bar report a failure only once the checks have failed for 30
-minutes, whatever the cause of each, and more than two in a row. A check counts as current for ten
-minutes plus two per account, because the job checks one account per pass. A longer gap between two
-checks, as while the Mac sleeps, starts the count again. `failing_since` is in the row only for
-such a lasting failure whose last check is still current. A check that read the login, with a
-deadline or without one, ends every failure but `renewal_failed`, which ends when the login is
-renewed or is no longer due. A `retry_later` that read nothing continues any failure with its
-cause, and one that read the login continues only `renewal_failed`.
+A loaded Mac can fail a few checks and recover. So `kae doctor` (`login_not_renewed`), the
+statusline and the Desktop menu bar report only a lasting failure: at least three failures, with 30
+minutes or more between the first and the last. The row then has `failing_since`, the time of the
+first one. If its own `reason` is absent or in the table above, `reason` names the lasting failure.
+
+- Only a failure counts. A `retry_later` without a reason in the table is a wait: it neither counts
+  nor makes the time longer.
+- Failed checks and failed renewals (`renewal_failed`) count apart. A check that read the login, or
+  found it signed out, ends the count of failed checks. A failed check between two renewals does not
+  end the count of failed renewals.
+- Any result but `retry_later` and `unavailable` ends both counts: the login was renewed or is not
+  due, or a person has to act (`relogin_needed`).
+- A failure is current for ten minutes plus two per account, because the job checks one account per
+  pass, and a failed renewal for 15 minutes more, because the job waits that long before it tries
+  again. When the last failure is older, as after conversations that keep the job from trying, it is
+  no longer reported. A failure that comes later than that, as after a sleep, starts the count again,
+  and so does a clock set back.
+
 While conversations of the account are open, a login that works gives `not_due`, or
 `retry_later` once it is due. One that the pass could not verify gives `retry_later`, with
 `signed_out_unverified` when that applies; while a browser login waits for a person
@@ -7700,7 +7709,7 @@ login is no longer valid (`login_rejected`) or may be signed out
 (`reference_stale`, naming `kae use claude <account>`); the login ends
 within seven days; the job waits for Claude, because its
 record holds a stop (the note says to run `kae` in a terminal if this lasts); the job has stopped;
-or checks of the account keep failing for 30 minutes, with the cause in a few words and
+or checks or renewals of the account keep failing (`failing_since`), with the cause in a few words and
 `kae doctor claude`. The job counts as stopped when neither the record nor the plist changed for 15
 minutes while the Mac has been up and awake for at least as long (boot and
 wake times from `sysctl`), so a Mac that slept is not reported. Every note

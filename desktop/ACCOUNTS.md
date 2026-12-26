@@ -167,7 +167,9 @@ for Claude the login deadline.
 When a job stopped, waits for approval in Chrome, or found an account that
 needs re-login, the menu bar icon's tooltip and its menu add one line each,
 with the command that fixes it (for a Claude account, `kae relogin claude
-<account>`). There is no macOS notification.
+<account>`). They also add a line when the checks or renewals of a Claude account
+keep failing. That line names `kae doctor claude`, which gives the cause and the
+command for it. There is no macOS notification.
 Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../docs/CLI.md#automatic-login-maintenance).
 

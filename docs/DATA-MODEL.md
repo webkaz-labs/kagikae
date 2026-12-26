@@ -95,10 +95,12 @@ record, a private, atomically published JSON object capped at 64 KiB. It has
 `job_stopped_reason` with `job_stopped_at`. After kae tried to start a stopped job again it has
 `job_resumed_at`, `job_resume_tries` counts the tries in a row that no completed pass
 followed, and `job_resume_failed` is true when the last one did not start it. An account row has `account`,
-`checked_at`, `result` and the optional `reason`, `login_expires_at` and `failing_since`;
+`checked_at`, `result` and the optional `reason` and `login_expires_at`;
 [Automatic login maintenance](CLI.md#automatic-login-maintenance) defines the
-values. In the record, `failing_since` is there from the first failed Claude check; a status
-report has it only for a lasting failure. A completed pass replaces the rows of the accounts it checked, drops the
+values. The Claude record can also have `claude_failures`: by account, the failed `checks` and the
+failed `renewals` that count towards a lasting failure, each with the last `reason`, the times of the
+`first` and the `last` one and their `count`. A status report has `failing_since` instead, for a
+lasting failure only. A completed pass replaces the rows of the accounts it checked, drops the
 rows of accounts no longer registered and clears the stop, so the record does
 not grow beyond the registered accounts. The record holds account names, tokens
 and times only: no credential, email address or path. A missing or invalid

@@ -1206,8 +1206,8 @@ guard cannot record is killed right after it starts. A machine shutdown, a crash
 or a signal from outside kae ends the server at once.
 
 Default named relogin and explicit prepared approval can apply a browser
-login to a verified managed terminal-local App Server running stock Codex
-0.172.0, 0.173.0 or 0.180.0. Another release is refused before the approval is
+login to a verified managed terminal-local App Server running a stock Codex release
+that kae verified ([ADAPTERS.md](ADAPTERS.md#verified-upstream-versions)). Another version is refused before the approval is
 consumed or a file is written. For explicit apply, kae rechecks the preparation deadline and consumes
 the pending secret before replacing the file under the native commit locks.
 The official approval completes in a separate temporary store. Kae rechecks the initial private

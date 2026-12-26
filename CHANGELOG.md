@@ -59,9 +59,10 @@
   `store_unverified` and `retry_record_unusable`. A login that is not due reads `not_due` also while
   something would prevent its renewal ([CLI.md](docs/CLI.md) § Automatic login maintenance).
 - `kae relogin codex <account>` and the Desktop app apply a browser approval while Codex 0.180.0 is
-  open. For a version that kae has not verified, they now say that the version is the reason, name
-  it, and say how long the approval stays saved for use after Codex is closed; before, the message
-  named only another run. The JSON has it as `unverified_codex_version`
+  open. For a version that kae has not verified, a pre-release included, they now name it and say
+  how long the approval stays saved for use after Codex is closed; before, the message named only
+  another run, and a pre-release lost the approval. The JSON has it as `unverified_codex_version`,
+  and `expires_at` for every saved approval
   ([CLI.md](docs/CLI.md) § Prepare a managed Codex browser login).
 
 ## v0.29.0

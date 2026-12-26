@@ -773,9 +773,11 @@ have distinct apply conditions:
 - **Running managed server.** A browser callback trial (2026-12-01)
   verified that retaining the login owner keeps the same-account turn running
   in a stock Codex 0.172.0 fixture. A live-provider trial confirmed explicit
-  application during input wait and completion of the original turn. Verify
-  overlapping turns against a naturally expired test login before
-  broadening the supported server versions or launch modes. The
+  application during input wait and completion of the original turn. In a
+  confined Codex 0.180.0 (2026-12-26, loopback provider), a model request open during
+  the exchange completed, or was repeated with the new login after a rejection. Verify
+  such a turn against a live test login that expired by itself, and do so before
+  broadening the launch modes. The
   [shared-config relogin contract](CLI.md#codex-shared-config-relogin) owns the
   current eligibility and recovery behavior.
 - **Global store.** Require a pre-save check for the expected user and

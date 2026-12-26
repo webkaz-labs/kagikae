@@ -363,23 +363,6 @@ func TestScheduledClaudeRenewalThatKeepsFailingIsReported(t *testing.T) {
 	}
 }
 
-// outOfTime is a context whose deadline passes when done closes.
-type outOfTime struct {
-	context.Context
-	done chan struct{}
-}
-
-func (c outOfTime) Done() <-chan struct{} { return c.done }
-
-func (c outOfTime) Err() error {
-	select {
-	case <-c.done:
-		return context.DeadlineExceeded
-	default:
-		return nil
-	}
-}
-
 // A pass that used up its time records the failure; one that was stopped records nothing.
 func TestScheduledClaudePassOutOfTimeIsRecorded(t *testing.T) {
 	for _, stopped := range []bool{false, true} {
@@ -389,7 +372,7 @@ func TestScheduledClaudePassOutOfTimeIsRecorded(t *testing.T) {
 			defer stop()
 			end := stop
 			if !stopped {
-				late := outOfTime{t.Context(), make(chan struct{})}
+				late := &timedOutContext{Context: t.Context(), done: make(chan struct{})}
 				ctx, end = late, sync.OnceFunc(func() { close(late.done) })
 			}
 			f.revision = func(int) (keychain.LoginItemRevision, error) {

@@ -1300,7 +1300,8 @@ When the Claude plist is missing, cleanup and uninstall require launchd
 to confirm that the label is absent. A loaded label without the plist
 leaves ownership unresolved and blocks both bootout and executable removal.
 The worker runs one
-noninteractive pass with a 45-second context deadline. It reads persisted
+noninteractive pass with a 45-second context deadline, after which it can take up to
+5 seconds more to record the result. It reads persisted
 consent and confirms the current plist binding under the pass lock
 immediately before invoking the pass. The pass must use the same guard
 immediately before each exchange. Disable revokes future

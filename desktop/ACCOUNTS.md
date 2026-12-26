@@ -471,9 +471,9 @@ For a managed Codex shared-config login, review the destination and choose
 guide tries applying it automatically while the same guide is open. If the
 store is busy, wait for the current login update or close the Codex clients
 using that store, then select **Apply saved approval**. If kae has not verified the running
-Codex version for this, the guide says so and shows the version; close those clients within
-30 minutes of the approval. This action uses
-the saved approval without opening Chrome. While that account has an approval
+Codex version for this, the guide says so and shows the version; within 30 minutes of
+the approval, close those clients and select **Apply saved approval**. Applying uses the saved
+approval without opening Chrome. While that account has an approval
 to apply, its guide defers temporary verification.
 After a confirmed update, the overview refreshes automatically. For Codex,
 the shared login status is verified again when collection is running.

@@ -48,7 +48,7 @@ func claudeStatuslineMaintainedAccount(p paths.Paths, env adapter.Env, scope, la
 // statusline input), for claudeStatuslineMaintainedAccount: the first of an
 // approval waiting, a login no longer valid or possibly signed out, user
 // settings naming the previous login, a login ending within reloginLeadTime,
-// a job waiting for Claude, a stopped job, and checks that keep failing. account is the
+// a job waiting for Claude, a stopped job, and checks or renewals that keep failing. account is the
 // account the statusline names. It lstats the job's plist first, then reads the user
 // settings and the job's check record: no Keychain, lock or child process. "" when nothing applies.
 func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.Env, scope, account string, now time.Time) string {

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -9,8 +10,9 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
-// claudeFailureLasting is how long the checks of an account fail before kae doctor, the
-// statusline and the app report it. A loaded Mac fails a few checks and recovers by itself.
+// claudeFailureLasting is the least time from the first to the last of the failures that
+// kae doctor, the statusline and the app report (claudeFailureRun.lasts). A loaded Mac
+// fails a few checks and recovers by itself.
 const claudeFailureLasting = 30 * reloginWatchInterval
 
 // claudeCheckFailure is a reason of a Claude check that read no login or renewed none:
@@ -42,7 +44,7 @@ var claudeCheckFailures = []claudeCheckFailure{
 		return msgf("kae could not check the login of claude/%s because Claude Code did not report its sign-in status; to see whether it answers, run: claude auth status; if this remains, %s", name, claudeReloginGuide(name))
 	}},
 	{constants.ReloginAutomaticRenewalFailed, msgf("renewal failed"), func(_ *App, name string) message {
-		return msgf("kae read the login of claude/%s but could not renew it; %s", name, claudeReloginGuide(name))
+		return msgf("kae read the login of claude/%s but could not renew it; check the network connection, and if this remains, %s", name, claudeReloginGuide(name))
 	}},
 }
 
@@ -107,20 +109,25 @@ type claudeFailureRuns struct {
 	Renewals claudeFailureRun `json:"renewals,omitzero"`
 }
 
-// countFailure updates the runs of check's account. A check that read the login ends the
-// run of failed checks. A result other than a wait or a failure ends both: the login was
-// renewed or is not due, or a person has to act.
-func (record *automaticCheckRecord) countFailure(check automaticAccountCheck, accounts int) {
+// updateFailures counts check's failure, or ends the runs of its account. The cause of a
+// failure counts also when the row's reason is another. A failed renewal, or a check that
+// read the login and did not fail after it, ends the run of failed checks. A result other
+// than a wait or a failure ends both: the login was renewed or is not due, the account has
+// no managed login, or a person has to act.
+func (record *automaticCheckRecord) updateFailures(check automaticAccountCheck, accounts int) {
 	runs := record.ClaudeFailures[check.Account]
-	if check.loginRead {
-		runs.Checks = claudeFailureRun{}
-	}
-	if check.Result != constants.ReloginWatchRetryLater && check.Result != constants.ReloginWatchUnavailable {
+	cause := cmp.Or(check.failure, check.Reason)
+	_, failed := claudeCheckFailureOf(cause)
+	switch {
+	case check.Result != constants.ReloginWatchRetryLater && check.Result != constants.ReloginWatchUnavailable:
 		runs = claudeFailureRuns{}
-	} else if check.Reason == constants.ReloginAutomaticRenewalFailed {
-		runs.Renewals.add(check.Reason, check.CheckedAt, accounts)
-	} else if _, failed := claudeCheckFailureOf(check.Reason); failed {
-		runs.Checks.add(check.Reason, check.CheckedAt, accounts)
+	case cause == constants.ReloginAutomaticRenewalFailed:
+		runs.Checks = claudeFailureRun{}
+		runs.Renewals.add(cause, check.CheckedAt, accounts)
+	case failed:
+		runs.Checks.add(cause, check.CheckedAt, accounts)
+	case check.loginRead:
+		runs.Checks = claudeFailureRun{}
 	}
 	if runs == (claudeFailureRuns{}) {
 		delete(record.ClaudeFailures, check.Account)

@@ -40,7 +40,7 @@ type automaticCheckRecord struct {
 	JobResumedAt    time.Time `json:"job_resumed_at,omitzero"`
 	JobResumeTries  int       `json:"job_resume_tries,omitzero"`
 	JobResumeFailed bool      `json:"job_resume_failed,omitzero"`
-	// ClaudeFailures has the runs of failures by Claude account (countFailure).
+	// ClaudeFailures has the runs of failures by Claude account (updateFailures).
 	ClaudeFailures map[string]claudeFailureRuns `json:"claude_failures,omitempty"`
 }
 
@@ -56,6 +56,8 @@ type automaticAccountCheck struct {
 	// loginRead: this pass read the login or its sign-out, whether or not it has a
 	// deadline.
 	loginRead bool
+	// failure is why this pass failed, also when Reason names something else.
+	failure constants.ReloginAutomaticCheckReason
 }
 
 // validToken reports whether value is one of its enum's tokens.
@@ -113,7 +115,7 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 		record.clearStop()
 		if tool == constants.ToolClaude {
 			for _, check := range checks {
-				record.countFailure(check, len(registered))
+				record.updateFailures(check, len(registered))
 			}
 			maps.DeleteFunc(record.ClaudeFailures, func(account string, _ claudeFailureRuns) bool {
 				return !slices.Contains(registered, account)

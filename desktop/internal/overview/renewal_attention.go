@@ -55,29 +55,29 @@ func (a *App) renewalAttention() []string {
 		if r.report.stopped {
 			lines = append(lines, a.text("renewalAttentionStopped:"+tool))
 		}
-		accountLine := func(account, key string) {
+		accountLine := func(account, key string, relogin bool) {
 			row := accountRegistration(a.Accounts, tool, account)
 			if row.Name == "" {
 				return
 			}
 			line := tool + "/" + account + ": " + a.text(key)
-			if command := claudeReloginCommand(row); command != "" {
+			if command := claudeReloginCommand(row); relogin && command != "" {
 				line = a.joinParts(line, command)
 			}
 			lines = append(lines, line)
 		}
 		for _, account := range r.report.pendingBrowserAccounts {
-			accountLine(account, "renewalAttentionApproval")
+			accountLine(account, "renewalAttentionApproval", true)
 		}
 		for _, check := range r.report.lastChecks {
 			if slices.Contains(r.report.pendingBrowserAccounts, check.Account) {
 				continue
 			}
 			if key, ok := renewalAttentionKey(check); ok {
-				accountLine(check.Account, key)
-			} else if !check.FailingSince.IsZero() && accountRegistration(a.Accounts, tool, check.Account).Name != "" {
+				accountLine(check.Account, key, true)
+			} else if !check.FailingSince.IsZero() {
 				// The cause decides the command, and doctor names it.
-				lines = append(lines, tool+"/"+check.Account+": "+a.text("renewalAttentionFailing"))
+				accountLine(check.Account, "renewalAttentionFailing", false)
 			}
 		}
 	}

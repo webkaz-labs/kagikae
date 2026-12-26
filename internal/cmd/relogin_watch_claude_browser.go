@@ -26,8 +26,8 @@ type claudeBrowserSchedule struct {
 	// deadline, or the recorded rejection still bound to it, which the
 	// check record reports (claudeAutomaticCheck).
 	observed scheduledClaudeDeadline
-	// failure is why the last observation read no login, "" when it read one or
-	// kae has a better reason.
+	// failure is why the last observation read no login, or renewal_failed when a
+	// browser login that had begun ended in a wait. It is "" otherwise.
 	failure constants.ReloginAutomaticCheckReason
 	// probedAgain: the pass used its second try at an unread Keychain revision.
 	probedAgain bool
@@ -321,8 +321,12 @@ func (app *App) prepareScheduledClaudeBrowser(ctx context.Context, name, previou
 	if !allowed(ctx) {
 		return nil, none, os.ErrInvalid
 	}
-	if status := app.updateWatchRetryCooldown(ctx, reloginWatchBrowserFile, name, true); status != "" {
+	switch app.updateWatchRetryCooldown(ctx, reloginWatchBrowserFile, name, true) {
+	case "":
+	case constants.ReloginWatchRetryLater:
 		return nil, none, errReloginWatchPending
+	default:
+		return nil, none, os.ErrInvalid
 	}
 	target := claudeWatchBrowserTarget(profile, previous, observed.revision)
 	reserve := func(ctx context.Context) error {

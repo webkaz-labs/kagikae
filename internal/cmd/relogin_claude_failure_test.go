@@ -199,7 +199,7 @@ func TestScheduledClaudePassNamesWhyItFailed(t *testing.T) {
 		{"renewal failed", func(t *testing.T, f *claudePassFixture) {
 			f.readyProfile(t)
 			f.deadline = f.now.Add(time.Hour)
-		}, unavailable, constants.ReloginAutomaticRenewalFailed, "could not renew it; to sign in again, " + relogin, -1},
+		}, unavailable, constants.ReloginAutomaticRenewalFailed, "if this remains, to sign in again, " + relogin, -1},
 		// One slow read is tried again in the same pass.
 		{"Keychain item read at the second try", unread(1), constants.ReloginWatchNotDue, "", "", 4},
 		{"Keychain item read again at the second try", unread(2), constants.ReloginWatchNotDue, "", "", 4},
@@ -282,6 +282,81 @@ func TestScheduledClaudePassesThatWaitCountNoFailedRenewal(t *testing.T) {
 		if run, lasts := record.lastingClaudeFailure(check.Account, f.now); lasts {
 			t.Fatalf("one failed renewal is reported: %+v", run)
 		}
+	}
+}
+
+// Attempts that fail every 15 minutes are reported, also when the pass ends in a wait.
+func TestScheduledClaudeRenewalThatKeepsFailingIsReported(t *testing.T) {
+	const approval = "https://claude.ai/oauth/authorize?state=first&redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fcallback"
+	for _, tc := range []struct {
+		name    string
+		arrange func(*testing.T)
+		// login is the official client, which opens the approval page. cancel ends the pass.
+		login  func(ctx context.Context, cancel func(), open func(context.Context, string) error) error
+		result constants.ReloginAutomaticCheckResult
+		stale  bool
+		reason constants.ReloginAutomaticCheckReason
+	}{
+		{"the pass ran out of time", nil, func(_ context.Context, cancel func(), _ func(context.Context, string) error) error {
+			cancel()
+			return os.ErrInvalid
+		}, constants.ReloginWatchUnavailable, false, constants.ReloginAutomaticRenewalFailed},
+		{"Chrome does not start", func(t *testing.T) {
+			saved := runner.RunOwnedProtocolPipeGroup
+			t.Cleanup(func() { runner.RunOwnedProtocolPipeGroup = saved })
+			runner.RunOwnedProtocolPipeGroup = func(context.Context, string, string, []string, []string, func(io.WriteCloser, io.Reader) error) error {
+				return os.ErrNotExist
+			}
+		}, nil, constants.ReloginWatchRetryLater, false, constants.ReloginAutomaticRenewalFailed},
+		{"no network", func(t *testing.T) {
+			stubHeadlessReloginPipe(t, approval, nil, false, false, true, approvalPageRequest, approvalPageFailure("net::ERR_NAME_NOT_RESOLVED"))
+		}, nil, constants.ReloginWatchRetryLater, false, constants.ReloginAutomaticRenewalFailed},
+		{"no network beside stale settings", func(t *testing.T) {
+			stubHeadlessReloginPipe(t, approval, nil, false, false, true, approvalPageRequest, approvalPageFailure("net::ERR_NAME_NOT_RESOLVED"))
+		}, nil, constants.ReloginWatchRetryLater, true, constants.ReloginAutomaticReferenceStale},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			revision := keychain.LoginItemRevision{Identity: [32]byte{1}, Modified: time.Date(2026, 6, 11, 0, 0, 0, 0, time.UTC)}
+			app, capture, _, _, _ := scheduledClaudeBrowserFixture(t, &revision)
+			if tc.arrange != nil {
+				tc.arrange(t)
+			}
+			now := app.Now()
+			app.Now = func() time.Time { return now }
+			attempts := 0
+			for minute := range 31 {
+				ctx, cancel := context.WithCancel(t.Context())
+				schedule := &claudeBrowserSchedule{
+					configuredData: app.Paths.DataDir, capture: capture, allowed: func(context.Context) bool { return true },
+					observe: func(context.Context, string, adapter.Env, string, func(context.Context) error) (claude.LoginDeadline, error) {
+						return claude.LoginDeadline{Reported: true, Latest: now.Add(3 * 24 * time.Hour)}, nil
+					},
+				}
+				attempted := false
+				err := app.reloginManagedClaudeWithSchedule(ctx, capture.Name, func(ctx context.Context, _ string, _ adapter.Env, _ string, open func(context.Context, string) error) (claude.BrowserLoginIdentity, func(context.Context) error, error) {
+					attempted = true
+					attempts++
+					if tc.login != nil {
+						return claude.BrowserLoginIdentity{}, nil, tc.login(ctx, cancel, open)
+					}
+					return claude.BrowserLoginIdentity{}, nil, open(ctx, approval)
+				}, false, schedule)
+				status := claudeScheduledBrowserStatus(err)
+				observed := app.claudePassObserved(ctx, capture.Name, schedule, status)
+				cancel()
+				observed.referenceStale = tc.stale
+				check := claudeAutomaticCheck(capture.Name, status, observed, now)
+				if attempted && (check.Result != tc.result || check.Reason != tc.reason) || !attempted && check.failure != "" {
+					t.Fatalf("minute %d: attempted = %t, check = %+v", minute, attempted, check)
+				}
+				app.recordAutomaticChecks(t.Context(), constants.ToolClaude, []string{capture.Name}, []automaticAccountCheck{check})
+				run, lasts := app.readAutomaticChecks(t.Context(), constants.ToolClaude).lastingClaudeFailure(capture.Name, now)
+				if lasts != (minute == 30) || lasts && (run.Reason != constants.ReloginAutomaticRenewalFailed || attempts != 3) {
+					t.Fatalf("minute %d: reported = %t after %d attempts, %+v", minute, lasts, attempts, run)
+				}
+				now = now.Add(time.Minute)
+			}
+		})
 	}
 }
 
@@ -451,6 +526,7 @@ func TestClaudeCheckFailureIsReportedOnceItLasts(t *testing.T) {
 		{"failures on both sides of a sleep", three, slices.Concat(every(cadence, 9*time.Minute, timedOut), []step{{25 * time.Minute, timedOut}}), ""},
 		{"many accounts", twenty, every(25*time.Minute, 100*time.Minute, timedOut), constants.ReloginAutomaticCheckTimedOut},
 		{"two failures of many accounts", twenty, every(40*time.Minute, 80*time.Minute, timedOut), ""},
+		{"checks that fail after a read", three, every(cadence, 33*time.Minute, automaticAccountCheck{Result: unavailable, Reason: constants.ReloginAutomaticCheckTimedOut, loginRead: true}), constants.ReloginAutomaticCheckTimedOut},
 		{"clock set back", three, append(every(cadence, 33*time.Minute, timedOut), step{-2 * time.Hour, unreadWait}, step{cadence, timedOut}), ""},
 		{"failed check, then unread waits", three, append([]step{{cadence, unread}}, every(cadence, 36*time.Minute, unreadWait)...), ""},
 		{"failed check, then read waits", three, append([]step{{cadence, unread}}, every(cadence, 36*time.Minute, readWait)...), ""},

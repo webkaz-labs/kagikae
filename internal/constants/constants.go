@@ -432,7 +432,7 @@ const (
 	// app, or a removal that did not finish. Offline.
 	CheckChatGPTApp CheckCode = "chatgpt_app"
 	// CheckLoginNotRenewed: automatic login maintenance is on, but its last check
-	// could not renew an account's Codex login.
+	// could not renew an account's Codex login, or its Claude checks keep failing.
 	CheckLoginNotRenewed CheckCode = "login_not_renewed"
 )
 

@@ -76,18 +76,45 @@ const (
 	// is not confirmed gone can still use the login.
 	ReloginAutomaticStoreInUse ReloginAutomaticCheckReason = "store_in_use"
 	// ReloginAutomaticStoreUnverified: kae could not verify the store, its
-	// login or the Codex executable.
+	// login or the Codex executable. A Claude check uses it too.
 	ReloginAutomaticStoreUnverified ReloginAutomaticCheckReason = "store_unverified"
 	// ReloginAutomaticRetryRecordUnusable: the record that spaces renewal
 	// attempts cannot be read or written.
 	ReloginAutomaticRetryRecordUnusable ReloginAutomaticCheckReason = "retry_record_unusable"
 )
 
+// ReloginAutomaticManagedLoginMissing: the Claude account has no managed login,
+// which is what the job renews.
+const ReloginAutomaticManagedLoginMissing ReloginAutomaticCheckReason = "managed_login_missing"
+
+// Why a Claude check failed, beside ReloginAutomaticStoreUnverified.
+const (
+	// ReloginAutomaticIdentityMissing: the saved account lacks the email address
+	// or the identity the check compares the login with.
+	ReloginAutomaticIdentityMissing ReloginAutomaticCheckReason = "identity_missing"
+	// ReloginAutomaticClientMissing: kae found no Claude Code to ask.
+	ReloginAutomaticClientMissing ReloginAutomaticCheckReason = "client_missing"
+	// ReloginAutomaticKeychainItemUnverified: the version of the login's Keychain
+	// item could not be read, or it changed during the check.
+	ReloginAutomaticKeychainItemUnverified ReloginAutomaticCheckReason = "keychain_item_unverified"
+	// ReloginAutomaticCheckTimedOut: Claude Code or the check took too long.
+	ReloginAutomaticCheckTimedOut ReloginAutomaticCheckReason = "check_timed_out"
+	// ReloginAutomaticStatusFailed: claude auth status gave no usable answer.
+	ReloginAutomaticStatusFailed ReloginAutomaticCheckReason = "status_failed"
+	// ReloginAutomaticRenewalFailed: the login was read, and renewing it
+	// failed.
+	ReloginAutomaticRenewalFailed ReloginAutomaticCheckReason = "renewal_failed"
+)
+
 func (ReloginAutomaticCheckReason) Tokens() []string {
 	return Strings(ReloginAutomaticBrowserProfileNotReady, ReloginAutomaticLoginRejected,
 		ReloginAutomaticSignedOutUnverified, ReloginAutomaticReferenceStale,
 		ReloginAutomaticOwnershipUnverified, ReloginAutomaticStoreInUse,
-		ReloginAutomaticStoreUnverified, ReloginAutomaticRetryRecordUnusable)
+		ReloginAutomaticStoreUnverified, ReloginAutomaticRetryRecordUnusable,
+		ReloginAutomaticManagedLoginMissing, ReloginAutomaticIdentityMissing,
+		ReloginAutomaticClientMissing, ReloginAutomaticKeychainItemUnverified,
+		ReloginAutomaticCheckTimedOut, ReloginAutomaticStatusFailed,
+		ReloginAutomaticRenewalFailed)
 }
 
 // ReloginAutomaticCheckResult is the watch status a scheduled pass recorded
@@ -98,6 +125,7 @@ func (ReloginAutomaticCheckResult) Tokens() []string {
 	return []string{
 		ReloginWatchNotDue, ReloginWatchRefreshed, ReloginWatchRefreshUnconfirmed, ReloginWatchRenewalDue,
 		ReloginWatchRetryLater, ReloginWatchReloginSoon, ReloginWatchReloginNeeded, ReloginWatchUnavailable,
+		ReloginWatchNotCovered,
 	}
 }
 
@@ -187,6 +215,8 @@ const (
 	ReloginWatchRetryLater         = "retry_later"
 	ReloginWatchReloginSoon        = "relogin_soon"
 	ReloginWatchReloginNeeded      = "relogin_needed"
+	// ReloginWatchNotCovered: the job does not renew this account's login.
+	ReloginWatchNotCovered = "not_covered"
 )
 
 const (

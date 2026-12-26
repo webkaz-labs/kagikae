@@ -575,15 +575,17 @@ Acceptance checks:
   that, Settings lists the report's `last_checks` as a table under small column
   headings: one row per account with its name, check time, result and, when
   any row has one, the Claude login deadline. A result that needs a person
-  (the menu bar's attention table) takes the warning color. Each row reads to
+  (the menu bar's attention table) or that keeps failing (`failing_since`) takes the warning color. Each row reads to
   assistive technology as the whole check line with exact times. A note sits
   under its row when the
   dedicated Chrome profile is not ready, the login is no longer valid
   (`login_rejected`), it may be signed out without confirmation
   (`signed_out_unverified`) or the Claude settings still name an earlier login
   (`reference_stale`, with `kae use claude` naming the account), or when a
-  Codex login was not renewed (`ownership_unverified`, `store_in_use`,
-  `store_unverified`, `retry_record_unusable`), which a stopped job's rows leave out. Rows name
+  login was not checked or renewed, for Codex (`ownership_unverified`, `store_in_use`,
+  `store_unverified`, `retry_record_unusable`) or Claude (the causes in ../docs/CLI.md
+  § Automatic login maintenance), which a stopped job's rows leave out, or when the
+  Claude account has no managed login (`not_covered`, with the command that makes one). Rows name
   accounts only, never an email. A check
   `reason` the app does not know keeps its row without the note. A report
   with an unknown result or other token, an account name that cannot be a
@@ -595,7 +597,9 @@ Acceptance checks:
   browser approval (`pending_browser_accounts`), and an account whose last
   check needs a person (`relogin_needed`, a rejected login, `login_rejected`,
   a login that may be signed out, `signed_out_unverified`, or a Codex login that kae
-  cannot tell apart from the others, `ownership_unverified`). A Claude account line ends with the
+  cannot tell apart from the others, `ownership_unverified`), and a Claude account whose checks or
+  renewals keep failing (`failing_since`), which names `kae doctor claude` because the cause decides the
+  command. It does not count as an approval that is needed. Any other Claude account line ends with the
   row's `relogin_command` under the exact-match rule; a Codex account line
   names the account only. Lines name the provider and account, never an
   email or path. The tokens that need a person are one table, so a new
@@ -717,13 +721,15 @@ Acceptance checks:
   attempt keeps the current keyboard focus, including Cancel if it is still
   focused. A typed retryable, busy or unsupported apply-only result leaves
   **Apply saved approval** available after reopening the guide or reviewing
-  another account. If the CLI stopped before returning an approval ID, offer
-  a fresh review. Defer temporary verification while a confirmed approval is
-  pending. The automatic attempt and retries pass the same approval ID to the
-  CLI's apply-only action. An unconfirmed write or an unusable result from
-  either command keeps recovery guidance for that account and suspends sign-in
-  actions for the rest of the app session. The guide asks the user to check
-  the managed login and shows the preservation ID when available.
+  another account. A busy result with `unverified_codex_version` names the
+  running Codex version that kae has not verified. If the CLI stopped before
+  returning an approval ID, offer a fresh review. Defer temporary verification
+  while a confirmed approval is pending. The automatic attempt and retries pass
+  the same approval ID to the CLI's apply-only action. An unconfirmed write or
+  an unusable result from either command keeps recovery guidance for that
+  account and suspends sign-in actions for the rest of the app session. The
+  guide asks the user to check the managed login and shows the preservation ID
+  when available.
   A Claude update of the shared-config login of a row the CLI reports with
   `user_settings_reference: true` states that ordinary terminals also use that
   login, because the real Claude user settings name it. For any other Claude row
@@ -1123,7 +1129,9 @@ With no warning, keep the key beside Refresh and allow account selection
 without interpreting an unknown verdict as a warning.
 
 The warnings above the account list share one attention band, the same part as
-the account details' band: the plaintext Claude login, the login of another
+the account details' band: the stopped quota watch with its **Restart now**
+button ([Collection and forecasts](#collection-and-forecasts)),
+the plaintext Claude login, the login of another
 account and the moved plaintext login below. They sort by severity (danger,
 warning, then information; the band itself sorts, whatever order it is given),
 the band shows at most two lines, and the count
@@ -1594,9 +1602,19 @@ when someone opens account details or Outlook. Standard refreshes can use the
 verified selected or dedicated Codex file route when a saved access token has expired.
 A retained sample uses its original response and snapshot time for forecast
 eligibility. Claude provider replays show their verified original receipt time
-in account details. When the owned watch exits, including a usage error before
-its first output, collection becomes unavailable and keeps the displayed
-overview; the app does not start another watch command. With no refresh-capable
+in account details. When the owned watch ends without the app stopping it,
+including a failed lock, an unreadable line or a failed start, collection
+becomes unavailable and keeps the displayed overview. The app starts the watch
+again after 5 s, 30 s, 2 min and then every 10 min; a watch that reported for
+5 minutes resets the delays. It does not start it again by itself after a
+`usage`, `invalid_config` or `unsupported` exit
+([Exit Codes](../docs/CLI.md#exit-codes)), which another run cannot clear. A
+watch the app stops, for quit, the stop setting, clearing, the demo or an
+account change, is not started again by this rule. While the watch is stopped,
+the account list's attention band gives the reason, says whether the app
+restarts it by itself and offers **Restart now**; the line leaves while a new
+watch starts. The menu bar adds a line from the fourth stop without 5 minutes
+of reporting in between, until a watch reports. With no refresh-capable
 watch ready, foreground reads including manual refresh use
 `kae ls account --cached-only --json`.
 The foreground fallback is a bounded and coalesced local projection. Focus

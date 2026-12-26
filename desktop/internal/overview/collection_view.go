@@ -10,9 +10,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (a *App) collectionWarned() bool { return a.collectionWarning || a.watchWarning }
+
 func (a *App) collectionStatus() string {
 	text := a.text("collection_" + a.collectionState)
-	if a.collectionWarning {
+	if a.collectionWarned() {
 		text = a.joinParts(text, a.text("collectionWarning"))
 	}
 	return text

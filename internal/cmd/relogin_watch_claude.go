@@ -24,7 +24,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
-const claudeWatchCursor = "claude-renewal-cursor"
+const (
+	claudeWatchCursor          = "claude-renewal-cursor"
+	automaticCheckRecordBudget = 5 * time.Second
+)
 
 func runScheduledClaudeReloginWatch(ctx context.Context, app *App, ticks <-chan time.Time,
 	maintenanceAllowed func(context.Context) bool, consented func(context.Context, string) bool,
@@ -71,6 +74,12 @@ func scheduledClaudeBrowserPassWithConsent(ctx context.Context, app *App, allowe
 		for i, row := range report.Accounts {
 			registered[i] = row.Account
 		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// A pass that used up its time still records why; a stopped job records nothing.
+			record, cancel := context.WithTimeout(context.WithoutCancel(ctx), automaticCheckRecordBudget)
+			defer cancel()
+			ctx = record
+		}
 		app.recordAutomaticChecks(ctx, constants.ToolClaude, registered, checks)
 	}
 	return err
@@ -90,6 +99,10 @@ type claudePassObservation struct {
 	// referenceStale: the user settings still name another generation than
 	// the selected one (claudeReferenceStale).
 	referenceStale bool
+	// failure is why the check failed, "" when it did not or kae cannot tell.
+	failure constants.ReloginAutomaticCheckReason
+	// loginRead: the pass read the login, which can have no deadline, or its sign-out.
+	loginRead bool
 }
 
 // claudeAutomaticCheck is the recorded result of one account's scheduled
@@ -98,9 +111,16 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 	expires := observed.expires
 	check := automaticAccountCheck{
 		Account: name, CheckedAt: now.UTC(),
-		Result: constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
+		Result:    constants.ReloginAutomaticCheckResult(cmp.Or(status, constants.ReloginWatchUnavailable)),
+		loginRead: observed.loginRead,
+		failure:   observed.failure,
+	}
+	if check.Result == constants.ReloginWatchNotCovered {
+		check.Reason = constants.ReloginAutomaticManagedLoginMissing
+		return check
 	}
 	if check.Result == constants.ReloginWatchUnavailable {
+		check.Reason = observed.failure
 		switch {
 		case observed.signedOutUnverified:
 			check.Reason = constants.ReloginAutomaticSignedOutUnverified
@@ -125,6 +145,9 @@ func claudeAutomaticCheck(name, status string, observed claudePassObservation, n
 	if observed.referenceStale {
 		check.Reason = constants.ReloginAutomaticReferenceStale
 		return check
+	}
+	if check.Result == constants.ReloginWatchRetryLater {
+		check.Reason = observed.failure
 	}
 	if !expires.IsZero() {
 		check.LoginExpiresAt = expires.UTC()
@@ -178,17 +201,36 @@ func (app *App) claudeBrowserPassAccount(ctx context.Context, configured paths.P
 	}
 	err := app.reloginManagedClaudeWithSchedule(ctx, acc.Name, stage, false, schedule)
 	row.ManagedRenewalStatus = claudeScheduledBrowserStatus(err)
+	return row, app.claudePassObserved(ctx, acc.Name, schedule, row.ManagedRenewalStatus)
+}
+
+// claudePassObserved is what a pass that ended with status observed of name's login.
+func (app *App) claudePassObserved(ctx context.Context, name string, schedule *claudeBrowserSchedule, status string) claudePassObservation {
 	observed := claudePassObservation{
 		expires: schedule.observed.latest, rejected: schedule.observed.rejected,
 		signedOutUnverified: schedule.observed.signedOutUnverified,
 		// Read after the re-login, whose re-render may have moved the settings.
-		referenceStale: app.claudeReferenceStale(acc.Name),
+		referenceStale: app.claudeReferenceStale(name),
+		failure:        schedule.failure,
+		loginRead:      schedule.observed.current != nil || schedule.observed.signedOutUnverified,
 	}
-	if row.ManagedRenewalStatus == constants.ReloginWatchNotDue && !observed.expires.IsZero() &&
+	// A sign-out that kae could not confirm is no failure: its reason has the next step.
+	if status == constants.ReloginWatchUnavailable && observed.failure == "" && !observed.signedOutUnverified {
+		switch {
+		case observed.loginRead:
+			// Also when the pass ran out of time: what remained was the renewal.
+			observed.failure = constants.ReloginAutomaticRenewalFailed
+		case ctx.Err() != nil:
+			observed.failure = constants.ReloginAutomaticCheckTimedOut
+		default:
+			observed.failure = constants.ReloginAutomaticStoreUnverified
+		}
+	}
+	if status == constants.ReloginWatchNotDue && !observed.expires.IsZero() &&
 		!observed.expires.After(app.Now().Add(reloginLeadTime)) {
-		observed.profileNotReady = !app.dedicatedChromeProfileReady(ctx, constants.ToolClaude, acc.Name)
+		observed.profileNotReady = !app.dedicatedChromeProfileReady(ctx, constants.ToolClaude, name)
 	}
-	return row, observed
+	return observed
 }
 
 // claudeBrowserPassRenewal tries a managed renewal before the browser route

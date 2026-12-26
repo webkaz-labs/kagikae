@@ -115,9 +115,21 @@ func (app *App) applyRunningPreparedCodexLogin(ctx context.Context, store prepar
 			return (store.current == nil || store.current(ctx)) && app.preparedCodexProfileCurrent(ctx, name, pending)
 		}}, consume)
 	if !attempted {
+		if result.UnverifiedCodexVersion != "" {
+			return report, errUnverifiedCodexVersion(name, result.UnverifiedCodexVersion, pending.ExpiresAt)
+		}
 		return report, busy
 	}
 	return result, err
+}
+
+// errUnverifiedCodexVersion refuses to apply a saved approval while a Codex of
+// another release than kae verified is open. The approval stays saved.
+func errUnverifiedCodexVersion(name, version string, expiresAt time.Time) error {
+	err := errf(constants.ExitLockBusy, "kae has not verified applying a login to a running Codex %s. The approval for codex/%s stays saved until %s. Close its Codex clients before then and run kae relogin codex %s --browser-login apply",
+		version, name, expiresAt.Local().Format(time.Kitchen), name)
+	err.unverifiedCodexVersion = version
+	return err
 }
 
 func runningCodexBrowserLoginUnconfirmed() error {
@@ -182,8 +194,15 @@ func (app *App) applyRunningCodexBrowserLogin(ctx context.Context, name string, 
 		return commitErr
 	}
 	err := codex.ApplyRunningManagedCodexBrowserLogin(ctx, app.codexAppServerDialer(route.generation), route.socket, before, replacement, commit)
-	if !commitCalled && errors.Is(err, codex.ErrManagedCodexBrowserApplyUnsupported) {
-		return report, false, nil
+	if !commitCalled {
+		var version codex.ManagedBrowserApplyVersionError
+		if errors.As(err, &version) {
+			report.UnverifiedCodexVersion = version.Version
+			return report, false, nil
+		}
+		if errors.Is(err, codex.ErrManagedCodexBrowserApplyUnsupported) {
+			return report, false, nil
+		}
 	}
 	if commitErr != nil {
 		return report, true, commitErr

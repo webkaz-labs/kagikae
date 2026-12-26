@@ -18,7 +18,9 @@ var (
 	// cliVersionPattern is kae version's tag: v, three numbers and an
 	// optional pre-release.
 	cliVersionPattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]{1,40})?$`)
-	revisionPattern   = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+	// codexVersionPattern is a Codex version, a pre-release or a build included.
+	codexVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]{1,60})?$`)
+	revisionPattern     = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 )
 
 // cliVersion is the version the connected kae reports (kae version --json),

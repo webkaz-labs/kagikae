@@ -95,26 +95,35 @@ func (app *App) refreshRunningManagedCodexRoute(ctx context.Context, name string
 		return mappingCurrent() && original.current(ctx) &&
 			bytes.Equal(capture, app.sharedCodexCapture(ctx, name)) && original.current(ctx)
 	}
+	captureGrant := ad.CompareManagedLoginGrants(before, capture)
+	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, before)
 	dial := app.codexAppServerDialer(route.generation)
 	verifyForBrowser := func() error {
-		resident, loginRequired, err := codex.ReadManagedCodexLogin(ctx, dial, route.socket)
+		status, err := codex.ReadManagedCodexStatus(ctx, dial, route.socket, nil, nil)
 		if err != nil || !current() {
 			return unverified
 		}
-		if !loginRequired && (missing || !resident.Same(expected)) {
+		if !status.LoginRequired && (missing || !status.Principal.Same(expected)) {
 			return ownership
+		}
+		// Only a login of its own in a terminal-local server could be replaced
+		// there, so elsewhere the version is not what keeps the approval saved.
+		if route.mode == constants.RunConnectionTerminalLocal && !missing &&
+			captureGrant == codex.ManagedLoginGrantIndependent && globalGrant == codex.ManagedLoginGrantIndependent {
+			report.UnverifiedCodexVersion = status.UnverifiedVersion
 		}
 		return errManagedCodexBrowserNeeded
 	}
 	if route.mode == constants.RunConnectionShared || opts.pending || missing {
-		return report, verifyForBrowser()
+		// verifyForBrowser fills report, so it runs before report is returned.
+		err := verifyForBrowser()
+		return report, err
 	}
-	captureGrant := ad.CompareManagedLoginGrants(before, capture)
-	globalGrant := app.managedLoginGrantRelationToGlobal(ctx, ad, name, before)
 	if opts.browser {
 		if captureGrant == codex.ManagedLoginGrantShared || globalGrant == codex.ManagedLoginGrantShared ||
 			ad.ExpiredManagedLoginWithoutRefresh(before, app.Now()) {
-			return report, verifyForBrowser()
+			err := verifyForBrowser()
+			return report, err
 		}
 	}
 	if captureGrant != codex.ManagedLoginGrantIndependent || globalGrant != codex.ManagedLoginGrantIndependent {

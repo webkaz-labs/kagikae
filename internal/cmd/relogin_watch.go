@@ -405,7 +405,9 @@ func (app *App) watchCodexBrowserRelogin(ctx context.Context, name string, store
 			return managedBrowserCredential{}, errReloginWatchPending
 		}
 		staged, err := app.codexBrowserRelogin(ctx, name, constants.ToolCodex, run,
-			codexBrowserLoginOptions{stage: true, scheduled: &scheduledBrowserRelogin{authorize: authorize, reserve: reserve}})
+			codexBrowserLoginOptions{stage: true, scheduled: &scheduledBrowserRelogin{authorize: authorize, reserve: reserve, release: func(ctx context.Context) bool {
+				return app.releaseWatchBrowser(ctx, constants.ToolCodex, name, target)
+			}}})
 		if exitOf(err) == constants.ExitLockBusy {
 			return managedBrowserCredential{}, errReloginWatchPending
 		}
@@ -575,6 +577,8 @@ func (row reloginWatchRow) statusLabel() string {
 		return l10n.Sprintf("Re-login soon")
 	case constants.ReloginWatchReloginNeeded:
 		return l10n.Sprintf("Re-login needed")
+	case constants.ReloginWatchNotCovered:
+		return l10n.Sprintf("Not covered")
 	default:
 		return l10n.Sprintf("Unknown")
 	}

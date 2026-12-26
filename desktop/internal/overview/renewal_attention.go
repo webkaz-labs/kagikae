@@ -15,12 +15,12 @@ var renewalAttentionTokens = map[string]string{
 }
 
 // MenuBarNotices is the menu bar tooltip's and tray menu's lines after the
-// app line: the plaintext Claude login, a Claude login of another account and
-// what automatic renewal could not fix (desktop/DESIGN.md). Lines name the
-// provider and account only.
+// app line: a quota watch that stays stopped, the plaintext Claude login, a
+// Claude login of another account and what automatic renewal could not fix
+// (desktop/DESIGN.md). Lines name the provider and account only.
 func (a *App) MenuBarNotices() []string {
 	var lines []string
-	for _, line := range []string{a.ClaudePlaintextNotice(), a.claudeLoginMismatchNotice()} {
+	for _, line := range []string{a.watchAttention(), a.ClaudePlaintextNotice(), a.claudeLoginMismatchNotice()} {
 		if line != "" {
 			lines = append(lines, line)
 		}
@@ -55,26 +55,29 @@ func (a *App) renewalAttention() []string {
 		if r.report.stopped {
 			lines = append(lines, a.text("renewalAttentionStopped:"+tool))
 		}
-		accountLine := func(account, key string) {
+		accountLine := func(account, key string, relogin bool) {
 			row := accountRegistration(a.Accounts, tool, account)
 			if row.Name == "" {
 				return
 			}
 			line := tool + "/" + account + ": " + a.text(key)
-			if command := claudeReloginCommand(row); command != "" {
+			if command := claudeReloginCommand(row); relogin && command != "" {
 				line = a.joinParts(line, command)
 			}
 			lines = append(lines, line)
 		}
 		for _, account := range r.report.pendingBrowserAccounts {
-			accountLine(account, "renewalAttentionApproval")
+			accountLine(account, "renewalAttentionApproval", true)
 		}
 		for _, check := range r.report.lastChecks {
 			if slices.Contains(r.report.pendingBrowserAccounts, check.Account) {
 				continue
 			}
 			if key, ok := renewalAttentionKey(check); ok {
-				accountLine(check.Account, key)
+				accountLine(check.Account, key, true)
+			} else if !check.FailingSince.IsZero() {
+				// The cause decides the command, and doctor names it.
+				accountLine(check.Account, "renewalAttentionFailing", false)
 			}
 		}
 	}

@@ -167,7 +167,9 @@ for Claude the login deadline.
 When a job stopped, waits for approval in Chrome, or found an account that
 needs re-login, the menu bar icon's tooltip and its menu add one line each,
 with the command that fixes it (for a Claude account, `kae relogin claude
-<account>`). There is no macOS notification.
+<account>`). They also add a line when the checks or renewals of a Claude account
+keep failing. That line names `kae doctor claude`, which gives the cause and the
+command for it. There is no macOS notification.
 Per-account re-login deadlines stay in account details.
 See [Automatic login maintenance](../docs/CLI.md#automatic-login-maintenance).
 
@@ -250,7 +252,10 @@ known reset or an incomplete Claude local reading within the existing cooldown
 rules. Account details identify the source of a fallback reading. Otherwise foreground refresh uses
 `kae ls account --cached-only --json`. A watch that exits, including one that
 rejects the refresh flag, leaves collection unavailable and keeps the displayed
-overview; the app does not start another watch command.
+overview. The app starts the watch again after a growing delay, up to once every
+10 minutes. After a usage, configuration or unsupported-platform exit it waits
+for you instead. The account list says why collection stopped and offers
+**Restart now**.
 Refresh is bounded to 20 seconds and coalesced while running. Refresh
 triggered by focus or detail navigation is throttled to one attempt per 30
 seconds. Cached-only refresh reads local and
@@ -465,7 +470,9 @@ For a managed Codex shared-config login, review the destination and choose
 **Update shared login**. Approve in Chrome if prompted. If the CLI saves the approval, the
 guide tries applying it automatically while the same guide is open. If the
 store is busy, wait for the current login update or close the Codex clients
-using that store, then select **Apply saved approval**. This action uses
+using that store, then select **Apply saved approval**. If kae has not verified the running
+Codex version for this, the guide says so and shows the version; close those clients within
+30 minutes of the approval. This action uses
 the saved approval without opening Chrome. While that account has an approval
 to apply, its guide defers temporary verification.
 After a confirmed update, the overview refreshes automatically. For Codex,

@@ -37,6 +37,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy"}`)},
 		},
 		{
+			tool: "codex", action: "unverified version", status: "reloginBrowserSavedVersion", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
+			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy","unverified_codex_version":"0.999.0"}`)},
+		},
+		{
 			tool: "codex", action: "unsupported", status: "reloginBrowserApplyLimited", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
 			refusal: runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"error_code":"unsupported"}`)},
 		},
@@ -396,7 +400,8 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					finish(preparedArgs, true)
 				}
 				if tc.refusal.ExitCode != 0 {
-					if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) ||
+					refusalText := strings.Replace(a.text(tc.status), "%s", "0.999.0", 1)
+					if !a.CanQuit() || !view.HasText(refusalText) || view.HasText(a.text("reloginBrowserApplied")) ||
 						view.HasText(a.text("reloginBrowserSetup")) {
 						t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
 					}
@@ -412,7 +417,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						a.HideManagement()
 						view.Frame()
 						click("reloginBrowserOpenGuide")
-						if !view.HasText(a.text("reloginBrowserApplySaved")) || !view.HasText(a.text(tc.status)) {
+						if !view.HasText(a.text("reloginBrowserApplySaved")) || !view.HasText(refusalText) {
 							t.Fatal("reopening the guide lost the approval after a temporary read failure", view.Texts())
 						}
 					}
@@ -436,7 +441,7 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 						a.setManagementSection(managementAccount)
 						a.enterReloginGuide("codex/side", reloginFromManagement)
 						view.Frame()
-						if !view.HasText(a.text(tc.status)) {
+						if !view.HasText(refusalText) {
 							t.Fatal("reviewing and verifying another account lost the saved approval", view.Texts())
 						}
 					}
@@ -1039,6 +1044,32 @@ func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
 			got := decodeBrowserRelogin(row, browserApplyPrepared, browserSharedScope, raw, nil)
 			if got.status != tc.status || got.preservation != tc.preservation || got.applyMode() != "" {
 				t.Fatalf("unexpected prepared apply result: %+v", got)
+			}
+		})
+	}
+}
+
+// A refused apply shows the version the CLI names only when it reads as one, and a
+// pre-release does.
+func TestBrowserReloginReadsTheUnverifiedCodexVersion(t *testing.T) {
+	row := Account{Tool: "codex", Name: "side"}
+	const busy = `"error_code":"lock_busy"`
+	const saved = `"tool":"codex","account":"side","scope":"shared-config","status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef"`
+	for _, tc := range []struct {
+		name, mode, fields string
+		exit               int
+		status, version    string
+	}{
+		{"named version", browserApplyPrepared, busy + `,"unverified_codex_version":"0.999.0"`, 4, "reloginBrowserSavedVersion", "0.999.0"},
+		{"pre-release", browserApplyPrepared, busy + `,"unverified_codex_version":"0.181.0-alpha.1"`, 4, "reloginBrowserSavedVersion", "0.181.0-alpha.1"},
+		{"malformed version", browserApplyPrepared, busy + `,"unverified_codex_version":"private diagnostic"`, 4, "reloginBrowserSavedBusy", ""},
+		{"approval saved by the update", "apply", saved + `,"unverified_codex_version":"0.999.0"`, 0, "reloginBrowserPrepared", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(`{"schema_version":1,` + tc.fields + `}`)}
+			got := decodeBrowserRelogin(row, tc.mode, browserSharedScope, raw, nil)
+			if got.status != tc.status || got.codexVersion != tc.version {
+				t.Fatalf("status = %q, version = %q", got.status, got.codexVersion)
 			}
 		})
 	}

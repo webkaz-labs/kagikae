@@ -17,6 +17,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/adapter"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/adapter/codex/codextest"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/runner"
@@ -474,6 +475,14 @@ func TestDefaultManagedCodexReloginAppliesBrowserApprovalWhenIdle(t *testing.T) 
 					if report.Status != constants.ReloginStatusPrepared || report.PreservationID != "" || readFile(t, path) != string(before) {
 						t.Fatalf("busy result = %+v, want prepared with the live credential intact", report)
 					}
+					// A verified version could not load the new login there either.
+					if (tc.copiedGrant || tc.mode == constants.RunConnectionShared) && report.UnverifiedCodexVersion != "" {
+						t.Fatalf("busy result blames the running version: %+v", report)
+					}
+					_, stdout, _ := captureBoth(t, func() int { return finishManagedCodexRelogin(commonOpts{Format: formatText}, report, nil) })
+					if deadline := app.Now().Add(preparedCodexLoginLifetime).Local().Format(time.Kitchen); !strings.Contains(stdout, "until "+deadline) {
+						t.Fatalf("saved approval does not give its deadline: %q", stdout)
+					}
 				}
 				closeClients()
 				if tc.replaceProfile {
@@ -511,7 +520,7 @@ func serveDefaultReloginReadFixture(peer *wsrpctest.Peer, accountReply string, c
 	}
 	type step struct{ request, reply string }
 	steps := []step{
-		{`"method":"initialize"`, `{"id":1,"result":{}}`},
+		{`"method":"initialize"`, `{"id":1,"result":` + fmt.Sprintf(codextest.RunningHelloFormat, unverifiedStockVersion) + `}`},
 		{`{"method":"initialized"}`, ""},
 	}
 	if cachedSignedOut {

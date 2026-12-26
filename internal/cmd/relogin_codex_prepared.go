@@ -577,6 +577,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		if !current() {
 			return report, preparedCodexChanged()
 		}
+		report.UnverifiedCodexVersion = refreshed.UnverifiedCodexVersion
 		if ready && app.Now().Before(pending.ExpiresAt) && ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
 			if err := store.confirm(ctx, pending); err != nil {
 				return report, err
@@ -587,7 +588,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 			if !current() || !app.Now().Before(pending.ExpiresAt) || !ad.BrowserCredentialMatches(pending.Credential, expected, app.Now()) {
 				return report, preparedCodexChanged()
 			}
-			report.PreparedID = pending.PreparedID
+			report.PreparedID, report.ExpiresAt = pending.PreparedID, pending.ExpiresAt
 			return report, nil
 		}
 	}
@@ -606,6 +607,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		if attempted {
 			return applied, err
 		}
+		report.UnverifiedCodexVersion = applied.UnverifiedCodexVersion
 		if staged.authorize != nil && !staged.authorize(ctx) {
 			return report, errReviewedChromeProfileChanged()
 		}
@@ -633,10 +635,7 @@ func (app *App) savePreparedCodexLogin(ctx context.Context, store preparedCodexS
 	if err := store.set(ctx, raw); err != nil {
 		return report, err
 	}
-	report.PreparedID = pending.PreparedID
-	if store.ordinary {
-		report.ExpiresAt = pending.ExpiresAt
-	}
+	report.PreparedID, report.ExpiresAt = pending.PreparedID, pending.ExpiresAt
 	return report, nil
 }
 

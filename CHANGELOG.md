@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Desktop app starts its quota collection again when it stops on its own, after 5 s, 30 s,
+  2 min and then every 10 min; before, it stayed stopped until the app was reopened. The account
+  list says why it stopped and offers **Restart now**. After a usage, configuration or
+  unsupported-platform exit the app waits for that button ([desktop/DESIGN.md](desktop/DESIGN.md)).
 - On macOS `kae pin` binds a Claude account that has a managed login to that login, so automatic
   login maintenance keeps a bound directory signed in too. An account without one is bound to its
   credential store as before. For a directory that is already bound, run `kae pin claude <account>`
@@ -69,6 +73,19 @@
   JSON, the check has one of the new `reason` values `ownership_unverified`, `store_in_use`,
   `store_unverified` and `retry_record_unusable`. A login that is not due reads `not_due` also while
   something would prevent its renewal ([CLI.md](docs/CLI.md) § Automatic login maintenance).
+- `kae relogin codex <account>` and the Desktop app apply a browser approval while Codex 0.180.0 is
+  open. For a version that kae has not verified, they now name it and say until when the approval
+  stays saved, to be applied after Codex is closed. Before, they did not name the version, and on a
+  pre-release the approval was lost. In JSON, `unverified_codex_version` has the version, and every
+  saved approval has `expires_at` ([CLI.md](docs/CLI.md) § Prepare a managed Codex browser login).
+- Automatic login maintenance says why it could not check a Claude login and what to do, instead of
+  a bare `unavailable`. An account without a managed login reads `not_covered`, not `not_due`, with
+  the command that makes one. When checks or renewals keep failing for 30 minutes, `kae doctor`
+  (`login_not_renewed`), the Claude statusline and the Desktop app report it. In JSON, a check can
+  have new `reason` values and `failing_since` ([CLI.md](docs/CLI.md) § Automatic login maintenance).
+- The scheduled browser login tries again after 15 minutes when the Mac could not connect to the
+  approval page. Before, one pass without a network left an approval waiting, and the job stopped
+  signing in until someone ran the re-login ([CLI.md](docs/CLI.md) § Login maintenance watch).
 
 ## v0.29.0
 

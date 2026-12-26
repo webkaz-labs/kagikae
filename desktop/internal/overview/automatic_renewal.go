@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -44,6 +45,8 @@ type automaticRenewalCheck struct {
 	Result         string    `json:"result"`
 	Reason         string    `json:"reason,omitempty"`
 	LoginExpiresAt time.Time `json:"login_expires_at,omitzero"`
+	// FailingSince is there only for a failure that has lasted.
+	FailingSince time.Time `json:"failing_since,omitzero"`
 }
 
 const (
@@ -56,30 +59,47 @@ const (
 	automaticCheckStoreInUse        = "store_in_use"
 	automaticCheckStoreUnverified   = "store_unverified"
 	automaticCheckRetryRecord       = "retry_record_unusable"
+	automaticCheckManagedMissing    = "managed_login_missing"
+	automaticCheckIdentityMissing   = "identity_missing"
+	automaticCheckClientMissing     = "client_missing"
+	automaticCheckKeychainItem      = "keychain_item_unverified"
+	automaticCheckTimedOut          = "check_timed_out"
+	automaticCheckStatusFailed      = "status_failed"
+	automaticCheckRenewalFailed     = "renewal_failed"
 	claudeRenewalBindingStaleStatus = "binding_stale"
 )
 
-// codexRenewalBlockedReasons say why a running job did not renew a Codex login.
-var codexRenewalBlockedReasons = []string{
-	automaticCheckOwnership, automaticCheckStoreInUse, automaticCheckStoreUnverified, automaticCheckRetryRecord,
+// automaticCheckReason is the text of a check reason. blocked: it says why a running job
+// could not check or renew a login, which is no news once the job stopped.
+type automaticCheckReason struct {
+	text    string
+	blocked bool
 }
 
-// automaticCheckReasons maps each check reason the app explains to its text.
+// automaticCheckReasons has each check reason the app explains.
 // A reason missing here still decodes: its row shows without the reason, so a
 // token a newer CLI adds does not hide the job's status.
-var automaticCheckReasons = map[string]string{
-	automaticCheckProfileNotReady: "automaticCheckProfileNotReady",
-	automaticCheckLoginRejected:   "automaticCheckLoginRejected",
-	automaticCheckSignedOut:       "automaticCheckSignedOut",
-	automaticCheckReferenceStale:  "automaticCheckReferenceStale",
-	automaticCheckOwnership:       "automaticCheckOwnership",
-	automaticCheckStoreInUse:      "automaticCheckStoreInUse",
-	automaticCheckStoreUnverified: "automaticCheckStoreUnverified",
-	automaticCheckRetryRecord:     "automaticCheckRetryRecord",
+var automaticCheckReasons = map[string]automaticCheckReason{
+	automaticCheckProfileNotReady: {text: "automaticCheckProfileNotReady"},
+	automaticCheckLoginRejected:   {text: "automaticCheckLoginRejected"},
+	automaticCheckSignedOut:       {text: "automaticCheckSignedOut"},
+	automaticCheckReferenceStale:  {text: "automaticCheckReferenceStale"},
+	automaticCheckOwnership:       {text: "automaticCheckOwnership", blocked: true},
+	automaticCheckStoreInUse:      {text: "automaticCheckStoreInUse", blocked: true},
+	automaticCheckStoreUnverified: {text: "automaticCheckStoreUnverified", blocked: true},
+	automaticCheckRetryRecord:     {text: "automaticCheckRetryRecord", blocked: true},
+	automaticCheckManagedMissing:  {text: "automaticCheckManagedMissing"},
+	automaticCheckIdentityMissing: {text: "automaticCheckIdentityMissing", blocked: true},
+	automaticCheckClientMissing:   {text: "automaticCheckClientMissing", blocked: true},
+	automaticCheckKeychainItem:    {text: "automaticCheckKeychainItem", blocked: true},
+	automaticCheckTimedOut:        {text: "automaticCheckTimedOut", blocked: true},
+	automaticCheckStatusFailed:    {text: "automaticCheckStatusFailed", blocked: true},
+	automaticCheckRenewalFailed:   {text: "automaticCheckRenewalFailed", blocked: true},
 }
 
 var automaticCheckResults = []string{
 	"not_due", "refreshed", "refresh_unconfirmed", "renewal_due", "retry_later", "relogin_soon", "relogin_needed", "unavailable",
+	"not_covered",
 }
 
 type ordinaryClaudeStoreEstimate struct {
@@ -493,11 +513,13 @@ func decodeToolAutomaticRenewal(raw []byte, claude bool) (automaticRenewalReport
 		if report.stopped {
 			report.stoppedAt = wire.JobStoppedAt
 		}
-		if !*wire.Running {
-			// Why the job did not renew a Codex login is no news once it stopped.
-			for i, check := range report.lastChecks {
-				if slices.Contains(codexRenewalBlockedReasons, check.Reason) {
-					report.lastChecks[i].Reason = ""
+		if !*wire.Running && report.status != "active" {
+			// The Claude job is active and not running between two passes.
+			for i := range report.lastChecks {
+				check := &report.lastChecks[i]
+				check.FailingSince = time.Time{}
+				if automaticCheckReasons[check.Reason].blocked {
+					check.Reason = ""
 				}
 			}
 		}
@@ -789,7 +811,7 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 			timedTextBy(c, func(form timeForm) string { return minuteTime(check.CheckedAt, form) }).
 				MinWidth(0).FontSize(t.Rem(.8)).TextColor(t.TextMuted).AccessHidden(true)
 			result := cell(a.text("automaticCheck:" + check.Result))
-			if _, attention := renewalAttentionKey(check); attention {
+			if _, attention := renewalAttentionKey(check); attention || !check.FailingSince.IsZero() {
 				result.TextColor(t.Warning)
 			}
 			if deadlines {
@@ -801,7 +823,7 @@ func (a *App) renewalChecks(c *ui.Context, tool string, checks []automaticRenewa
 				}
 			}
 			cell("")
-			if note := a.automaticCheckNote(check); note != "" {
+			if note := a.automaticCheckNote(tool, check); note != "" {
 				cell(note).ColumnSpan(len(tracks)).FontSize(t.Rem(.75)).TextColor(t.TextMuted)
 			}
 		}
@@ -817,23 +839,20 @@ func (a *App) automaticCheckText(tool string, check automaticRenewalCheck, form 
 		text = fmt.Sprintf(a.text("automaticRenewalLastCheckDeadline"), tool, check.Account, checked, result,
 			minuteTime(check.LoginExpiresAt, form))
 	}
-	if note := a.automaticCheckNote(check); note != "" {
+	if note := a.automaticCheckNote(tool, check); note != "" {
 		text += " " + note
 	}
 	return text
 }
 
-// automaticCheckNote is the note of a check reason the app knows, or "".
-func (a *App) automaticCheckNote(check automaticRenewalCheck) string {
-	key, ok := automaticCheckReasons[check.Reason]
-	switch {
-	case !ok:
+// automaticCheckNote is the note of a check reason the app knows, or "". Its text can name
+// the {tool} and the {account} of the check.
+func (a *App) automaticCheckNote(tool string, check automaticRenewalCheck) string {
+	reason, ok := automaticCheckReasons[check.Reason]
+	if !ok {
 		return ""
-	case check.Reason == automaticCheckReferenceStale, check.Reason == automaticCheckStoreUnverified:
-		return fmt.Sprintf(a.text(key), check.Account)
-	default:
-		return a.text(key)
 	}
+	return strings.NewReplacer("{tool}", tool, "{account}", check.Account).Replace(a.text(reason.text))
 }
 
 func (a *App) renewalSettingsRetry(c *ui.Context, key, provider string) ui.Element {

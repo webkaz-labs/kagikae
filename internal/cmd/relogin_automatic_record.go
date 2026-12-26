@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,10 @@ const (
 	automaticCheckLimit = 64 << 10
 )
 
+// automaticCheckCurrent is how long a check stands for the present state. A running job
+// checks every reloginWatchInterval.
+const automaticCheckCurrent = 10 * reloginWatchInterval
+
 // automaticCheckRecord is the automatic job's last result per registered
 // account, overwritten in place, plus the reason the job last stopped. It
 // holds account names, tokens and times only: no credential, email or path.
@@ -35,6 +40,8 @@ type automaticCheckRecord struct {
 	JobResumedAt    time.Time `json:"job_resumed_at,omitzero"`
 	JobResumeTries  int       `json:"job_resume_tries,omitzero"`
 	JobResumeFailed bool      `json:"job_resume_failed,omitzero"`
+	// ClaudeFailures has the runs of failures by Claude account (updateFailures).
+	ClaudeFailures map[string]claudeFailureRuns `json:"claude_failures,omitempty"`
 }
 
 type automaticAccountCheck struct {
@@ -43,6 +50,14 @@ type automaticAccountCheck struct {
 	Result         constants.ReloginAutomaticCheckResult `json:"result"`
 	Reason         constants.ReloginAutomaticCheckReason `json:"reason,omitempty"`
 	LoginExpiresAt time.Time                             `json:"login_expires_at,omitzero"`
+	// FailingSince is when a lasting failure of a Claude account began. Only a status
+	// report has it (setAutomaticChecks).
+	FailingSince time.Time `json:"failing_since,omitzero"`
+	// loginRead: this pass read the login or its sign-out, whether or not it has a
+	// deadline.
+	loginRead bool
+	// failure is why this pass failed, also when Reason names something else.
+	failure constants.ReloginAutomaticCheckReason
 }
 
 // validToken reports whether value is one of its enum's tokens.
@@ -80,6 +95,11 @@ func decodeAutomaticCheckRecord(raw []byte, err error) (automaticCheckRecord, er
 			return automaticCheckRecord{}, fs.ErrInvalid
 		}
 	}
+	for account, runs := range record.ClaudeFailures {
+		if !config.ValidFileName(account) || !runs.Checks.valid() || !runs.Renewals.valid() {
+			return automaticCheckRecord{}, fs.ErrInvalid
+		}
+	}
 	return record, nil
 }
 
@@ -93,6 +113,14 @@ func (app *App) recordAutomaticChecks(ctx context.Context, tool string, register
 	}
 	app.changeAutomaticChecks(ctx, tool, func(record *automaticCheckRecord) bool {
 		record.clearStop()
+		if tool == constants.ToolClaude {
+			for _, check := range checks {
+				record.updateFailures(check, len(registered))
+			}
+			maps.DeleteFunc(record.ClaudeFailures, func(account string, _ claudeFailureRuns) bool {
+				return !slices.Contains(registered, account)
+			})
+		}
 		kept := record.Accounts[:0]
 		for _, row := range record.Accounts {
 			if slices.Contains(registered, row.Account) && !slices.ContainsFunc(checks, func(check automaticAccountCheck) bool {
@@ -222,10 +250,19 @@ func readAutomaticCheckRecord(ctx context.Context, p paths.Paths, tool string) a
 	return record
 }
 
-// setAutomaticChecks copies the recorded checks into a status report.
-func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord) {
+// setAutomaticChecks copies the checks recorded until now into a status report. A row
+// with a lasting failure names it, unless a reason of its own asks for a person.
+func (report *automaticReloginReport) setAutomaticChecks(record automaticCheckRecord, now time.Time) {
 	if len(record.Accounts) != 0 {
-		report.LastChecks = record.Accounts
+		report.LastChecks = slices.Clone(record.Accounts)
+		for i := range report.LastChecks {
+			check := &report.LastChecks[i]
+			run, _ := record.lastingClaudeFailure(check.Account, now)
+			if _, failed := claudeCheckFailureOf(check.Reason); run.Count != 0 && (failed || check.Reason == "") {
+				check.Reason = run.Reason
+			}
+			check.FailingSince = run.First
+		}
 	}
 	report.JobStoppedReason, report.JobStoppedAt = record.JobStoppedReason, record.JobStoppedAt
 	report.resumedAt, report.resumeTries, report.resumeFailed = record.JobResumedAt, record.JobResumeTries, record.JobResumeFailed

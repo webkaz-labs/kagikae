@@ -68,7 +68,7 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 	if action == "status" {
 		app.setOrdinaryClaudeReloginStatus(ctx, &report, opts)
 		if report.Reason != constants.ReloginAutomaticEnvironment && app.requireConfigFile() == nil {
-			report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude))
+			report.setAutomaticChecks(app.readAutomaticChecks(ctx, constants.ToolClaude), app.Now())
 		}
 	}
 	if opts.Format == formatJSON {
@@ -87,6 +87,9 @@ func runClaudeAutomaticRelogin(ctx context.Context, app *App, opts commonOpts, a
 		fmt.Fprintln(os.Stderr, "kae:", l10n.Render(report.message()))
 	} else {
 		report.print()
+		if action == "status" {
+			app.printClaudeCheckFailures(ctx, report.automaticReloginReport)
+		}
 	}
 	return code
 }

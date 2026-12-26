@@ -74,11 +74,14 @@ func (app *App) automaticReloginSupported() bool {
 	return app.automaticReloginEnvironment(constants.ToolCodex)
 }
 
+// automaticReloginUser is the macOS login user. A test with its own home replaces it.
+var automaticReloginUser = user.Current
+
 func (app *App) automaticReloginEnvironment(tool string) bool {
 	if app.Env.GOOS != "darwin" || os.Geteuid() == 0 {
 		return false
 	}
-	current, err := user.Current()
+	current, err := automaticReloginUser()
 	if err != nil || current.HomeDir != app.Env.Home || !automaticReloginPath(app.Env.Home) {
 		return false
 	}
@@ -143,7 +146,7 @@ func (app *App) codexAutomaticStatus(ctx context.Context) (automaticReloginRepor
 			}
 		}
 	}
-	report.setAutomaticChecks(record)
+	report.setAutomaticChecks(record, app.Now())
 	// A recorded stop outlasts its cause until the job finds its tool or an
 	// enable clears it, so a job that does not run keeps its reason.
 	if report.Status == constants.ReloginAutomaticEnabled && !report.Running && report.Reason == "" &&

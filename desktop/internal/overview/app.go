@@ -73,7 +73,8 @@ type App struct {
 	claudePlaintext           []string
 	claudeLoginMismatch       *claudeLoginMismatch
 	claudePlaintextMovedFiles []claudePlaintextMovedFile
-	collectionWarning         bool
+	collectionWarning         bool // preferences could not be saved
+	watchWarning              bool // the watch warned; cleared when one reports
 	collectionCancel          context.CancelFunc
 	collectionDone            chan struct{}
 	automaticRenewal          automaticRenewal
@@ -285,6 +286,8 @@ type App struct {
 	live                         bool
 	cancel                       context.CancelFunc
 	watchRefreshTimer            func(time.Duration) (<-chan time.Time, func()) // tests replace it
+	watchTimer                   func(time.Duration) (<-chan time.Time, func()) // tests replace it
+	watchRestart                 watchRestart
 }
 
 func New(japanese bool) *App {
@@ -309,6 +312,7 @@ func NewWithHerdrCaller(japanese bool, expectedSessionID string, callerPresent b
 
 func (a *App) Close() {
 	a.closed = true
+	a.cancelWatchRestart()
 	a.cancelQuotaPeriod()
 	for _, renewal := range []*automaticRenewal{&a.automaticRenewal, &a.claudeRenewal} {
 		if request := renewal.request; request != nil {

@@ -472,6 +472,8 @@ type CollectionEvent struct {
 	Generation           uint64
 	Snapshot             *quotaSnapshot
 	Unavailable, Warning bool
+	// Stop says why an Unavailable watch ended.
+	Stop watchStopReason
 }
 
 func NewCollector(binary string, start runner.WatchStart, read runner.ReadRun) (*Collector, error) {
@@ -630,7 +632,7 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	p, err := start(c.binary)
 	if err != nil {
 		c.mu.Unlock()
-		go emit(CollectionEvent{Generation: generation, Unavailable: true})
+		go emit(CollectionEvent{Generation: generation, Unavailable: true, Stop: watchStopStart})
 		return
 	}
 	c.process = p
@@ -638,21 +640,24 @@ func (c *Collector) Start(generation uint64, emit func(CollectionEvent)) {
 	go c.consume(generation, p, emit)
 }
 
-// consume ends with one Unavailable event when the owned watch exits. It never
-// starts another command; the saved overview and manual refresh stay available.
+// consume ends with one Unavailable event when the owned watch exits. The App
+// decides whether to start another (collection_restart.go).
 func (c *Collector) consume(generation uint64, p runner.WatchProcess, emit func(CollectionEvent)) {
-	invalid := false
+	invalid, errorCode := false, ""
 	for raw := range p.Lines() {
 		snapshot, err := decodeQuota(raw)
 		if err != nil || c.localOnly && !snapshot.validLocalOnly() {
-			invalid = true
+			invalid, errorCode = true, watchErrorCode(raw)
 			p.RequestStop()
 			break
 		}
 		emit(CollectionEvent{Generation: generation, Snapshot: &snapshot})
 	}
 	result := p.Wait()
-	emit(CollectionEvent{Generation: generation, Unavailable: true, Warning: result.Warning || invalid})
+	emit(CollectionEvent{
+		Generation: generation, Unavailable: true, Warning: result.Warning || invalid,
+		Stop: classifyWatchStop(errorCode, result.ExitCode, invalid),
+	})
 }
 
 func (c *Collector) WaitStopped() {

@@ -643,6 +643,13 @@ func (app *App) applyManagedClaudeRelogin(ctx context.Context, name string, stag
 		if err != nil {
 			return outcome, err
 		}
+		// The attempt holds the retry wait now. One that ends in a wait, as without a
+		// network or when Chrome does not start, renewed nothing.
+		defer func() {
+			if claudeScheduledBrowserStatus(err) == constants.ReloginWatchRetryLater {
+				scheduled.failure = constants.ReloginAutomaticRenewalFailed
+			}
+		}()
 		if observed.rejected && signedOut == nil {
 			// Past the retry wait and the pending approval, and once for a revision.
 			signedOut, _ = app.scheduledSignedOutClaudeLogin(ctx, name, scheduled, nil)
@@ -891,15 +898,13 @@ func (app *App) observeBusyScheduledClaudeDeadline(ctx context.Context, name str
 	if _, _, err := app.claudeNativeRootLocation(shared); err != nil {
 		return
 	}
-	guarded := *schedule
-	guarded.allowed = func(ctx context.Context) bool {
+	allowed := schedule.allowed
+	defer func() { schedule.allowed = allowed }()
+	schedule.allowed = func(ctx context.Context) bool {
 		currentDir, err := filepath.EvalSymlinks(app.Paths.RuntimeDir)
-		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && schedule.allowed(ctx)
+		return err == nil && currentDir == runtimeDir && lifecycleSource.current(ctx) && runtimeSource.current(ctx) && allowed(ctx)
 	}
-	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, &guarded)
-	// The pass records what the guarded copy observed: the deadline, or the
-	// rejection or unconfirmed sign-out, of a login in use.
-	schedule.observed = guarded.observed
+	_, _ = app.observeScheduledClaudeDeadline(ctx, name, home, schedule)
 }
 
 func (app *App) claudeNativeRootLocation(shared string) (string, string, error) {

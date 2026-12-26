@@ -478,6 +478,7 @@ var jaErrors = map[string]string{
 	"remove %s from the env in the Claude user settings; it overrides the credential directory selected for this launch":                      "Claude のユーザー設定の env から %s を削除してください。今回の起動で選んだ認証先を上書きする設定です",
 	"remove the Claude authentication override in %s before this kae command":                                                                 "この kae のコマンドを実行する前に %s にある Claude 認証を上書きする設定を解除してください",
 	"invalid account name": "アカウント名が不正です",
+	"kae has not verified applying a login to a running Codex %s. The approval for codex/%s stays saved until %s. Close its Codex clients before then and run kae relogin codex %s --browser-login apply": "起動中の Codex %s にログインを反映できることは、kae で未確認です。codex/%s の承認は %s まで保存されています。それまでに接続中の Codex の端末を閉じて kae relogin codex %s --browser-login apply を実行してください",
 	"another Codex shared-config run is using %s; retry after it exits": "別の Codex shared-config の起動が %s を使用中です。終了後に再試行してください",
 	"%s Stage was %s.":                                        "%s 段階は%sです。",
 	"%s Stage was %s. %s":                                     "%s 段階は%sです。%s",

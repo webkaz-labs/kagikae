@@ -606,6 +606,7 @@ func (app *App) prepareCodexLogin(ctx context.Context, store preparedCodexStore,
 		if attempted {
 			return applied, err
 		}
+		report.UnverifiedCodexVersion = applied.UnverifiedCodexVersion
 		if staged.authorize != nil && !staged.authorize(ctx) {
 			return report, errReviewedChromeProfileChanged()
 		}

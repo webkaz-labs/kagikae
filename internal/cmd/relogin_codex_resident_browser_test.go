@@ -26,6 +26,9 @@ import (
 
 const stockBrowserFixtureOwner = "10000000-0000-4000-8000-000000000001"
 
+// unverifiedStockVersion is a release that kae applies no login to while it runs.
+const unverifiedStockVersion = "0.171.0"
+
 func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode string
@@ -68,21 +71,9 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			target := filepath.Join(home, codexSharedAuthFile)
 			writeFile(t, filepath.Join(home, codexSharedSeededFile), "")
 			writeFile(t, target, string(before))
-			holdQuotaFixtureLease(t, app, codexSharedRunLockName("main"))
+			lease := holdQuotaFixtureLease(t, app, codexSharedRunLockName("main"))
 
-			origin, spec, err := app.codexSharedStoreOrigin(ctx, "main")
-			if err != nil {
-				t.Fatal(err)
-			}
-			observed, err := readPreservationObservation(ctx, app.Env.Keychain(), origin, spec)
-			if err != nil {
-				t.Fatal(err)
-			}
-			store, err := app.preparedCodexStore("main")
-			if err != nil {
-				t.Fatal(err)
-			}
-			pending := preparedCodexLogin{Identity: preparedCodexIdentityOf(observed, capture), ExpiresAt: base.Add(preparedCodexLoginLifetime), Credential: staged}
+			store, pending := preparedCodexFixture(t, app, capture, staged)
 			if tc.mode == "" {
 				pending.ExpiresAt = base
 			}
@@ -92,13 +83,7 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 			if tc.mode == "changed-preparation" {
 				pending.PreparedID = strings.Repeat("a", 32)
 			}
-			raw, err := json.Marshal(pending)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := store.backend.Set(ctx, store.key, raw); err != nil {
-				t.Fatal(err)
-			}
+			savePreparedCodexFixture(t, store, pending)
 
 			wantPeer := tc.mode != "" && tc.mode != "legacy" && tc.mode != "changed-chrome" && tc.mode != "changed-preparation"
 			peer := make(chan error, 1)
@@ -140,9 +125,21 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 				Status         string `json:"status"`
 				PreservationID string `json:"preservation_id"`
 				Reason         string `json:"reason"`
+				Message        string `json:"message"`
+				CodexVersion   string `json:"unverified_codex_version"`
 			}
 			if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 				t.Fatal("prepared apply did not report a JSON result")
+			}
+			if tc.mode == "unsupported" {
+				for _, want := range []string{"Codex " + unverifiedStockVersion, "stays saved until " + pending.ExpiresAt.Local().Format(time.Kitchen), "kae relogin codex main --browser-login apply"} {
+					if !strings.Contains(report.Message, want) {
+						t.Fatalf("refusal %q does not say %q", report.Message, want)
+					}
+				}
+			}
+			if want := map[bool]string{true: unverifiedStockVersion}[tc.mode == "unsupported"]; report.CodexVersion != want {
+				t.Fatalf("unverified_codex_version = %q, want %q", report.CodexVersion, want)
 			}
 			if tc.mode == "stale" {
 				noOutput := []string{oldAccess, newAccess, "fixture-live-token", "fixture-replacement-token"}
@@ -181,6 +178,19 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 				if !bytes.Equal(after, before) || (tc.mode != "cancel-before-consume" && report.PreservationID != "") {
 					t.Fatal("preflight refusal changed the managed store")
 				}
+				if tc.mode == "unsupported" {
+					// The refusal's way on: the same command once the clients closed.
+					lease.Release()
+					if err := os.Remove(filepath.Join(home, codexTUIReference)); err != nil {
+						t.Fatal(err)
+					}
+					exit, stdout, _ := captureBoth(t, func() int {
+						return runPreparedCodexRelogin(ctx, app, commonOpts{Format: formatJSON}, "main", constants.ReloginApply)
+					})
+					if exit != constants.ExitOK || !strings.Contains(stdout, `"status": "applied"`) || !strings.Contains(readFile(t, target), newAccess) {
+						t.Fatalf("closing the clients did not let the approval apply: exit %d, %s", exit, stdout)
+					}
+				}
 				return
 			}
 			if (report.Method == constants.ReloginMethodAppServerReauth && report.Status == constants.ReloginStatusApplied) != (tc.exit == constants.ExitOK) ||
@@ -193,6 +203,37 @@ func TestPreparedCodexReloginAppliesToVerifiedStockServer(t *testing.T) {
 				t.Fatal("prior login or saved capture was not preserved")
 			}
 		})
+	}
+}
+
+// preparedCodexFixture is staged as an approval for the login that codex/main has now.
+func preparedCodexFixture(t *testing.T, app *App, capture, staged []byte) (preparedCodexStore, preparedCodexLogin) {
+	t.Helper()
+	origin, spec, err := app.codexSharedStoreOrigin(t.Context(), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := readPreservationObservation(t.Context(), app.Env.Keychain(), origin, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := app.preparedCodexStore("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, preparedCodexLogin{
+		Identity: preparedCodexIdentityOf(observed, capture), ExpiresAt: app.Now().Add(preparedCodexLoginLifetime), Credential: staged,
+	}
+}
+
+func savePreparedCodexFixture(t *testing.T, store preparedCodexStore, pending preparedCodexLogin) {
+	t.Helper()
+	raw, err := json.Marshal(pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.backend.Set(t.Context(), store.key, raw); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -289,6 +330,11 @@ func TestNamedCodexReloginAppliesBrowserApprovalOnVerifiedStockServer(t *testing
 					readFile(t, target) != string(before) {
 					t.Fatalf("unsupported route did not retain the existing login and prepare staged approval: %+v, error = %v", report, pendingErr)
 				}
+				_, stdout, _ := captureBoth(t, func() int { return finishManagedCodexRelogin(commonOpts{Format: formatText}, report, err) })
+				if report.UnverifiedCodexVersion != unverifiedStockVersion || !strings.Contains(stdout, "Codex "+unverifiedStockVersion) ||
+					!strings.Contains(stdout, "for 30 minutes") || !strings.Contains(stdout, "run kae relogin codex main to apply it") {
+					t.Fatalf("saved approval does not name the running version as the reason: %+v, %q", report, stdout)
+				}
 				return
 			}
 			if tc.mode == "malformed" {
@@ -347,11 +393,10 @@ func serveStockBrowserFixture(peer *wsrpctest.Peer, mode, oldAccess, newAccess s
 	}
 	hot := strings.Contains(init, `"name":"codex-backend"`)
 	version := "0.172.0"
-	switch mode {
-	case "confirmed-0.173.0":
-		version = "0.173.0"
-	case "unsupported":
-		version = "0.171.0"
+	if release, ok := strings.CutPrefix(mode, "confirmed-"); ok {
+		version = release
+	} else if mode == "unsupported" {
+		version = unverifiedStockVersion
 	}
 	hello := `{"id":1,"result":` + fmt.Sprintf(codextest.RunningHelloFormat, version) + `}`
 	if hot && mode == "malformed" {

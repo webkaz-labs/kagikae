@@ -65,6 +65,9 @@ type browserRelogin struct {
 	// runningServer records the CLI's confirmation that the running Codex
 	// server loaded the applied login. Later requests remain unverified.
 	runningServer bool
+	// codexVersion is the running Codex release that kae does not apply a saved
+	// approval to, as the CLI reported it.
+	codexVersion string
 	// loginDeadline and loginExpiresAt hold a global Claude apply's official
 	// deadline readback. Only "extended" confirms renewal.
 	loginDeadline  string
@@ -112,7 +115,7 @@ func (r *browserRelogin) applyMode() string {
 		if r.prepareOnRelogin && r.claudeApplySupported {
 			return browserApplyClaude
 		}
-	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserApplyLimited",
+	case "reloginBrowserPrepared", "reloginBrowserSavedBusy", "reloginBrowserSavedVersion", "reloginBrowserApplyLimited",
 		"reloginBrowserSavedInterrupted", "reloginBrowserSavedReadFailed":
 		if r.preparedID != "" {
 			return browserApplyPrepared
@@ -638,6 +641,8 @@ type browserReloginReply struct {
 	// LoginReplacedInPlace is a Claude Apply's report that the login went into the
 	// signed-out store already selected, so open conversations continue.
 	LoginReplacedInPlace bool `json:"login_replaced_in_place"`
+	// UnverifiedCodexVersion is the running release that a Codex apply was refused for.
+	UnverifiedCodexVersion string `json:"unverified_codex_version"`
 }
 
 // decodeBrowserRelogin accepts only a report for the requested scope.
@@ -955,6 +960,9 @@ func codexBrowserApplyOutcome(row Account, result browserRelogin, exit int, repl
 		result.status = "reloginBrowserUpdateBusy"
 		if savedOnly {
 			result.status = "reloginBrowserSavedBusy"
+			if releaseVersionPattern.MatchString(reply.UnverifiedCodexVersion) {
+				result.status, result.codexVersion = "reloginBrowserSavedVersion", reply.UnverifiedCodexVersion
+			}
 		}
 	case exit == 5 && reply.Code == "unsupported" && reply.Reason == "" && reply.Preservation == "":
 		result.status = "reloginBrowserFailed"
@@ -1210,6 +1218,9 @@ func (a *App) browserReloginView(c *ui.Context, row Account, inline bool) {
 		}
 		if action.status == "reloginBrowserApplied" && action.runningServer {
 			ui.Text(c, a.text("reloginBrowserRunningServer")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
+		}
+		if action.codexVersion != "" {
+			ui.Text(c, fmt.Sprintf(a.text("reloginBrowserCodexVersion"), action.codexVersion)).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)
 		}
 		if action.status != "reloginBrowserClaudeSettingsConflict" && action.claudeSessionsBlock() {
 			ui.Text(c, a.reloginScopeText(row.Tool, scope, "reloginBrowserClaudeCloseSessions")).FillWidth().FontSize(t.Rem(.8)).TextColor(t.TextMuted)

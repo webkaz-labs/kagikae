@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,18 @@ func (managedBrowserApplyUnsupported) Error() string {
 }
 
 var ErrManagedCodexBrowserApplyUnsupported managedBrowserApplyUnsupported
+
+// ManagedBrowserApplyVersionError refuses, before commit, a running release
+// outside managedBrowserApplyReleases.
+type ManagedBrowserApplyVersionError struct{ Version string }
+
+func (e ManagedBrowserApplyVersionError) Error() string {
+	return "running Codex " + e.Version + " is not verified for browser reauthentication"
+}
+
+// managedBrowserApplyReleases are the releases whose exchange was verified
+// (docs/ADAPTERS.md § Verified Upstream Versions).
+var managedBrowserApplyReleases = []string{"0.172.0", "0.173.0"}
 
 var managedBrowserBuild = regexp.MustCompile(`^(?:kagikae-terminal|codex_cli_rs)/[0-9]+\.[0-9]+\.[0-9]+$`)
 
@@ -63,7 +76,7 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 		prior.bearer == next.bearer || prior.owner != next.owner || !owner.Same(readManagedLoginRevision(replacement).grant) {
 		return managedBrowserApplyUnconfirmed{}
 	}
-	unsupported := false
+	var refused error
 	var commitErr error
 	_, err := withManagedCodexWire(ctx, dial, socket, func(call func(int, ...string) (jsontext.Value, error)) error {
 		result, err := call(1, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codex-backend","version":"0.1.0"},"capabilities":{"experimentalApi":true}}}`)
@@ -79,14 +92,14 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 			return managedBrowserApplyUnconfirmed{}
 		}
 		_, version, _ := strings.Cut(product, "/")
-		if version != "0.172.0" && version != "0.173.0" {
-			unsupported = true
-			return ErrManagedCodexBrowserApplyUnsupported
+		if !slices.Contains(managedBrowserApplyReleases, version) {
+			refused = ManagedBrowserApplyVersionError{Version: version}
+			return refused
 		}
 		matched, signedOut, err := readCachedManagedSession(call, 2, owner, prior.owner, `{"method":"initialized"}`)
 		if err == nil && signedOut {
-			unsupported = true
-			return ErrManagedCodexBrowserApplyUnsupported
+			refused = ErrManagedCodexBrowserApplyUnsupported
+			return refused
 		}
 		if err != nil || !matched || ctx.Err() != nil {
 			return managedBrowserApplyUnconfirmed{}
@@ -117,8 +130,8 @@ func ApplyRunningManagedCodexBrowserLogin(ctx context.Context, dial wsrpc.Dialer
 	if commitErr != nil {
 		return commitErr
 	}
-	if unsupported && ctx.Err() == nil {
-		return ErrManagedCodexBrowserApplyUnsupported
+	if refused != nil && ctx.Err() == nil {
+		return refused
 	}
 	if err != nil {
 		return managedBrowserApplyUnconfirmed{}

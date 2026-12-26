@@ -1148,13 +1148,14 @@ func captureOfficialQuotaFixture(t *testing.T, app *App, name, user string) {
 	}
 }
 
-func holdQuotaFixtureLease(t *testing.T, app *App, name string) {
+func holdQuotaFixtureLease(t *testing.T, app *App, name string) *lock.Lock {
 	t.Helper()
 	lease, err := lock.Acquire(app.Paths.LocksDir(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(lease.Release)
+	return lease
 }
 
 func observeOfficialQuotaFixtureTerminal(t *testing.T, app *App, mode, initializedGeneration string) {

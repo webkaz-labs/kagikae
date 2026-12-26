@@ -31,6 +31,9 @@ type managedCodexReloginReport struct {
 	// ExpiresAt is the saved deadline of an ordinary approval, which a
 	// repeated prepare keeps rather than extends.
 	ExpiresAt time.Time `json:"expires_at,omitzero"`
+	// UnverifiedCodexVersion is the running Codex release that kept an approval
+	// from being applied while its clients are open.
+	UnverifiedCodexVersion string `json:"unverified_codex_version,omitempty"`
 	// retained selects the text output for a kept approval; JSON omits it.
 	retained bool
 }
@@ -247,6 +250,11 @@ func sharedCodexReloginReport(name string) managedCodexReloginReport {
 
 func printManagedCodexRelogin(report managedCodexReloginReport) {
 	if report.Status == constants.ReloginStatusPrepared {
+		if report.UnverifiedCodexVersion != "" {
+			reportf("Browser approval saved for codex/%s for 30 minutes. kae has not verified applying a login to a running Codex %s. Close its Codex clients within that time and run kae relogin codex %s to apply it.",
+				report.Account, report.UnverifiedCodexVersion, report.Account)
+			return
+		}
 		reportf("Browser approval saved for codex/%s. Close its Codex clients and run kae relogin codex %s to apply it.", report.Account, report.Account)
 		return
 	}

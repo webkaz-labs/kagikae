@@ -37,6 +37,10 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy"}`)},
 		},
 		{
+			tool: "codex", action: "unverified version", status: "reloginBrowserSavedVersion", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
+			refusal: runner.ReadResult{ExitCode: 4, Stdout: []byte(`{"schema_version":1,"error_code":"lock_busy","unverified_codex_version":"0.171.0"}`)},
+		},
+		{
 			tool: "codex", action: "unsupported", status: "reloginBrowserApplyLimited", occupancy: "in_use", previewStatus: "reloginBrowserReadyInUse", prepare: true,
 			refusal: runner.ReadResult{ExitCode: 5, Stdout: []byte(`{"schema_version":1,"error_code":"unsupported"}`)},
 		},
@@ -399,6 +403,9 @@ func TestBrowserReloginUsesReviewedAccountAndScope(t *testing.T) {
 					if !a.CanQuit() || !view.HasText(a.text(tc.status)) || view.HasText(a.text("reloginBrowserApplied")) ||
 						view.HasText(a.text("reloginBrowserSetup")) {
 						t.Fatal("the refusal did not stop with the saved approval available", view.Texts())
+					}
+					if version := fmt.Sprintf(a.text("reloginBrowserCodexVersion"), "0.171.0"); view.HasText(version) != (tc.status == "reloginBrowserSavedVersion") {
+						t.Fatal("the running Codex version is not shown exactly when it is the reason", view.Texts())
 					}
 					if tc.status == "reloginBrowserSavedMissing" {
 						if !view.HasText(a.text("reloginBrowserReviewAgain")) || view.HasText(a.text("reloginBrowserApplySaved")) {
@@ -1039,6 +1046,32 @@ func TestBrowserReloginPreparedApplyRequiresConfirmedOutcome(t *testing.T) {
 			got := decodeBrowserRelogin(row, browserApplyPrepared, browserSharedScope, raw, nil)
 			if got.status != tc.status || got.preservation != tc.preservation || got.applyMode() != "" {
 				t.Fatalf("unexpected prepared apply result: %+v", got)
+			}
+		})
+	}
+}
+
+// The CLI names the running release only where it kept the approval, so a
+// malformed or misplaced value is not shown.
+func TestBrowserReloginReadsTheUnverifiedCodexVersion(t *testing.T) {
+	row := Account{Tool: "codex", Name: "side"}
+	const busy = `"error_code":"lock_busy"`
+	const saved = `"tool":"codex","account":"side","scope":"shared-config","status":"prepared","prepared_id":"0123456789abcdef0123456789abcdef"`
+	for _, tc := range []struct {
+		name, mode, fields string
+		exit               int
+		status, version    string
+	}{
+		{"named version", browserApplyPrepared, busy + `,"unverified_codex_version":"0.171.0"`, 4, "reloginBrowserSavedVersion", "0.171.0"},
+		{"malformed version", browserApplyPrepared, busy + `,"unverified_codex_version":"private diagnostic"`, 4, "reloginBrowserSavedBusy", ""},
+		{"no version", browserApplyPrepared, busy, 4, "reloginBrowserSavedBusy", ""},
+		{"approval saved by the update", "apply", saved + `,"unverified_codex_version":"0.171.0"`, 0, "reloginBrowserPrepared", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := runner.ReadResult{ExitCode: tc.exit, Stdout: []byte(`{"schema_version":1,` + tc.fields + `}`)}
+			got := decodeBrowserRelogin(row, tc.mode, browserSharedScope, raw, nil)
+			if got.status != tc.status || got.codexVersion != tc.version {
+				t.Fatalf("status = %q, version = %q", got.status, got.codexVersion)
 			}
 		})
 	}

@@ -175,8 +175,9 @@ kae ls --pins                           # every bound directory, from anywhere
 ```
 
 `kae status` answers for the directory you are standing in; `kae ls --pins` lists
-every current binding. Claude bindings for the same account share its credential
-store ([ADAPTERS.md](docs/ADAPTERS.md) § Per-account credential store).
+every current binding. Claude bindings for the same account share one login: on macOS
+its managed login, which kae can renew automatically, or its credential store if it has none
+([ADAPTERS.md](docs/ADAPTERS.md) § Managed login source).
 
 To reach the directories a tool reads here, list its places and print one path,
 move there, or open it:

@@ -270,17 +270,16 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 		return progress, err
 	}
 	defer preparation.Release()
-	// A binding that already uses the account's managed login stays on it and
-	// adopts the selected generation, under leases held until the
-	// record is written.
+	// An account with a managed login is bound to its selected generation, under
+	// leases held until the record is written.
 	var managedAccount, managedDir string
 	if i := slices.IndexFunc(entries, func(e isolationEntry) bool { return e.Tool == constants.ToolClaude && e.Warning == "" }); i >= 0 {
 		e := entries[i]
-		stays, err := app.claudePinStaysManaged(absDir, e.Tool, e.Account, prevBinding)
+		managed, err := app.claudePinUsesManaged(ctx, absDir, e.Tool, e.Account, prevBinding)
 		if err != nil {
 			return progress, err
 		}
-		dir, release, err := app.adoptIfManaged(ctx, e.Account, stays)
+		dir, release, err := app.adoptIfManaged(ctx, e.Account, managed)
 		if err != nil {
 			return progress, err
 		}
@@ -324,7 +323,9 @@ func (app *App) bindDirectory(ctx context.Context, absDir, profileName, mode str
 		}
 	}
 	app.harvestSupersededDirCredentials(ctx, be, pinID, absDir, "", prevBinding, next)
-	if err := app.prepareIsolationDirs(mode, entries, prepare); err != nil {
+	if err := app.prepareIsolationDirs(mode, entries, func(tool, account string) (string, error) {
+		return prepare(app.forPinLogin(tool, managedDir), tool, account)
+	}); err != nil {
 		return progress, err
 	}
 	if err := prepareCompanions(); err != nil {

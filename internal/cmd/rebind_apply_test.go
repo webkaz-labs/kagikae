@@ -140,6 +140,7 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 			if tc.name == "harvest keeps newer target payload" {
 				expires := time.Now().Add(time.Hour)
 				captureClaudeAt(t, app, "side", sideToken, expires)
+				dropClaudeManagedLogins(t, app, "side")
 				reader := filepath.Join(parent, "side-app")
 				if err := os.Mkdir(reader, 0o700); err != nil {
 					t.Fatal(err)
@@ -154,6 +155,9 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 					claudeOAuthPayload(newerToken, expires.Add(time.Hour)))
 			}
 
+			if tc.name == "failure after writes began" {
+				dropClaudeManagedLogins(t, app, "side") // the credential write is what fails
+			}
 			code, out = captureStdout(t, func() int {
 				return root([]string{"pin", "--json", "--dry-run", "claude", "side"}, testNewApp)
 			})
@@ -303,7 +307,11 @@ func TestPinGuardedRebindReportsObservedOutcome(t *testing.T) {
 				if actual := fragmentEnvValue(t, dir, isolationEnvVar(constants.ToolClaude)); actual != targetHome {
 					t.Fatalf("effective home = %q, want %q", actual, targetHome)
 				}
-				if actual := fragmentEnvValue(t, dir, credentialEnvVar(constants.ToolClaude)); actual != app.credStoreDir(constants.ToolClaude, "side") {
+				wantCredential := managedClaudeLoginOf(t, app, "side")
+				if tc.name == "harvest keeps newer target payload" {
+					wantCredential = app.credStoreDir(constants.ToolClaude, "side")
+				}
+				if actual := fragmentEnvValue(t, dir, credentialEnvVar(constants.ToolClaude)); actual != wantCredential {
 					t.Fatalf("effective credential directory = %q", actual)
 				}
 				gitConfig := app.Paths.CompanionConfigFile("side", constants.CompanionGit)

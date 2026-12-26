@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On macOS `kae pin` binds a Claude account that has a managed login to that login, so automatic
+  login maintenance keeps a bound directory signed in too. An account without one is bound to its
+  credential store as before. For a directory that is already bound, run `kae pin claude <account>`
+  there; its conversations and settings stay ([ADAPTERS.md](docs/ADAPTERS.md) § Managed login source).
 - On macOS, a kae started with `USER` absent or empty (`env -i`, a hook that clears the environment)
   gives `USER` to the programs it starts, so a Claude that it starts uses the same Keychain item as
   kae and as an ordinary terminal. Before, a Claude of `kae run` there looked at another item. A

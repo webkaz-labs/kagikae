@@ -95,8 +95,7 @@ func TestPinCreatePreviewIsReadOnlyAndNamesThePlan(t *testing.T) {
 		kinds = append(kinds, w.Kind)
 	}
 	wantKinds := []constants.PinWriteKind{
-		constants.PinWriteRecord, constants.PinWriteStore, constants.PinWriteCredentialStore,
-		constants.PinWriteStore, constants.PinWriteCompanionConfig,
+		constants.PinWriteRecord, constants.PinWriteStore, constants.PinWriteStore, constants.PinWriteCompanionConfig,
 		constants.PinWriteFragment, constants.PinWriteStoreLink, constants.PinWriteStoreLink,
 	}
 	if !slices.Equal(kinds, wantKinds) {
@@ -110,6 +109,14 @@ func TestPinCreatePreviewIsReadOnlyAndNamesThePlan(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if !strings.Contains(out, "Would bind") || !strings.Contains(out, "claude: account side") {
 		t.Fatalf("text preview = %s", out)
+	}
+
+	// Without a managed login the plan writes the account's credential store.
+	dropClaudeManagedLogins(t, app, "side")
+	stored := previewPinCreateJSON(t, "side")
+	if !slices.Contains(stored.Writes, pinWrite{Path: app.credStoreDir(constants.ToolClaude, "side"), Kind: constants.PinWriteCredentialStore}) ||
+		stored.ReviewDigest == report.ReviewDigest {
+		t.Fatalf("preview without a managed login = %+v", stored)
 	}
 
 	// A tool whose account has no saved login is still bound, without one.
@@ -496,7 +503,7 @@ func TestPinCreateGuardedApplyReportsObservedOutcome(t *testing.T) {
 					report.Directory != dir || readFile(t, breadcrumb) != dir+"\n" {
 					t.Fatalf("unexpected apply/readback: %s", out)
 				}
-				if got := fragmentEnvValue(t, dir, credentialEnvVar(constants.ToolClaude)); got != app.credStoreDir(constants.ToolClaude, "side") {
+				if got := fragmentEnvValue(t, dir, credentialEnvVar(constants.ToolClaude)); got != managedClaudeLoginOf(t, app, "side") {
 					t.Fatalf("claude credential export = %q", got)
 				}
 				if got := fragmentEnvValue(t, dir, "GIT_CONFIG_GLOBAL"); got != app.Paths.CompanionConfigFile("side", constants.CompanionGit) {

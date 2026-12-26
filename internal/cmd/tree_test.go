@@ -107,7 +107,7 @@ func TestPinTreeWritesTheFragmentAndTheStore(t *testing.T) {
 
 	pinID := paths.PinID(dir)
 	store := app.Paths.TreeDir(pinID, constants.ToolClaude)
-	credDir := app.credStoreDir(constants.ToolClaude, "main")
+	credDir := managedClaudeLoginOf(t, app, "main")
 	content := readFile(t, filepath.Join(dir, fragmentRelPath))
 	for _, want := range []string{
 		fragModePrefix + modeTree + "\n",
@@ -143,8 +143,8 @@ func TestPinTreeWritesTheFragmentAndTheStore(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(store, "CLAUDE.md")); !os.IsNotExist(err) {
 		t.Fatalf("an item not in isolated_shared_items must not be linked: %v", err)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(credDir, ".credentials.json")), mainToken) {
-		t.Fatal("the credential belongs in the account's credential store")
+	if _, err := os.Stat(app.credStoreDir(constants.ToolClaude, "main")); !os.IsNotExist(err) {
+		t.Fatalf("a binding on the managed login must leave no copy in the credential store: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(store, ".credentials.json")); !os.IsNotExist(err) {
 		t.Fatalf("the tree store must hold no credential copy: %v", err)
@@ -207,7 +207,7 @@ func TestRebindInATreeDirectoryKeepsTheStore(t *testing.T) {
 		t.Fatalf("the config line must not move on a tree switch: %q -> %q", configLine, got)
 	}
 	if got, want := fragmentLine(t, dir, "CLAUDE_SECURESTORAGE_CONFIG_DIR = "),
-		"CLAUDE_SECURESTORAGE_CONFIG_DIR = "+strconv.Quote(app.credStoreDir(constants.ToolClaude, "side")); got != want {
+		"CLAUDE_SECURESTORAGE_CONFIG_DIR = "+strconv.Quote(managedClaudeLoginOf(t, app, "side")); got != want {
 		t.Fatalf("the credential line must follow the account: %q, want %q", got, want)
 	}
 	if got := mustFragmentAt(t, dir).Accounts[constants.ToolClaude]; got != "side" {
@@ -226,8 +226,8 @@ func TestRebindInATreeDirectoryKeepsTheStore(t *testing.T) {
 	if !strings.Contains(after, `"numStartups":7`) {
 		t.Fatalf("the patch must keep what claude wrote after the bind (re-read before patching): %s", after)
 	}
-	if !strings.Contains(readFile(t, filepath.Join(app.credStoreDir(constants.ToolClaude, "side"), ".credentials.json")), sideToken) {
-		t.Fatal("side's credential belongs in side's credential store")
+	if _, err := os.Stat(app.credStoreDir(constants.ToolClaude, "side")); !os.IsNotExist(err) {
+		t.Fatalf("a switch to a managed login must leave no copy in the credential store: %v", err)
 	}
 
 	sideSession := filepath.Join(store, "projects", "-main-app", "side.jsonl")
@@ -262,7 +262,7 @@ func TestTwoTreeDirectoriesOfOneAccountShareOneCredential(t *testing.T) {
 	second := chdirTo(t, filepath.Join(t.TempDir(), "side-project"))
 	pinMode(t, app, "main", modeTree)
 
-	want := app.credStoreDir(constants.ToolClaude, "main")
+	want := managedClaudeLoginOf(t, app, "main")
 	for _, dir := range []string{first, second} {
 		if got := mustFragmentAt(t, dir).CredDirs[constants.ToolClaude]; got != want {
 			t.Fatalf("%s exports credential dir %q, want %q", dir, got, want)
@@ -403,6 +403,7 @@ func TestUnpinKeepsTheTreeStoreAndPurgeCountsTreeFragments(t *testing.T) {
 func TestModeChangesNoteTheStoreTheyLeave(t *testing.T) {
 	app := treeTestApp(t)
 	captureClaude(t, app, "main", mainToken)
+	dropClaudeManagedLogins(t, app, "main")
 	dir := chdirTo(t, filepath.Join(t.TempDir(), "main-app"))
 	pinID := paths.PinID(dir)
 	cred := filepath.Join(app.credStoreDir(constants.ToolClaude, "main"), ".credentials.json")

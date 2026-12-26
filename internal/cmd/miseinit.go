@@ -103,7 +103,7 @@ func runMiseInit(_ context.Context, app *App, opts commonOpts, profileName, mode
 // prev is the binding being replaced, and every materializer needs it for one reason: a
 // keep may only retract an identity label it can show is stale, and the acting directory's
 // own previous binding is the thing that shows it, through modeLabelStale.
-func (app *App) isolationPlan(ctx context.Context, be secret.Backend, mode string, targets []runTarget, pinID string, prev fragmentInfo, prevKnown bool) ([]isolationEntry, func(tool, account string) (string, error), error) {
+func (app *App) isolationPlan(ctx context.Context, be secret.Backend, mode string, targets []runTarget, pinID string, prev fragmentInfo, prevKnown bool) ([]isolationEntry, func(app *App, tool, account string) (string, error), error) {
 	// prevKnown gates it because a fragment kae could not read establishes nothing about
 	// what this directory was bound to; modeLabelStale owns the rest.
 	stale := func(tool, account string) bool {
@@ -114,7 +114,7 @@ func (app *App) isolationPlan(ctx context.Context, be secret.Backend, mode strin
 		return nil, nil, errf(constants.ExitError, "unknown per-directory bind kind %q", mode)
 	}
 	return app.modeIsolationEntries(m, targets, pinID),
-		func(tool, account string) (string, error) {
+		func(app *App, tool, account string) (string, error) {
 			return m.prepare(app, ctx, be, tool, account, pinID, stale(tool, account))
 		}, nil
 }

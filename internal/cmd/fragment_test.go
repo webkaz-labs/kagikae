@@ -871,6 +871,7 @@ func TestUnpinPurgeRemovesTheItemAndPlainUnpinDoesNot(t *testing.T) {
 			payload := claudeOAuthPayload(mainToken, time.Date(2026, 6, 11, 9, 0, 0, 0, time.UTC))
 			useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 			captureClaude(t, app, "main", mainToken)
+			dropClaudeManagedLogins(t, app, "main")
 			if code := runPin(ctx, app, commonOpts{Format: formatText}, "main", modeShared, false); code != constants.ExitOK {
 				t.Fatal("pin failed")
 			}

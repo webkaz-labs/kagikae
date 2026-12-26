@@ -400,6 +400,7 @@ func TestAPlainRebindDoesNotDeleteTheAccountCredential(t *testing.T) {
 	useProc(app, &runnertest.SecurityFake{Stdout: payload, Code: 0})
 	captureClaude(t, app, "main", mainToken)
 	captureClaude(t, app, "side", sideToken)
+	dropClaudeManagedLogins(t, app, "main", "side")
 	dir := pinHere(t, app, modeIsolated)
 
 	var out string

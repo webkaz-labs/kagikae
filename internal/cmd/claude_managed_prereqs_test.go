@@ -100,18 +100,79 @@ func TestRePinToAnotherAccountGetsItsStore(t *testing.T) {
 		})
 		mustExit(t, constants.ExitOK, code, out)
 	})
+	side := managedClaudeLoginOf(t, app, "side")
+	if got := fragmentCredDir(t, dir); got != side {
+		t.Fatalf("a re-bind to another account points at %s, want %s", got, side)
+	}
+	if record, ok := managedRecord(t, app, paths.PinID(dir)); !ok || record.Account != "side" || record.LoginDir != side {
+		t.Fatalf("record = %+v, %v", record, ok)
+	}
+}
+
+// An account without a managed login gets its credential store, and the record of
+// the account the directory left goes.
+func TestRePinToAnAccountWithoutAManagedLoginGetsItsStore(t *testing.T) {
+	app, dir, _, _ := managedPinFixture(t)
+	runner.With(&runnertest.Fake{Code: 0}, func() {
+		captureClaude(t, app, "side", sideToken)
+		dropClaudeManagedLogins(t, app, "side")
+		code, out := captureStdout(t, func() int {
+			return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "side", false)
+		})
+		mustExit(t, constants.ExitOK, code, out)
+	})
 	if got := fragmentCredDir(t, dir); got != app.credStoreDir(constants.ToolClaude, "side") {
-		t.Fatalf("a re-bind to another account kept the managed source: %s", got)
+		t.Fatalf("the re-bind points at %s", got)
 	}
 	if record, ok := managedRecord(t, app, paths.PinID(dir)); ok {
 		t.Fatalf("the record survived: %+v", record)
 	}
 }
 
-// A binding on the credential store is not moved to the managed login by a
-// re-pin, and a record left behind by an earlier opt-in is dropped.
+// A new binding and a re-pin of one on the credential store use the selected managed
+// login, in every mode, and the next selection change moves the binding along. What
+// the directory's store holds stays.
+func TestPinUsesTheManagedLogin(t *testing.T) {
+	for _, mode := range []string{modeShared, modeIsolated, modeTree} {
+		t.Run(mode, func(t *testing.T) {
+			app, _, _, second := managedPinFixture(t)
+			dir := pinHere(t, app, mode)
+			if got := fragmentCredDir(t, dir); got != second {
+				t.Fatalf("a new binding points at %s, want %s", got, second)
+			}
+			home := fragmentEnvValue(t, dir, isolationEnvVar(constants.ToolClaude))
+			if !strings.Contains(readFile(t, filepath.Join(home, ".claude.json")), "main-uuid") {
+				t.Fatal("the binding does not name the bound account")
+			}
+			path := filepath.Join(dir, fragmentRelPath)
+			session := filepath.Join(home, "kept.jsonl")
+			writeFile(t, session, "kept")
+			writeFile(t, path, strings.Replace(readFile(t, path), second, app.credStoreDir(constants.ToolClaude, "main"), 1))
+			if err := app.recordClaudePinSource(dir, "main", ""); err != nil {
+				t.Fatal(err)
+			}
+			runner.With(&runnertest.Fake{Code: 0}, func() {
+				code, out := captureStdout(t, func() int {
+					return runRebind(t.Context(), app, commonOpts{Format: formatText}, constants.ToolClaude, "main", false)
+				})
+				mustExit(t, constants.ExitOK, code, out)
+			})
+			record, ok := managedRecord(t, app, paths.PinID(dir))
+			if got := fragmentCredDir(t, dir); got != second || !ok || record.LoginDir != second || readFile(t, session) != "kept" {
+				t.Fatalf("the re-pin points at %s with record %+v, %v", got, record, ok)
+			}
+			third := canonicalPath(t, seedClaudeGeneration(t, app, "main", "main", "store-00000000000000000000000000000003", true))
+			if stale, err := app.rerenderClaudeManagedBindings("main", third); err != nil || fragmentCredDir(t, dir) != third {
+				t.Fatalf("the selection change left the binding behind: %v, %v", stale, err)
+			}
+		})
+	}
+}
+
+// Where kae enrolls no managed login, a binding keeps the credential store.
 func TestRePinLeavesAStoreBindingOnTheStore(t *testing.T) {
 	app, dir, _, _ := managedPinFixture(t)
+	withoutAssumedClaudeManagedLogins(app)
 	store := app.credStoreDir(constants.ToolClaude, "main")
 	path := filepath.Join(dir, fragmentRelPath)
 	writeFile(t, path, strings.Replace(readFile(t, path), fragmentCredDir(t, dir), store, 1))
@@ -221,14 +282,14 @@ func TestUnnamedReloginInAManagedDirectory(t *testing.T) {
 	}
 }
 
-// Restore never writes a generation; it names how to renew the managed login
-// or point the directory back at the credential store.
+// Restore never writes a generation; it names how to renew the managed
+// login, and no pin: one binds the directory to the managed login again.
 func TestPreservationRestoreRefusesAManagedGeneration(t *testing.T) {
 	app, dir, _, second := managedPinFixture(t)
 	origin := preservation.Origin{Directory: dir, Tool: constants.ToolClaude, BoundAccount: "main", CredDir: second}
 	err := app.refuseClaudeManagedRestore(origin)
 	if exitOf(err) != constants.ExitUnsafeRefused || !strings.Contains(err.Error(), "cd "+dir+" && kae relogin claude") ||
-		!strings.Contains(err.Error(), "kae unpin") || strings.Contains(err.Error(), mainToken) {
+		strings.Contains(err.Error(), "kae unpin") || strings.Contains(err.Error(), mainToken) {
 		t.Fatalf("refusal = %v", err)
 	}
 	origin.CredDir = app.credStoreDir(constants.ToolClaude, "main")
@@ -657,7 +718,9 @@ func TestNamedClaudeReloginInABoundDirectorySelectsTheManagedLogin(t *testing.T)
 					captureClaude(t, app, "main", mainToken)
 				})
 				generation := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, true)
+				withoutAssumedClaudeManagedLogins(app) // a directory bound before kae pin used managed logins
 				dir = pinHere(t, app, modeShared)
+				assumeClaudeManagedLogins(app)
 				if tc.referenced {
 					writeFile(t, app.claudeUserSettingsPath(), `{"env":{"`+claudeadapter.EnvSecureStorageDir+`":`+strconv.Quote(canonicalPath(t, generation))+`}}`)
 					if !app.ordinaryClaudeReadsManagedLogin() {

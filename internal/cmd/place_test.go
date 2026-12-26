@@ -803,6 +803,7 @@ func TestLsPlacesNeverCarryACredential(t *testing.T) {
 	const canary = "sk-ant-oat01-PLACES-CANARY-dddd"
 	app := overlayTestApp(t)
 	captureClaude(t, app, "main", canary)
+	dropClaudeManagedLogins(t, app, "main")
 	bound := chdirTo(t, filepath.Join(t.TempDir(), "main-app"))
 	if code, out := captureStdout(t, func() int {
 		return runPin(context.Background(), app, commonOpts{Format: formatText}, "main", modeIsolated, false)

@@ -33,8 +33,8 @@ parameters:
 
 1. **Point the tool at an alternate config dir via its isolation env var**
    (claude `CLAUDE_CONFIG_DIR`, codex `CODEX_HOME`) — and, for a tool that can
-   address its credential separately, at the account's credential store via a
-   second variable (claude `CLAUDE_SECURESTORAGE_CONFIG_DIR`), so the sessions are
+   address its credential separately, at the account's credential store or
+   managed login via a second variable (claude `CLAUDE_SECURESTORAGE_CONFIG_DIR`), so the sessions are
    the directory's and the credential is the account's. For per-directory modes
    these are mise `[env]` entries, so the scope is the directory automatically
    (set on enter, unset on leave; never touches global live state). For the

@@ -389,8 +389,9 @@ The acceptance includes the case that a Claude account's saved login has
 expired while its selected managed login remains valid, as observed on
 2026-12-11: a saved login that expired on 2026-12-09 beside a managed login
 valid until 2027-01-04. `kae use` and `kae run -s` use the managed login, so
-the expired saved login no longer stops them; `kae use -i`, `kae run -i` and
-bound directories depend on the account's credential store until they converge.
+the expired saved login no longer stops them, and neither does `kae pin` for an account
+with a managed login; `kae use -i`, `kae run -i` and
+directories bound to the account's credential store depend on it until they converge.
 Launch candidates follow the managed login, and the saved deadline remains in
 details. After convergence, every supported launch uses the managed login.
 
@@ -423,8 +424,10 @@ launches off the selected generation until an open shared-config process is
 shown to adopt a replacement written by another launch. The opt-in `kae run -i --managed-login`
 is the exception: a `/login` inside its session replaces the credential other
 sessions read, and kae detects that only with the warning after the session
-exits. Pin activation and `use -i` also have no process
-to hold the generation's lease. Verify that the deadline
+exits. A `claude` in a bound directory is the other: no kae process holds the
+generation's lease for it, and whether a login that a selection change replaced keeps
+working in one that stays open is unmeasured. `use -i` has no process
+to hold the lease either. Verify that the deadline
 observation from a normal launch is visible in the installed CLI and panel
 for the selected generation.
 A split-store fixture (stock Claude Code 2.1.332, 2026-12-07) verified provider identity for a fresh launch with a separate settings directory
@@ -461,13 +464,14 @@ not, and a bound directory still runs as its own account.
 
 The shared mechanism for the default switch is in place:
 [Managed login source](ADAPTERS.md#managed-login-source) resolves a binding's
-credential source, records the bindings that opt in, re-renders them when the
-selection changes and defines which generations stay referenced. No command
-offers the opt-in yet, and kae removes no generation. The prerequisites the
+credential source, records the bindings that use a managed login, re-renders them when the
+selection changes and defines which generations stay referenced. `kae pin` uses it
+for an account with a managed login; `use -i` and `run -i` do not by default. kae
+removes no generation. The prerequisites the
 2026-12-13 decisions below settled are in the owning docs; a renamed account
 reaches its managed login under the old name through a recorded login place
 until its next login of its own ([ADAPTERS.md](ADAPTERS.md#managed-login-source)).
-Before Pin, `use -i` and `run -i` refer to the managed login by default, this
+Before `use -i` and `run -i` refer to the managed login by default, this
 remains open: what `kae relogin` without an account does for the global
 isolated binding on a managed login. It keeps the global form today, which the
 decision below leaves undecided.

@@ -230,6 +230,24 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 	}
 	pinID := paths.PinID(dir)
 	entries := app.modeIsolationEntries(bind, targets, pinID)
+	managedDir := ""
+	for i, e := range entries {
+		if e.Warning != "" {
+			continue
+		}
+		managed, err := app.claudePinUsesManaged(ctx, dir, e.Tool, e.Account, fragmentInfo{})
+		if err != nil {
+			return pinCreatePlan{}, err
+		}
+		if managed {
+			// Read without a lease or the secret backend, as planRebind does.
+			entry, err := app.resolveClaudeAdoption(ctx, e.Account, claudeIdentityRecorded)
+			if err != nil {
+				return pinCreatePlan{}, err
+			}
+			entries[i].CredDir, managedDir = entry.dir, entry.dir
+		}
+	}
 	companions, redactions, _, err := app.companionPlan(profileName)
 	if err != nil {
 		return pinCreatePlan{}, err
@@ -288,7 +306,8 @@ func (app *App) planPinCreate(ctx context.Context, profileName, mode string) (pi
 			if name := credentialArtifactName(entry.Tool); name == "" || acc.Artifacts[name].Present {
 				row.Result = constants.PinToolBind
 				bindable = true
-				if entry.CredDir != "" {
+				// A managed login is only read.
+				if entry.CredDir != "" && entry.CredDir != managedDir {
 					writes = append(writes, pinWrite{Path: entry.CredDir, Kind: constants.PinWriteCredentialStore})
 				}
 			}

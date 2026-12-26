@@ -88,7 +88,7 @@ kae の独立環境のフォルダが別の場所へのシンボリックリン�
 この間、通常の端末が使わないグローバルのログインを更新する操作（固定したディレクトリの外での `kae relogin claude`、`kae relogin claude <account> --scope global`（`--dry-run` を付けた確認も含みます）、`kae add --restore claude`、有効なアカウントへの `kae add claude <account>`）は、何もせずに終了コード 10（`ordinary_uses_managed_login`）で止まり、`kae relogin claude <account>` を案内します。
 起動中の Claude は項目を消しても最後の値を使い続けるため、消さずに値を書き換えます。
 
-固定したディレクトリと独立環境のホームはアカウントごとの認証ストアを読み、Claude はそこでログインをリフレッシュします。
+独立環境のホームと、管理ログインを使わない固定先は、アカウントごとの認証ストアを読み、Claude はそこでログインをリフレッシュします。
 macOS では、切り替えと `kae run -s` はこの認証ストアも確かめ、スナップショットより新しいログインがあればスナップショットへ退避して、そのまま進みます。macOS 以外ではスナップショットをそのまま写すので、認証ストアを確かめず、退避もしません。
 macOS ではどちらも保存済みのログインをグローバルのログインへ写さないため、1 つのログインのコピーが 2 つになることはありません。詳しくは [CLI.md](CLI.md#kae-use-semantics) を見てください。
 
@@ -188,7 +188,7 @@ Codex は `--account codex/main` で指定できます。この形式は通信�
 使用率 0% でリセット時刻が無い枠は、まだ始まっていない枠として残り 100% と数えます。
 再ログインや取り直しが必要なアカウントは、リセットを待っても候補になりません。
 管理ログインを選んだ Claude アカウント（`relogin_warning_store` が `managed_login`）は、管理ログインの期限で判定します。
-保存済みのログインが期限切れなら `credential` は `stale` のままです。macOS では `kae use` と `kae run -s`（プロファイルの実行を含む）も管理ログインを使うので、保存済みのログインが期限切れでもそのアカウントを使えます（[kae use の仕様](CLI.md#kae-use-semantics)）。`kae use -i`、`kae run -i` と固定したディレクトリはアカウントの認証ストアを読むので、そこに新しい認証があれば使えます（[利用枠の仕様](CLI.md#kae-quota-semantics)）。
+保存済みのログインが期限切れなら `credential` は `stale` のままです。macOS では `kae use` と `kae run -s`（プロファイルの実行を含む）も管理ログインを使うので、保存済みのログインが期限切れでもそのアカウントを使えます（[kae use の仕様](CLI.md#kae-use-semantics)）。管理ログインに固定したディレクトリも同じです。`kae use -i`、`kae run -i` と、そのほかの固定したディレクトリはアカウントの認証ストアを読むので、そこに新しい認証があれば使えます（[利用枠の仕様](CLI.md#kae-quota-semantics)）。
 リセット後は利用枠を取り直してから使ってください。Codex の新しい記録に 7 日枠だけがあれば、
 その枠で候補を判定します。判断に使った枠は `required_windows` で確認できます。
 候補が無い場合の出力と理由コードは[利用枠の仕様](CLI.md#kae-quota-semantics)を参照してください。
@@ -381,6 +381,11 @@ git の除外ファイルも返します。`review_digest` を
 反映した固定なので、`mise trust` の前は固定を表示せず、`kae status --json` の `pinned` は
 `null` です。固定したディレクトリは `kae ls pin` で一覧できます。正本は
 [CLI.md](CLI.md#kae-pin-and-mise-init-semantics) です。
+
+macOS では、管理ログインがある Claude アカウントを固定すると、そのディレクトリも管理ログインを使います。
+ログインの自動更新の対象になり、再ログインした後の新しいログインにも自動で切り替わります。管理ログインが無い
+アカウントは、アカウントの認証ストアに固定します。以前に固定したディレクトリは、そこで `kae pin claude <account>` を
+実行すると管理ログインに移り、会話と設定はそのまま残ります。
 
 `kae pin -t side` はツリーモード（Claude のみ）で固定します。固定したディレクトリと
 その配下で 1 つの専用ストアを使い、`kae pin claude main` でアカウントを替えても
@@ -1111,7 +1116,7 @@ Claude のログインを kae が自動で元に戻すことはありません�
 | macOS で「USER が未設定か空のため…」と警告される | `env -i` や環境変数を消すフックなど、`USER` のない環境で kae を実行しています。kae と kae が起動する Claude は、普段の端末と同じキーチェーン項目を使います。そこから `claude` を直接起動する場合は、先に `export USER="$(id -un)"` を実行します |
 | kae にログイン機能がないツール | 公式ツールでログインし、対象ストアと本人のアカウントを確認して `--no-login` で保存 |
 | グローバル切替前の内容を戻したい | `kae backup list` で対象を確認し、`kae rollback --to <backup-id>` |
-| 元のストアに保全した認証を戻したい | `kae preservation list` の記録を確認し、`kae preservation restore <id>`。Claude の参照先が管理ログインのディレクトリには戻せません。管理ログインは `kae relogin claude` で更新し、認証ストアに戻すには `kae unpin` の後で `kae pin <profile>` を実行します |
+| 元のストアに保全した認証を戻したい | `kae preservation list` の記録を確認し、`kae preservation restore <id>`。Claude の参照先が管理ログインのディレクトリには戻せません。管理ログインは `kae relogin claude` で更新します |
 
 **Claude の平文の認証ファイル。** macOS で Claude Code がログインキーチェーンを
 使えないとき（ssh や mosh の配下、またはそこから起動した端末サーバーの配下）、
@@ -1206,7 +1211,8 @@ Claude のユーザー設定が管理ログインを指している間も、こ�
 管理ログインを使うので影響しませんが、`kae use -i`、`kae run -i`、そのアカウントの認証ストアに固定したディレクトリ
 （管理ログインに固定したものを除く）は、保存済みのログインから認証ストアを作るため、別のアカウントとして動くおそれがあります。
 上のグローバルの再ログインは終了コード 10 で止まり、`kae add` も持ち主の照合で断るため、この警告は直す手順を案内しません。
-`kae use -i`、`kae run -i`、固定したディレクトリが管理ログインを参照する形になる段（[ROADMAP.md](ROADMAP.md) の S3）で、この警告は不要になります。
+固定したディレクトリは、`kae pin claude <account>` を実行すると管理ログインに移ります。
+`kae use -i` と `kae run -i` も管理ログインを参照する形になる段（[ROADMAP.md](ROADMAP.md) の S3）で、この警告は不要になります。
 
 codex は、ChatGPT アプリ、管理デーモン（`codex app-server daemon`）、長時間のセッションが
 切替やログインの後も常駐し、前のアカウントを使い続ける場合があります。`kae use`、`kae add`、

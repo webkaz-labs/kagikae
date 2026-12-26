@@ -107,15 +107,15 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// unkillable, 2026-08-08).
 	// The credential entry moves in **every** mode, because the account selects the
 	// store: a shared-mode re-bind keeps one config dir and still has to point the
-	// credential at the new account's own store. A binding that already uses the
-	// account's managed login stays on it and adopts the selected generation, under
-	// leases held until the record is written.
+	// credential at the new account's own store. An account with a managed login is
+	// bound to its selected generation instead, under leases held until the record is
+	// written.
 	credDir := app.credStoreDir(tool, accountName)
-	stays, err := app.claudePinStaysManaged(absDir, tool, accountName, info)
+	managed, err := app.claudePinUsesManaged(ctx, absDir, tool, accountName, info)
 	if err != nil {
 		return err
 	}
-	managedDir, release, err := app.adoptIfManaged(ctx, accountName, stays)
+	managedDir, release, err := app.adoptIfManaged(ctx, accountName, managed)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func (app *App) applyRebind(ctx context.Context, tool, accountName, absDir strin
 	// re-creates them. Writing just the credential left a shared re-bind unable to repair
 	// a bond dir that had been wiped, while an isolated one could — an asymmetry with no
 	// reason behind it. Every preparer writes the credential too, and is idempotent.
-	boundDir, err := mode.prepare(app, ctx, be, tool, accountName, pinID, staleLabel)
+	boundDir, err := mode.prepare(app.forPinLogin(tool, managedDir), ctx, be, tool, accountName, pinID, staleLabel)
 	if err != nil {
 		return mode.rebindFailure(tool, accountName, err)
 	}

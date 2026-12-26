@@ -574,8 +574,8 @@ other's copy, which then fails mid-session with nothing offline able to say why
 ([VALIDATION.md](VALIDATION.md) owns the measurement). For claude the limit is
 lifted: kae keeps a *sequence* of such directories working by harvesting the
 newest copy before it overwrites one ([CLI.md](CLI.md) § kae pin), and makes them
-work **concurrently** by giving each account one credential store that every
-directory bound to it reads, while sessions, settings and memory stay per directory
+work **concurrently** by giving each account one login (its managed login or its
+credential store) that every directory bound to it reads, while sessions, settings and memory stay per directory
 ([ADAPTERS.md](ADAPTERS.md) § Per-account credential store — claude's
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` moves the credential without moving anything else).
 

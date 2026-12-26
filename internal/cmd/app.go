@@ -80,6 +80,9 @@ type App struct {
 	claudeRenewal *claudeRenewalStores
 	// Set on the scoped App used by a managed Claude store operation.
 	claudeNativeData *guardedSourceRoot
+	// claudePinLogin is the managed login of the binding a scoped App prepares
+	// (forPinLogin): the binding's store then gets no credential of its own.
+	claudePinLogin string
 	// claudeRevisionBudget replaces the time limit of one read of a Claude login's
 	// revision when set (claudeScheduledRevisionBudget).
 	claudeRevisionBudget time.Duration

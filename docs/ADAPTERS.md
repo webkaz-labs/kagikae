@@ -1510,16 +1510,19 @@ bind: that is the offline signal.
 
 #### Managed login source
 
-A Claude binding's credential variable has one of two sources. The default is
-the account's credential store above. A binding that opts into the managed
-source exports the generation of the account's
+A Claude binding's credential variable has one of two sources: the account's
+credential store above, or the managed source, the generation of the account's
 [managed login](CLI.md#claude-shared-config-relogin) that its selector names,
-as the exact path. Claude derives the Keychain service from a hash of that
+as the exact path. On macOS `kae pin`, in either form and in every mode, uses the
+managed source for an account that has a selected managed login, so automatic
+renewal covers the directory, and the credential store for an account that has
+none. Such a binding gets the account's identity cache and no copy of the
+credential, and the pin neither writes nor deletes the account's credential store. Claude derives the Keychain service from a hash of that
 path, so a stable link cannot stand in for the generation. An account with no
-selected managed login refuses the opt-in with `managed_login_required` and is
+selected managed login refuses an adoption that needs one with `managed_login_required` and is
 not given its credential store instead. On macOS that refusal points to
 `kae relogin claude <account>`, and first to capturing the account again when its
-metadata records no identity. The opt-in also refuses (exit `10`)
+metadata records no identity. Adoption, that of `kae pin` included, also refuses (exit `10`)
 a selected generation that does not sign in as the account captured under the
 name: a name freed after a rename can still hold the earlier account's
 generations. A generation that signs in as another account
@@ -1532,17 +1535,17 @@ metadata cannot be read, points to running the command again first, then to that
 capture (`login_unverified`).
 A preview reads no secret backend, so for a capture that records no identity
 digest it leaves that comparison to the apply, which makes it before it
-writes anything. Which commands offer the opt-in is tracked in
+writes anything. What remains before `use -i` and `run -i` use the managed source by default is in
 [ROADMAP.md](ROADMAP.md#per-account-credential-store-convergence).
 
-`state.json` records each opted-in binding with the generation its fragment
+`state.json` records each binding on the managed source with the generation its fragment
 names ([DATA-MODEL.md](DATA-MODEL.md) § State). The global fragment remains
 derived from state: its credential line follows the record while the record
 names the synced account. Every synced write drops a record for another
 account, so a later `kae use -i` of the earlier account does not re-apply it.
 
 A selection change from `kae relogin claude <account> --scope shared-config`
-or from scheduled browser renewal re-renders every opted-in binding of that
+or from scheduled browser renewal re-renders every managed-source binding of that
 account before it releases the account leases. A relogin that replaced a signed-out
 login in place keeps the generation and the login place of a renamed account; its
 re-render only catches up a binding an earlier one left behind. Other accounts' bindings and
@@ -1558,12 +1561,13 @@ the record still names the earlier one, and kae warns that the record lags.
 Each warning names the adoption that catches the binding up: `kae pin claude
 <account>` in that directory, or `kae use -i claude <account>` for the global
 binding. Re-running `kae pin`, in either form, over a directory whose fragment
-names a generation of the account it binds keeps the managed source: under
+names a generation of the account it binds keeps the managed source, and one
+that names the credential store or another account moves to it when the account
+being bound has a selected managed login: under
 the shared relogin and native leases it renders the selected generation and records it.
-A binding whose fragment names the credential store, or another account, gets
-the credential store, and a record left for the directory is dropped. `kae
-use -i` of the account the global record names does the same for the global
-binding. Managed renewal replaces the item of the selected generation in
+Otherwise the binding gets the credential store, and a record left for the
+directory is dropped. `kae use -i` of the account the global record names keeps the
+managed source for the global binding. Managed renewal replaces the item of the selected generation in
 place and re-renders nothing.
 
 `kae account rename` leaves the managed login where the old name placed it,
@@ -1932,7 +1936,8 @@ statement of intent (§ Per-directory isolated bind).
 **claude only.** claude's credential lives in the per-account credential store
 (§ Per-account credential store), so a tree binding adds no copy of it: the
 fragment exports `CLAUDE_CONFIG_DIR` at the tree store and
-`CLAUDE_SECURESTORAGE_CONFIG_DIR` at `credstore/claude/<account>/`. codex keeps its
+`CLAUDE_SECURESTORAGE_CONFIG_DIR` at `credstore/claude/<account>/` or at the
+account's managed login (§ Managed login source). codex keeps its
 credential inside `CODEX_HOME`, so `kae pin -t` binds no codex until the
 measurements in [ROADMAP.md](ROADMAP.md) § Place navigation and the tree mode
 exist; [CLI.md](CLI.md) § kae pin and mise init Semantics states what the user
@@ -1946,7 +1951,7 @@ companions, [CLI.md](CLI.md) § kae pin and mise init Semantics):
 - the per-pin harvest pass over every store the directory has
   (§ Per-directory credential store);
 - the new account's credential store, from its snapshot under the same harvest
-  and attribution rules as any bind;
+  and attribution rules as any bind, unless the account has a managed login;
 - `/oauthAccount` in `tree/.claude.json`, after the credential and re-read
   immediately before the patch under the pin lock
   ([ARCHITECTURE.md](ARCHITECTURE.md) § Known Traps), since every claude in the

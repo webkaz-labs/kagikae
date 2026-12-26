@@ -485,6 +485,7 @@ func TestRebindMovesTheCredentialEntryInSharedMode(t *testing.T) {
 		captureClaude(t, app, "main", mainToken)
 		captureClaude(t, app, "side", sideToken)
 	})
+	withoutAssumedClaudeManagedLogins(app)
 	dir := pinHere(t, app, modeShared)
 
 	if code, out := captureStdout(t, func() int {
@@ -519,6 +520,7 @@ func TestRebindMovesTheCredentialEntryInIsolatedMode(t *testing.T) {
 		captureClaude(t, app, "main", mainToken)
 		captureClaude(t, app, "side", sideToken)
 	})
+	withoutAssumedClaudeManagedLogins(app)
 	dir := pinHere(t, app, modeIsolated)
 
 	if code, out := captureStdout(t, func() int {
@@ -549,6 +551,7 @@ func TestRebindAddsTheCredentialEntryToAPreSplitFragment(t *testing.T) {
 		captureClaude(t, app, "main", mainToken)
 		captureClaude(t, app, "side", sideToken)
 	})
+	withoutAssumedClaudeManagedLogins(app)
 	dir := pinHere(t, app, modeShared)
 	storeDir := app.Paths.SharedDir(paths.PinID(dir), constants.ToolClaude)
 	makePreSplit(t, app, constants.ToolClaude, "main", dir, storeDir)

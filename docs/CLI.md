@@ -522,8 +522,8 @@ matches.
   kae-owned global mise fragment `~/.config/mise/conf.d/kagikae.toml` exporting
   `CLAUDE_CONFIG_DIR` / `CODEX_HOME`, regenerated from `state.json synced`. For a
   tool whose credential can move on its own (claude) the fragment exports that
-  variable too, pointed at the **account's** credential store — the same one every
-  bound directory of that account reads, so a globally isolated home is not a second
+  variable too, pointed at the **account's** credential store — the same one the
+  bound directories of that account read unless they use its managed login, so a globally isolated home is not a second
   copy of a credential that only refreshes once ([ADAPTERS.md](ADAPTERS.md)
   § Per-account credential store). `kae run -i` adds the same pair to its child.
   claude and codex only; a profile that also maps a tool with no home-isolation
@@ -3728,7 +3728,9 @@ is `kae pin`'s alone: `kae use -t` and `kae run -t` exit `64`.
   *account's* credential store rather than the directory's, and the fragment carries
   a second env entry pointing at it, so every directory bound to one account reads
   one credential while keeping its own sessions ([ADAPTERS.md](ADAPTERS.md)
-  § Per-account credential store). A directory bound before v0.17.0 keeps its
+  § Per-account credential store). On macOS a Claude account with a selected managed
+  login is bound to that login instead, and kae writes no copy of the credential
+  ([ADAPTERS.md](ADAPTERS.md#managed-login-source)). A directory bound before v0.17.0 keeps its
   own copy until it is re-pinned; `kae doctor` names it (`credential_unsplit`). It is
   written where the tool bound to that directory actually reads it — a file at
   `0600`, or the keychain item that binding resolves, with any superseded plaintext
@@ -5369,10 +5371,8 @@ the contention remains available.
 Restore never writes a generation of a Claude
 [managed login](ADAPTERS.md#managed-login-source). When the record or the
 directory's current Claude credential line names one, restore refuses (exit
-`10`), including with `--dry-run`, and names the two ways forward:
-`kae relogin claude` in that directory renews the managed login, and
-`kae unpin` followed by `kae pin <profile>` binds the directory to the account's
-credential store again.
+`10`), including with `--dry-run`, and names
+`kae relogin claude` in that directory, which renews the managed login.
 
 A missing directory, changed mapping, changed driver/address, or a mapping
 kae cannot verify causes refusal. This compares the current mapping and does
@@ -8235,7 +8235,7 @@ names the profile's companions set, and `companion_env_kept` each companion vari
 the nearest directory above that sets it keeps setting here; both are `[]` when
 empty. `writes` has a `kind` of `record` (the directory's record in kae's data),
 `store`, `credential_store` (the account's credential copy, for a tool with a saved
-login), `companion_config`, `fragment` or `store_link` (left only where the store
+login that is not bound to a managed login), `companion_config`, `fragment` or `store_link` (left only where the store
 exists after the apply), each with its absolute `path`. `git_exclude.state` is `will_record` with the exclude `file` the apply
 records the fragment and store links in, `no_repository` outside a repository or
 without git, or `unknown` when git's answer cannot be used; `file` is present only
@@ -8773,8 +8773,8 @@ Credential-health checks (warn-level):
   that the ordinary terminal, `kae use` and `kae run -s` use the managed login and
   are not affected and that `kae use -i`, `kae run -i` and directories bound to the
   account's own store may run as the other account. It names no repair: the global relogin exits `10` (`ordinary_uses_managed_login`)
-  there and `kae add` declines the login. The cause goes away when `kae use -i`,
-  `kae run -i` and bound directories refer to the managed login
+  there and `kae add` declines the login. `kae pin claude <account>` moves a bound directory to
+  the managed login. The cause goes away when `kae use -i` and `kae run -i` refer to it too
   ([ROADMAP.md](ROADMAP.md) § Per-account credential store convergence, S3).
   Offline; it runs with the other snapshot checks and needs the secret
   backend. Doctor's snapshot readers share one read cache (`credentialHealthChecks`

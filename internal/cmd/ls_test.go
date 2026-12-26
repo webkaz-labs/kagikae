@@ -387,6 +387,7 @@ func TestLsPinsNeverCarriesACredential(t *testing.T) {
 	// A real captured credential, so the bound directory's store holds the canary
 	// and the fixture cannot pass vacuously.
 	captureClaude(t, app, "main", canary)
+	dropClaudeManagedLogins(t, app, "main")
 	if code, out := captureStdout(t, func() int {
 		return runPin(context.Background(), app, commonOpts{Format: formatText}, "main", modeIsolated, false)
 	}); code != constants.ExitOK {

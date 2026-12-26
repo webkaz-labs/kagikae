@@ -168,8 +168,9 @@ kae ls --pins                           # 固定したディレクトリをど�
 ```
 
 `kae status` はいまいるディレクトリについて答え、`kae ls --pins` は現在の固定を
-すべて一覧します。同じアカウントの Claude の固定先は、そのアカウントの認証ストアを共有します
-（[ADAPTERS.md](docs/ADAPTERS.md) § Per-account credential store）。
+すべて一覧します。同じアカウントの Claude の固定先は、1 つのログインを共有します。
+macOS では自動更新できる管理ログインを使い、無ければアカウントの認証ストアを使います
+（[ADAPTERS.md](docs/ADAPTERS.md) § Managed login source）。
 
 ここでツールが読むディレクトリは、一覧してパスを取り出し、移動し、開けます。
 

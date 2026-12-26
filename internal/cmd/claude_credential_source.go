@@ -20,6 +20,7 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/lock"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 	"github.com/webkaz-labs/kagikae/internal/paths"
+	"github.com/webkaz-labs/kagikae/internal/secret"
 	"github.com/webkaz-labs/kagikae/internal/state"
 )
 
@@ -29,10 +30,10 @@ type credentialSource uint8
 
 const (
 	// credentialSourceStore is the account's credential store (credentialEntry),
-	// the source of every existing binding and launch.
+	// for an account without a managed login.
 	credentialSourceStore credentialSource = iota
 	// credentialSourceManaged is the generation of the account's managed Claude
-	// login that its selector names. Only an explicit opt-in reaches it.
+	// login that its selector names.
 	credentialSourceManaged
 )
 
@@ -362,12 +363,12 @@ func (app *App) useClaudeManagedLogin(ctx context.Context, account string, write
 	return entry, release, nil
 }
 
-// adoptIfManaged is the adoption of a re-bind that keeps the managed source:
-// when stays, it resolves account's selected generation under the leases of
-// claudeManagedAdoption, which release ends. Otherwise it returns "" and a release that
+// adoptIfManaged is the adoption of a bind that takes the managed source
+// (claudePinUsesManaged): when managed, it resolves account's selected generation
+// under the leases of claudeManagedAdoption, which release ends. Otherwise it returns "" and a release that
 // does nothing, and the bind gets the credential store.
-func (app *App) adoptIfManaged(ctx context.Context, account string, stays bool) (dir string, release func(), err error) {
-	if !stays {
+func (app *App) adoptIfManaged(ctx context.Context, account string, managed bool) (dir string, release func(), err error) {
+	if !managed {
 		return "", func() {}, nil
 	}
 	entry, release, err := app.claudeManagedAdoption(ctx, account)
@@ -375,6 +376,44 @@ func (app *App) adoptIfManaged(ctx context.Context, account string, stays bool) 
 		return "", func() {}, err
 	}
 	return entry.dir, release, nil
+}
+
+// forPinLogin is the App that prepares tool's store for a binding whose credential
+// variable names loginDir, a managed login, or app itself for any other binding.
+func (app *App) forPinLogin(tool, loginDir string) *App {
+	if tool != constants.ToolClaude || loginDir == "" {
+		return app
+	}
+	scoped := *app
+	scoped.claudePinLogin = loginDir
+	return &scoped
+}
+
+// labelManagedPin is writeDirCredential for a binding on the managed login
+// app.claudePinLogin: configDir gets the account's identity cache alone. A copy in the
+// account's credential store would be one nothing here reads and unpin --purge would
+// not find.
+func (app *App) labelManagedPin(ctx context.Context, be secret.Backend, accountName, configDir string) error {
+	const tool = constants.ToolClaude
+	artName := credentialArtifactName(tool)
+	acc, _, err := app.snapshotCredentialMetadata(tool, accountName, artName)
+	if err != nil {
+		return err
+	}
+	if err := checkGuardedCapture(ctx, acc, tool, accountName); err != nil {
+		return err
+	}
+	specs, err := app.dirSpecs(ctx, tool, bindDirs{Config: configDir, Cred: app.claudePinLogin})
+	if err != nil {
+		return err
+	}
+	if sp, ok := specByName(specs, artName); ok && sp.Kind == constants.KindKeychain {
+		if err := app.removePlaintextCredentials(tool, configDir); err != nil {
+			return err
+		}
+	}
+	app.applyDirIdentity(ctx, be, specs, acc, configDir)
+	return nil
 }
 
 // adoptClaudeManagedPin is the opt-in of a bound directory: it points the
@@ -443,17 +482,32 @@ func (app *App) adoptClaudeManagedGlobal(ctx context.Context, account string) er
 	return err
 }
 
-// claudePinStaysManaged reports whether a bind of tool/account in absDir over
-// prev, the binding it replaces, keeps the managed login source: prev already
-// uses that account's managed login, including under the name a rename left
-// in the fragment. Re-running kae pin then adopts the selected generation
+// claudePinUsesManaged reports whether a bind of tool/account in absDir over
+// prev, the binding it replaces, takes the managed login source: the account has
+// a selected managed login, or prev already uses it, including under the name a
+// rename left in the fragment. The second refuses an account whose selection is
+// gone instead of moving it to its credential store
 // (docs/ADAPTERS.md § Managed login source).
-func (app *App) claudePinStaysManaged(absDir, tool, account string, prev fragmentInfo) (bool, error) {
+func (app *App) claudePinUsesManaged(ctx context.Context, absDir, tool, account string, prev fragmentInfo) (bool, error) {
 	if tool != constants.ToolClaude || account == "" {
 		return false, nil
 	}
 	owner, err := app.claudeDirManagedAccount(absDir, prev.Accounts[tool], prev.CredDirs[tool])
-	return owner == account, err
+	if err != nil || owner == account {
+		return err == nil, err
+	}
+	if !app.claudeManagedLoginPlatform() {
+		return false, nil
+	}
+	st, err := app.loadClaudeLoginState()
+	if err != nil {
+		return false, err
+	}
+	selected, err := app.selectedManagedLogin(ctx, st, account)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return selected != "", err
 }
 
 // claudeDirOwnsManagedLine reports whether the bound directory absDir uses a
@@ -517,7 +571,7 @@ func (app *App) warnClaudePinSource(absDir, account, loginDir string) {
 	}
 }
 
-// claudeGlobalStaysManaged is claudePinStaysManaged for kae use -i: when the
+// claudeGlobalStaysManaged is claudePinUsesManaged for kae use -i: when the
 // global record names the Claude account the switch selects again, it resolves
 // the selected generation under the leases of claudeManagedAdoption, which the
 // caller releases after the synced write. The record is otherwise left to the synced

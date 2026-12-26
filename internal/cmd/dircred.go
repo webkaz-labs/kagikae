@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/webkaz-labs/kagikae/internal/account"
 	"github.com/webkaz-labs/kagikae/internal/artifact"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/freshness"
@@ -89,6 +90,9 @@ func warnUnisolatableCredential(err error, tool, account string) bool {
 func (app *App) writeDirCredential(ctx context.Context, be secret.Backend, tool, accountName, configDir string,
 	staleLabel bool,
 ) error {
+	if tool == constants.ToolClaude && app.claudePinLogin != "" {
+		return app.labelManagedPin(ctx, be, accountName, configDir)
+	}
 	return app.materializeDirCredential(ctx, be, tool, accountName, configDir, staleLabel, dirCredentialBind)
 }
 
@@ -386,13 +390,8 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 			// first would leave that older copy readable forever — and it is a copy of a
 			// *different* login by then, since the item this write just made is the one the
 			// tool reads.
-			for _, dir := range []string{dirs.credDirOrConfig(), configDir} {
-				for _, name := range app.pinCredItems(tool) {
-					stale := filepath.Join(dir, name)
-					if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
-						return l10n.Errorf("remove superseded credential copy %s: %w", stale, err)
-					}
-				}
+			if err := app.removePlaintextCredentials(tool, dirs.credDirOrConfig(), configDir); err != nil {
+				return err
 			}
 		}
 	}
@@ -457,10 +456,28 @@ func (app *App) materializeDirCredential(ctx context.Context, be secret.Backend,
 	// would be left with a fresh private credential and no binding pointing at it.
 	// A malformed `.claude.json` the tool left behind, or a momentarily unreadable
 	// secret store, is not a reason for that.
+	app.applyDirIdentity(ctx, be, specs, acc, configDir)
+	return nil
+}
+
+// applyDirIdentity is writeDirIdentity whose failure only warns.
+func (app *App) applyDirIdentity(ctx context.Context, be secret.Backend, specs []artifact.Spec, acc account.Account, configDir string) {
 	if err := app.writeDirIdentity(ctx, be, specs, acc, configDir); err != nil {
 		warnf("could not apply %s's identity cache for account %s in this directory (%v); "+
 			"%s may display another account until you log in inside it",
-			tool, accountName, err, tool)
+			acc.Tool, acc.Name, err, acc.Tool)
+	}
+}
+
+// removePlaintextCredentials removes the credential files tool left in dirs.
+func (app *App) removePlaintextCredentials(tool string, dirs ...string) error {
+	for _, dir := range dirs {
+		for _, name := range app.pinCredItems(tool) {
+			stale := filepath.Join(dir, name)
+			if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
+				return l10n.Errorf("remove superseded credential copy %s: %w", stale, err)
+			}
+		}
 	}
 	return nil
 }

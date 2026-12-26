@@ -462,10 +462,8 @@ func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool,
 	if err != nil {
 		return account.Account{}, nil, "", err
 	}
-	if guarded, _ := ctx.Value(rebindCaptureCheckKey{}).(bool); guarded {
-		if err := validateRebindCapture(acc, tool, accountName); err != nil {
-			return account.Account{}, nil, "", err
-		}
+	if err := checkGuardedCapture(ctx, acc, tool, accountName); err != nil {
+		return account.Account{}, nil, "", err
 	}
 	data, found, err := be.Get(ctx, metaArt.SecretRef)
 	if err != nil {
@@ -482,6 +480,14 @@ func (app *App) snapshotCredential(ctx context.Context, be secret.Backend, tool,
 // actually loaded before any backend read. Payloads stay live so the existing
 // harvest can still save and choose a newer copy under the same derived ref.
 type rebindCaptureCheckKey struct{}
+
+// checkGuardedCapture is validateRebindCapture for a ctx that asks for it.
+func checkGuardedCapture(ctx context.Context, acc account.Account, tool, accountName string) error {
+	if guarded, _ := ctx.Value(rebindCaptureCheckKey{}).(bool); !guarded {
+		return nil
+	}
+	return validateRebindCapture(acc, tool, accountName)
+}
 
 func validateRebindCapture(acc account.Account, tool, accountName string) error {
 	if acc.Tool != tool || acc.Name != accountName || validateAccountSecretRefs(acc, tool, accountName) != nil {

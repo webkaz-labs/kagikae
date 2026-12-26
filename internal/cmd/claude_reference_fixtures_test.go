@@ -55,6 +55,24 @@ func withoutAssumedClaudeManagedLogins(app *App) {
 	app.assumeManagedLogins = false
 }
 
+// dropClaudeManagedLogins leaves accounts with no selected managed login, for a case
+// about the credential store on a platform where kae enrolls managed logins.
+func dropClaudeManagedLogins(t *testing.T, app *App, accounts ...string) {
+	t.Helper()
+	for _, account := range accounts {
+		if err := os.Remove(filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(account)), claudeNativeSelectorName)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// managedClaudeLoginOf is the managed login enrollClaudeManagedLogin selected for
+// claude/account, as a binding names it.
+func managedClaudeLoginOf(t *testing.T, app *App, account string) string {
+	t.Helper()
+	return canonicalPath(t, filepath.Join(claudeNativeStoreRoot(app.Paths.ClaudeSharedRunDir(account)), managedSourceFirst))
+}
+
 // stubClaudeLoginRevision answers every probe of a managed login's item revision,
 // for the rest of t, with an item last modified at modified, or with no item when
 // modified is zero.

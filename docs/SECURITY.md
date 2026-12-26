@@ -2034,7 +2034,7 @@ The isolation scopes and their credential boundaries are:
 | Scope | Command | Config store (sessions, settings, identity) | Credential store | Live home touched? |
 |-------|---------|------|------------------|--------------------|
 | Global isolated | `use -i` / `run -i` | `isolation/global/<tool>/<account>/` | claude: `credstore/<tool>/<account>/`; other tools: the config store | No |
-| Per-directory shared | `pin -s` | `isolation/<pin-id>/<tool>/shared/` (symlinks to the real home) | same | No (symlink source only) |
+| Per-directory shared | `pin -s` | `isolation/<pin-id>/<tool>/shared/` (symlinks to the real home) | same, or claude's managed login if the account has one | No (symlink source only) |
 | Per-directory isolated | `pin -i` | `isolation/<pin-id>/<tool>/isolated/<account>/config/` | same | No |
 | Per-directory tree (claude only) | `pin -t` | `isolation/<pin-id>/<tool>/tree/`, one for the directory's tree whichever account it runs | same | No |
 

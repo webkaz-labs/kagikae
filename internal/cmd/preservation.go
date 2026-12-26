@@ -352,8 +352,7 @@ func runPreservation(ctx context.Context, app *App, opts commonOpts, action, id 
 
 // refuseClaudeManagedRestore refuses a restore into a bound directory whose
 // Claude credential line names a generation of a managed login: kae never
-// overwrites a generation, and it says how to renew that login or to point the
-// directory back at the account's credential store (docs/CLI.md § kae
+// overwrites a generation, and it says how to renew that login (docs/CLI.md § kae
 // preservation).
 func (app *App) refuseClaudeManagedRestore(origin preservation.Origin) error {
 	if origin.Tool != constants.ToolClaude || origin.Directory == "" {
@@ -366,7 +365,7 @@ func (app *App) refuseClaudeManagedRestore(origin preservation.Origin) error {
 	if account == "" {
 		return nil
 	}
-	return errf(constants.ExitUnsafeRefused, "%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude; to point the directory back at the account's credential store, run kae unpin there and bind it again with kae pin <profile>",
+	return errf(constants.ExitUnsafeRefused, "%s uses the managed Claude login of claude/%s, which kae preservation restore never overwrites; no credential was restored. To renew that login, run: cd %s && kae relogin claude",
 		origin.Directory, account, origin.Directory)
 }
 

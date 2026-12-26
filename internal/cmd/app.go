@@ -732,6 +732,8 @@ type cmdError struct {
 	// resumeChoice is what a Claude resume refused for
 	// (checkResumeAccountChoice).
 	resumeChoice *claudeResumeChoice
+	// unverifiedCodexVersion is the running Codex version that a relogin refused.
+	unverifiedCodexVersion string
 }
 
 func (e *cmdError) Error() string { return e.msg.Error() }
@@ -819,6 +821,8 @@ type errorReport struct {
 	// LiveState is what a failed shared switch left (liveStateError), absent when
 	// kae cannot tell.
 	LiveState constants.LiveState `json:"live_state,omitempty"`
+	// UnverifiedCodexVersion is that of managedCodexReloginReport, for a refused apply.
+	UnverifiedCodexVersion string `json:"unverified_codex_version,omitempty"`
 }
 
 // finish reports err in the requested format and returns the exit code.
@@ -841,6 +845,7 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 		var recapture *claudeRecapture
 		var choice *claudeAccountChoice
 		var resumeChoice *claudeResumeChoice
+		var codexVersion string
 		if isClassified {
 			reason = classified.reason
 			startup = classified.codexStartup
@@ -849,24 +854,26 @@ func finishWithPreservation(opts commonOpts, err error, preservationID string) i
 			recapture = classified.recapture
 			choice = classified.accountChoice
 			resumeChoice = classified.resumeChoice
+			codexVersion = classified.unverifiedCodexVersion
 		}
 		if reason == "" && exit == constants.ExitLockBusy {
 			reason = opts.lockBusyReason
 		}
 		encodeJSON(errorReport{
-			SchemaVersion:       constants.SchemaVersion,
-			OK:                  false,
-			ErrorCode:           constants.ErrorCode(exit),
-			Message:             err.Error(),
-			Reason:              reason,
-			PreservationID:      preservationID,
-			CodexStartup:        startup,
-			Conflicts:           conflicts,
-			ReloginCommand:      relogin,
-			Recapture:           recapture,
-			AccountChoice:       choice,
-			ResumeAccountChoice: resumeChoice,
-			LiveState:           liveStateOf(err),
+			SchemaVersion:          constants.SchemaVersion,
+			OK:                     false,
+			ErrorCode:              constants.ErrorCode(exit),
+			Message:                err.Error(),
+			Reason:                 reason,
+			PreservationID:         preservationID,
+			CodexStartup:           startup,
+			Conflicts:              conflicts,
+			ReloginCommand:         relogin,
+			Recapture:              recapture,
+			AccountChoice:          choice,
+			ResumeAccountChoice:    resumeChoice,
+			LiveState:              liveStateOf(err),
+			UnverifiedCodexVersion: codexVersion,
 		})
 		return exit
 	}

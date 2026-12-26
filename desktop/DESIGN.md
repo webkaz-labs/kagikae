@@ -717,13 +717,15 @@ Acceptance checks:
   attempt keeps the current keyboard focus, including Cancel if it is still
   focused. A typed retryable, busy or unsupported apply-only result leaves
   **Apply saved approval** available after reopening the guide or reviewing
-  another account. If the CLI stopped before returning an approval ID, offer
-  a fresh review. Defer temporary verification while a confirmed approval is
-  pending. The automatic attempt and retries pass the same approval ID to the
-  CLI's apply-only action. An unconfirmed write or an unusable result from
-  either command keeps recovery guidance for that account and suspends sign-in
-  actions for the rest of the app session. The guide asks the user to check
-  the managed login and shows the preservation ID when available.
+  another account. A busy result with `unverified_codex_version` names the
+  running Codex version that kae has not verified. If the CLI stopped before
+  returning an approval ID, offer a fresh review. Defer temporary verification
+  while a confirmed approval is pending. The automatic attempt and retries pass
+  the same approval ID to the CLI's apply-only action. An unconfirmed write or
+  an unusable result from either command keeps recovery guidance for that
+  account and suspends sign-in actions for the rest of the app session. The
+  guide asks the user to check the managed login and shows the preservation ID
+  when available.
   A Claude update of the shared-config login of a row the CLI reports with
   `user_settings_reference: true` states that ordinary terminals also use that
   login, because the real Claude user settings name it. For any other Claude row

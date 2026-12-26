@@ -1558,6 +1558,10 @@
         "live_state": {
           "description": "What a failed shared switch left of the current logins and the recorded selection; absent when kae cannot tell.",
           "$ref": "#/$defs/live_state"
+        },
+        "unverified_codex_version": {
+          "description": "The version of the running Codex, which kae has not verified, when a saved approval was not applied to it; the approval stays saved.",
+          "type": "string"
         }
       }
     },
@@ -4281,6 +4285,10 @@
         },
         "expires_at": {
           "$ref": "#/$defs/timestamp"
+        },
+        "unverified_codex_version": {
+          "description": "The version of the running Codex, which kae has not verified, when an approval was saved instead of applied to it.",
+          "type": "string"
         }
       }
     },

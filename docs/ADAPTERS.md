@@ -2575,9 +2575,12 @@ refresh check can lead to an isolated browser approval on macOS when the
 cached list and `account/read` both report that the server is signed out. A known
 copy of a captured or global grant can be staged separately after checking
 the running server. Refreshing that copied grant in place is refused.
-With stock Codex 0.172.0 and 0.173.0, default named relogin and explicit prepared
+With a stock Codex of a verified release
+([Codex browser apply](#verified-upstream-versions)), default named relogin and explicit prepared
 approval can apply a browser login to the original terminal-local App Server
-after verifying the saved and active login. The adapter retains the original
+after verifying the saved and active login. For any other release the adapter
+returns `ManagedBrowserApplyVersionError` with the running version before it asks
+for the active login or writes anything. The adapter retains the original
 owner ID and uses
 `getAuthStatus` to confirm the exact replacement access token in memory,
 then checks the active owner again. [Security](SECURITY.md#concurrency)
@@ -2839,6 +2842,24 @@ release for each of those paths.
 release that changed its meaning could let a switch pass over a running turn.
 Before raising the codex version in the table, run the check of that release in
 [VALIDATION.md](VALIDATION.md) § Other tools, the row that names `core.turns.active`.
+
+**Codex browser apply.** kae applies a browser login to a running Codex only for the exact
+releases 0.172.0, 0.173.0 and 0.180.0 (`managedBrowserApplyReleases`), whatever
+`VerifiedVersion()` says. A newer release and a pre-release are not accepted. The exchange relies
+on this of the release: `accountSession/list` without a metadata refresh gives the cached login
+owner, user and workspace; `getAuthStatus` gives the access token the server holds; and the same
+request with `refreshToken: true` loads a changed `auth.json`, without a renewal request to the
+provider. On 2026-12-26 Codex 0.180.0 on macOS passed `TestUpstreamRunningCodexBrowserApply` with
+fictional logins and a loopback provider: the server held the old token until that request and the
+new one after it, and an open conversation sent its next request with the new token. A model
+request that was open during the exchange completed; one that the provider then rejected was
+repeated with the new token. kae read the previous login back from its preservation record, also
+when the server ended before it confirmed. A server that held another login was refused before any
+write. The earlier releases have not run that test and rest on other fixture trials: on 2026-12-01
+a turn in Codex 0.172.0 kept running while the login changed under the same owner, and on
+2026-12-08 Codex 0.173.0 loaded a file replaced under the same owner while a turn was held; the
+turn completed and the next one used the new token. Before adding a release, run its check in
+[VALIDATION.md](VALIDATION.md) § Other tools, the row that names `getAuthStatus`.
 
 **Claude session registry.** The registry read of
 [SECURITY.md](SECURITY.md) § Claude session registry observation depends on an

@@ -167,6 +167,9 @@ func (a *App) projectPinOutcomeView(c *ui.Context, read ui.Element) {
 		label = "pinRefused"
 		if operation.outcome.Busy {
 			label = "pinRefusedBusy"
+			if operation.target.tool == "claude" {
+				label = "pinRefusedClaudeBusy"
+			}
 		}
 		color = t.Warning
 	default:

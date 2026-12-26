@@ -16,7 +16,8 @@ const (
 )
 
 // pinApplyOutcome is what a guarded re-bind reported. Busy marks a refusal over a lock:
-// another kae or an open conversation holds the project or the account.
+// another kae holds the project or, for claude, another kae or an open conversation
+// holds the account.
 type pinApplyOutcome struct {
 	State   string
 	Busy    bool

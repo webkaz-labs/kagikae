@@ -513,7 +513,7 @@ func (a *App) pinCreateReview(c *ui.Context, create *projectPinCreate, plan pinC
 					providerMark(c, tool.tool, 16)
 					line(a.pinCreateToolText(tool)).Grow(1).MinWidth(0)
 				})
-				bound := tool.result == pinCreateBind || tool.result == pinCreateNoSavedLogin
+				bound := tool.binds()
 				if bound && tool.now.directory == "" {
 					// Only a tool on the global selection has a now that its line does not name.
 					muted(a.text("pinCreateNowGlobal"))

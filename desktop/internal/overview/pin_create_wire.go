@@ -84,6 +84,7 @@ const (
 	pinCreateCheckFailed    = "pinCreateCheckFailed"
 	pinCreateRefusedChanged = "pinCreateRefusedChanged"
 	pinCreateRefusedBusy    = "pinCreateRefusedBusy"
+	pinCreateRefusedClaude  = "pinCreateRefusedClaudeBusy"
 	pinCreateRefusedOther   = "pinCreateRefusedOther"
 )
 
@@ -339,7 +340,7 @@ func decodePinCreateApply(raw runner.ReadResult, plan pinCreatePlan) (state, rea
 	code, failure := guardedPinFailure(raw.ExitCode, *report.OK, scope, omitted, report.ErrorCode, report.Message, report.Binding, report.GitExclude)
 	switch {
 	case failure && report.Outcome == pinCreateOutcomeRefused:
-		return pinCreateOutcomeRefused, pinCreateRefusalReason(code), ""
+		return pinCreateOutcomeRefused, pinCreateRefusalReason(code, plan), ""
 	case failure && report.Outcome == pinCreateOutcomeNotBound && scope:
 		return pinCreateOutcomeNotBound, "", ""
 	}
@@ -358,19 +359,28 @@ func (plan pinCreatePlan) bindsAccounts(accounts map[string]string) bool {
 		}
 	}
 	for _, tool := range plan.tools {
-		if (tool.result == pinCreateBind || tool.result == pinCreateNoSavedLogin) && accounts[tool.tool] != tool.account {
+		if tool.binds() && accounts[tool.tool] != tool.account {
 			return false
 		}
 	}
 	return true
 }
 
-// pinCreateRefusalReason is the message key of a refused apply.
-func pinCreateRefusalReason(code string) string {
+// binds reports whether the plan writes a binding of the tool, with or without a login.
+func (t pinCreateTool) binds() bool {
+	return t.result == pinCreateBind || t.result == pinCreateNoSavedLogin
+}
+
+// pinCreateRefusalReason is the message key of a refused apply of plan. An open
+// conversation can keep only a bind of claude waiting.
+func pinCreateRefusalReason(code string, plan pinCreatePlan) string {
 	switch code {
 	case "unsafe_refused":
 		return pinCreateRefusedChanged
 	case "lock_busy":
+		if slices.ContainsFunc(plan.tools, func(t pinCreateTool) bool { return t.tool == "claude" && t.binds() }) {
+			return pinCreateRefusedClaude
+		}
 		return pinCreateRefusedBusy
 	case "not_found":
 		return pinCreateProfileMissing

@@ -238,6 +238,15 @@ func TestProjectPinAppliesFromReviewedKeyboardAction(t *testing.T) {
 	if got := tt.Announcements(); len(got) != 0 {
 		t.Fatalf("the other project's previous result was announced as new: %q", got)
 	}
+	// Only a bind of claude can wait for a conversation.
+	a.pinResults["/fixture/side-project"] = &projectPinOperation{
+		target:  pinPreviewTarget{directory: "/fixture/side-project", tool: "codex", account: "main", mode: "isolated"},
+		outcome: pinApplyOutcome{State: pinRefused, Busy: true},
+	}
+	tt.Frame()
+	if !tt.HasText(a.text("pinRefusedBusy")) {
+		t.Fatal("a busy codex bind did not name the other kae alone")
+	}
 }
 
 func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
@@ -247,7 +256,7 @@ func TestProjectPinAnnouncesCompletionWithoutARunningFrame(t *testing.T) {
 	}{
 		{"pinApplied", runner.ReadResult{Stdout: []byte(pinAppliedFixture)}},
 		{"pinRefused", runner.ReadResult{ExitCode: 10, Stdout: []byte(pinRefusedFixture)}},
-		{"pinRefusedBusy", runner.ReadResult{ExitCode: 4, Stdout: []byte(strings.Replace(pinRefusedFixture, "unsafe_refused", "lock_busy", 1))}},
+		{"pinRefusedClaudeBusy", runner.ReadResult{ExitCode: 4, Stdout: []byte(strings.Replace(pinRefusedFixture, "unsafe_refused", "lock_busy", 1))}},
 		{"pinIndeterminate", runner.ReadResult{ExitCode: -1}},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

@@ -8,8 +8,9 @@
   there; its conversations and settings stay ([ADAPTERS.md](docs/ADAPTERS.md) § Managed login source).
 - `kae pin` and the Desktop app bind a Claude account to its managed login while `kae run`
   conversations of that account are open, also from inside one; before, they stopped with `lock_busy`
-  until every one was closed. A bind that writes the account's credential store still does. When a bind
-  is refused over a lock, the app says that the account may be in use, not only the folder
+  until every one was closed. A bind that writes the account's credential store still does, and so does
+  any bind under the explicit macOS file driver. When a bind of a Claude account is refused over a
+  lock, the app says that the account may be in use, not only the folder
   ([ADAPTERS.md](docs/ADAPTERS.md) § Managed login source).
 - On macOS, a kae started with `USER` absent or empty (`env -i`, a hook that clears the environment)
   gives `USER` to the programs it starts, so a Claude that it starts uses the same Keychain item as

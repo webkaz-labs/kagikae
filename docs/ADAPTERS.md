@@ -2408,6 +2408,14 @@ reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
 
+The [exit and headless resume modes](CLI.md#reopen-in-this-terminal-or-send-one-new-turn)
+require the original shared record. The interactive route waits for release before
+starting a second client on the destination account's server. Selecting another
+workspace on the source server could close other clients' threads. Saved logins
+on a server do not establish per-thread account isolation. The unattended form
+runs `codex --no-daemon exec resume <uuid> -` or `claude --print --resume <uuid>`
+with caller input and no request to replay the previous turn.
+
 #### Codex conversations
 
 The app homes of `kae app`, `.shared-run` and the homes of login copies have one set of

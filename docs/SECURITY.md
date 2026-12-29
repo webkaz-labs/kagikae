@@ -2167,6 +2167,12 @@ credential it holds, and a mislabelled token is undetectable afterwards
 
 ### Resume record lookup
 
+[Headless resume](CLI.md#reopen-in-this-terminal-or-send-one-new-turn) shares the conversation
+with the destination. Protect the configuration as a grant and review it before reusing
+account names. A saved creator identity must resolve to a unique registered name and the
+destination must be known. A directed grant does not approve Claude account moves or a
+Codex fork. The interactive exit prompt authorizes one reopening and writes no headless grant.
+
 `kae run --resume --dry-run --json` reports whether the destination's saved
 history holds a record of the requested conversation ([CLI.md](CLI.md)
 § Resume a conversation under another account). This read surface was

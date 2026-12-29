@@ -182,6 +182,9 @@ enabled = true
 
 [tools.codex]
 enabled = true
+# headless_resume = "same"  # same | explicit | allowed, also under tools.claude
+# headless_pairs = ["main>side"]  # recorded creator to destination, no wildcards
+# headless_thread = "<uuid>"  # required with explicit, omit with allowed
 # terminal_local = "auto"  # auto | always | never
 # terminal_local_env = ["APP_TAB_ID"]  # additional names scoped to the terminal executor
 

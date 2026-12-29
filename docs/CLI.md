@@ -1827,6 +1827,32 @@ stop is `possible`, and then whether the pair crosses organizations, or
 Terminal compatibility and launch permissions are checked separately when
 launching.
 
+#### Reopen in this terminal or send one new turn
+
+For an interactive session start with `kae run --switch-on-exit --terminal-local --resume <uuid> codex main`
+or `kae run --switch-on-exit --resume <uuid> claude main`. After a clean exit, enter the
+next account and confirm sharing the conversation. Enter alone finishes. The second client
+opens once in the same terminal. This requires a real terminal and an existing shared
+conversation. A copy cannot stand in for the original. Claude's account approval still applies.
+
+For a single unattended turn, pipe a **new** instruction to
+`kae run --headless --resume <uuid> codex side` or substitute `claude`. Use a pipe or a file.
+Do not combine these modes or add a child command. The caller owns retries. Check whether
+the turn completed before sending anything again.
+
+In the user's config.toml, set `headless_resume` under `[tools.codex]` or `[tools.claude]`.
+
+| Value | Permission for the shared history |
+| --- | --- |
+| `same` (default) | Only the account identified as the creator. |
+| `explicit` | Also permit exactly one directed pair such as `headless_pairs = ["main>side"]` for `headless_thread = "<uuid>"`. Replace the placeholder with the exact conversation ID. |
+| `allowed` | Permit the directed pairs in `headless_pairs` automatically across conversations. Remove `headless_thread` first. |
+
+A grant stays in effect until edited. Reverse direction needs its own entry. The account on
+the left is the recorded creator, which may differ from the most recent runner. A target
+argument alone grants nothing. Missing or ambiguous creator identity stops the launch.
+A separate orchestrator may further restrict which account it starts.
+
 #### Resume from an external caller
 
 An external caller, such as an orchestrator, that restarts a stopped

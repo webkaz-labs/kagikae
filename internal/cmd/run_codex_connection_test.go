@@ -26,22 +26,24 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 	scope := registerCodexStatusAccount(t, app, "side")
 	for _, tc := range []struct {
 		name, status, want, responseID string
+		duplicate                      bool
 	}{
-		{"active", `{"type":"active","activeFlags":[]}`, `"active"`, `"id":3`},
-		{"idle after active", `{"type":"idle"}`, `"idle"`, `"id":3`},
-		{"system error", `{"type":"systemError"}`, `null`, `"id":3`},
-		{"unloaded after list", `{"type":"notLoaded"}`, `null`, `"id":3`},
-		{"unknown", `{"type":"future"}`, `null`, `"id":3`},
-		{"ambiguous", `{"type":"active","type":"idle"}`, `null`, `"id":3`},
-		{"malformed", `{"type":false}`, `null`, `"id":3`},
-		{"idle with active flags", `{"type":"idle","activeFlags":null}`, `null`, `"id":3`},
-		{"missing active flags", `{"type":"active"}`, `null`, `"id":3`},
-		{"unknown active flag", `{"type":"active","activeFlags":["future"]}`, `null`, `"id":3`},
-		{"missing status", `null`, `null`, `"id":3`},
-		{"uppercase response ID", `{"type":"idle"}`, `null`, `"ID":3`},
-		{"matching alias with wrong canonical ID", `{"type":"idle"}`, `null`, `"id":4,"ID":3`},
-		{"duplicate alias with matching canonical ID", `{"type":"idle"}`, `null`, `"id":3,"ID":3`},
-		{"conflicting alias before matching canonical ID", `{"type":"idle"}`, `null`, `"ID":4,"id":3`},
+		{"active", `{"type":"active","activeFlags":[]}`, `"active"`, `"id":3`, false},
+		{"idle after active", `{"type":"idle"}`, `"idle"`, `"id":3`, false},
+		{"system error", `{"type":"systemError"}`, `null`, `"id":3`, false},
+		{"unloaded after list", `{"type":"notLoaded"}`, `null`, `"id":3`, false},
+		{"unknown", `{"type":"future"}`, `null`, `"id":3`, false},
+		{"ambiguous", `{"type":"active","type":"idle"}`, `null`, `"id":3`, false},
+		{"malformed", `{"type":false}`, `null`, `"id":3`, false},
+		{"idle with active flags", `{"type":"idle","activeFlags":null}`, `null`, `"id":3`, false},
+		{"missing active flags", `{"type":"active"}`, `null`, `"id":3`, false},
+		{"unknown active flag", `{"type":"active","activeFlags":["future"]}`, `null`, `"id":3`, false},
+		{"missing status", `null`, `null`, `"id":3`, false},
+		{"uppercase response ID", `{"type":"idle"}`, `null`, `"ID":3`, false},
+		{"matching alias with wrong canonical ID", `{"type":"idle"}`, `null`, `"id":4,"ID":3`, false},
+		{"duplicate alias with matching canonical ID", `{"type":"idle"}`, `null`, `"id":3,"ID":3`, false},
+		{"conflicting alias before matching canonical ID", `{"type":"idle"}`, `null`, `"ID":4,"id":3`, false},
+		{"two controllers behind the PID filter", `{"type":"idle"}`, `"idle"`, `"id":3`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
@@ -76,9 +78,13 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 				if source != scope {
 					return nil, nil
 				}
-				return []runner.CodexConnection{{
-					PID: 10, Route: route, ThreadID: thread, Controller: true, TurnStarted: true, TurnGeneration: generation,
-				}}, nil
+				one := runner.CodexConnection{PID: 10, Route: route, ThreadID: thread, Controller: true, TurnStarted: true, TurnGeneration: generation}
+				if tc.duplicate {
+					other := one
+					other.PID = 11
+					return []runner.CodexConnection{one, other}, nil
+				}
+				return []runner.CodexConnection{one}, nil
 			}
 			code, raw := captureStdout(t, func() int {
 				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, "side", 10, thread)
@@ -95,9 +101,9 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 				t.Fatalf("expected turn_state=%s for the loaded side thread: %s (%v)", tc.want, raw, err)
 			}
 			got := report.Connections[0].Queue
-			if tc.want == "null" {
+			if tc.want == "null" || tc.duplicate {
 				if got != nil || strings.Contains(raw, "sqlite_home") {
-					t.Fatalf("queue leaked after inconclusive read: %s", raw)
+					t.Fatalf("queue leaked without a unique confirmed controller: %s", raw)
 				}
 			} else if got == nil || *got != queue {
 				t.Fatalf("wrong controller queue: %s", raw)

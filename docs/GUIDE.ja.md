@@ -616,6 +616,12 @@ terminal-local 接続内からは切り替えできません。
 自動化では `kae version --json` の `codex-thread-turn-state-v1` で対応を確認し、
 操作権の解放を依頼する直前に `idle` を確認してください。`idle` は照会時点の状態です。
 端末が操作権を保持していることや、照会後にターンが始まることがあるため、解放と取得の確認も行ってください。
+
+キューに追加する前に、`kae version --json` に `codex-terminal-queue-v1` があることを確認し、
+`kae run --connection-status --pid <PID> --thread <スレッドID> --json codex side` で照会します。
+操作権を持つ端末の接続に `queue` があれば、`codex_home` と `sqlite_home` がサーバー起動時の絶対パスです。
+再開直後は以前の実行環境が残ることがあるため、この端末でターンを開始できるまでは表示されません。
+追加するたびに照会し、対応を確認できない場合や `queue` がない場合は、追加を見送ってください。
 `--json` の項目と起動エラーの理由コードは [Codex connection status](CLI.md#codex-connection-status) を参照してください。
 同じアカウントでサーバーを共有する端末は接続方式をそろえます。
 `--terminal-local` を明示した場合、非対応の起動はエラーになります。この指定を省いた

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Codex connection status](docs/CLI.md#codex-connection-status) can report
+  the App Server's queue directories for a verified controlling terminal.
+  Check `kae version --json` for `codex-terminal-queue-v1`.
 - The Desktop app starts its quota collection again when it stops on its own, after 5 s, 30 s,
   2 min and then every 10 min; before, it stayed stopped until the app was reopened. The account
   list says why it stopped and offers **Restart now**. After a usage, configuration or

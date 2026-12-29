@@ -2408,6 +2408,11 @@ reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
 
+For [queue integration](CLI.md#codex-connection-status), the relay records
+whether the App Server accepted a `turn/start` from the controlling terminal
+for the thread. Attaching to a resumed thread alone does not establish which
+executor a queued turn would use.
+
 #### Codex conversations
 
 The app homes of `kae app`, `.shared-run` and the homes of login copies have one set of

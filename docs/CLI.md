@@ -1920,6 +1920,18 @@ time of the read. Check it just before requesting ownership release and keep
 the existing release and acquisition checks. A new turn can start after the
 snapshot, and the controlling terminal can still hold its lease.
 
+For queue integration, check `kae version --json` for `codex-terminal-queue-v1` and query
+`kae run --connection-status --pid <pid> --thread <uuid> --json codex <account>`.
+The matching connection can include `queue.codex_home` and `queue.sqlite_home`,
+the absolute paths of the managed Codex home and SQLite directory at App Server
+startup. Kae returns `queue` only for the sole `terminal-local` controller of
+that loaded thread, with a verified server generation, matching directories
+and an explicit `active` or `idle` turn state. The relay must also have seen
+the server accept a `turn/start` from that terminal for that thread. A resumed
+thread can still use the previous terminal's execution environment until then.
+If the token or `queue` is missing, including for older launches, skip queueing.
+Treat the paths as a snapshot and query again before each use.
+
 For a launch, `--json` leaves the child's terminal output on its normal
 streams. Kae's pre-launch error has `schema_version: 1` and, when classified,
 a `reason` token. The existing exit code retains its class.
@@ -9439,6 +9451,8 @@ this kae binary. `kae version --json` returns the same report.
   contracts in [Codex connection status](#codex-connection-status).
 - `codex-thread-turn-state-v1` advertises `thread.turn_state` in the JSON
   [Codex connection status](#codex-connection-status) report for `--thread`.
+- `codex-terminal-queue-v1` advertises the optional `connections[].queue` in
+  [Codex connection status](#codex-connection-status) with both `--pid` and `--thread`.
 
 Check for the token before using the contract. Treat a missing field or token
 as no advertised support and ignore unrecognized tokens. Development builds

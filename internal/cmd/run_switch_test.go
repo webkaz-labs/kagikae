@@ -196,7 +196,7 @@ func TestHeadlessClaudeGrantUsesFirstOwner(t *testing.T) {
 	}
 	for _, first := range []string{ownerTranscript("main", conversationA), ownerTranscript("alt", conversationB)} {
 		writeFile(t, path, first+ownerTranscript("alt", conversationA))
-		if err := app.authorizeHeadless(t.Context(), constants.ToolClaude, "alt", conversationA); err == nil {
+		if err := app.authorizeHeadless(t.Context(), constants.ToolClaude, "alt", conversationA, path); err == nil {
 			t.Fatal("a later owner or different session granted access")
 		}
 	}

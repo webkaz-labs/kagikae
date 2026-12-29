@@ -9,11 +9,7 @@ import (
 )
 
 // A display label picked from several aliases cannot authorize a transfer.
-func (app *App) authorizeHeadless(ctx context.Context, tool, name, id string) error {
-	path, err := app.sharedResumePath(tool, name, id)
-	if err != nil {
-		return err
-	}
+func (app *App) authorizeHeadless(ctx context.Context, tool, name, id, path string) error {
 	var source string
 	var targetKnown bool
 	switch tool {

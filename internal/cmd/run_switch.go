@@ -102,7 +102,7 @@ func (app *App) checkClaudeResumeLaunch(ctx context.Context, opts commonOpts, na
 		return switchHistoryError()
 	}
 	if opts.headless {
-		return app.authorizeHeadless(ctx, constants.ToolClaude, name, opts.RunResume)
+		return app.authorizeHeadless(ctx, constants.ToolClaude, name, opts.RunResume, path)
 	}
 	return nil
 }

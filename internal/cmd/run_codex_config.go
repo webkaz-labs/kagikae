@@ -175,7 +175,7 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 		if err != nil || !free || !app.codexThreadFree(ctx, target.Account, opts.RunResume) {
 			return finish(opts, switchHistoryError())
 		}
-		if err := app.authorizeHeadless(ctx, constants.ToolCodex, target.Account, opts.RunResume); err != nil {
+		if err := app.authorizeHeadless(ctx, constants.ToolCodex, target.Account, opts.RunResume, opts.switchRecord); err != nil {
 			return finish(opts, err)
 		}
 	}

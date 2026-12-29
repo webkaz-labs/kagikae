@@ -22,7 +22,7 @@ func runHeadless(ctx context.Context, opts commonOpts, app *App, tool, name stri
 	if err != nil {
 		return finish(opts, err)
 	}
-	if err := app.authorizeHeadless(ctx, tool, name, id); err != nil {
+	if err := app.authorizeHeadless(ctx, tool, name, id, path); err != nil {
 		return finish(opts, err)
 	}
 	opts.switchRecord, opts.headless = path, true

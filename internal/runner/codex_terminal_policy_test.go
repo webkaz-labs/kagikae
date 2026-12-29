@@ -207,7 +207,6 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 	}
 }
 
-// A terminal that goes on in a copy reads the original once more and opens the copy alone.
 func TestCodexSwitchRequiresAnOriginalIdleController(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	const resume = `{"id":1,"method":"thread/resume","params":{"threadId":"` + id + `"}}`
@@ -250,6 +249,7 @@ func TestCodexSwitchRequiresAnOriginalIdleController(t *testing.T) {
 	}
 }
 
+// A terminal that goes on in a copy reads the original once more and opens the copy alone.
 func TestCodexTerminalPolicyForksTheSelectedThreadOnce(t *testing.T) {
 	const (
 		original = "12345678-1234-1234-1234-123456789abc"

@@ -74,10 +74,13 @@ type CodexConnectionScope struct {
 }
 
 type CodexConnection struct {
-	PID        int    `json:"pid"`
-	Route      string `json:"route"`
-	ThreadID   string `json:"thread_id,omitempty"`
-	Controller bool   `json:"controller,omitempty"`
+	PID         int    `json:"pid"`
+	Route       string `json:"route"`
+	ThreadID    string `json:"thread_id,omitempty"`
+	Controller  bool   `json:"controller,omitempty"`
+	TurnStarted bool   `json:"turn_started,omitempty"`
+	// TurnGeneration comes from the enclosing live receipt, never from a row.
+	TurnGeneration string `json:"-"`
 }
 
 type codexConnectionLaunch struct {
@@ -327,6 +330,11 @@ func observeCodexConnectionPID(dir string, pid int, generation string) ([]CodexC
 	}
 	if generation != "" && record.ServerGeneration != generation {
 		return empty, nil
+	}
+	for i, c := range record.Connections {
+		if c.TurnStarted && c.Controller {
+			record.Connections[i].TurnGeneration = record.ServerGeneration
+		}
 	}
 	return append(empty, record.Connections...), nil
 }

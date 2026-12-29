@@ -377,6 +377,11 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 		cleanup()
 		return "", nil, err
 	}
+	queue := codexConnectionQueue{CodexHome: home, SQLiteHome: databases}
+	var before string
+	if terminal {
+		before = queue.fingerprint()
+	}
 	serverEnv := codexTUIServerEnv(env, terminal, passEnv)
 	leases := append(append([]*lock.Lock{lease}, lifecycle...), fence.lease)
 	if !fence.current(ctx) {
@@ -401,6 +406,9 @@ func (app *App) openCodexTUI(ctx context.Context, target runTarget, setup, clien
 	fence.lease.Close()
 	if err := waitCodexTUIEngine(ctx, socket, guard.Startup, progress); err != nil {
 		return "", nil, err
+	}
+	if before != "" {
+		queue.record(fence.homeRoot, codexTUIEngineGeneration(ctx, socket), before)
 	}
 	gate.Release()
 	if err := waitCodexTUIReady(ctx, socket, guard.Startup, progress); err != nil {

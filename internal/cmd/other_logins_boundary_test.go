@@ -111,6 +111,7 @@ var boundarySites = map[string]boundarySite{
 	"run_codex_config.go checkCodexSharedAuth bootstrapCodexSharedAuth":                            {siteChecked, 1, "after the saved login check"},
 	"run_codex_config.go checkCodexSharedAuth patch.WriteFileAtomicNewRoot":                        {siteOther, 3, "an empty marker file"},
 	"run_codex_config.go recordCodexSharedSource patch.WriteFileAtomicRoot":                        {siteOther, 1, "the shared config's source record"},
+	"run_codex_queue.go record patch.WriteFileAtomicRoot":                                          {siteOther, 1, "server generation and directory fingerprint with the SQLite path"},
 	"run_codex_tui.go openCodexTUI patch.WriteFileAtomicNewRoot":                                   {siteOther, 1, "a reference file"},
 	"run_codex_tui.go openCodexTUI patch.WriteFileAtomicRoot":                                      {siteOther, 1, "a manifest file"},
 	"snapshot_store.go saveLaterLoginLocked secret.Backend.Set":                                    {siteChecked, 1, "its callers decline such a login, or move a saved one"},

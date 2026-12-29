@@ -8,6 +8,7 @@ const (
 
 	CapabilityCodexTerminalLocalV1   = "codex-terminal-local-v1"
 	CapabilityCodexThreadTurnStateV1 = "codex-thread-turn-state-v1"
+	CapabilityCodexTerminalQueueV1   = "codex-terminal-queue-v1"
 
 	RunConnectionTerminalLocal = "terminal-local"
 	RunConnectionShared        = "shared"

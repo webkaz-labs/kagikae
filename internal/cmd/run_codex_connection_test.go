@@ -68,28 +68,109 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 			})
 			const route = constants.RunConnectionTerminalLocal
 			ref := pointOfficialQuotaFixtureAtSocket(t, scope.Home, socket, os.Getpid(), route)
-			setCodexStatusReceipts(t, scope, route, runner.CodexAppServerGeneration(ref, os.Getpid()))
+			generation := runner.CodexAppServerGeneration(ref, os.Getpid())
+			setCodexStatusReceipts(t, scope, route, generation)
+			queue := recordTestCodexQueue(t, scope.Home, generation)
+			t.Cleanup(func() { observeCodexConnections = runner.ObserveCodexConnections })
+			observeCodexConnections = func(source runner.CodexConnectionScope, _ int) ([]runner.CodexConnection, error) {
+				if source != scope {
+					return nil, nil
+				}
+				return []runner.CodexConnection{{
+					PID: 10, Route: route, ThreadID: thread, Controller: true, TurnStarted: true, TurnGeneration: generation,
+				}}, nil
+			}
 			code, raw := captureStdout(t, func() int {
-				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, "side", 0, thread)
+				return app.runCodexConnectionStatus(t.Context(), commonOpts{Format: formatJSON}, "side", 10, thread)
 			})
 			mustExit(t, constants.ExitOK, code, raw)
-			var report struct {
-				Account string `json:"account"`
-				Thread  struct {
-					ID        string          `json:"id"`
-					Loaded    *bool           `json:"loaded"`
-					TurnState json.RawMessage `json:"turn_state"`
-				} `json:"thread"`
+			report := decodeReport[codexConnectionReport](t, raw, "run_connection_status_report")
+			if report.Account != "side" || report.Thread == nil || report.Thread.ID != thread ||
+				report.Thread.Loaded == nil || !*report.Thread.Loaded || len(report.Connections) != 1 ||
+				strings.Contains(raw, "private-result") || strings.Contains(raw, generation) {
+				t.Fatalf("unexpected thread report: %s", raw)
 			}
-			if err := json.Unmarshal([]byte(raw), &report); err != nil || report.Account != "side" ||
-				report.Thread.ID != thread || report.Thread.Loaded == nil || !*report.Thread.Loaded ||
-				string(report.Thread.TurnState) != tc.want || strings.Contains(raw, "private-result") {
+			state, err := json.Marshal(report.Thread.TurnState)
+			if err != nil || string(state) != tc.want {
 				t.Fatalf("expected turn_state=%s for the loaded side thread: %s (%v)", tc.want, raw, err)
+			}
+			got := report.Connections[0].Queue
+			if tc.want == "null" {
+				if got != nil || strings.Contains(raw, "sqlite_home") {
+					t.Fatalf("queue leaked after inconclusive read: %s", raw)
+				}
+			} else if got == nil || *got != queue {
+				t.Fatalf("wrong controller queue: %s", raw)
 			}
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func recordTestCodexQueue(t *testing.T, home, generation string) codexConnectionQueue {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	q := codexConnectionQueue{CodexHome: dir, SQLiteHome: t.TempDir()}
+	q.record(root, generation, q.fingerprint())
+	return q
+}
+
+func TestCodexQueueRequiresOriginalDirectoriesAndEngine(t *testing.T) {
+	home := t.TempDir()
+	queue := recordTestCodexQueue(t, home, "original")
+	if got := readCodexQueue(t.Context(), home, "original"); got == nil || *got != queue {
+		t.Fatalf("missing launch receipt: %+v", got)
+	}
+	if readCodexQueue(t.Context(), home, "replacement") != nil {
+		t.Fatal("other engine inherited queue")
+	}
+	if err := os.Rename(queue.SQLiteHome, queue.SQLiteHome+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(queue.SQLiteHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if readCodexQueue(t.Context(), home, "original") != nil {
+		t.Fatal("different directory inherited queue")
+	}
+}
+
+func TestCodexQueueRequiresSelectedController(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	controller := runner.CodexConnection{
+		PID: 10, ThreadID: thread, Route: constants.RunConnectionTerminalLocal, Controller: true, TurnStarted: true, TurnGeneration: "engine",
+	}
+	resumed := controller
+	resumed.TurnStarted = false
+	viewer := controller
+	viewer.Controller = false
+	for _, tc := range []struct {
+		name       string
+		pid        int
+		connection runner.CodexConnection
+		generation string
+	}{
+		{"no pid", 0, controller, "engine"},
+		{"other terminal", 20, controller, "engine"},
+		{"viewer", 10, viewer, "engine"},
+		{"resume without a turn", 10, resumed, "engine"},
+		{"old receipt", 10, controller, "new engine"},
+		{"not loaded", 10, controller, ""},
+	} {
+		report := codexConnectionReport{Thread: &codexConnectionThread{ID: thread, generation: tc.generation}}
+		if got := report.addConnections([]runner.CodexConnection{tc.connection}, tc.pid); got != "" {
+			t.Errorf("%s offered queue from %q", tc.name, got)
+		}
 	}
 }
 

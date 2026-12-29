@@ -488,7 +488,7 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 			}
 			pid := os.Getpid()
 			policy.connection = registerCodexConnection(codexConnectionLaunch{
-				Scope: scope, Route: constants.RunConnectionTerminalLocal,
+				Scope: scope, Route: constants.RunConnectionTerminalLocal, ServerGeneration: "engine",
 			}, pid)
 			if policy.connection == nil {
 				t.Fatal("terminal connection registration failed")
@@ -505,6 +505,42 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 			}
 			base.ThreadID, base.Controller = id, tc.writer
 			requireCodexConnections(t, scope, 0, []CodexConnection{base})
+			const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
+			if !tc.writer {
+				if forward, _, err := policy.request([]byte(turn)); err != nil || forward != nil {
+					t.Fatalf("viewer turn forwarded: %s (%v)", forward, err)
+				}
+				return
+			}
+			for _, reply := range []string{
+				`{"id":2,"error":{"code":-32602}}`,
+				`{"id":2,"result":{}}`,
+				`{"id":2,"error":{},"result":{"turn":{"id":"other"}}}`,
+				`{"id":2,"result":{"turn":{"id":"accepted"}}}`,
+			} {
+				if forward, _, err := policy.request([]byte(turn)); err != nil || forward == nil {
+					t.Fatalf("controller turn rejected: %v", err)
+				}
+				if _, err := policy.observe([]byte(`{"id":3,"result":{"turn":{"id":"other"}}}`)); err != nil {
+					t.Fatal(err)
+				}
+				requireCodexConnections(t, scope, 0, []CodexConnection{base})
+				if _, err := policy.observe([]byte(reply)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			base.TurnStarted, base.TurnGeneration = true, "engine"
+			requireCodexConnections(t, scope, 0, []CodexConnection{base})
+			const other = "12345678-1234-1234-1234-123456789abd"
+			if forward, _, err := policy.request([]byte(`{"id":4,"method":"thread/start"}`)); err != nil || forward == nil {
+				t.Fatalf("second thread rejected: %v", err)
+			}
+			if _, err := policy.observe([]byte(`{"id":4,"result":{"thread":{"id":"` + other + `"}}}`)); err != nil {
+				t.Fatal(err)
+			}
+			requireCodexConnections(t, scope, 0, []CodexConnection{base, {
+				PID: pid, Route: constants.RunConnectionTerminalLocal, ThreadID: other, Controller: true,
+			}})
 		})
 	}
 }

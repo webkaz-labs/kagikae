@@ -7,4 +7,5 @@ Connections[].pid integer
 Connections[].route string
 Connections[].thread_id? string
 Connections[].controller? bool
+Connections[].turn_started? bool
 ServerGeneration? string

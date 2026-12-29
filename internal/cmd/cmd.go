@@ -309,7 +309,11 @@ func buildVersionReport() versionReport {
 		Minor:         minor,
 		Patch:         patch,
 		Contract:      contract,
-		Capabilities:  []string{constants.CapabilityCodexTerminalLocalV1, constants.CapabilityCodexThreadTurnStateV1},
+		Capabilities: []string{
+			constants.CapabilityCodexTerminalLocalV1,
+			constants.CapabilityCodexThreadTurnStateV1,
+			constants.CapabilityCodexTerminalQueueV1,
+		},
 	}
 }
 

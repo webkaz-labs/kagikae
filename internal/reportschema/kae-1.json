@@ -1038,6 +1038,24 @@
         }
       }
     },
+    "codex_connection_queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "codex_home",
+        "sqlite_home"
+      ],
+      "properties": {
+        "codex_home": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "sqlite_home": {
+          "type": "string",
+          "pattern": "^/"
+        }
+      }
+    },
     "codex_connection_row": {
       "type": "object",
       "additionalProperties": false,
@@ -1070,6 +1088,9 @@
         },
         "controller": {
           "type": "boolean"
+        },
+        "queue": {
+          "$ref": "#/$defs/codex_connection_queue"
         }
       }
     },

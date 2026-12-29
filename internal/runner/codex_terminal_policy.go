@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io/fs"
 	"slices"
@@ -17,7 +18,8 @@ type codexTerminalPolicy struct {
 	environment   []map[string]string
 	notLoaded     func(string) bool
 	mu            sync.Mutex
-	requests      map[string]struct{}
+	requests      map[string]string // request ID to thread for turn/start, empty for other methods
+	turnStarted   map[string]bool
 	pendingStarts map[string]codexTerminalStart
 	threads       map[string]*lock.Lock
 	connection    *codexConnectionLease
@@ -34,7 +36,8 @@ func newCodexTerminalPolicy(config CodexTerminalConfig, id string, notLoaded fun
 		config:        config,
 		environment:   []map[string]string{{"environmentId": id, "cwd": config.Directory}},
 		notLoaded:     notLoaded,
-		requests:      make(map[string]struct{}),
+		requests:      make(map[string]string),
+		turnStarted:   make(map[string]bool),
 		pendingStarts: make(map[string]codexTerminalStart),
 		threads:       make(map[string]*lock.Lock),
 	}
@@ -59,7 +62,7 @@ func (p *codexTerminalPolicy) request(wire []byte) ([]byte, []byte, error) {
 		_, duplicate := p.requests[key]
 		full := len(p.requests) >= 256
 		if !duplicate && !full {
-			p.requests[key] = struct{}{}
+			p.requests[key] = ""
 		}
 		p.mu.Unlock()
 		if duplicate || full {
@@ -155,6 +158,11 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 			return denyCodexTerminal(message.ID)
 		}
 		p.applyTurn(message.Params)
+		if len(message.ID) != 0 {
+			p.mu.Lock()
+			p.requests[string(message.ID)] = tid
+			p.mu.Unlock()
+		}
 	case "account/login/start":
 		return rejectCodexTerminal(message.ID, "This Codex login is shared. Close the terminals using it and run kae relogin codex <account>.")
 	case "thread/shellCommand", "thread/settings/update",
@@ -346,7 +354,12 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	key := string(response.ID)
+	thread := p.requests[key]
 	delete(p.requests, key)
+	if thread != "" && p.threads[thread] != nil && !p.turnStarted[thread] && codexTurnAccepted(wire, key) {
+		p.turnStarted[thread] = true
+		p.publishConnections()
+	}
 	if start, pending := p.pendingStarts[key]; pending {
 		delete(p.pendingStarts, key)
 		var started struct {
@@ -387,6 +400,22 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	return true, nil
 }
 
+// A resume response can leave the thread on its former executor. Only a
+// successful reply to a turn we bound to this executor establishes the route.
+func codexTurnAccepted(wire []byte, key string) bool {
+	var reply struct {
+		ID     json.RawMessage `json:"id"`
+		Error  json.RawMessage `json:"error"`
+		Result struct {
+			Turn struct {
+				ID string `json:"id"`
+			} `json:"turn"`
+		} `json:"result"`
+	}
+	return key != "null" && jsonv2.Unmarshal(wire, &reply) == nil && string(reply.ID) == key &&
+		len(reply.Error) == 0 && reply.Result.Turn.ID != ""
+}
+
 func (p *codexTerminalPolicy) publishConnections() {
 	if p.connection == nil {
 		return
@@ -397,6 +426,7 @@ func (p *codexTerminalPolicy) publishConnections() {
 		connection := base
 		connection.ThreadID = id
 		connection.Controller = lease != nil
+		connection.TurnStarted = connection.Controller && p.turnStarted[id]
 		connections = append(connections, connection)
 	}
 	slices.SortFunc(connections, func(a, b CodexConnection) int { return strings.Compare(a.ThreadID, b.ThreadID) })

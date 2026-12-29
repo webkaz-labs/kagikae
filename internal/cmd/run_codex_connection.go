@@ -20,11 +20,12 @@ type codexConnectionReport struct {
 }
 
 type codexConnectionRow struct {
-	PID        int     `json:"pid"`
-	Account    string  `json:"account"`
-	Route      string  `json:"route"`
-	Thread     *string `json:"thread"`
-	Controller bool    `json:"controller"`
+	PID        int                   `json:"pid"`
+	Account    string                `json:"account"`
+	Route      string                `json:"route"`
+	Thread     *string               `json:"thread"`
+	Controller bool                  `json:"controller"`
+	Queue      *codexConnectionQueue `json:"queue,omitempty"`
 }
 
 type codexConnectionThread struct {
@@ -32,6 +33,8 @@ type codexConnectionThread struct {
 	Loaded        *bool   `json:"loaded"`
 	ControllerPID *int    `json:"controller_pid"`
 	TurnState     *string `json:"turn_state"`
+	generation    string
+	controllers   int
 }
 
 var observeCodexConnections = runner.ObserveCodexConnections
@@ -69,28 +72,41 @@ func (app *App) runCodexConnectionStatus(ctx context.Context, opts commonOpts, n
 	if report.Thread != nil {
 		queryPID = 0
 	}
-	for _, scope := range []runner.CodexConnectionScope{scope, app.codexRunCopyScope(name)} {
-		connections, err := observeCodexConnections(scope, queryPID)
+	var queueGeneration string
+	for _, source := range []runner.CodexConnectionScope{scope, app.codexRunCopyScope(name)} {
+		connections, err := observeCodexConnections(source, queryPID)
 		if err != nil {
 			return finish(opts, l10n.Errorf("could not read the running Codex connections"))
 		}
-		report.addConnections(connections, pid)
+		generation := report.addConnections(connections, pid)
+		if source == scope {
+			queueGeneration = generation
+		}
 	}
 	if opts.Format == formatJSON {
+		if queueGeneration != "" && report.Thread.controllers == 1 && len(report.Connections) == 1 {
+			report.Connections[0].Queue = readCodexQueue(ctx, scope.Home, queueGeneration)
+		}
 		return encodeJSON(report)
 	}
 	printCodexConnectionStatus(report)
 	return constants.ExitOK
 }
 
-func (report *codexConnectionReport) addConnections(connections []runner.CodexConnection, pid int) {
+func (report *codexConnectionReport) addConnections(connections []runner.CodexConnection, pid int) string {
+	var queueGeneration string
 	for _, connection := range connections {
 		if report.Thread != nil {
 			if connection.ThreadID != report.Thread.ID {
 				continue
 			}
 			if connection.Controller {
+				report.Thread.controllers++
 				report.Thread.ControllerPID = new(connection.PID)
+				if pid == connection.PID && connection.Route == constants.RunConnectionTerminalLocal &&
+					connection.TurnStarted && connection.TurnGeneration == report.Thread.generation {
+					queueGeneration = connection.TurnGeneration
+				}
 			}
 		}
 		if pid != 0 && connection.PID != pid {
@@ -102,6 +118,7 @@ func (report *codexConnectionReport) addConnections(connections []runner.CodexCo
 		}
 		report.Connections = append(report.Connections, row)
 	}
+	return queueGeneration
 }
 
 func (app *App) observeCodexConnectionThread(ctx context.Context, scope runner.CodexConnectionScope, id string) *codexConnectionThread {
@@ -136,6 +153,9 @@ func (app *App) observeCodexConnectionThread(ctx context.Context, scope runner.C
 	}
 	if turnState != "" {
 		thread.TurnState = new(turnState)
+		if load == runner.CodexThreadLoaded && ref.mode == constants.RunConnectionTerminalLocal {
+			thread.generation = generation
+		}
 	}
 	return thread
 }

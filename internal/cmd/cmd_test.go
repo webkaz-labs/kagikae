@@ -36,7 +36,7 @@ func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 			t.Fatalf("%v: expected ok exit, got %d", args, exit)
 		}
 		report := decodeReport[versionReport](t, output, "version_report")
-		for _, want := range []string{"codex-terminal-local-v1", "codex-thread-turn-state-v1"} {
+		for _, want := range []string{"codex-terminal-local-v1", "codex-thread-turn-state-v1", "codex-terminal-queue-v1"} {
 			if !slices.Contains(report.Capabilities, want) {
 				t.Fatalf("%v: capabilities = %v, missing %s", args, report.Capabilities, want)
 			}

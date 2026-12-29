@@ -172,6 +172,36 @@ func TestSwitchOnExitConfirmsOnceAndPreservesChildStatus(t *testing.T) {
 	}
 }
 
+func TestStrictClaudeManagedOwnerUnknown(t *testing.T) {
+	app, capture, _ := selectedClaudeDeadlineFixture(t)
+	app.claudeRenewal = nil
+	withInteractive(t, func(context.Context, []string, string, ...string) (int, error) {
+		t.Fatal("unverified launch")
+		return 1, nil
+	})
+	code, out, stderr := captureBoth(t, func() int {
+		return runRun(t.Context(), app, commonOpts{Format: formatText, switchRecord: "strict"}, runModeDefault, capture.Tool, capture.Name, nil)
+	})
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if !strings.Contains(stderr, "original shared conversation") {
+		t.Fatalf("unexpected refusal %q", stderr)
+	}
+}
+
+func TestHeadlessClaudeGrantUsesFirstOwner(t *testing.T) {
+	app := strictClaudeFixture(t, true)
+	path, err := app.sharedResumePath(constants.ToolClaude, "main", conversationA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, first := range []string{ownerTranscript("main", conversationA), ownerTranscript("alt", conversationB)} {
+		writeFile(t, path, first+ownerTranscript("alt", conversationA))
+		if err := app.authorizeHeadless(t.Context(), constants.ToolClaude, "alt", conversationA); err == nil {
+			t.Fatal("a later owner or different session granted access")
+		}
+	}
+}
+
 func TestRunHeadlessClaudeRequiresBothApprovals(t *testing.T) {
 	for _, tc := range []struct {
 		name           string

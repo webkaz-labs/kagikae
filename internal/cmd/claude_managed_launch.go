@@ -427,6 +427,9 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	}
 	// The owner first: the sign-in check records the deadline it reads as the account's.
 	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, target.Account, home)
+	if opts.switchRecord != "" && !unconfirmed.Empty() {
+		return finish(opts, switchHistoryError())
+	}
 	if err == nil {
 		err = app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary)
 	}

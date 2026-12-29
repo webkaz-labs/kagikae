@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 
+	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
@@ -32,7 +33,7 @@ func (app *App) authorizeHeadless(ctx context.Context, tool, name, id string) er
 			}
 		}
 	case constants.ToolClaude:
-		owner, ok := claudeTranscriptOwner(path)
+		owner, ok := claudeadapter.ReadSessionCreator(path, id)
 		if !ok {
 			return switchHistoryError()
 		}

@@ -1851,6 +1851,9 @@ In the user's config.toml, set `headless_resume` under `[tools.codex]` or `[tool
 A grant stays in effect until edited. Reverse direction needs its own entry. The account on
 the left is the recorded creator, which may differ from the most recent runner. A target
 argument alone grants nothing. Missing or ambiguous creator identity stops the launch.
+Claude grants use the first recorded login owner in the transcript head. Claude's
+separate account choice still checks the latest owner. Both new modes stop when the
+managed Claude credential owner cannot be verified.
 A separate orchestrator may further restrict which account it starts.
 
 #### Resume from an external caller

@@ -190,6 +190,33 @@ func ReadSessionOwner(path string) (SessionOwner, bool) {
 	return SessionOwner{}, false
 }
 
+// ReadSessionCreator uses the first recorded owner for history grants. A later
+// login may affect Claude's account choice but cannot grant access to the history.
+func ReadSessionCreator(path, id string) (AccountParty, bool) {
+	windows, ok := readTranscriptWindows(path, sessionOwnerWindow)
+	if !ok {
+		return AccountParty{}, false
+	}
+	for line := range bytes.SplitSeq(windows[len(windows)-1], []byte{'\n'}) {
+		if !bytes.Contains(line, sessionOwnerMarker) {
+			continue
+		}
+		var marker struct {
+			Type string `json:"type"`
+			ID   string `json:"sessionId"`
+		}
+		if json.Unmarshal(line, &marker) != nil {
+			return AccountParty{}, false
+		}
+		if marker.Type != "session-owner" {
+			continue
+		}
+		owner, _, valid := lastSessionOwner(line)
+		return owner.Party, valid && owner.Via == "login" && marker.ID == id && id != ""
+	}
+	return AccountParty{}, false
+}
+
 var sessionOwnerMarker = []byte(`"session-owner"`)
 
 // lastSessionOwner decodes the last session-owner line of window. found is

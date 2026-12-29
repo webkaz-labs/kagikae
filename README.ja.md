@@ -211,6 +211,8 @@ kae run --env claude ci -- claude -p "review this"
 詳しくは[実行の仕様](docs/CLI.md#kae-run-semantics)、
 [1 つのアカウントで 2 つ目の Codex](docs/CLI.md#a-second-codex-on-one-account)、
 [別アカウントでの再開](docs/CLI.md#resume-a-conversation-under-another-account)を参照してください。
+[同じ端末での開き直しと端末なしの再開](docs/CLI.md#reopen-in-this-terminal-or-send-one-new-turn)には
+`--switch-on-exit` と `--headless` を使います。
 
 自動フック（mise からの `kae use --auto --quiet`）には、`kae profile default main` か
 `kae use --auto -P main --quiet` のようにプロファイルが必要です

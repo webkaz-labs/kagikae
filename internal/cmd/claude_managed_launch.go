@@ -427,6 +427,9 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	}
 	// The owner first: the sign-in check records the deadline it reads as the account's.
 	unconfirmed, err := app.confirmClaudeLoginOwner(ctx, target.Account, home)
+	if opts.switchRecord != "" && !unconfirmed.Empty() {
+		return finish(opts, switchHistoryError())
+	}
 	if err == nil {
 		err = app.checkClaudeNativeRunLogin(ctx, configuredData, target.Account, home, binary)
 	}
@@ -450,6 +453,9 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	}
 	child, err = app.withCredentialSettings(child, home)
 	if err != nil {
+		return finish(opts, err)
+	}
+	if err := app.checkClaudeResumeLaunch(ctx, opts, target.Account); err != nil {
 		return finish(opts, err)
 	}
 	return launchSharedConfigChild(ctx, opts, constants.ToolClaude, env, locks, append([]string{binary}, child[1:]...))

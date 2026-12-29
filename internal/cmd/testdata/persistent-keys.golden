@@ -265,6 +265,9 @@ tools{}.enabled bool
 tools{}.shared_denylist_extra array[string]
 tools{}.isolated_shared_items array[string]
 tools{}.driver string
+tools{}.headless_resume? string
+tools{}.headless_pairs? array[string]
+tools{}.headless_thread? string
 tools{}.terminal_local string
 tools{}.terminal_local_env array[string]
 profiles map{object}

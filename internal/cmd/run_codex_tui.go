@@ -77,20 +77,31 @@ func (app *App) runCodexTUI(ctx context.Context, opts commonOpts, target runTarg
 	scope := app.codexConnectionScope(target.Account)
 	if launch.terminal {
 		home, err := filepath.EvalSymlinks(app.codexSharedRunHome(target.Account))
+		strict := opts.switchRecord != ""
+		if strict && (err != nil || !app.originalCodexRecord(startup, opts, target.Account, home)) {
+			return finish(opts, switchHistoryError())
+		}
 		if err == nil && codexRunResumeAction(startup, opts, launch.binary, home, env) == constants.ResumeActionCopy {
+			if strict {
+				return finish(opts, switchHistoryError())
+			}
 			app.noteResumeInCopy()
 			launch.fork = true
 		}
 		clientEnv, executorEnv := codexTUITerminalEnvs(ctx, env, launch.passEnv)
-		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv)
+		argv, stop, err := launch.connectTerminal(startup, socket, cwd, roots, scope, executorEnv, strict)
 		if err != nil {
 			return finish(opts, codexStartupAttachError(startup, err))
 		}
-		defer stop()
 		if err := codexStartupBeforeClient(startup, stopStartup); err != nil {
+			stop()
 			return finish(opts, err)
 		}
-		return launchSharedConfigChild(ctx, opts, constants.ToolCodex, clientEnv, append(lifecycle, client), argv)
+		code := launchSharedConfigChild(ctx, opts, constants.ToolCodex, clientEnv, append(lifecycle, client), argv)
+		if confirmed := stop(); code == 0 && strict && !confirmed {
+			return finish(opts, switchHistoryError())
+		}
+		return code
 	}
 
 	attachCtx, cancel := context.WithTimeout(startup, 20*time.Second)
@@ -173,11 +184,12 @@ func (launch codexTUILaunch) terminalPaths(cwd string) (string, []string, error)
 	return cwd, roots, nil
 }
 
-func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, roots []string, scope runner.CodexConnectionScope, env []string) ([]string, func(), error) {
+func (launch codexTUILaunch) connectTerminal(ctx context.Context, socket, cwd string, roots []string, scope runner.CodexConnectionScope, env []string, requireController bool) ([]string, func() bool, error) {
 	config := runner.CodexTerminalConfig{
 		Socket: socket, Directory: cwd, Model: launch.model, Effort: launch.effort,
 		AutoReview: launch.autoReview, WritableRoots: roots,
 		ResumeID: launch.resumeID, Fork: launch.fork, LockDir: scope.LockDir, ConnectionScope: scope,
+		RequireController: requireController,
 	}
 	local, stop, err := startCodexTerminal(ctx, launch.binary, env, config)
 	if err != nil {

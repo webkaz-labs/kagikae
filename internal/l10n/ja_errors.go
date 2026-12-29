@@ -4,6 +4,12 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"run --switch-on-exit requires an interactive --resume with Claude or --terminal-local Codex":       "run --switch-on-exit には Claude または --terminal-local を指定した Codex の対話形式の --resume が必要です",
+	"run --headless requires --resume with Claude or Codex and a prompt on non-terminal standard input": "run --headless には Claude または Codex の --resume と、端末以外から標準入力に渡すプロンプトが必要です",
+	"could not confirm that the original shared conversation can be resumed safely":                     "共有履歴にある元の会話を安全に再開できることを確認できませんでした",
+	"run --switch-on-exit cannot run inside another agent or kae run":                                   "エージェントや kae run の中では run --switch-on-exit を利用できません",
+	"run --switch-on-exit requires an interactive terminal":                                             "run --switch-on-exit には対話できる端末が必要です",
+	"enter the name of a different registered account":                                                  "別の登録済みアカウントの名前を入力してください",
 	// switch_target_store.go.
 	// claude_credential_source.go.
 	"the managed Claude binding record %s is invalid": "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",
@@ -883,6 +889,7 @@ var jaErrors = map[string]string{
 	"auth credential": "認証情報",
 	"identity cache":  "ログイン中アカウントの記録",
 	"tools.%s terminal-local settings are only valid for codex":                        "tools.%s の端末内接続設定は codex にだけ指定できます",
+	"invalid headless resume settings for tools.%s":                                    "tools.%s のヘッドレス再開の設定が正しくありません",
 	"tools.codex.terminal_local must be auto, always or never":                         "tools.codex.terminal_local には auto、always、never のいずれかを指定してください",
 	"tools.codex.terminal_local_env must contain permitted environment variable names": "tools.codex.terminal_local_env には許可された環境変数名を指定してください",
 	"tools.%s.driver is only valid for claude":                                         "tools.%s.driver は claude にだけ指定できます",

@@ -218,6 +218,8 @@ For concurrent sessions under different accounts, use `kae run -i`,
 account, and `kae resume codex` lists the Codex conversations of every account to choose from. See [the run contract](docs/CLI.md#kae-run-semantics),
 [a second Codex on one account](docs/CLI.md#a-second-codex-on-one-account) and
 [session handoff options](docs/CLI.md#resume-a-conversation-under-another-account).
+For [same-terminal reopening or a single unattended turn](docs/CLI.md#reopen-in-this-terminal-or-send-one-new-turn),
+see `--switch-on-exit` and `--headless`.
 
 Automatic hooks (`kae use --auto --quiet` from mise) need a profile: set
 `kae profile default main`, or use `kae use --auto -P main --quiet`

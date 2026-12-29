@@ -422,6 +422,11 @@ const helpUsage = `Usage:
                                        sharing settings and sessions via the selected login
   kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --switch-on-exit --resume <session-uuid> claude <account>
+  kae run --switch-on-exit --terminal-local --resume <thread-uuid> codex <account>
+                                       offer one account switch after a clean exit
+  kae run --headless --resume <uuid> <claude|codex> <account>
+                                       send one prompt from stdin to an authorized account
   kae run -i --managed-login claude <account> [-- C]
                                        isolated home with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>

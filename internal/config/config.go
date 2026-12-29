@@ -78,6 +78,9 @@ type Tool struct {
 	// forces the file-patch driver even on darwin. The env var takes
 	// precedence; see App env plumbing and docs/ADAPTERS.md.
 	Driver           string   `toml:"driver"`
+	HeadlessResume   string   `toml:"headless_resume,omitempty"`
+	HeadlessPairs    []string `toml:"headless_pairs,omitempty"`
+	HeadlessThread   string   `toml:"headless_thread,omitempty"`
 	TerminalLocal    string   `toml:"terminal_local"`
 	TerminalLocalEnv []string `toml:"terminal_local_env"`
 }
@@ -193,6 +196,9 @@ func (c *Config) validate() error {
 					tool, privateBindKindMessage(kind), item,
 				)
 			}
+		}
+		if !settings.validHeadless(tool) {
+			return l10n.Errorf("invalid headless resume settings for tools.%s", tool)
 		}
 		if settings.Driver != "" {
 			if tool != constants.ToolClaude {

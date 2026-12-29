@@ -3,6 +3,9 @@ package l10n
 // jaOther renders the human output no other area owns: prompts, confirmations
 // and the picker's text.
 var jaOther = map[string]string{
+	"Next %s account (Enter to finish): ":                                                       "次に使う %s アカウント（Enter で終了）: ",
+	"Share the history of thread %s from codex/%s with codex/%s and reopen it here? [y/N]: ":    "スレッド %s の履歴を codex/%s から codex/%s に共有し、この端末で再開しますか？ [y/N]: ",
+	"Share the history of session %s from claude/%s with claude/%s and reopen it here? [y/N]: ": "セッション %s の履歴を claude/%s から claude/%s に共有し、この端末で再開しますか？ [y/N]: ",
 	"Sign-in account": "ログインするアカウント",
 	"Use this account in the official sign-in tab next to this one.": "隣の公式ログインタブで、このアカウントを使ってください。",
 

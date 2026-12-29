@@ -623,7 +623,11 @@ func TestResumeQueueNeedsOneVerifiedExecutor(t *testing.T) {
 						return fmt.Errorf("wrong thread: %s", frame.Payload)
 					}
 					if method == "thread/read" {
-						result = fmt.Sprintf(`{"thread":{"id":%q,"status":{"type":"idle"},"environments":%s}}`, thread, tc.selected)
+						environments := tc.selected
+						if i == 2 {
+							environments = `[{"environmentId":"old-terminal","cwd":"/work"}]`
+						}
+						result = fmt.Sprintf(`{"thread":{"id":%q,"status":{"type":"idle"},"environments":%s}}`, thread, environments)
 					} else if i == 3 {
 						selected, _ := request.Params["environments"].([]any)
 						if len(selected) != 1 {

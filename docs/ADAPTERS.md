@@ -2421,6 +2421,16 @@ If this fails, queueing still requires an accepted `turn/start`.
 Unsubscribing or observing thread closure clears readiness and invalidates
 outstanding turn replies.
 
+The [exit and headless resume modes](CLI.md#reopen-in-this-terminal-or-send-one-new-turn)
+require the original shared record. The interactive route waits for release before
+starting a second client on the destination account's server. Selecting another
+workspace on the source server could close other clients' threads. Saved logins
+on a server do not establish per-thread account isolation. The unattended form
+runs `codex --no-daemon exec resume <uuid> -` or `claude --print --resume <uuid>`
+with caller input and no request to replay the previous turn. For Claude grants the
+first session-owner entry in the head window must identify the requested session
+and a login. A later session-owner never replaces it for this check.
+
 #### Codex conversations
 
 The app homes of `kae app`, `.shared-run` and the homes of login copies have one set of

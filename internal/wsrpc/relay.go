@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"math"
 	"net"
@@ -68,6 +69,9 @@ func Relay(ctx context.Context, downstream net.Conn, upstreamSocket string, maxM
 	go func() {
 		for {
 			message, err := local.readMessage(maxMessage)
+			if errors.Is(err, ErrClosed) {
+				err = errors.Join(ErrClientClosed, err)
+			}
 			if err == nil {
 				var request, response []byte
 				request, response, err = edit(message)

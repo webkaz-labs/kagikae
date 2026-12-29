@@ -623,12 +623,14 @@ func codexHomeIn(env []string) string {
 // Through the relay of a terminal-local launch, both the relay and the client have to know.
 func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 	for _, tc := range []struct {
-		name, creator, check string
-		fork                 bool
+		name, creator, check    string
+		fork, strict, confirmed bool
 	}{
-		{"another account", "another", accountCheckOn, true},
-		{"another account, no check", "another", accountCheckOff, false},
-		{"no creator", "", accountCheckOn, false},
+		{"another account", "another", accountCheckOn, true, false, false},
+		{"another account, no check", "another", accountCheckOff, false, false, false},
+		{"no creator", "", accountCheckOn, false, false, true},
+		{"controller confirmed", "another", accountCheckOff, false, true, true},
+		{"controller unknown", "another", accountCheckOff, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCodexCopyFixture(t)
@@ -643,9 +645,9 @@ func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 			var relay runner.CodexTerminalConfig
 			started := startCodexTerminal
 			t.Cleanup(func() { startCodexTerminal = started })
-			startCodexTerminal = func(_ context.Context, _ string, _ []string, config runner.CodexTerminalConfig) (string, func(), error) {
+			startCodexTerminal = func(_ context.Context, _ string, _ []string, config runner.CodexTerminalConfig) (string, func() bool, error) {
 				relay = config
-				return "/relay", func() {}, nil
+				return "/relay", func() bool { return tc.confirmed }, nil
 			}
 			var argv []string
 			withInteractive(t, func(_ context.Context, _ []string, _ string, args ...string) (int, error) {
@@ -660,11 +662,23 @@ func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 			withRunWithEnv(t, func(context.Context, []string, string, ...string) (string, string, int) {
 				return tc.check, "", 0
 			}, func() {
+				opts := commonOpts{Format: formatText, RunResume: conversationA}
+				expected := constants.ExitOK
+				if tc.strict {
+					path, err := f.app.sharedResumePath(constants.ToolCodex, "side", conversationA)
+					if err != nil {
+						t.Fatal(err)
+					}
+					opts.switchRecord = path
+					if !tc.confirmed {
+						expected = constants.ExitUnsafeRefused
+					}
+				}
 				code, out, stderr := captureBoth(t, func() int {
-					return f.app.runCodexTUI(t.Context(), commonOpts{Format: formatText, RunResume: conversationA}, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
+					return f.app.runCodexTUI(t.Context(), opts, runTarget{Tool: constants.ToolCodex, Account: "side"}, lifecycle,
 						codexTUILaunch{binary: "codex", terminal: true, required: true, resumeID: conversationA}, []string{"codex", "resume", conversationA})
 				})
-				mustExit(t, constants.ExitOK, code, out+stderr)
+				mustExit(t, expected, code, out+stderr)
 				if strings.Contains(stderr, "kae continues it in a copy") != tc.fork || f.app.resumedInCopy != tc.fork {
 					t.Errorf("stderr = %q", stderr)
 				}
@@ -673,7 +687,7 @@ func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 			if tc.fork {
 				want[2] = "fork"
 			}
-			if !slices.Equal(argv, want) || relay.Fork != tc.fork || relay.ResumeID != conversationA {
+			if !slices.Equal(argv, want) || relay.Fork != tc.fork || relay.ResumeID != conversationA || relay.RequireController != tc.strict {
 				t.Errorf("client %q, relay %+v, want %q", argv, relay, want)
 			}
 		})

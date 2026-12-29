@@ -124,6 +124,9 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 			lease.Release()
 			lease = nil
 		}
+		if p.config.RequireController && lease == nil {
+			return denyCodexTerminal(message.ID)
+		}
 		if !p.starting(message.ID, codexTerminalStart{thread: tid, lease: lease}) {
 			lease.Release()
 			return denyCodexTerminal(message.ID)
@@ -273,10 +276,16 @@ func (p *codexTerminalPolicy) starting(id json.RawMessage, start codexTerminalSt
 }
 
 func (p *codexTerminalPolicy) acquireThread(id string) (*lock.Lock, error) {
+	return AcquireCodexThread(p.config.LockDir, id)
+}
+
+// AcquireCodexThread serializes controllers of the same conversation across
+// accounts, including an unattended resume outside a terminal-local server.
+func AcquireCodexThread(dir, id string) (*lock.Lock, error) {
 	if !ValidCodexThreadID(id) {
 		return nil, fs.ErrInvalid
 	}
-	return lock.Acquire(p.config.LockDir, "codex-terminal-thread-"+strings.ToLower(id))
+	return lock.Acquire(dir, "codex-terminal-thread-"+strings.ToLower(id))
 }
 
 func (p *codexTerminalPolicy) threadAccess(id string) (view, owns bool) {
@@ -395,6 +404,9 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 			}
 			if start.thread != "" && started.Thread.Status.Type != "idle" {
 				start.lease.Release()
+				if p.config.RequireController {
+					return false, fs.ErrInvalid
+				}
 				start.lease = nil
 			}
 			if start.thread != "" && start.lease != nil && p.bindResume != nil && p.connection != nil {
@@ -441,6 +453,10 @@ func codexTurnAccepted(wire []byte, key string) bool {
 	}
 	return key != "null" && jsonv2.Unmarshal(wire, &reply) == nil && string(reply.ID) == key &&
 		len(reply.Error) == 0 && reply.Result.Turn.ID != ""
+}
+
+func (p *codexTerminalPolicy) resumedOriginal() bool {
+	return len(p.pendingStarts) == 0 && len(p.threads) == 1 && p.threads[p.config.ResumeID] != nil
 }
 
 func (p *codexTerminalPolicy) publishConnections() {

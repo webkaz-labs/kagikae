@@ -150,6 +150,9 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	if !opts.RunExec {
 		ctx = runner.WithRunLocks(ctx, locks...)
 	}
+	if err := app.checkClaudeResumeLaunch(ctx, opts, target.Account); err != nil {
+		return finish(opts, err)
+	}
 	return launchSharedConfigChild(ctx, opts, constants.ToolClaude, env, locks, child)
 }
 

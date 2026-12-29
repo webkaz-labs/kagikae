@@ -103,6 +103,11 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        sharing settings and sessions via the selected login
   kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --switch-on-exit --resume <session-uuid> claude <account>
+  kae run --switch-on-exit --terminal-local --resume <thread-uuid> codex <account>
+                                       offer one account switch after a clean exit
+  kae run --headless --resume <uuid> <claude|codex> <account>
+                                       send one prompt from stdin to an authorized account
   kae run -i --managed-login claude <account> [-- C]
                                        isolated home with the selected managed login
   kae run --relink-shared-config [--dry-run] claude <account>
@@ -272,6 +277,11 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        設定とセッションを共有し、指定の認証で起動
   kae run [--dry-run] [--no-prompt] [--force] --resume <session-uuid> claude <account>
   kae run [--dry-run] [--terminal-local] --resume <thread-uuid> codex <account>
+  kae run --switch-on-exit --resume <session-uuid> claude <account>
+  kae run --switch-on-exit --terminal-local --resume <thread-uuid> codex <account>
+                                       正常終了後、別のアカウントで再開するか一度だけ確認
+  kae run --headless --resume <uuid> <claude|codex> <account>
+                                       許可済みのアカウントへ標準入力から一度だけ送信
   kae run -i --managed-login claude <account> [-- C]
                                        独立ホームで、選択中の管理対象のログインを使って起動
   kae run --relink-shared-config [--dry-run] claude <account>

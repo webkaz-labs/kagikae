@@ -74,7 +74,7 @@ func TestRelayForwardsAndDisconnects(t *testing.T) {
 			}
 			select {
 			case err := <-complete:
-				if !errors.Is(err, ErrClosed) {
+				if !errors.Is(err, ErrClosed) || errors.Is(err, ErrClientClosed) == peerCloses {
 					t.Fatalf("relay shutdown = %v", err)
 				}
 			case <-ctx.Done():

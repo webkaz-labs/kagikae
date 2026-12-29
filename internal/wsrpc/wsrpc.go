@@ -54,6 +54,9 @@ var (
 	// ErrClosed: the connection ended (close frame or EOF) before the wanted
 	// response arrived.
 	ErrClosed = errors.New("wsrpc: connection closed before response")
+	// ErrClientClosed distinguishes the terminal closing its own relay from
+	// losing the upstream connection.
+	ErrClientClosed = errors.New("wsrpc: relay client disconnected")
 )
 
 const (

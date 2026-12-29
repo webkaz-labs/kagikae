@@ -98,7 +98,7 @@ func codexRunsOnCopy(child []string) bool {
 // launch gets when there can be no copy. The caller holds the lifecycle locks,
 // which keep the account from being renamed or removed.
 func (app *App) runCodexOnCopy(ctx context.Context, opts commonOpts, target runTarget, lifecycle []*lock.Lock, child []string, busy error) int {
-	if !codexRunsOnCopy(child) {
+	if opts.switchRecord != "" || !codexRunsOnCopy(child) {
 		return finish(opts, busy)
 	}
 	// The login watch replaces the copy only while someone holds this.

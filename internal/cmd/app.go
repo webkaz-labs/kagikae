@@ -933,6 +933,9 @@ type commonOpts struct {
 	// <uuid> <tool> <account>, the only launch that checkResumeAccountChoice checks
 	// for Claude and resumeInCopy for Codex.
 	RunResume string
+	// switchRecord pins --switch-on-exit and --headless to the original shared record.
+	switchRecord string
+	headless     bool
 	// RunManagedLogin carries kae run -i --managed-login: the Claude child reads
 	// the account's selected managed login instead of the account store.
 	RunManagedLogin  bool

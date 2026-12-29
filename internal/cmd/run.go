@@ -58,7 +58,7 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	// than the flag package's "not defined" dump.
 	takesValue := valueTakingFlags("--profile", "P", "--pass-env", "--pid", "--thread", "--resume")
 	flags, positionals := splitValueArgs(kaeArgs, takesValue)
-	var dryRun, resume, removedMode, bareDash bool
+	var dryRun, resume, repeatedResume, removedMode, bareDash bool
 	for i := 0; i < len(flags); i++ {
 		a := flags[i]
 		bareDash = bareDash || a == "-"
@@ -68,6 +68,7 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 			on, err := strconv.ParseBool(value)
 			dryRun = dryRun || !hasValue || err != nil || on
 		case "resume":
+			repeatedResume = resume
 			resume = true
 		case "mode":
 			removedMode = true
@@ -105,6 +106,13 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	if err != nil {
 		return finish(opts, err)
 	}
+	incompatible := v.resume == nil || repeatedResume || v.status || v.replace || v.force || v.noPrompt || opts.Yes || opts.DryRun || opts.Format != formatText
+	if v.headless && (incompatible || v.switchOnExit || v.terminalLocal) {
+		return finish(opts, headlessUsage())
+	}
+	if v.switchOnExit && incompatible {
+		return finish(opts, switchOnExitUsage())
+	}
 	// --connection-status and --resume return before runRun, which checks the
 	// target.
 	if v.managedLogin && (runMode != runModeIsolated || v.status || v.resume != nil) {
@@ -141,13 +149,22 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	} else if !ok {
 		return usageLine("run [-s|-i|--env] [-P <profile>] <tool|all> <name> -- <cmd...> | run [-s|-i|--env] <profile> -- <cmd...> | run [--exec] --shared-config <claude|codex> <account> [-- <cmd...>] | run --resume <uuid> <claude|codex> <account> | run --relink-shared-config [--dry-run] claude <account>")
 	}
+	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
+	opts.RunManagedLogin = v.managedLogin
+	opts.Force = v.force
+	if v.headless {
+		return runHeadless(ctx, opts, newApp(opts.ConfigPath), childCmd[0], name)
+	}
+	if v.switchOnExit {
+		if childCmd[0] == constants.ToolCodex && !v.terminalLocal {
+			return finish(opts, switchOnExitUsage())
+		}
+		return runSwitchOnExit(ctx, opts, newApp, name, childCmd)
+	}
 	app := newApp(opts.ConfigPath)
 	if v.resume != nil && opts.DryRun {
 		return previewRunResume(ctx, app, opts, v, name, childCmd)
 	}
-	opts.RunNoPrompt, opts.RunExec, opts.RunTerminalLocal = v.noPrompt, v.replace, v.terminalLocal
-	opts.RunManagedLogin = v.managedLogin
-	opts.Force = v.force
 	return runRun(ctx, app, opts, runMode, target, name, childCmd)
 }
 
@@ -203,28 +220,36 @@ type runResumePreview struct {
 	AccountChoice *claudeResumeChoice `json:"account_choice,omitempty"`
 }
 
-func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
+func (app *App) resumeAccount(ctx context.Context, tool, name string) (account.Account, error) {
 	if err := app.requireConfig(); err != nil {
-		return finish(opts, err)
+		return account.Account{}, err
 	}
-	tool := child[0]
 	registered, err := app.readAccountMetadata(ctx, tool, name)
 	if err != nil || registered.Tool != tool || registered.Name != name {
-		return finish(opts, app.errAccountRecord(tool, name, err))
+		return account.Account{}, app.errAccountRecord(tool, name, err)
 	}
 	if err := validateAccountSecretRefs(registered, tool, name); err != nil {
-		return finish(opts, err)
+		return account.Account{}, err
 	}
 	captured, present := registered.Artifacts[credentialArtifactName(tool)]
 	if !present || !captured.Present {
-		return finish(opts, errf(constants.ExitAuthMissing, "account %s/%s has no credential snapshot", tool, name).
-			withReason(constants.RunAuthMissing))
+		return account.Account{}, errf(constants.ExitAuthMissing, "account %s/%s has no credential snapshot", tool, name).
+			withReason(constants.RunAuthMissing)
+	}
+	if tool == constants.ToolCodex && captured.Kind != "" && captured.Kind != constants.KindFile {
+		return account.Account{}, errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login")
+	}
+	return registered, nil
+}
+
+func previewRunResume(ctx context.Context, app *App, opts commonOpts, v runFlagValues, name string, child []string) int {
+	tool := child[0]
+	registered, err := app.resumeAccount(ctx, tool, name)
+	if err != nil {
+		return finish(opts, err)
 	}
 	route := runModeSharedConfig
 	if tool == constants.ToolCodex {
-		if captured.Kind != "" && captured.Kind != constants.KindFile {
-			return finish(opts, errf(constants.ExitUnsupported, "Codex --shared-config requires a captured ChatGPT file login"))
-		}
 		route = constants.RunConnectionDirect
 		if v.terminalLocal {
 			route = constants.RunConnectionTerminalLocal

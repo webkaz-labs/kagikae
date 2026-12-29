@@ -20,11 +20,17 @@ func (app *App) checkResumeAccountChoice(ctx context.Context, opts commonOpts, a
 	case choice.Stop == constants.RunAccountChoiceNone:
 		return nil
 	case choice.Stop == constants.RunAccountChoiceUnknown:
+		if opts.switchRecord != "" {
+			return switchHistoryError()
+		}
 		warnf("could not check whether this conversation stops at Claude's account choice; launching it")
 		return nil
 	case opts.Force:
 		warnf("this conversation may stop at Claude's account choice under claude/%s", account)
 		return nil
+	}
+	if opts.switchRecord != "" {
+		return switchHistoryError().withReason(constants.SwitchReasonClaudeAccountChoice)
 	}
 	err := errf(constants.ExitUnsafeRefused, "this conversation may stop at Claude's account choice under claude/%s; nothing was launched. To resume anyway, add --force", account)
 	err.resumeChoice = &choice

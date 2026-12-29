@@ -38,21 +38,23 @@ const (
 var errCodexTerminalBootTimeout = l10n.Errorf("terminal executor startup timed out: %w", context.DeadlineExceeded)
 
 type CodexTerminalConfig struct {
-	Socket          string
-	Directory       string
-	Model           string
-	Effort          string
-	AutoReview      bool
-	WritableRoots   []string
-	ResumeID        string
-	Fork            bool // the client opens a copy of ResumeID, and never it
-	LockDir         string
-	ConnectionScope CodexConnectionScope
+	Socket            string
+	Directory         string
+	Model             string
+	Effort            string
+	AutoReview        bool
+	WritableRoots     []string
+	ResumeID          string
+	RequireController bool
+	Fork              bool // the client opens a copy of ResumeID, and never it
+	LockDir           string
+	ConnectionScope   CodexConnectionScope
 }
 
 // StartCodexTerminal starts a terminal-local executor and app-server relay.
 // The guard stays in the terminal's session and follows the caller across exec.
-func StartCodexTerminal(ctx context.Context, binary string, env []string, config CodexTerminalConfig) (string, func(), error) {
+// The stop function reports whether the guard confirmed the requested session.
+func StartCodexTerminal(ctx context.Context, binary string, env []string, config CodexTerminalConfig) (string, func() bool, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return "", nil, err
@@ -86,9 +88,9 @@ func StartCodexTerminal(ctx context.Context, binary string, env []string, config
 		return "", nil, err
 	}
 	_ = writer.Close()
-	stop := func() {
+	stop := func() bool {
 		_ = guard.Process.Signal(syscall.SIGTERM)
-		_ = guard.Wait()
+		return guard.Wait() == nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -148,7 +150,7 @@ func codexTerminalGuard(args []string, bootTimeout time.Duration) (int, bool) {
 	if err := json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&config); err != nil {
 		return 1, true
 	}
-	if err := runCodexTerminalGuard(ctx, args[2], config, bootTimeout); err != nil && ctx.Err() == nil {
+	if err := runCodexTerminalGuard(ctx, args[2], config, bootTimeout); err != nil && (ctx.Err() == nil || config.RequireController) {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
 			_, _ = io.WriteString(os.Stdout, codexTerminalTimedOut)
 		}
@@ -228,7 +230,23 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 			defer control.connection.close()
 		}
 	}
-	return wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
+	if config.RequireController && (generation == "" || control.connection == nil) {
+		_ = peer.Close()
+		return fs.ErrInvalid
+	}
+	err = wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
+	if !config.RequireController {
+		return err
+	}
+	// A TUI may exit successfully without completing a resume. Relay has
+	// joined both directions, so the guard can attest to the actual lease.
+	if !control.resumedOriginal() {
+		return fs.ErrInvalid
+	}
+	if errors.Is(err, wsrpc.ErrClientClosed) || ctx.Err() != nil && errors.Is(err, net.ErrClosed) {
+		return nil
+	}
+	return err
 }
 
 func ValidCodexThreadID(id string) bool {

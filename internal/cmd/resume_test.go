@@ -643,9 +643,9 @@ func TestRunResumeTerminalLocalContinuesInACopy(t *testing.T) {
 			var relay runner.CodexTerminalConfig
 			started := startCodexTerminal
 			t.Cleanup(func() { startCodexTerminal = started })
-			startCodexTerminal = func(_ context.Context, _ string, _ []string, config runner.CodexTerminalConfig) (string, func(), error) {
+			startCodexTerminal = func(_ context.Context, _ string, _ []string, config runner.CodexTerminalConfig) (string, func() bool, error) {
 				relay = config
-				return "/relay", func() {}, nil
+				return "/relay", func() bool { return true }, nil
 			}
 			var argv []string
 			withInteractive(t, func(_ context.Context, _ []string, _ string, args ...string) (int, error) {

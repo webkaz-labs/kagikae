@@ -208,6 +208,48 @@ func TestCodexTerminalPolicySharesThreadForViewingUntilControllerCloses(t *testi
 }
 
 // A terminal that goes on in a copy reads the original once more and opens the copy alone.
+func TestCodexSwitchRequiresAnOriginalIdleController(t *testing.T) {
+	const id = "12345678-1234-1234-1234-123456789abc"
+	const resume = `{"id":1,"method":"thread/resume","params":{"threadId":"` + id + `"}}`
+	for _, tc := range []struct {
+		state        string
+		loaded, busy bool
+	}{
+		{"loaded", true, false}, {"controller", false, true}, {"active", false, false}, {"idle", false, false},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			config := CodexTerminalConfig{LockDir: t.TempDir(), ResumeID: id, RequireController: true}
+			if tc.busy {
+				lease, err := AcquireCodexThread(config.LockDir, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+			}
+			p := newCodexTerminalPolicy(config, "terminal-main", func(string) bool { return !tc.loaded })
+			defer p.release()
+			wire, denied, err := p.request([]byte(resume))
+			if err != nil || p.resumedOriginal() {
+				t.Fatalf("before response: err=%v, confirmed=%t", err, p.resumedOriginal())
+			}
+			if tc.loaded || tc.busy {
+				if denied == nil || wire != nil {
+					t.Fatal("opened a viewer instead of refusing")
+				}
+				return
+			}
+			if wire == nil || denied != nil {
+				t.Fatalf("denied: %s", denied)
+			}
+			reply := `{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"` + tc.state + `"}}}}`
+			ok, err := p.observe([]byte(reply))
+			if idle := tc.state == "idle"; ok != idle || (err == nil) != idle || p.resumedOriginal() != idle {
+				t.Fatalf("forwarded=%t, err=%v, confirmed=%t", ok, err, p.resumedOriginal())
+			}
+		})
+	}
+}
+
 func TestCodexTerminalPolicyForksTheSelectedThreadOnce(t *testing.T) {
 	const (
 		original = "12345678-1234-1234-1234-123456789abc"

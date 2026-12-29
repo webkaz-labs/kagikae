@@ -1214,16 +1214,21 @@ func (app *App) listCodexConversations(ctx context.Context) ([]codex.Conversatio
 
 // codexConversationOpen reports whether a Codex has the conversation open.
 func (app *App) codexConversationOpen(id string) bool {
+	free, err := app.codexConversationFree(id)
+	return err == nil && !free
+}
+
+func (app *App) codexConversationFree(id string) (bool, error) {
 	shared, err := app.codexSharedSourceHome()
 	if err != nil {
-		return false
+		return false, err
 	}
 	root, err := openCodexRoot(shared)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer root.Close()
 	held, free, err := lockCodexThreads(root, map[string][]string{id: nil})
 	releaseLocks(held)
-	return err == nil && !free
+	return free, err
 }

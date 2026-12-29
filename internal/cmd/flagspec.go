@@ -149,7 +149,7 @@ func registerPinReviewFlag(fs *flag.FlagSet, digest *string) {
 type runFlagValues struct {
 	shared, isolated, envMode, sharedConfig, relink bool
 	noPrompt, replace, terminalLocal, status        bool
-	managedLogin, force                             bool
+	managedLogin, force, switchOnExit, headless     bool
 	profile                                         string
 	passEnv                                         []string
 	pid, thread, resume                             *string
@@ -164,6 +164,8 @@ func registerRunFlags(fs *flag.FlagSet, v *runFlagValues) {
 	fs.BoolVar(&v.noPrompt, "no-prompt", false, "require verifiable Claude login and workspace setup before launch")
 	fs.BoolVar(&v.replace, "exec", false, "replace kae with the shared-config command")
 	fs.BoolVar(&v.terminalLocal, "terminal-local", false, "require the terminal-local Codex connection")
+	fs.BoolVar(&v.switchOnExit, "switch-on-exit", false, "with --resume, offer to reopen the conversation here under another account after a clean exit")
+	fs.BoolVar(&v.headless, "headless", false, "with --resume, send one prompt from standard input to an authorized account")
 	fs.Func("pass-env", "pass a named environment variable only to the terminal-local Codex executor (repeatable)", func(name string) error {
 		v.passEnv = append(v.passEnv, name)
 		return nil

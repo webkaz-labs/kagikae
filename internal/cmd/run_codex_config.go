@@ -159,8 +159,27 @@ func (app *App) runCodexSharedConfig(ctx context.Context, opts commonOpts, targe
 	if err != nil {
 		return finish(opts, err)
 	}
-	child = app.codexChildFor(codexRunResumeAction(ctx, opts, child[0], home, env), child)
+	action := codexRunResumeAction(ctx, opts, child[0], home, env)
 	locks := append(lifecycle, runLock, fence.lease)
+	if opts.switchRecord != "" {
+		if !opts.headless || action != constants.ResumeActionResume || !app.originalCodexRecord(ctx, opts, target.Account, home) {
+			return finish(opts, switchHistoryError())
+		}
+		controller, err := runner.AcquireCodexThread(app.Paths.LocksDir(), opts.RunResume)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer controller.Release()
+		locks = append(locks, controller)
+		free, err := app.codexConversationFree(opts.RunResume)
+		if err != nil || !free || !app.codexThreadFree(ctx, target.Account, opts.RunResume) {
+			return finish(opts, switchHistoryError())
+		}
+		if err := app.authorizeHeadless(ctx, constants.ToolCodex, target.Account, opts.RunResume); err != nil {
+			return finish(opts, err)
+		}
+	}
+	child = app.codexChildFor(action, child)
 	ctx = runner.WithRunLocks(ctx, locks...)
 	if filepath.Base(child[0]) == constants.ToolCodex {
 		ctx = runner.WithCodexConnection(ctx, app.codexConnectionScope(target.Account), constants.RunConnectionDirect, "", locks...)

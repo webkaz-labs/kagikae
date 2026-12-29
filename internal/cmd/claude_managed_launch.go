@@ -452,6 +452,9 @@ func (app *App) runClaudeNativeConfig(ctx context.Context, opts commonOpts, targ
 	if err != nil {
 		return finish(opts, err)
 	}
+	if err := app.checkClaudeResumeLaunch(ctx, opts, target.Account); err != nil {
+		return finish(opts, err)
+	}
 	return launchSharedConfigChild(ctx, opts, constants.ToolClaude, env, locks, append([]string{binary}, child[1:]...))
 }
 

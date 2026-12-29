@@ -530,7 +530,7 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 				}
 			}
 			for _, method := range []string{"thread/unsubscribe", "thread/closed"} {
-				base.TurnStarted, base.TurnGeneration = true, "engine"
+				base.QueueReady, base.QueueGeneration = true, "engine"
 				requireCodexConnections(t, scope, 0, []CodexConnection{base})
 				if forward, _, err := policy.request([]byte(turn)); err != nil || forward == nil {
 					t.Fatalf("pending turn: %v", err)
@@ -542,7 +542,7 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 				} else if _, err := policy.observe([]byte(`{"method":"thread/closed","params":{"threadId":"` + id + `"}}`)); err != nil {
 					t.Fatal(err)
 				}
-				base.TurnStarted, base.TurnGeneration = false, ""
+				base.QueueReady, base.QueueGeneration = false, ""
 				const accepted = `{"id":2,"result":{"turn":{"id":"accepted"}}}`
 				if _, err := policy.observe([]byte(accepted)); err != nil {
 					t.Fatal(err)
@@ -555,7 +555,7 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			base.TurnStarted, base.TurnGeneration = true, "engine"
+			base.QueueReady, base.QueueGeneration = true, "engine"
 			requireCodexConnections(t, scope, 0, []CodexConnection{base})
 			const other = "12345678-1234-1234-1234-123456789abd"
 			if forward, _, err := policy.request([]byte(`{"id":4,"method":"thread/start"}`)); err != nil || forward == nil {
@@ -567,6 +567,72 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 			requireCodexConnections(t, scope, 0, []CodexConnection{base, {
 				PID: pid, Route: constants.RunConnectionTerminalLocal, ThreadID: other, Controller: true,
 			}})
+		})
+	}
+}
+
+func TestResumeQueueNeedsOneVerifiedExecutor(t *testing.T) {
+	const thread = "12345678-1234-1234-1234-123456789abc"
+	const env = `{"environmentId":"terminal-a","cwd":"/work"}`
+	for _, tc := range []struct {
+		name, selected string
+		want           bool
+	}{
+		{"confirmed", "[" + env + "]", true},
+		{"absent", "null", false},
+		{"multiple", "[" + env + "," + env + "]", false},
+		{"another executor", `[{"environmentId":"terminal-b","cwd":"/work"}]`, false},
+		{"different directory", `[{"environmentId":"terminal-a","cwd":"/elsewhere"}]`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			socket, done := wsrpctest.Serve(t, func(peer *wsrpctest.Peer) error {
+				if err := peer.Upgrade(); err != nil {
+					return err
+				}
+				for i, method := range []string{"initialize", "initialized", "thread/read", "thread/settings/update", "thread/read"} {
+					frame, err := peer.ReadFrame()
+					if err != nil {
+						return err
+					}
+					var request codexTerminalMessage
+					if err := json.Unmarshal(frame.Payload, &request); err != nil || request.Method != method {
+						return fmt.Errorf("expected %s, got %s", method, frame.Payload)
+					}
+					if method == "initialized" {
+						continue
+					}
+					result := "{}"
+					if i >= 2 && request.Params["threadId"] != thread {
+						return fmt.Errorf("wrong thread: %s", frame.Payload)
+					}
+					if method == "thread/read" {
+						result = fmt.Sprintf(`{"thread":{"id":%q,"status":{"type":"idle"},"environments":%s}}`, thread, tc.selected)
+					} else if i == 3 {
+						selected, _ := request.Params["environments"].([]any)
+						if len(selected) != 1 {
+							return fmt.Errorf("missing unique environment: %s", frame.Payload)
+						}
+						only, _ := selected[0].(map[string]any)
+						if only["environmentId"] != "terminal-a" || only["cwd"] != "/work" || request.Params["cwd"] != "/work" || request.Params["approvalPolicy"] != "on-request" {
+							return fmt.Errorf("wrong settings %s", frame.Payload)
+						}
+					}
+					if err := peer.Send(wsrpctest.Text(fmt.Sprintf(`{"id":%s,"result":%s}`, request.ID, result))); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			p := newCodexTerminalPolicy(CodexTerminalConfig{Socket: socket, Directory: "/work", AutoReview: true}, "terminal-a", nil)
+			params := map[string]any{"threadId": thread}
+			p.applyTurn(params)
+			got := bindCodexResume(t.Context(), socket, CodexAppServerGeneration(socket, os.Getpid()), thread, "terminal-a", "/work", params)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("bound=%v want %v", got, tc.want)
+			}
 		})
 	}
 }

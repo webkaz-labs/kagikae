@@ -78,7 +78,7 @@ func TestRunCodexConnectionStatusThreadTurnState(t *testing.T) {
 				if source != scope {
 					return nil, nil
 				}
-				one := runner.CodexConnection{PID: 10, Route: route, ThreadID: thread, Controller: true, TurnStarted: true, TurnGeneration: generation}
+				one := runner.CodexConnection{PID: 10, Route: route, ThreadID: thread, Controller: true, QueueReady: true, QueueGeneration: generation}
 				if tc.duplicate {
 					other := one
 					other.PID = 11
@@ -154,10 +154,10 @@ func TestCodexQueueRequiresOriginalDirectoriesAndEngine(t *testing.T) {
 func TestCodexQueueRequiresSelectedController(t *testing.T) {
 	const thread = "12345678-1234-1234-1234-123456789abc"
 	controller := runner.CodexConnection{
-		PID: 10, ThreadID: thread, Route: constants.RunConnectionTerminalLocal, Controller: true, TurnStarted: true, TurnGeneration: "engine",
+		PID: 10, ThreadID: thread, Route: constants.RunConnectionTerminalLocal, Controller: true, QueueReady: true, QueueGeneration: "engine",
 	}
 	resumed := controller
-	resumed.TurnStarted = false
+	resumed.QueueReady = false
 	viewer := controller
 	viewer.Controller = false
 	for _, tc := range []struct {

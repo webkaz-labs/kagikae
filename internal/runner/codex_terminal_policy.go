@@ -17,9 +17,10 @@ type codexTerminalPolicy struct {
 	config        CodexTerminalConfig
 	environment   []map[string]string
 	notLoaded     func(string) bool
+	bindResume    func(string) bool
 	mu            sync.Mutex
 	requests      map[string]string // request ID to thread for turn/start, empty for other methods
-	turnStarted   map[string]bool
+	queueReady    map[string]bool
 	pendingStarts map[string]codexTerminalStart
 	threads       map[string]*lock.Lock
 	connection    *codexConnectionLease
@@ -37,7 +38,7 @@ func newCodexTerminalPolicy(config CodexTerminalConfig, id string, notLoaded fun
 		environment:   []map[string]string{{"environmentId": id, "cwd": config.Directory}},
 		notLoaded:     notLoaded,
 		requests:      make(map[string]string),
-		turnStarted:   make(map[string]bool),
+		queueReady:    make(map[string]bool),
 		pendingStarts: make(map[string]codexTerminalStart),
 		threads:       make(map[string]*lock.Lock),
 	}
@@ -154,7 +155,7 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		delete(params, "environments") // each turn has them (applyTurn)
 		message.Params = params
 	case "thread/unsubscribe":
-		p.forgetTurn(tid)
+		p.forgetQueue(tid)
 	case "turn/start":
 		if tid, _ := message.Params["threadId"].(string); tid == "" {
 			return denyCodexTerminal(message.ID)
@@ -343,7 +344,7 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 		return false, nil
 	}
 	if response.Method == "thread/closed" {
-		p.forgetTurn(response.Params.ThreadID)
+		p.forgetQueue(response.Params.ThreadID)
 	}
 	if response.Params.ThreadID != "" {
 		view, owns := p.threadAccess(response.Params.ThreadID)
@@ -361,8 +362,8 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	key := string(response.ID)
 	thread := p.requests[key]
 	delete(p.requests, key)
-	if thread != "" && p.threads[thread] != nil && !p.turnStarted[thread] && codexTurnAccepted(wire, key) {
-		p.turnStarted[thread] = true
+	if thread != "" && p.threads[thread] != nil && !p.queueReady[thread] && codexTurnAccepted(wire, key) {
+		p.queueReady[thread] = true
 		p.publishConnections()
 	}
 	if start, pending := p.pendingStarts[key]; pending {
@@ -396,6 +397,9 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 				start.lease.Release()
 				start.lease = nil
 			}
+			if start.thread != "" && start.lease != nil && p.bindResume != nil && p.connection != nil {
+				p.queueReady[id] = p.bindResume(id)
+			}
 			p.threads[id] = start.lease
 			p.publishConnections()
 		} else {
@@ -407,7 +411,7 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 
 // A controller may outlive a loaded thread. A delayed reply for its old
 // subscription must not point a newly loaded thread back to that executor.
-func (p *codexTerminalPolicy) forgetTurn(thread string) {
+func (p *codexTerminalPolicy) forgetQueue(thread string) {
 	if thread == "" {
 		return
 	}
@@ -418,14 +422,13 @@ func (p *codexTerminalPolicy) forgetTurn(thread string) {
 			p.requests[key] = ""
 		}
 	}
-	if p.turnStarted[thread] {
-		delete(p.turnStarted, thread)
+	if p.queueReady[thread] {
+		delete(p.queueReady, thread)
 		p.publishConnections()
 	}
 }
 
-// A resume response can leave the thread on its former executor. Only a
-// successful reply to a turn we bound to this executor establishes the route.
+// If resume could not bind the executor, a successful ordinary turn still can.
 func codexTurnAccepted(wire []byte, key string) bool {
 	var reply struct {
 		ID     json.RawMessage `json:"id"`
@@ -450,7 +453,7 @@ func (p *codexTerminalPolicy) publishConnections() {
 		connection := base
 		connection.ThreadID = id
 		connection.Controller = lease != nil
-		connection.TurnStarted = connection.Controller && p.turnStarted[id]
+		connection.QueueReady = connection.Controller && p.queueReady[id]
 		connections = append(connections, connection)
 	}
 	slices.SortFunc(connections, func(a, b CodexConnection) int { return strings.Compare(a.ThreadID, b.ThreadID) })

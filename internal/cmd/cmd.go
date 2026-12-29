@@ -313,6 +313,7 @@ func buildVersionReport() versionReport {
 			constants.CapabilityCodexTerminalLocalV1,
 			constants.CapabilityCodexThreadTurnStateV1,
 			constants.CapabilityCodexTerminalQueueV1,
+			constants.CapabilityCodexTerminalResumeQueueV1,
 		},
 	}
 }

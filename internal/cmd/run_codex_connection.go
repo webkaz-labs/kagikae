@@ -104,8 +104,8 @@ func (report *codexConnectionReport) addConnections(connections []runner.CodexCo
 				report.Thread.controllers++
 				report.Thread.ControllerPID = new(connection.PID)
 				if pid == connection.PID && connection.Route == constants.RunConnectionTerminalLocal &&
-					connection.TurnStarted && connection.TurnGeneration == report.Thread.generation {
-					queueGeneration = connection.TurnGeneration
+					connection.QueueReady && connection.QueueGeneration == report.Thread.generation {
+					queueGeneration = connection.QueueGeneration
 				}
 			}
 		}

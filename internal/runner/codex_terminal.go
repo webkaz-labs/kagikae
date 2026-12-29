@@ -228,6 +228,11 @@ func runCodexTerminalGuard(ctx context.Context, binary string, config CodexTermi
 			defer control.connection.close()
 		}
 	}
+	control.bindResume = func(thread string) bool {
+		params := map[string]any{"threadId": thread}
+		control.applyTurn(params)
+		return bindCodexResume(ctx, config.Socket, generation, thread, id, config.Directory, params)
+	}
 	return wsrpc.Relay(ctx, peer, config.Socket, 16<<20, control.request, control.observe)
 }
 
@@ -279,6 +284,35 @@ func registerCodexExecutor(ctx context.Context, socket, id, endpoint, token stri
 	return generation, nil
 }
 
+// A resumed thread has no executor selection in its resume request. Bind
+// future turns before returning its idle controller to the UI. No user
+// input is generated, and an unsupported server leaves queueing disabled.
+func bindCodexResume(ctx context.Context, socket, generation, thread, executor, dir string, params map[string]any) bool {
+	if generation == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var actual string
+	return withCodexTerminalRPC(ctx, socket, CaptureCodexAppServerPeer(nil, &actual), func(rpc *wsrpc.Exchange) error {
+		if actual != generation {
+			return fs.ErrInvalid
+		}
+		status, err := readCodexThreadStatus(rpc, 2, thread, []byte(`{"method":"initialized"}`))
+		if err != nil || status.turnState() != "idle" {
+			return fs.ErrInvalid
+		}
+		if _, err := codexTerminalRPC(rpc, 3, "thread/settings/update", params); err != nil {
+			return err
+		}
+		read, err := readCodexThread(rpc, 4, thread)
+		if err != nil || read.Status.turnState() != "idle" || len(read.Environments) != 1 || read.Environments[0].ID != executor || read.Environments[0].Cwd != dir {
+			return fs.ErrInvalid
+		}
+		return nil
+	}) == nil
+}
+
 func codexThreadNotLoaded(ctx context.Context, socket, threadID string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -300,26 +334,37 @@ type codexThreadStatus struct {
 }
 
 func readCodexThreadStatus(rpc *wsrpc.Exchange, id int, threadID string, preceding ...[]byte) (codexThreadStatus, error) {
+	read, err := readCodexThread(rpc, id, threadID, preceding...)
+	return read.Status, err
+}
+
+type codexThreadSelection struct {
+	ID           string            `json:"id"`
+	Status       codexThreadStatus `json:"status"`
+	Environments []struct {
+		ID  string `json:"environmentId"`
+		Cwd string `json:"cwd"`
+	} `json:"environments"`
+}
+
+func readCodexThread(rpc *wsrpc.Exchange, id int, threadID string, preceding ...[]byte) (codexThreadSelection, error) {
 	result, err := codexTerminalRPC(rpc, id, "thread/read", map[string]any{
 		"threadId": threadID, "includeTurns": false,
 	}, preceding...)
 	if err != nil {
-		return codexThreadStatus{}, err
+		return codexThreadSelection{}, err
 	}
-	return decodeCodexThreadStatus(result, threadID)
+	return decodeCodexSelection(result, threadID)
 }
 
-func decodeCodexThreadStatus(result json.RawMessage, threadID string) (codexThreadStatus, error) {
+func decodeCodexSelection(result json.RawMessage, threadID string) (codexThreadSelection, error) {
 	var read struct {
-		Thread struct {
-			ID     string            `json:"id"`
-			Status codexThreadStatus `json:"status"`
-		} `json:"thread"`
+		Thread codexThreadSelection `json:"thread"`
 	}
 	if err := jsonv2.Unmarshal(result, &read); err != nil || read.Thread.ID != threadID || read.Thread.Status.Type == "" {
-		return codexThreadStatus{}, fs.ErrInvalid
+		return codexThreadSelection{}, fs.ErrInvalid
 	}
-	return read.Thread.Status, nil
+	return read.Thread, nil
 }
 
 func withCodexTerminalRPC(ctx context.Context, socket string, dial wsrpc.Dialer, run func(*wsrpc.Exchange) error) error {

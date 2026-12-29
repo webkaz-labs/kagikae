@@ -153,6 +153,8 @@ func (p *codexTerminalPolicy) filter(message codexTerminalMessage, wire []byte) 
 		p.applyStart(params)
 		delete(params, "environments") // each turn has them (applyTurn)
 		message.Params = params
+	case "thread/unsubscribe":
+		p.forgetTurn(tid)
 	case "turn/start":
 		if tid, _ := message.Params["threadId"].(string); tid == "" {
 			return denyCodexTerminal(message.ID)
@@ -340,6 +342,9 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	if response.Method != "" && len(response.ID) != 0 && p.readOnly() {
 		return false, nil
 	}
+	if response.Method == "thread/closed" {
+		p.forgetTurn(response.Params.ThreadID)
+	}
 	if response.Params.ThreadID != "" {
 		view, owns := p.threadAccess(response.Params.ThreadID)
 		return owns && (!view || len(response.ID) == 0), nil
@@ -400,6 +405,25 @@ func (p *codexTerminalPolicy) observe(wire []byte) (bool, error) {
 	return true, nil
 }
 
+// A controller may outlive a loaded thread. A delayed reply for its old
+// subscription must not point a newly loaded thread back to that executor.
+func (p *codexTerminalPolicy) forgetTurn(thread string) {
+	if thread == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for key, tid := range p.requests {
+		if tid == thread {
+			p.requests[key] = ""
+		}
+	}
+	if p.turnStarted[thread] {
+		delete(p.turnStarted, thread)
+		p.publishConnections()
+	}
+}
+
 // A resume response can leave the thread on its former executor. Only a
 // successful reply to a turn we bound to this executor establishes the route.
 func codexTurnAccepted(wire []byte, key string) bool {
@@ -431,5 +455,9 @@ func (p *codexTerminalPolicy) publishConnections() {
 	}
 	slices.SortFunc(connections, func(a, b CodexConnection) int { return strings.Compare(a.ThreadID, b.ThreadID) })
 	p.connection.record.Connections = connections
-	_ = p.connection.publish()
+	if p.connection.publish() != nil {
+		// A stale receipt could otherwise keep advertising a revoked queue.
+		p.connection.close()
+		p.connection = nil
+	}
 }

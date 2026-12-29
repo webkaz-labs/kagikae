@@ -1929,6 +1929,7 @@ that loaded thread, with a verified server generation, matching directories
 and an explicit `active` or `idle` turn state. The relay must also have seen
 the server accept a `turn/start` from that terminal for that thread. A resumed
 thread can still use the previous terminal's execution environment until then.
+After unsubscribe or thread closure, a new accepted turn is required.
 If the token or `queue` is missing, including for older launches, skip queueing.
 Treat the paths as a snapshot and query again before each use.
 

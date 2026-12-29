@@ -529,6 +529,32 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			for _, method := range []string{"thread/unsubscribe", "thread/closed"} {
+				base.TurnStarted, base.TurnGeneration = true, "engine"
+				requireCodexConnections(t, scope, 0, []CodexConnection{base})
+				if forward, _, err := policy.request([]byte(turn)); err != nil || forward == nil {
+					t.Fatalf("pending turn: %v", err)
+				}
+				if method == "thread/unsubscribe" {
+					if forward, _, err := policy.request([]byte(`{"id":5,"method":"thread/unsubscribe","params":{"threadId":"` + id + `"}}`)); err != nil || forward == nil {
+						t.Fatalf("unsubscribe: %v", err)
+					}
+				} else if _, err := policy.observe([]byte(`{"method":"thread/closed","params":{"threadId":"` + id + `"}}`)); err != nil {
+					t.Fatal(err)
+				}
+				base.TurnStarted, base.TurnGeneration = false, ""
+				const accepted = `{"id":2,"result":{"turn":{"id":"accepted"}}}`
+				if _, err := policy.observe([]byte(accepted)); err != nil {
+					t.Fatal(err)
+				}
+				requireCodexConnections(t, scope, 0, []CodexConnection{base})
+				if forward, _, err := policy.request([]byte(turn)); err != nil || forward == nil {
+					t.Fatalf("new turn: %v", err)
+				}
+				if _, err := policy.observe([]byte(accepted)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			base.TurnStarted, base.TurnGeneration = true, "engine"
 			requireCodexConnections(t, scope, 0, []CodexConnection{base})
 			const other = "12345678-1234-1234-1234-123456789abd"

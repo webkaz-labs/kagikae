@@ -1926,12 +1926,16 @@ The matching connection can include `queue.codex_home` and `queue.sqlite_home`,
 the absolute paths of the managed Codex home and SQLite directory at App Server
 startup. Kae returns `queue` only for the sole `terminal-local` controller of
 that loaded thread, with a verified server generation, matching directories
-and an explicit `active` or `idle` turn state. The relay must also have seen
-the server accept a `turn/start` from that terminal for that thread. A resumed
-thread can still use the previous terminal's execution environment until then.
-After unsubscribe or thread closure, a new accepted turn is required.
-If the token or `queue` is missing, including for older launches, skip queueing.
-Treat the paths as a snapshot and query again before each use.
+and an explicit `active` or `idle` turn state. Query again before each use.
+Skip queueing if `codex-terminal-queue-v1` or `queue` is missing.
+
+Normally the server must first accept a turn from this terminal. To queue
+input immediately after `kae run --terminal-local --resume <uuid> codex <account>`,
+also check for `codex-terminal-resume-queue-v1`. If the original thread was
+unloaded, kae can set and verify this terminal's execution environment while
+the resumed thread is idle, without calling the model. If verification fails,
+`queue` stays absent until the server accepts a turn from that terminal.
+Unsubscribing or closing the thread also clears readiness.
 
 For a launch, `--json` leaves the child's terminal output on its normal
 streams. Kae's pre-launch error has `schema_version: 1` and, when classified,
@@ -9454,6 +9458,8 @@ this kae binary. `kae version --json` returns the same report.
   [Codex connection status](#codex-connection-status) report for `--thread`.
 - `codex-terminal-queue-v1` advertises the optional `connections[].queue` in
   [Codex connection status](#codex-connection-status) with both `--pid` and `--thread`.
+- `codex-terminal-resume-queue-v1` adds support for reporting `queue` on a
+  verified resume before the terminal starts a turn.
 
 Check for the token before using the contract. Treat a missing field or token
 as no advertised support and ignore unrecognized tokens. Development builds

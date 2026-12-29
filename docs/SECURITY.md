@@ -325,7 +325,10 @@ share a deadline and response budget. The observer requests no turns or items
 and sends no resume or start request. It accepts a reply only with a matching
 canonical `id` and projects only supported state tokens. Runtime connection
 records contain no prompts, credentials, environment values or socket paths.
-The relay records only a boolean for a successful turn start. The
+The relay records queue readiness as a boolean. On a controlling terminal's
+explicit resume, only the relay may send `thread/settings/update` to the
+verified server to apply that terminal's turn settings. The relay rejects
+this method from the client. The
 [queue paths](CLI.md#codex-connection-status) come from the managed home and
 a separate private launch record. Kae checks the server generation and each directory's device
 and inode before returning paths to a query for the controlling PID and thread.

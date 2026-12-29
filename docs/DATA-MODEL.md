@@ -15,6 +15,12 @@ kind after following pointers, with a list's or map's element kind, so a renamed
 removed or retyped key shows in review; a type that encodes itself is recorded
 as `custom`, without its contents.
 
+The optional `queue_ready` flag on a Codex connection records whether the
+relay has established the controlling terminal's executor for queued turns.
+An absent flag gives no evidence of readiness. The
+[connection status](CLI.md#codex-connection-status) report checks the live
+server and directories before returning queue paths.
+
 ## Directory Layout (XDG)
 
 `kagikae` itself is XDG-compliant on every platform, including macOS:

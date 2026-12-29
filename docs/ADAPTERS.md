@@ -2408,11 +2408,18 @@ reuse rules in [CLI.md](CLI.md) § kae run Semantics. The ordinary shared
 route continues to compare its inherited environment. A failed or
 unconfirmed startup never falls back to a second engine.
 
-For [queue integration](CLI.md#codex-connection-status), the relay records
-whether the App Server accepted a `turn/start` from the controlling terminal
-for the thread. Unsubscribing or observing thread closure invalidates that
-record and any outstanding turn replies. Attaching to a resumed thread alone does not establish which
-executor a queued turn would use.
+For [queue integration](CLI.md#codex-connection-status), the relay needs to
+establish which executor will run the next queued turn. An accepted
+`turn/start` from the controlling terminal establishes that selection.
+On an explicit resume of the original, unloaded thread, the relay can also
+prepare it without starting a turn. Once the terminal holds the control lease,
+the relay verifies the App Server generation and checks that the resumed
+thread is idle. It sends `thread/settings/update` with the same settings it
+applies to a turn from this terminal. It then requires `thread/read` to show
+the same idle thread with only this executor and its working directory.
+If this fails, queueing still requires an accepted `turn/start`.
+Unsubscribing or observing thread closure clears readiness and invalidates
+outstanding turn replies.
 
 #### Codex conversations
 

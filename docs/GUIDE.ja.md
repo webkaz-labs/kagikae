@@ -620,8 +620,13 @@ terminal-local 接続内からは切り替えできません。
 キューに追加する前に、`kae version --json` に `codex-terminal-queue-v1` があることを確認し、
 `kae run --connection-status --pid <PID> --thread <スレッドID> --json codex side` で照会します。
 操作権を持つ端末の接続に `queue` があれば、`codex_home` と `sqlite_home` がサーバー起動時の絶対パスです。
-再開直後は以前の実行環境が残ることがあるため、この端末でターンを開始できるまでは表示されません。
 追加するたびに照会し、対応を確認できない場合や `queue` がない場合は、追加を見送ってください。
+
+再開直後に追加する場合は、`kae version --json` に `codex-terminal-resume-queue-v1` もあることを確認します。
+サーバーが解放した元のスレッドを `--terminal-local --resume` で開くと、待機中にその端末の実行環境を設定し、
+モデルを呼び出さずに確認できます。確認できなければ、その端末からのターンをサーバーが受け付けるまで
+`queue` は表示されません。
+
 `--json` の項目と起動エラーの理由コードは [Codex connection status](CLI.md#codex-connection-status) を参照してください。
 同じアカウントでサーバーを共有する端末は接続方式をそろえます。
 `--terminal-local` を明示した場合、非対応の起動はエラーになります。この指定を省いた

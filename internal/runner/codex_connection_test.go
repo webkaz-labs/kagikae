@@ -467,11 +467,12 @@ func requireCodexConnections(t *testing.T, scope CodexConnectionScope, pid int, 
 func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 	const id = "12345678-1234-1234-1234-123456789abc"
 	for _, tc := range []struct {
-		name   string
-		writer bool
+		name          string
+		writer, bound bool
 	}{
-		{"controller", true},
-		{"viewer", false},
+		{"controller", true, true},
+		{"binding failed", true, false},
+		{"viewer", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scope := CodexConnectionScope{LockDir: t.TempDir(), Account: "main", Home: t.TempDir()}
@@ -479,6 +480,14 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 				LockDir: scope.LockDir, Directory: scope.Home, ResumeID: id,
 			}, "terminal-main", func(threadID string) bool { return threadID == id })
 			t.Cleanup(policy.release)
+			called := false
+			policy.bindResume = func(thread string) bool {
+				if !tc.writer || called || thread != id {
+					t.Fatalf("unexpected resume binding for %q", thread)
+				}
+				called = true
+				return tc.bound
+			}
 			if !tc.writer {
 				lease, err := lock.Acquire(scope.LockDir, "codex-terminal-thread-"+id)
 				if err != nil {
@@ -503,7 +512,15 @@ func TestCodexConnectionPublishesTerminalThreadWriteAuthority(t *testing.T) {
 			if forward, err := policy.observe([]byte(`{"id":1,"result":{"thread":{"id":"` + id + `","status":{"type":"idle"}}}}`)); err != nil || !forward {
 				t.Fatalf("resume response rejected: %v", err)
 			}
+			if called != tc.writer {
+				t.Fatalf("resume binding called=%t, writer=%t", called, tc.writer)
+			}
 			base.ThreadID, base.Controller = id, tc.writer
+			if tc.bound {
+				base.QueueReady, base.QueueGeneration = true, "engine"
+				requireCodexConnections(t, scope, 0, []CodexConnection{base})
+				return
+			}
 			requireCodexConnections(t, scope, 0, []CodexConnection{base})
 			const turn = `{"id":2,"method":"turn/start","params":{"threadId":"` + id + `"}}`
 			if !tc.writer {

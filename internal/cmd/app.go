@@ -929,9 +929,8 @@ type commonOpts struct {
 	CheckConversations bool
 	RunNoPrompt        bool
 	RunExec            bool
-	// RunResume is the conversation ID of the short form kae run --resume
-	// <uuid> <tool> <account>, the only launch that checkResumeAccountChoice checks
-	// for Claude and resumeInCopy for Codex.
+	// RunResume is the conversation ID of the short resume form or managed
+	// headless resume, used to check Claude account choice and Codex copy fallback.
 	RunResume string
 	// switchRecord pins --switch-on-exit and --headless to the original shared record.
 	switchRecord string

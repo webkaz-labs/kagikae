@@ -63,6 +63,8 @@ func (app *App) acquireClaudeNativeLease(ctx context.Context, name string, share
 // account's managed login against the writers of references to it.
 const claudeReloginLeasePrefix = "claude-relogin-"
 
+const claudeHeadlessLeasePrefix = "claude-headless-session-"
+
 const claudeReloginBusy = "another kae is logging in to claude/%s again or changing what uses that login; let it finish or cancel it, then run this again"
 
 // acquireClaudeReloginLease takes the account's relogin lease, before its native
@@ -75,7 +77,7 @@ func (app *App) acquireClaudeReloginLease(ctx context.Context, name string, shar
 	return app.acquireClaudeDataLease(ctx, claudeReloginLeasePrefix, name, shared, preview)
 }
 
-// acquireClaudeDataLease takes the lease of one kind for an account in the
+// acquireClaudeDataLease takes the lease of one kind for a name in the
 // canonical Claude data directory. kind is a fixed prefix, so leases of
 // different kinds never share a file name.
 func (app *App) acquireClaudeDataLease(ctx context.Context, kind, name string, shared, preview bool) (*lock.Lock, error) {
@@ -100,10 +102,14 @@ func (app *App) acquireClaudeDataLease(ctx context.Context, kind, name string, s
 	}
 	held, err := acquire(file)
 	if errors.Is(err, lock.ErrBusy) {
-		if kind == claudeReloginLeasePrefix {
+		switch kind {
+		case claudeReloginLeasePrefix:
 			return nil, errf(constants.ExitLockBusy, claudeReloginBusy, name)
+		case claudeHeadlessLeasePrefix:
+			return nil, errf(constants.ExitLockBusy, "the Claude conversation is already in a headless run").withReason(constants.RunReasonLockBusy)
+		default:
+			return nil, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 		}
-		return nil, errf(constants.ExitLockBusy, claudeSharedRunBusy, name)
 	}
 	if err != nil {
 		return nil, err

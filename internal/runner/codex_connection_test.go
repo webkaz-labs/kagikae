@@ -186,6 +186,36 @@ func TestCodexConnectionSurvivesExec(t *testing.T) {
 	checkCodexExecChild(t, home, "TestCodexConnectionSurvivesExec", nil, CodexConnection{Route: constants.RunConnectionDirect})
 }
 
+func TestExecInteractivePreservesCallerDescriptor(t *testing.T) {
+	const probeEnv = "KAE_TEST_EXEC_PRESERVE_DESCRIPTOR"
+	if os.Getenv(probeEnv) == "1" {
+		const probe = `IFS= read -r value <&3 || exit 41
+printf '%s %s\n' "$$" "$value"`
+		err := ExecInteractive(t.Context(), nil, nil, "/bin/sh", "-c", probe)
+		t.Fatalf("exec returned: %v", err)
+	}
+	input, send := codexFixturePipe(t)
+	if _, err := fmt.Fprintln(send, "from caller"); err != nil {
+		t.Fatal(err)
+	}
+	if err := send.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestExecInteractivePreservesCallerDescriptor$")
+	cmd.Env = []string{"HOME=" + t.TempDir(), probeEnv + "=1"}
+	cmd.ExtraFiles = []*os.File{input}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("exec probe: %v, output %q", err, out)
+	}
+	want := fmt.Sprintf("%d from caller\n", cmd.Process.Pid)
+	if string(out) != want {
+		t.Fatalf("replacement child wrote %q, want %q", out, want)
+	}
+}
+
 func TestGuardedCodexConnectionSurvivesLauncherExit(t *testing.T) {
 	const lockName = "codex-connection-fixture"
 	if root := os.Getenv(testCodexConnectionRoot); root != "" {

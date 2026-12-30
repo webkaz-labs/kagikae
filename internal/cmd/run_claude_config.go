@@ -67,6 +67,14 @@ func (app *App) runClaudeSharedConfig(ctx context.Context, opts commonOpts, targ
 	}
 	defer launch.release()
 	nativeApp, runLeases, prepare, parallel := launch.native, launch.leases, launch.prepare, launch.parallel
+	if opts.headless {
+		conversation, err := nativeApp.acquireClaudeDataLease(ctx, claudeHeadlessLeasePrefix, strings.ToLower(opts.RunResume), false, false)
+		if err != nil {
+			return finish(opts, err)
+		}
+		defer conversation.Close()
+		lifecycle = append(lifecycle, conversation)
+	}
 
 	// Resolved under the account's native lease, which a rename of the
 	// account holds exclusively: a renamed account's login stays where its

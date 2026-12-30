@@ -4,12 +4,13 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
-	"run --switch-on-exit requires an interactive --resume with Claude or --terminal-local Codex":       "run --switch-on-exit には Claude または --terminal-local を指定した Codex の対話形式の --resume が必要です",
-	"run --headless requires --resume with Claude or Codex and a prompt on non-terminal standard input": "run --headless には Claude または Codex の --resume と、端末以外から標準入力に渡すプロンプトが必要です",
-	"could not confirm that the original shared conversation can be resumed safely":                     "共有履歴にある元の会話を安全に再開できることを確認できませんでした",
-	"run --switch-on-exit cannot run inside another agent or kae run":                                   "エージェントや kae run の中では run --switch-on-exit を利用できません",
-	"run --switch-on-exit requires an interactive terminal":                                             "run --switch-on-exit には対話できる端末が必要です",
-	"enter the name of a different registered account":                                                  "別の登録済みアカウントの名前を入力してください",
+	"run --switch-on-exit requires an interactive --resume with Claude or --terminal-local Codex":                                      "run --switch-on-exit には Claude または --terminal-local を指定した Codex の対話形式の --resume が必要です",
+	"run --headless requires non-terminal standard input and either --resume or --exec with a matching Claude or Codex resume command": "run --headless には端末以外の標準入力と、--resume または対象の Claude や Codex の再開命令を伴う --exec が必要です",
+	"the Claude conversation is already in a headless run":                                                                             "この Claude の会話はすでに端末なしで実行中です",
+	"could not confirm that the original shared conversation can be resumed safely":                                                    "共有履歴にある元の会話を安全に再開できることを確認できませんでした",
+	"run --switch-on-exit cannot run inside another agent or kae run":                                                                  "エージェントや kae run の中では run --switch-on-exit を利用できません",
+	"run --switch-on-exit requires an interactive terminal":                                                                            "run --switch-on-exit には対話できる端末が必要です",
+	"enter the name of a different registered account":                                                                                 "別の登録済みアカウントの名前を入力してください",
 	// switch_target_store.go.
 	// claude_credential_source.go.
 	"the managed Claude binding record %s is invalid": "管理対象の Claude ログインを指す固定の内容の記録 %s が不正です",

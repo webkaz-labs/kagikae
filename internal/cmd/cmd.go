@@ -314,6 +314,7 @@ func buildVersionReport() versionReport {
 			constants.CapabilityCodexThreadTurnStateV1,
 			constants.CapabilityCodexTerminalQueueV1,
 			constants.CapabilityCodexTerminalResumeQueueV1,
+			constants.CapabilityManagedHeadlessResumeV1,
 		},
 	}
 }

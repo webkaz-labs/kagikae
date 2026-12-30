@@ -29,7 +29,7 @@ func TestRootVersionAliases(t *testing.T) {
 	}
 }
 
-func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
+func TestRootVersionJSONAdvertisesRunCapabilities(t *testing.T) {
 	for _, args := range [][]string{{"version", "--json"}, {"version", "--format", "json"}} {
 		exit, output := captureStdout(t, func() int { return root(args, testNewApp) })
 		if exit != constants.ExitOK {
@@ -41,6 +41,7 @@ func TestRootVersionJSONAdvertisesCodexConnectionCapabilities(t *testing.T) {
 			"codex-thread-turn-state-v1",
 			"codex-terminal-queue-v1",
 			"codex-terminal-resume-queue-v1",
+			"managed-headless-resume-v1",
 		} {
 			if !slices.Contains(report.Capabilities, want) {
 				t.Fatalf("%v: capabilities = %v, missing %s", args, report.Capabilities, want)

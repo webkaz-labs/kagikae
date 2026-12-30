@@ -106,8 +106,10 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	if err != nil {
 		return finish(opts, err)
 	}
-	incompatible := v.resume == nil || repeatedResume || v.status || v.replace || v.force || v.noPrompt || opts.Yes || opts.DryRun || opts.Format != formatText
-	if v.headless && (incompatible || v.switchOnExit || v.terminalLocal) {
+	invalidResume := repeatedResume || v.status || v.force || v.noPrompt || opts.Yes || opts.DryRun
+	incompatible := invalidResume || v.resume == nil || v.replace || opts.Format != formatText
+	managedHeadless := v.headless && v.replace && v.resume == nil
+	if v.headless && (invalidResume || v.switchOnExit || v.terminalLocal || !managedHeadless && incompatible) {
 		return finish(opts, headlessUsage())
 	}
 	if v.switchOnExit && incompatible {
@@ -136,7 +138,16 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 		}
 	}
 	target, name, ok := runTargetArgs(v.profile, positionals)
-	if v.resume != nil {
+	if managedHeadless {
+		if !ok || len(v.passEnv) != 0 || (runMode != runModeDefault && runMode != runModeSharedConfig) {
+			return finish(opts, headlessUsage())
+		}
+		id, child, err := managedHeadlessChild(target, name, childCmd)
+		if err != nil {
+			return finish(opts, err)
+		}
+		opts.RunResume, childCmd = id, child
+	} else if v.resume != nil {
 		resumeChild, err := runResumeChild(v, runMode, target, name, childCmd)
 		if err != nil {
 			return finish(opts, err)
@@ -153,7 +164,7 @@ func cmdRun(ctx context.Context, args []string, newApp func(string) *App) int {
 	opts.RunManagedLogin = v.managedLogin
 	opts.Force = v.force
 	if v.headless {
-		return runHeadless(ctx, opts, newApp(opts.ConfigPath), childCmd[0], name)
+		return runHeadless(ctx, opts, newApp(opts.ConfigPath), name, childCmd)
 	}
 	if v.switchOnExit {
 		if childCmd[0] == constants.ToolCodex && !v.terminalLocal {

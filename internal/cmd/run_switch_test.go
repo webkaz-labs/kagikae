@@ -188,6 +188,46 @@ func TestStrictClaudeManagedOwnerUnknown(t *testing.T) {
 	}
 }
 
+func grantHeadless(t *testing.T, app *App, tool, target string) {
+	t.Helper()
+	writeConfigFile(t, app, fmt.Sprintf("[security]\nsecret_backend = \"file\"\n[tools.%s]\nheadless_resume = \"allowed\"\nheadless_pairs = [\"main>%s\"]\n", tool, target))
+}
+
+func TestHeadlessClaudeRechecksConfig(t *testing.T) {
+	app := strictClaudeFixture(t, true)
+	grantHeadless(t, app, constants.ToolClaude, "alt")
+	path, err := app.sharedResumePath(constants.ToolClaude, "alt", conversationA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string) error {
+		return app.authorizeHeadless(t.Context(), constants.ToolClaude, name, conversationA, path)
+	}
+	if err := check("alt"); err != nil {
+		t.Fatal(err)
+	}
+	grant := readFile(t, app.ConfigPath)
+	for _, tc := range []struct{ name, target, content string }{
+		{"revoked", "alt", "[security]\nsecret_backend = \"file\"\n"},
+		{"changed backend", "alt", strings.Replace(grant, "\"file\"", "\"auto\"", 1)},
+		{"invalid", "main", "[invalid"},
+		{"missing", "main", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.content == "" {
+				if err := os.Remove(app.ConfigPath); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeFile(t, app.ConfigPath, tc.content)
+			}
+			if err := check(tc.target); err == nil {
+				t.Fatal("stale grant accepted")
+			}
+		})
+	}
+}
+
 func TestHeadlessClaudeGrantUsesFirstOwner(t *testing.T) {
 	app := strictClaudeFixture(t, true)
 	path, err := app.sharedResumePath(constants.ToolClaude, "main", conversationA)
@@ -217,9 +257,7 @@ func TestRunHeadlessClaudeRequiresBothApprovals(t *testing.T) {
 			configPath := filepath.Join(app.Env.Home, ".claude.json")
 			shared := readFile(t, configPath)
 			if tc.pair {
-				settings := app.Config.Tools[constants.ToolClaude]
-				settings.HeadlessResume, settings.HeadlessPairs = "allowed", []string{"main>alt"}
-				app.Config.Tools[constants.ToolClaude] = settings
+				grantHeadless(t, app, constants.ToolClaude, "alt")
 			}
 			launched := false
 			withInteractive(t, func(_ context.Context, env []string, name string, args ...string) (int, error) {
@@ -245,21 +283,20 @@ func TestRunHeadlessClaudeRequiresBothApprovals(t *testing.T) {
 func TestRunHeadlessCodexOriginalOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name, preview, launch string
-		allowed               bool
+		allowed, revoke       bool
 		want                  int
 	}{
-		{"pair not allowed", accountCheckOff, accountCheckOff, false, constants.ExitUnsafeRefused},
-		{"preview would copy", accountCheckOn, accountCheckOff, true, constants.ExitUnsafeRefused},
-		{"launch would copy", accountCheckOff, accountCheckOn, true, constants.ExitUnsafeRefused},
-		{"original", accountCheckOff, accountCheckOff, true, 37},
+		{"pair not allowed", accountCheckOff, accountCheckOff, false, false, constants.ExitUnsafeRefused},
+		{"preview would copy", accountCheckOn, accountCheckOff, true, false, constants.ExitUnsafeRefused},
+		{"launch would copy", accountCheckOff, accountCheckOn, true, false, constants.ExitUnsafeRefused},
+		{"revoked during preparation", accountCheckOff, accountCheckOff, true, true, constants.ExitUnsafeRefused},
+		{"original", accountCheckOff, accountCheckOff, true, false, 37},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResumeFixture(t)
 			f.add(t, conversationA, "a", f.folder, f.app.Now(), conflictUser(residentMain), residentMain)
 			if tc.allowed {
-				settings := f.app.Config.Tools[constants.ToolCodex]
-				settings.HeadlessResume, settings.HeadlessPairs = "allowed", []string{"main>side"}
-				f.app.Config.Tools[constants.ToolCodex] = settings
+				grantHeadless(t, f.app, constants.ToolCodex, "side")
 			}
 			const prompt = "a private prompt\n"
 			var launched bool
@@ -278,6 +315,9 @@ func TestRunHeadlessCodexOriginalOnly(t *testing.T) {
 					t.Fatalf("unexpected probe %s %q", name, args)
 				}
 				if strings.HasPrefix(codexHomeIn(env), f.real) || strings.Contains(codexHomeIn(env), ".shared-run") {
+					if tc.revoke {
+						writeFile(t, f.app.ConfigPath, "[security]\nsecret_backend = \"file\"\n")
+					}
 					return tc.launch + "\n", "", 0
 				}
 				return tc.preview + "\n", "", 0

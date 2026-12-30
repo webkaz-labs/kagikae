@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"context"
+	"os"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/adapter/codex"
+	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
 
@@ -49,7 +51,19 @@ func (app *App) authorizeHeadless(ctx context.Context, tool, name, id, path stri
 			}
 		}
 	}
-	if !targetKnown || !app.Config.Tools[tool].AllowsHeadless(source, name, id) {
+	initial := app.Config.Tools[tool]
+	if !targetKnown || !initial.AllowsHeadless(source, name, id) {
+		return switchHistoryError()
+	}
+	// Load would treat a deleted config as default permission for the creator.
+	data, err := os.ReadFile(app.ConfigPath)
+	if err != nil {
+		return switchHistoryError()
+	}
+	current, _, err := config.Decode(data)
+	if err != nil || current.Security.SecretBackend != app.Config.Security.SecretBackend ||
+		current.Tools[tool].Driver != initial.Driver || !current.ToolEnabled(tool) ||
+		!current.Tools[tool].AllowsHeadless(source, name, id) {
 		return switchHistoryError()
 	}
 	return nil

@@ -63,9 +63,7 @@ func TestManagedHeadlessClaudePreservesLaunchAndRequiresBothApprovals(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			app := strictClaudeFixture(t, tc.approval)
 			if tc.grant {
-				settings := app.Config.Tools[constants.ToolClaude]
-				settings.HeadlessResume, settings.HeadlessPairs = "allowed", []string{"main>alt"}
-				app.Config.Tools[constants.ToolClaude] = settings
+				grantHeadless(t, app, constants.ToolClaude, "alt")
 			}
 			leaseName := claudeHeadlessLeasePrefix + conversationA
 			if tc.held {
@@ -127,9 +125,7 @@ func TestManagedHeadlessCodexPreservesDirectLaunchAndRefusesCopy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newResumeFixture(t)
 			f.add(t, conversationA, "a", f.folder, f.app.Now(), conflictUser(residentMain), residentMain)
-			settings := f.app.Config.Tools[constants.ToolCodex]
-			settings.HeadlessResume, settings.HeadlessPairs = "allowed", []string{"main>side"}
-			f.app.Config.Tools[constants.ToolCodex] = settings
+			grantHeadless(t, f.app, constants.ToolCodex, "side")
 			child := []string{
 				"exec", "resume", conversationA, "-c", `approval_policy="on-request"`, "-c", `approvals_reviewer="auto_review"`,
 				"-c", `sandbox_mode="workspace-write"`, "-c", `sandbox_workspace_write.writable_roots=["/report"]`,

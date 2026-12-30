@@ -2427,7 +2427,11 @@ starting a second client on the destination account's server. Selecting another
 workspace on the source server could close other clients' threads. Saved logins
 on a server do not establish per-thread account isolation. The unattended form
 runs `codex --no-daemon exec resume <uuid> -` or `claude --print --resume <uuid>`
-with caller input and no request to replay the previous turn. For Claude grants the
+with caller input. The [managed headless form](CLI.md#managed-headless-resume)
+accepts a restricted child command and reuses the same checks. Its process
+replacement uses the existing run-lock guard, which holds kae's leases while
+the child retains the caller's PID and inherited descriptors. Both Claude
+headless forms hold the same conversation lease across accounts. For Claude grants the
 first session-owner entry in the head window must identify the requested session
 and a login. A later session-owner never replaces it for this check.
 

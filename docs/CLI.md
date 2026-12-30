@@ -1837,8 +1837,8 @@ conversation. A copy cannot stand in for the original. Claude's account approval
 
 For a single unattended turn, pipe a **new** instruction to
 `kae run --headless --resume <uuid> codex side` or substitute `claude`. Use a pipe or a file.
-Do not combine these modes or add a child command. The caller owns retries. Check whether
-the turn completed before sending anything again.
+The terminal and stdin forms each accept a single tool account. The caller owns retries.
+Check whether the turn completed before sending anything again.
 
 In the user's config.toml, set `headless_resume` under `[tools.codex]` or `[tools.claude]`.
 
@@ -1852,9 +1852,34 @@ A grant stays in effect until edited. Reverse direction needs its own entry. The
 the left is the recorded creator, which may differ from the most recent runner. A target
 argument alone grants nothing. Missing or ambiguous creator identity stops the launch.
 Claude grants use the first recorded login owner in the transcript head. Claude's
-separate account choice still checks the latest owner. Both new modes stop when the
+separate account choice still checks the latest owner. These launches stop when the
 managed Claude credential owner cannot be verified.
 A separate orchestrator may further restrict which account it starts.
+
+#### Managed headless resume
+
+An orchestrator can pass the arguments of one new turn through the same headless
+resume checks.
+
+```sh
+kae run --exec --headless codex side -- codex exec resume "<uuid>" --json -- "A new instruction"
+kae run --exec --headless claude side -- claude -p --resume "<uuid>" --output-format json -- "A new instruction"
+```
+
+The child command names one tool, one existing conversation and one instruction.
+Kae takes the UUID from that child's resume selector. It accepts the model, effort,
+approval policy and reviewer, sandbox and writable roots for Codex, and the model, effort, permission mode,
+inline permissions and additional directories for Claude. It refuses other child
+options, including additional conversation selectors and copy requests.
+Codex runs directly with `--no-daemon`. Claude's two headless forms share a lease on
+the conversation UUID across accounts. Both tools require the original shared
+history and apply the same account grants as the stdin form.
+
+The caller supplies the working directory, environment and inherited descriptors.
+On success kae replaces its process with the child, retaining the PID and
+inherited descriptors. The child owns its standard streams and returns its own
+exit code. Put `--json` before the tool name to get a structured kae launch refusal.
+Check for `managed-headless-resume-v1` in `kae version --json` before using this form.
 
 #### Resume from an external caller
 
@@ -9489,6 +9514,8 @@ this kae binary. `kae version --json` returns the same report.
   [Codex connection status](#codex-connection-status) with both `--pid` and `--thread`.
 - `codex-terminal-resume-queue-v1` adds support for reporting `queue` on a
   verified resume before the terminal starts a turn.
+- `managed-headless-resume-v1` advertises the process replacement and child
+  arguments of [Managed headless resume](#managed-headless-resume).
 
 Check for the token before using the contract. Treat a missing field or token
 as no advertised support and ignore unrecognized tokens. Development builds

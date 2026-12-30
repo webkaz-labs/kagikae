@@ -2179,6 +2179,12 @@ with the destination. Protect the configuration as a grant and review it before 
 account names. A saved creator identity must resolve to a unique registered name and the
 destination must be known. A directed grant does not approve Claude account moves or a
 Codex fork. The interactive exit prompt authorizes one reopening and writes no headless grant.
+In the [managed form](CLI.md#managed-headless-resume), an allowlist binds the
+explicit child command to the checked UUID and selected tool. Kae rechecks the
+shared record and grant under launch leases. Both Claude headless forms hold
+one lease per conversation across accounts for their full run. A caller must
+confirm that any earlier process outside those forms has stopped before
+starting the headless turn.
 
 `kae run --resume --dry-run --json` reports whether the destination's saved
 history holds a record of the requested conversation ([CLI.md](CLI.md)

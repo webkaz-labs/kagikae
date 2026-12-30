@@ -612,6 +612,8 @@ Claude は `kae run --switch-on-exit --resume <会話ID> claude main` を使い�
 `"explicit"` では `headless_thread` に会話 ID、`headless_pairs` に `["main>side"]` のように一方向の組を一つ指定します。
 `"allowed"` は会話 ID の指定を外し、列挙した向きに限り自動再開を許します。設定を変えるまで有効です。
 共有履歴を特定できない場合、コピーになる場合や Claude の承認が不足する場合は停止します。
+自動化ツールがモデルや権限、書き込み先を引き継ぐときは、同じ許可を使う
+[管理下の端末なし再開](CLI.md#managed-headless-resume)で子の起動引数を渡します。
 
 端末内の接続で保存済みの会話を開くには `kae run --terminal-local --resume <スレッドID> codex side` を使います。
 操作中の端末がある会話は別の端末でも閲覧できます。別の端末から入力するには、

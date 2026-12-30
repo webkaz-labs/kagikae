@@ -1859,11 +1859,11 @@ A separate orchestrator may further restrict which account it starts.
 #### Managed headless resume
 
 An orchestrator can pass the arguments of one new turn through the same headless
-resume checks.
+resume checks. Pass the prompt as an argument and use non-terminal standard input.
 
 ```sh
-kae run --exec --headless codex side -- codex exec resume "<uuid>" --json -- "A new instruction"
-kae run --exec --headless claude side -- claude -p --resume "<uuid>" --output-format json -- "A new instruction"
+kae run --exec --headless codex side -- codex exec resume "<uuid>" --json -- "A new instruction" </dev/null
+kae run --exec --headless claude side -- claude -p --resume "<uuid>" --output-format json -- "A new instruction" </dev/null
 ```
 
 The child command names one tool, one existing conversation and one instruction.

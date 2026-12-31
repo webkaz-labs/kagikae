@@ -39,14 +39,17 @@ func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
 }
 
 func TestClaudePinnedLoginDrift(t *testing.T) {
-	app, dir, first, second := managedPinFixture(t)
-	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
+	const tool = constants.ToolClaude
+	app := managedSourceApp(t)
+	p := app.Paths
+	dir := canonicalPath(t, t.TempDir())
+	first := seedClaudeGeneration(t, app, "main", "main", managedSourceFirst, false)
+	second := seedClaudeGeneration(t, app, "main", "main", managedSourceSecond, true)
+	if err := app.recordClaudePinSource(dir, "main", second); err != nil {
 		t.Fatal(err)
 	}
-	const tool = constants.ToolClaude
-	p := app.Paths
 	key := paths.PinID(dir)
-	tree := p.TreeDir(paths.PinID(pinHere(t, app, modeTree)), tool)
+	tree := p.TreeDir(key, tool)
 	for _, tc := range []struct {
 		name, home, login string
 		warn              bool
@@ -74,6 +77,9 @@ func TestClaudePinnedLoginDrift(t *testing.T) {
 	runner.With(&runnertest.Fake{}, func() {
 		for _, c := range buildDoctor(t.Context(), app, tool, doctorOptIns{}).Checks {
 			if c.Code == constants.CheckManagedBinding && c.Status == constants.StatusWarn && strings.Contains(c.Message.Error(), "claude --resume") {
+				if strings.Contains(c.Message.Error(), p.DataDir) || strings.Contains(c.Message.Error(), second) {
+					t.Fatal("doctor exposed a login path")
+				}
 				return
 			}
 		}

@@ -4944,8 +4944,8 @@ login depends on whether that login still works:
 In a pinned directory, an open process can still point to a different
 store even after a successful renewal. If it reports a sign-out, close
 that conversation, enter the same directory in a fresh mise-enabled
-terminal, verify the account and run `claude --resume` to choose it.
-Keep the same configuration directory so Claude finds its history.
+terminal, verify the pin is active and the account and `CLAUDE_CONFIG_DIR`
+match the original launch, then run `claude --resume` to choose it.
 A login renewed in place helps only processes using that item.
 
 kae replaces a login in place only when it can prove that nothing is lost

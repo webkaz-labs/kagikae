@@ -111,9 +111,9 @@ var jaReports = map[string]string{
 	"%s login may be signed out; run %s":                              "%s のログインはサインアウトした可能性があります。再ログイン: %s",
 	"Claude settings name the previous login of %s; run %s":           "Claude の設定が %s の前のログインを指しています。%s を実行してください",
 
-	"This shell and the recorded Claude pin use different login paths. Open a fresh terminal in the same directory and verify the account before running claude --resume.": "このシェルと固定の記録で Claude の認証先が異なります。新しい端末で同じ作業先に入り、アカウントを確認してから claude --resume で再開してください。",
-	"Pin and session use different login paths. Check the account in a fresh terminal here before claude --resume.":                                                        "固定先と会話の認証先が異なります。新しい端末で同じ作業先のアカウントを確認後、claude --resume で再開してください。",
-	"If signed out in a pinned directory, close that conversation. In a fresh terminal, enter the same directory, verify the account and run claude --resume.":             "固定した作業先でログアウトと出たら、その会話を閉じ、新しい端末で同じ作業先に入り、アカウントを確認して claude --resume で再開してください。",
+	"This shell and the recorded Claude pin use different login paths. In a fresh terminal in the original directory, check the active pin, account and original CLAUDE_CONFIG_DIR before running claude --resume.": "このシェルと固定の記録で Claude の認証先が異なります。新しい端末で元の作業先に入り、固定が有効でアカウントと CLAUDE_CONFIG_DIR が元と同じことを確認後、claude --resume で再開してください。",
+	"Pin login path differs. Before claude --resume, check the active pin, account and original CLAUDE_CONFIG_DIR in a fresh terminal.":                                                                             "固定の記録と認証先が異なります。新しい端末で固定の有効化と元のアカウント、CLAUDE_CONFIG_DIR を確認後、claude --resume で再開してください。",
+	"If signed out in a pinned directory, close that conversation. In a fresh terminal in the original directory, check the active pin, account and original CLAUDE_CONFIG_DIR before running claude --resume.":     "固定した作業先でログアウトと出たら、その会話を閉じ、新しい端末で元の作業先に入り、固定が有効でアカウントと CLAUDE_CONFIG_DIR が元と同じことを確認後、claude --resume で再開してください。",
 
 	"%s login ends %s; run %s":                                                  "%s のログインは %s に切れます。再ログイン: %s",
 	"automatic re-login has stopped; run %s":                                    "自動の再ログインが止まっています。再ログイン: %s",

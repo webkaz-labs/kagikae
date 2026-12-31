@@ -88,7 +88,7 @@ func runNamedClaudeRelogin(ctx context.Context, app *App, opts commonOpts, name,
 		reportf("Selected the new Claude shared-config login for claude/%s.", name)
 		reportf("Claude conversations already open from kae run keep their previous login; the next one you start uses the new login. If an open one says its login expired, close it and start it again.")
 	}
-	reportf("If signed out in a pinned directory, close that conversation. In a fresh terminal, enter the same directory, verify the account and run claude --resume.")
+	reportf("If signed out in a pinned directory, close that conversation. In a fresh terminal in the original directory, check the active pin, account and original CLAUDE_CONFIG_DIR before running claude --resume.")
 	if backupID != "" {
 		reportf("Ordinary Claude terminals now use the managed login of claude/%s (backup %s).", name, backupID)
 	}

@@ -287,7 +287,7 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 			if claudePinnedLoginDrift(app.Paths, env, scope, name) {
 				report.Checks = append(report.Checks, adapter.Check{
 					Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
-					Message: msgf("This shell and the recorded Claude pin use different login paths. Open a fresh terminal in the same directory and verify the account before running claude --resume."),
+					Message: msgf("This shell and the recorded Claude pin use different login paths. In a fresh terminal in the original directory, check the active pin, account and original CLAUDE_CONFIG_DIR before running claude --resume."),
 				})
 			}
 		}

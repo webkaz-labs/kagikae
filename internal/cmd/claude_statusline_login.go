@@ -77,7 +77,7 @@ func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.E
 		return ""
 	}
 	if claudePinnedLoginDrift(p, env, scope, account) {
-		return l10n.Sprintf("Pin and session use different login paths. Check the account in a fresh terminal here before claude --resume.")
+		return l10n.Sprintf("Pin login path differs. Before claude --resume, check the active pin, account and original CLAUDE_CONFIG_DIR in a fresh terminal.")
 	}
 	plist, err := os.Lstat(newAutomaticClaudeAgent(env.Home).path)
 	if err != nil || !plist.Mode().IsRegular() {

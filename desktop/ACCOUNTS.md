@@ -489,8 +489,8 @@ a first managed login.
 Conversations open from `kae run` do not stop it and stay on their previous login.
 If the same store was renewed in place, wait about a minute and retry.
 A pinned conversation may still use a different store. If signed out, close it,
-enter the same directory in a fresh mise-enabled terminal, check the account
-and choose the conversation with `claude --resume`.
+enter the original directory in a fresh mise-enabled terminal, verify the active
+pin, original account and `CLAUDE_CONFIG_DIR`, then choose the conversation with `claude --resume`.
 If the review says the store is in use and offers no **Continue in Chrome**, close the
 Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`

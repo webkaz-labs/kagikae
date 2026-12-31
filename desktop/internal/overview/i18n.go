@@ -13,6 +13,11 @@ func japaneseResetDuration(duration string) string {
 	return strings.Join(strings.Fields(japaneseResetDurationUnits.Replace(duration)), " ")
 }
 
+const (
+	pinnedResumeEN = " If signed out in a pinned directory, close that conversation. In a fresh terminal in the original directory, check the active pin, account and original CLAUDE_CONFIG_DIR before running claude --resume."
+	pinnedResumeJA = "固定した作業先でログアウトと出たら、その会話を閉じ、新しい端末で元の作業先に入り、固定が有効でアカウントと CLAUDE_CONFIG_DIR が元と同じことを確認後、claude --resume で再開してください。"
+)
+
 var messages = map[string][2]string{
 	"separator":                            {" · ", "、"},
 	"listSeparator":                        {" · ", "・"},
@@ -988,11 +993,11 @@ var messages = map[string][2]string{
 	"reloginBrowserSavedInterrupted": {"Apply was cancelled before updating the login. You can apply the saved approval again.", "認証を更新する前に適用を中止しました。保存済みの承認をもう一度適用できます。"},
 	"reloginBrowserSavedReadFailed":  {"Could not read the saved approval. Try applying it again when the secret store is available.", "保存済みの承認を読み取れませんでした。秘密ストアが利用できるようになったら、もう一度適用してください。"},
 
-	"reloginBrowserClaudeBeforeApply":      {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode. Conversations already open from kae run stay on their previous login, or continue with the new one if theirs has expired.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。開いている kae run の会話は以前のログインのまま続き、ログインが期限切れになっていた会話は新しいログインで続けられます。"},
+	"reloginBrowserClaudeBeforeApply":      {"Approve in the configured Chrome profile. The selected login takes effect the next time you start Claude with kae in shared-config mode. Open kae run conversations keep their login unless that same store is renewed in place.", "設定済みの Chrome プロファイルで承認してください。選択した認証は、次回 kae で Claude を共有設定で起動するときに使われます。開いている kae run の会話には、その会話が使う保存先で更新した場合だけ反映されます。"},
 	"reloginBrowserClaudePreviewOnly":      {"This CLI preview can only review the destination. To verify a temporary login, open Other sign-in options.", "この CLI プレビューでは保存先を確認できます。一時ログインの確認は「その他のログイン操作」から行えます。"},
 	"reloginBrowserClaudeCloseSessions":    {"Close Claude sessions using this store, then review the shared login again.", "この保存先を使う Claude セッションを終了し、共有認証の保存先をもう一度確認してください。"},
-	"reloginBrowserClaudeApplied":          {"Claude login selected. Reopen expired kae run conversations. If signed out in a pinned directory, close that conversation. In a fresh terminal, enter the same directory, verify the account and run claude --resume.", "Claude の認証を選択しました。期限切れの kae run の会話は開き直してください。固定した作業先でログアウトと出たら、その会話を閉じ、新しい端末で同じ作業先に入り、アカウントを確認して claude --resume で再開してください。"},
-	"reloginBrowserClaudeRenewed":          {"Claude login renewed. Wait a minute and retry. Reopen expired conversations. If signed out in a pinned directory, close that conversation. In a fresh terminal, enter the same directory, verify the account and run claude --resume.", "ログインを更新しました。1 分ほど待って再試行し、期限切れの会話は開き直してください。固定した作業先でログアウトと出たら、その会話を閉じ、新しい端末で同じ作業先に入り、アカウントを確認して claude --resume で再開してください。"},
+	"reloginBrowserClaudeApplied":          {"Claude login selected. Reopen expired kae run conversations." + pinnedResumeEN, "Claude の認証を選択しました。期限切れの kae run の会話は開き直してください。" + pinnedResumeJA},
+	"reloginBrowserClaudeRenewed":          {"Claude login renewed. Wait a minute and retry. Reopen expired conversations." + pinnedResumeEN, "ログインを更新しました。1 分ほど待って再試行し、期限切れの会話は開き直してください。" + pinnedResumeJA},
 	"reloginBrowserClaudeSettingsConflict": {"The login was not updated: a Claude shared link has a problem, or kae cannot read a Claude settings file.", "Claude の共有リンクに異常があるか、Claude の設定ファイルを読み取れないため、ログインを更新していません。"},
 	"reloginClaudeSettingsConflictHint":    {"Run this in a terminal to see the file and how to fix it. It changes nothing.", "端末で実行すると、対象のファイルと直し方を表示します。何も変更しません。"},
 

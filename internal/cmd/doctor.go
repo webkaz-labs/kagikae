@@ -278,6 +278,19 @@ func buildDoctor(ctx context.Context, app *App, toolFilter string, optIns doctor
 		report.Checks = append(report.Checks, app.identityDriftChecks(snapshotCtx, cached, toolFilter)...)
 	}
 	if toolFilter == "" || toolFilter == constants.ToolClaude {
+		env := app.Env
+		if app.shellEnv != nil {
+			env = *app.shellEnv
+		}
+		if env.Getenv(isolationEnvVar(constants.ToolClaude)) != "" {
+			name, scope := claudeStatuslineScope(app.Paths, env)
+			if claudePinnedLoginDrift(app.Paths, env, scope, name) {
+				report.Checks = append(report.Checks, adapter.Check{
+					Tool: constants.ToolClaude, Code: constants.CheckManagedBinding, Status: constants.StatusWarn,
+					Message: msgf("This shell and the recorded Claude pin use different login paths. Open a fresh terminal in the same directory and verify the account before running claude --resume."),
+				})
+			}
+		}
 		if m := app.claudeLoginMismatchReport(); m != nil {
 			report.Checks = append(report.Checks, m.check())
 		} else if check, ok := app.currentClaudeLoginCheck(ctx); ok {

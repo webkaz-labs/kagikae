@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/webkaz-labs/kagikae/internal/adapter"
@@ -43,8 +44,28 @@ func claudeStatuslineMaintainedAccount(p paths.Paths, env adapter.Env, scope, la
 	return ""
 }
 
-// claudeStatuslineLoginNote is the short note a Claude statusline of scope
-// appends while the automatic Claude job is enabled (docs/CLI.md § Claude
+// A pin update changes future launches. The callback still carries the
+// launch environment. Compare only with the same account's recorded pin,
+// without opening a project file or inferring whether the login works.
+func claudePinnedLoginDrift(p paths.Paths, env adapter.Env, scope, account string) bool {
+	if account == "" || (scope != constants.ClaudeLaunchScopeAccountStore && scope != constants.ClaudeLaunchScopeManagedLogin) {
+		return false
+	}
+	const tool = constants.ToolClaude
+	home := env.Getenv(isolationEnvVar(tool))
+	key, _, ok := strings.Cut(relativePathWithin(home, p.IsolationDir()), string(filepath.Separator))
+	if !ok || (home != p.TreeDir(key, tool) && home != p.SharedDir(key, tool) && home != p.IsolatedConfigDir(key, tool, account)) {
+		return false
+	}
+	st := claudeLoginStateForDisplay(p)
+	b := st.ClaudeManagedBindings[key]
+	return b.Account == account && filepath.IsAbs(b.Dir) && paths.PinID(b.Dir) == key &&
+		b.LoginDir != env.Getenv(credentialEnvVar(tool)) &&
+		claudeManagedLinePlace(p, b.LoginDir) == claudeLoginPlace(st, account)
+}
+
+// claudeStatuslineLoginNote reports a stale pin environment first. Otherwise
+// it reports the automatic Claude job while enabled (docs/CLI.md § Claude
 // statusline input), for claudeStatuslineMaintainedAccount: the first of an
 // approval waiting, a login no longer valid or possibly signed out, user
 // settings naming the previous login, a login ending within reloginLeadTime,
@@ -54,6 +75,9 @@ func claudeStatuslineMaintainedAccount(p paths.Paths, env adapter.Env, scope, la
 func claudeStatuslineLoginNote(ctx context.Context, p paths.Paths, env adapter.Env, scope, account string, now time.Time) string {
 	if env.Home == "" {
 		return ""
+	}
+	if claudePinnedLoginDrift(p, env, scope, account) {
+		return l10n.Sprintf("Pin and session use different login paths. Check the account in a fresh terminal here before claude --resume.")
 	}
 	plist, err := os.Lstat(newAutomaticClaudeAgent(env.Home).path)
 	if err != nil || !plist.Mode().IsRegular() {

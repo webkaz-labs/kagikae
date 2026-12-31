@@ -487,8 +487,10 @@ read-only shared-config preview supports it for the selected account and the
 Chrome profile is available or can be prepared by that action. This can include
 a first managed login.
 Conversations open from `kae run` do not stop it and stay on their previous login.
-If that login has expired, they continue with the new one: wait about a minute, then
-send the next message. The result says when a conversation has to be reopened instead.
+If the same store was renewed in place, wait about a minute and retry.
+A pinned conversation may still use a different store. If signed out, close it,
+enter the same directory in a fresh mise-enabled terminal, check the account
+and choose the conversation with `claude --resume`.
 If the review says the store is in use and offers no **Continue in Chrome**, close the
 Claude sessions using it and review it again.
 Approve in Chrome to select the login for subsequent `kae run claude <account>`

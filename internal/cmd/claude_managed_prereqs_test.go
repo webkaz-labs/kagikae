@@ -38,6 +38,49 @@ func managedPinFixture(t *testing.T) (app *App, dir, first, second string) {
 	return app, dir, first, second
 }
 
+func TestClaudePinnedLoginDrift(t *testing.T) {
+	app, dir, first, second := managedPinFixture(t)
+	if err := app.adoptClaudeManagedPin(t.Context(), dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	const tool = constants.ToolClaude
+	p := app.Paths
+	key := paths.PinID(dir)
+	tree := p.TreeDir(paths.PinID(pinHere(t, app, modeTree)), tool)
+	for _, tc := range []struct {
+		name, home, login string
+		warn              bool
+	}{
+		{"tree legacy store", tree, p.CredStoreDir(tool, "main"), true},
+		{"previous generation", p.SharedDir(key, tool), first, true},
+		{"current", p.SharedDir(key, tool), second, false},
+		{"different account", tree, p.CredStoreDir(tool, "side"), false},
+		{"unrelated home", p.TreeDir(paths.PinID(t.TempDir()), tool), first, false},
+		{"custom", tree, "/private/canary", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := app.Env
+			env.Getenv = envWith(envWith(env.Getenv, isolationEnvVar(tool), tc.home), credentialEnvVar(tool), tc.login)
+			account, scope := claudeStatuslineScope(p, env)
+			note := claudeStatuslineLoginNote(t.Context(), p, env, scope, account, time.Now())
+			if (note != "") != tc.warn || tc.warn && !strings.Contains(note, "claude --resume") || strings.Contains(note, tc.login) {
+				t.Fatalf("scope %s, note %q", scope, note)
+			}
+		})
+	}
+	env := app.Env
+	env.Getenv = envWith(envWith(env.Getenv, isolationEnvVar(tool), tree), credentialEnvVar(tool), p.CredStoreDir(tool, "main"))
+	app.shellEnv = &env
+	runner.With(&runnertest.Fake{}, func() {
+		for _, c := range buildDoctor(t.Context(), app, tool, doctorOptIns{}).Checks {
+			if c.Code == constants.CheckManagedBinding && c.Status == constants.StatusWarn && strings.Contains(c.Message.Error(), "claude --resume") {
+				return
+			}
+		}
+		t.Error("doctor claude missed the shell's old credential store")
+	})
+}
+
 func canonicalPath(t *testing.T, path string) string {
 	t.Helper()
 	resolved, err := filepath.EvalSymlinks(path)

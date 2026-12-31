@@ -4941,6 +4941,13 @@ login depends on whether that login still works:
   the new one. The text output says so, and that a conversation whose login has
   expired has to be closed and started again.
 
+In a pinned directory, an open process can still point to a different
+store even after a successful renewal. If it reports a sign-out, close
+that conversation, enter the same directory in a fresh mise-enabled
+terminal, verify the account and run `claude --resume` to choose it.
+Keep the same configuration directory so Claude finds its history.
+A login renewed in place helps only processes using that item.
+
 kae replaces a login in place only when it can prove that nothing is lost
 ([CREDENTIAL-RULES.md](CREDENTIAL-RULES.md#moving-an-approved-login-into-a-signed-out-one)).
 When it cannot read the item, reading it asks for permission or takes too long, the
@@ -7803,6 +7810,13 @@ separate answers and a callback starts `security` at most once a minute per
 session. A check that fails without exit 36 adds no warning. The warning
 changes neither the exit code nor what is recorded.
 
+After Keychain and account mismatch warnings, the statusline compares a
+pinned Claude process's account store or managed login path with the
+same account's recorded pin. A different literal path gets a resume note
+even without automatic maintenance. This compares launch settings only.
+A pin record can lag behind its fragment and says nothing about whether
+a provider accepted the login.
+
 The statusline also keeps the login the automatic Claude job maintains in
 view ([Automatic login maintenance](#automatic-login-maintenance)). It reads
 only the job's check record, within its 64 KiB limit, and the job's plist by
@@ -8739,7 +8753,10 @@ Credential-health checks (warn-level):
   The same lead-time notice is emitted at switch time next to the stale one
   (stderr, before the write, surviving `--quiet`), but it is **not** counted in
   the "N tools need a re-login before use" roll-up: that switch works today.
-- `managed_binding`: a bound directory whose Claude credential line names a
+- `managed_binding`: the shell's Claude login path differs from the recorded
+  pin as described under [Claude statusline input](#claude-statusline-input).
+  This shell check also runs with `kae doctor claude`. The unfiltered
+  command also checks for a bound directory whose Claude credential line names a
   generation of its account's managed login other than the selected one in the
   exact spelling kae renders, with the remedy `cd <dir> && kae pin claude
   <account>`, or whose account has no selected managed login, with `kae relogin

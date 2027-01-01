@@ -15,6 +15,23 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/paths"
 )
 
+func seedPinPluginSource(t *testing.T, app *App) {
+	t.Helper()
+	src := filepath.Join(app.Env.Home, ".claude")
+	market := filepath.Join(app.Env.Home, "market")
+	checkout := filepath.Join(app.Env.Home, "checkout")
+	if err := os.Mkdir(checkout, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(src, "settings.json"), `{"enabledPlugins":{"orch-hooks@dotfiles":true}}`)
+	writeFile(t, filepath.Join(market, ".claude-plugin", "marketplace.json"), fmt.Sprintf(`{"name":"dotfiles","plugins":[{"name":"orch-hooks","source":{"source":"git-subdir","url":"file://%s","path":"tools/orch/claude-plugin","ref":"main"}}]}`, checkout))
+	writeFile(t, filepath.Join(src, "plugins", "known_marketplaces.json"), fmt.Sprintf(`{"dotfiles":{"source":{"source":"directory","path":%q},"installLocation":%q}}`, market, market))
+	cache := filepath.Join(src, "plugins", "cache", "dotfiles", "orch-hooks", "aaaa-hash")
+	writeFile(t, filepath.Join(src, "plugins", "installed_plugins.json"), fmt.Sprintf(`{"version":2,"plugins":{"orch-hooks@dotfiles":[{"scope":"user","version":"aaaa-hash","installPath":%q,"gitCommitSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}`, cache))
+	writeFile(t, filepath.Join(cache, ".claude-plugin", "plugin.json"), `{"name":"orch-hooks"}`)
+	writeFile(t, filepath.Join(cache, "hooks", "hooks.json"), `{"hooks":{}}`)
+}
+
 func TestPinPluginsPolicyAndAudit(t *testing.T) {
 	app := overlayTestApp(t)
 	writeFile(t, app.ConfigPath, "# keep this comment\nversion = 1\n[security]\nsecret_backend = \"file\"\n[profiles.main.accounts]\nclaude = \"main\"\n")
@@ -27,7 +44,11 @@ func TestPinPluginsPolicyAndAudit(t *testing.T) {
 	if mode != constants.PinPluginsAsk || plugin != "orch-hooks@dotfiles" {
 		t.Fatalf("saved policy=%s %q", mode, plugin)
 	}
-	code, out = captureStdout(t, func() int { return runPin(t.Context(), app, commonOpts{Format: formatText}, "main", modeTree, true) })
+	seedPinPluginSource(t, app)
+	code, out, stderr := captureBoth(t, func() int { return runPin(t.Context(), app, commonOpts{Format: formatText}, "main", modeTree, true) })
+	if !strings.Contains(stderr, "kae pin-plugins apply") {
+		t.Fatalf("missing manual installation guidance: %q", stderr)
+	}
 	mustExit(t, constants.ExitOK, code, out)
 	code, out = captureStdout(t, func() int { return cmdPinPlugins([]string{"status", "--json"}, newApp) })
 	mustExit(t, constants.ExitOK, code, out)
@@ -46,6 +67,19 @@ func TestPinPluginsPolicyAndAudit(t *testing.T) {
 	tree := app.Paths.TreeDir(paths.PinID(dir), constants.ToolClaude)
 	if _, err := os.Stat(filepath.Join(tree, "plugins")); !os.IsNotExist(err) {
 		t.Fatalf("ask mode changed the pin's plugin registry: %v", err)
+	}
+	for _, step := range []struct {
+		args []string
+		want constants.PinPluginState
+	}{
+		{[]string{"apply", "--dry-run"}, constants.PinPluginMissing},
+		{[]string{"apply"}, constants.PinPluginReady},
+	} {
+		code, out, stderr = captureBoth(t, func() int { return cmdPinPlugins(step.args, newApp) })
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		if pins := app.pinPluginsStatus().Pins; len(pins) != 1 || pins[0].State != step.want {
+			t.Fatalf("after %v got %+v, want %s", step.args, pins, step.want)
+		}
 	}
 	code, out = captureStdout(t, func() int { return cmdPinPlugins([]string{"set", "off", "--dry-run"}, newApp) })
 	mustExit(t, constants.ExitOK, code, out)
@@ -176,19 +210,7 @@ claude = "main"
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(app.Env.Home, ".claude")
-	market := filepath.Join(app.Env.Home, "market")
-	checkout := filepath.Join(app.Env.Home, "checkout")
-	if err := os.Mkdir(checkout, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(src, "settings.json"), `{"enabledPlugins":{"orch-hooks@dotfiles":true}}`)
-	writeFile(t, filepath.Join(market, ".claude-plugin", "marketplace.json"), fmt.Sprintf(`{"name":"dotfiles","plugins":[{"name":"orch-hooks","source":{"source":"git-subdir","url":"file://%s","path":"tools/orch/claude-plugin","ref":"main"}}]}`, checkout))
-	writeFile(t, filepath.Join(src, "plugins", "known_marketplaces.json"), fmt.Sprintf(`{"dotfiles":{"source":{"source":"directory","path":%q},"installLocation":%q}}`, market, market))
-	cache := filepath.Join(src, "plugins", "cache", "dotfiles", "orch-hooks", "aaaa-hash")
-	writeFile(t, filepath.Join(src, "plugins", "installed_plugins.json"), fmt.Sprintf(`{"version":2,"plugins":{"orch-hooks@dotfiles":[{"scope":"user","version":"aaaa-hash","installPath":%q,"gitCommitSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}`, cache))
-	writeFile(t, filepath.Join(cache, ".claude-plugin", "plugin.json"), `{"name":"orch-hooks"}`)
-	writeFile(t, filepath.Join(cache, "hooks", "hooks.json"), `{"hooks":{}}`)
+	seedPinPluginSource(t, app)
 	newApp := func(string) *App { return app }
 
 	assertState := func(want constants.PinPluginState) {

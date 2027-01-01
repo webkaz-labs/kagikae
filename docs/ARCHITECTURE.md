@@ -582,7 +582,7 @@ restoration uses the current matching artifact spec, never global backup restora
 
 Private Claude plugin installation takes the pin lock, then the config
 lock after releasing any credential leases. It rereads the selection before
-writing. Automatic installation requires the original mode, plugin and
+writing. Both automatic and explicit installation require the original mode, plugin and
 revision to still match. Policy saves take only the config lock and check
 the expected revision there when supplied.
 

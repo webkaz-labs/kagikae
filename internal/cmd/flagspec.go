@@ -3,11 +3,11 @@ package cmd
 import (
 	"flag"
 	"strconv"
+	"strings"
 
 	"github.com/webkaz-labs/kagikae/internal/config"
-	"github.com/webkaz-labs/kagikae/internal/l10n"
-
 	"github.com/webkaz-labs/kagikae/internal/constants"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 )
 
 // Extra-flag registrars. Each registers a command's non-common flags on fs.
@@ -257,13 +257,29 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **str
 	})
 }
 
-func registerPinPluginFlags(fs *flag.FlagSet, expected *int64) {
+type pinPluginExpectation struct {
+	revision int64
+	mode     constants.PinPluginMode
+	plugin   string
+}
+
+func registerPinPluginFlags(fs *flag.FlagSet, expected *pinPluginExpectation) {
 	fs.Func("expected", "save only when the pin plugin policy revision matches", func(value string) error {
-		parsed, err := strconv.ParseInt(value, 10, 64)
+		number, selection, supplied := strings.Cut(value, ":")
+		parsed, err := strconv.ParseInt(number, 10, 64)
 		if err != nil || parsed < 0 || parsed > config.MaxPinPluginsRevision {
 			return l10n.Errorf("expected revision must be between 0 and %d", config.MaxPinPluginsRevision)
 		}
-		*expected = parsed
+		want := pinPluginExpectation{revision: parsed}
+		if supplied {
+			raw, plugin, ok := strings.Cut(selection, ":")
+			mode, valid := constants.Parse[constants.PinPluginMode](raw)
+			if !ok || !valid || mode == constants.PinPluginsOff && plugin != "" || mode != constants.PinPluginsOff && !config.ValidPinPlugin(plugin) {
+				return l10n.Errorf("expected selection must be N:off: or N:MODE:plugin@marketplace")
+			}
+			want.mode, want.plugin = mode, plugin
+		}
+		*expected = want
 		return nil
 	})
 }
@@ -291,7 +307,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 		registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool))
 		registerPinReviewFlag(fs, new(string))
 	}},
-	"pin-plugins": {dryRun: true, extra: func(fs *flag.FlagSet) { registerPinPluginFlags(fs, new(int64)) }},
+	"pin-plugins": {dryRun: true, extra: func(fs *flag.FlagSet) { registerPinPluginFlags(fs, new(pinPluginExpectation)) }},
 	"unpin":       {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
 	"run": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerRunFlags(fs, &runFlagValues{})

@@ -5,6 +5,7 @@ package l10n
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
 	"pin_plugins_revision must be between 0 and %d":                                                                                    "pin_plugins_revision には 0 から %d までの整数を指定してください",
+	"expected selection must be N:off: or N:MODE:plugin@marketplace":                                                                   "照合条件は N:off: または N:MODE:plugin@marketplace で指定してください",
 	"expected revision must be between 0 and %d":                                                                                       "リビジョンには 0 から %d までの整数を指定してください",
 	"Claude pin plugin policy changed; run kae pin-plugins status and try again":                                                       "Claude の固定ディレクトリ用プラグインの設定が変更されました。kae pin-plugins status で確認してからやり直してください",
 	"Claude pin plugin policy revision is at its maximum":                                                                              "Claude の固定ディレクトリ用プラグイン設定のリビジョンが上限に達しています",

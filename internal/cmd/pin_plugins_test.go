@@ -68,9 +68,16 @@ func TestPinPluginsRejectsStalePolicySave(t *testing.T) {
 		t.Helper()
 		return captureBoth(t, func() int { return cmdPinPlugins(args, func(string) *App { return instance }) })
 	}
-	code, out, stderr := run(app, "set", "ask", "--expected", "0", "--", plugin)
+	code, out, stderr := run(app, "set", "ask", "--expected", "0:off:", "--", plugin)
 	mustExit(t, constants.ExitOK, code, out+stderr)
 	before := readFile(t, app.ConfigPath)
+	chdirTemp(t)
+	code, out, stderr = run(stale, "apply")
+	mustExit(t, constants.ExitConfigConflict, code, out+stderr)
+	for _, expected := range []string{"1:off:", "1:ask:other@dotfiles"} {
+		code, out, stderr = run(stale, "set", "auto", "--expected", expected, "--", plugin)
+		mustExit(t, constants.ExitConfigConflict, code, out+stderr)
+	}
 	code, out, stderr = run(stale, "set", "auto", "--expected", "0", "--", plugin)
 	mustExit(t, constants.ExitConfigConflict, code, out+stderr)
 	if out != "" || stderr != "kae: Claude pin plugin policy changed; run kae pin-plugins status and try again\n" {
@@ -101,7 +108,7 @@ func TestPinPluginsRejectsStalePolicySave(t *testing.T) {
 			t.Fatalf("after %q got %s", tt.args, out)
 		}
 	}
-	for _, expected := range []string{"-1", "9007199254740992", ""} {
+	for _, expected := range []string{"-1", "9007199254740992", "", "3:off:bad@bad", "3:ask:", "3::"} {
 		code, out, stderr = run(app, "set", "off", "--expected="+expected)
 		mustExit(t, constants.ExitUsage, code, out+stderr)
 	}

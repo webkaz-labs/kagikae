@@ -414,7 +414,8 @@ Codex が含まれていても Codex は実ホームのまま残り、警告が�
 
 別の画面からの上書きを防ぐには、`kae pin-plugins status --json` の `revision` を確認し、
 例えば `kae pin-plugins set auto --expected 2 -- orch-hooks@dotfiles` と指定します。
-終了コード 12 は別の保存が先に済んだことを示します。設定を読み直し、変更内容を確認してください。
+`kae edit` などによる直接編集も検出するには、表示時の設定を含めて `--expected 2:ask:orch-hooks@dotfiles` のように指定します。
+終了コード 12 は設定の版や内容が一致しなかったことを示します。設定を読み直し、変更内容を確認してください。
 
 共有リンク、無効化、競合があれば元の設定を確認します。更新後は対象のディレクトリで Claude を開き直し、
 `claude plugin list` とフックの動作を確かめます。[対応する構成](ADAPTERS.md#private-claude-pin-plugins)も参照してください。

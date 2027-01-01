@@ -3509,10 +3509,14 @@ Close Claude in the target before changing plugin files.
 For a conditional save, pass the revision from status, for example
 `kae pin-plugins set auto --expected 2 -- orch-hooks@dotfiles`.
 Each successful save, including `off`, advances the revision. A stale
-revision returns exit 12 without changing the policy. Reread status
+revision returns exit 12 without changing the policy. An explicit `apply`
+also refuses a selection changed since the command started. Reread status
 and review the current choice before saving again. The CLI accepts
 unconditional changes when `--expected` is omitted. A revision tracks
-saves through kae. Hand edits to TOML do not advance it automatically.
+saves through `pin-plugins set`. Editing TOML directly or with `kae edit`
+does not advance it automatically. To check the effective policy too,
+pass `--expected N:MODE:PLUGIN`, e.g. `--expected 2:ask:orch-hooks@dotfiles`
+or `--expected 0:off:`. Both comparisons run under the config lock.
 
 `ready` describes the files. Restart Claude and check `claude plugin list`
 and the hook's behavior in that directory. See [supported packages](ADAPTERS.md#private-claude-pin-plugins).

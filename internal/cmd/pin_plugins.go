@@ -40,7 +40,7 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 	words = append(words, literal...)
 	set := len(words) > 0 && words[0] == "set"
 	withDryRun := set || len(words) > 0 && words[0] == "apply"
-	expected := int64(-1)
+	expected := pinPluginExpectation{revision: -1}
 	opts, ok := parseCommon("pin-plugins", flags, withDryRun, func(fs *flag.FlagSet) {
 		if set {
 			registerPinPluginFlags(fs, &expected)
@@ -94,7 +94,7 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 	return finish(opts, errf(constants.ExitUsage, "usage: %s", toolName+" "+pinPluginsSynopsis))
 }
 
-func (app *App) setPinPluginPolicy(rawMode, plugin string, expected int64, dryRun bool) error {
+func (app *App) setPinPluginPolicy(rawMode, plugin string, expected pinPluginExpectation, dryRun bool) error {
 	mode, valid := constants.Parse[constants.PinPluginMode](rawMode)
 	if !valid || (plugin == "" && mode != constants.PinPluginsOff) || (plugin != "" && !config.ValidPinPlugin(plugin)) {
 		return errf(constants.ExitUsage, "choose off, ask, or auto and give a valid plugin@marketplace for ask or auto")
@@ -107,7 +107,9 @@ func (app *App) setPinPluginPolicy(rawMode, plugin string, expected int64, dryRu
 	}
 	var revision int64
 	check := func(cfg *config.Config) error {
-		if expected >= 0 && cfg.PinPluginsRevision != expected {
+		current, selected := cfg.PinPlugins()
+		if expected.revision >= 0 && cfg.PinPluginsRevision != expected.revision ||
+			expected.mode != "" && (current != expected.mode || selected != expected.plugin) {
 			return errf(constants.ExitConfigConflict, "Claude pin plugin policy changed; run kae pin-plugins status and try again")
 		}
 		if cfg.PinPluginsRevision == config.MaxPinPluginsRevision {
@@ -188,16 +190,17 @@ func (app *App) applyCurrentPinPlugin(dryRun bool) error {
 }
 
 func (app *App) applyPinPluginPolicy(dir string, dryRun bool) error {
-	cfg := app.Config
 	if !dryRun {
 		current, release, err := app.lockPinPluginPolicy()
 		if err != nil {
 			return err
 		}
 		defer release()
-		cfg = current
+		if app.pinPluginPolicyChanged(current) {
+			return errf(constants.ExitConfigConflict, "Claude pin plugin policy changed; run kae pin-plugins status and try again")
+		}
 	}
-	mode, plugin := cfg.PinPlugins()
+	mode, plugin := app.Config.PinPlugins()
 	if mode == constants.PinPluginsOff {
 		return errf(constants.ExitUnsafeRefused, "Claude pin plugin policy is off; run: kae pin-plugins set ask <plugin@marketplace>")
 	}
@@ -271,6 +274,12 @@ func (app *App) pinPluginForBinding(dir string, binding fragmentInfo, seed claud
 	return state, nil
 }
 
+func (app *App) pinPluginPolicyChanged(current *config.Config) bool {
+	mode, plugin := app.Config.PinPlugins()
+	now, selected := current.PinPlugins()
+	return now != mode || selected != plugin || current.PinPluginsRevision != app.Config.PinPluginsRevision
+}
+
 // lockPinPluginPolicy keeps a consenting policy stable across a plugin write.
 func (app *App) lockPinPluginPolicy() (*config.Config, func(), error) {
 	lock, err := app.acquireConfigLock()
@@ -300,8 +309,7 @@ func (app *App) afterPinPlugins(opts commonOpts, dir string, eligible bool) {
 			return
 		}
 		defer release()
-		currentMode, currentPlugin := cfg.PinPlugins()
-		if currentMode != mode || currentPlugin != plugin || cfg.PinPluginsRevision != app.Config.PinPluginsRevision {
+		if app.pinPluginPolicyChanged(cfg) {
 			warnf("Claude pin plugin policy changed; run kae pin-plugins status and try again")
 			return
 		}

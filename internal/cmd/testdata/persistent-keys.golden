@@ -252,6 +252,7 @@ state string
 
 # config.toml (config.Config, toml)
 pin_plugins_mode? string
+pin_plugins_revision? integer
 pin_plugin? string
 version integer
 automatic_login_maintenance bool

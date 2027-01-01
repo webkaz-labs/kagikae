@@ -3,6 +3,7 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"Policy revision: %d":          "設定のリビジョン: %d",
 	"Claude pin plugin policy: %s": "Claude の固定ディレクトリ用プラグインの設定: %s",
 	"Plugin: %s":                   "プラグイン: %s",
 	"  %q  %s":                     "  %q  %s",

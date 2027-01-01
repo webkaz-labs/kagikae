@@ -26,8 +26,8 @@ here are part of the command contract.
   Individual file publication is atomic. Close Claude first to avoid
   competing writes. Recheck status after interruption. If a temporary file
   remains inside a package, the cache check refuses it as unknown. Inspect
-  the package and recover it through Claude's plugin management before
-  retrying. Do not remove unrecognized files automatically.
+  the package manually before retrying. Registration may be incomplete.
+  Do not remove unrecognized files automatically.
 
 - Never delete unknown keys; preserve everything outside the allowlist.
 - Preserve the live artifacts before a write. Global transactions use

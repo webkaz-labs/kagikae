@@ -22,7 +22,7 @@ var commandExamples = map[string][]string{
 	"add":          {"kae add claude main", "kae add --no-login codex main"},
 	"use":          {"kae use main", "kae use claude side", "kae use claude side --dry-run"},
 	"pin":          {"kae pin main", "kae pin -i main", "kae pin claude side"},
-	"pin-plugins":  {"kae pin-plugins status --json", "kae pin-plugins set ask orch-hooks@dotfiles", "kae pin-plugins apply --dry-run"},
+	"pin-plugins":  {"kae pin-plugins status --json", "kae pin-plugins set ask --expected 0 -- orch-hooks@dotfiles", "kae pin-plugins apply --dry-run"},
 	"unpin":        {"kae unpin"},
 	"uninstall":    {"kae uninstall --dry-run"},
 	"relogin":      {"kae relogin", "kae relogin claude main", "kae relogin codex main"},

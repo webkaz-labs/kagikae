@@ -54,7 +54,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
                                        tree across account switches (claude only)
   kae pin <tool> <account>             re-bind one tool inside a bound dir
   kae pin-plugins status [--json]     audit Claude plugins in private pins
-  kae pin-plugins set <off|ask|auto> [<plugin@marketplace>]
+  kae pin-plugins set <off|ask|auto> [--expected N] [<plugin@marketplace>]
                                       choose a private-pin plugin policy
   kae pin-plugins apply              apply that policy in this directory
   kae pin --dry-run <tool> <account>   preview that re-bind without writing
@@ -230,7 +230,7 @@ pin はこのディレクトリの固定（既定は -s/--shared、-i/--isolated
   kae pin <tool> <account>             固定したディレクトリの中で 1 つのツールを
                                        固定し直し
   kae pin-plugins status [--json]     固定ディレクトリの Claude プラグインを確認
-  kae pin-plugins set <off|ask|auto> [<plugin@marketplace>]
+  kae pin-plugins set <off|ask|auto> [--expected N] [<plugin@marketplace>]
                                       固定ディレクトリ用プラグインの方針を選ぶ
   kae pin-plugins apply              このディレクトリに方針を適用
   kae pin --dry-run <tool> <account>   固定し直した場合の変更予定を確認

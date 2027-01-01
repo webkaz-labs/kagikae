@@ -3499,12 +3499,20 @@ Close Claude in the target before changing plugin files.
   place. The default is off. Use `set --dry-run` with the same arguments to
   preview a preference change.
 - `kae pin-plugins status [--json]` reads the policy and indexed private
-  bindings. JSON includes `schema_version`, `mode`, `plugin`, `pins` (directory
+  bindings. JSON includes `schema_version`, `mode`, `plugin`, `revision`, `pins` (directory
   and state) and `incomplete`. An incomplete scan can omit bindings. States
   are `off`, `missing`, `disabled`, `stale`, `unsafe` and `ready`. Check the
   source installation as well as the destination for missing or disabled
   entries. Resolve conflicting or linked files manually. After an upstream
   update, inspect status and apply in each affected directory.
+
+For a conditional save, pass the revision from status, for example
+`kae pin-plugins set auto --expected 2 -- orch-hooks@dotfiles`.
+Each successful save, including `off`, advances the revision. A stale
+revision returns exit 12 without changing the policy. Reread status
+and review the current choice before saving again. The CLI accepts
+unconditional changes when `--expected` is omitted. A revision tracks
+saves through kae. Hand edits to TOML do not advance it automatically.
 
 `ready` describes the files. Restart Claude and check `claude plugin list`
 and the hook's behavior in that directory. See [supported packages](ADAPTERS.md#private-claude-pin-plugins).
@@ -7306,6 +7314,7 @@ Two other usage mistakes get the command that works, with the same exit codes.
 | `9` | `secret_store` | secret backend unavailable |
 | `10` | `unsafe_refused` | an operation was refused as unsafe or could not verify its result: a structure guard failed, a capture found a codex login that mixes two accounts, a codex switch, bind or capture met a live or saved login, or a bound store, with `other_sessions` (§ kae use Semantics), another account's login or a worse copy than an existing snapshot (§ kae add Semantics), the active account changed before a global `kae relogin`, a named Claude relogin could not confirm capture from a directory store, open Claude conversations may stop after a `kae use` or a `kae run --resume` (no `--force`), an account remove/rename would hit the active account (no `--force`) or overwrite an existing one, or `kae app` met a login made inside the app, an open app it would delete, or a codex command typed inside such an app (§ kae app Semantics) |
 | `11` | `auth_unchanged` | the login flow left auth unchanged, or the official Claude global sign-in failed and the live credential passed the capture checks. Neither case captures a new snapshot. |
+| `12` | `config_conflict` | the expected pin plugin policy revision no longer matches |
 | `64` | `usage` | usage / flag error |
 | `130` | `cancelled` | a Ctrl-C kept the child of `kae run -s` from starting (§ kae run Semantics), the `kae open`, `kae cd` or `kae relogin` picker was cancelled, or a prepared Codex apply stopped before consumption and update. In text mode, `kae relogin` reports cancellation on stderr. `kae open` and `kae cd` stay silent |
 

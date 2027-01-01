@@ -580,6 +580,12 @@ restoration uses the current matching artifact spec, never global backup restora
 
 ## Locking
 
+Private Claude plugin installation takes the pin lock, then the config
+lock after releasing any credential leases. It rereads the selection before
+writing. Automatic installation requires the original mode, plugin and
+revision to still match. Policy saves take only the config lock and check
+the expected revision there when supplied.
+
 Completion file installation, refresh and uninstall share `completion.lock`.
 Project task generation and removal share the directory's pin lock. Global
 uninstall takes isolation lifecycle → tool → state locks and uses the existing

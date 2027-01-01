@@ -182,7 +182,8 @@ func (e *Editor) SetClaudeOrdinaryLoginObservation(enabled bool) {
 }
 
 // SetPinPlugins records the Claude plugin opt-in for private directory pins.
-func (e *Editor) SetPinPlugins(mode constants.PinPluginMode, plugin string) {
+func (e *Editor) SetPinPlugins(mode constants.PinPluginMode, plugin string, revision int64) {
+	e.setGlobalConfigValue("pin_plugins_revision", parser.MustValue(strconv.FormatInt(revision, 10)))
 	e.setGlobalConfigValue("pin_plugins_mode", parser.MustValue(strconv.Quote(string(mode))))
 	if plugin == "" {
 		e.doc.First("pin_plugin").Remove()

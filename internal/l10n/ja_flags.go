@@ -4,6 +4,7 @@ package l10n
 // one noun phrase without a closing 「。」 and without backquotes, which the
 // flag package would take as the value's name (docs/L10N-JA.md § 訳さないもの).
 var jaFlags = map[string]string{
+	"save only when the pin plugin policy revision matches":                                    "固定ディレクトリ用プラグイン設定のリビジョンが一致するときだけ保存",
 	"show or change automatic login maintenance":                                               "認証の自動更新の設定を表示または変更",
 	"open a dedicated Chrome profile for this account on macOS":                                "macOS でこのアカウント専用の Chrome プロファイルを開く",
 	"record as usual but print only the statusline warning":                                    "通常どおり記録し、statusline の警告だけを表示",

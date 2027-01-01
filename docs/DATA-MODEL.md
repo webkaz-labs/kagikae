@@ -173,6 +173,7 @@ owned regular file.
 version = 1
 default_profile = "side"   # optional
 # Optional private Claude pin policy (see CLI.md, kae pin-plugins).
+# pin_plugins_revision = 0  # maintained by kae on each save (0..9007199254740991)
 # pin_plugins_mode = "ask"   # off (default), ask, auto
 # pin_plugin = "orch-hooks@dotfiles"   # required for ask and auto
 

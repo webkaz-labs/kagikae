@@ -59,6 +59,60 @@ func TestPinPluginsPolicyAndAudit(t *testing.T) {
 	}
 }
 
+func TestPinPluginsRejectsStalePolicySave(t *testing.T) {
+	app := testApp(t, nil)
+	writeConfigFile(t, app, "# keep this comment\nversion = 1\n")
+	stale := testAppAtHome(app.Env.Home, nil)
+	const plugin = "orch-hooks@dotfiles"
+	run := func(instance *App, args ...string) (int, string, string) {
+		t.Helper()
+		return captureBoth(t, func() int { return cmdPinPlugins(args, func(string) *App { return instance }) })
+	}
+	code, out, stderr := run(app, "set", "ask", "--expected", "0", "--", plugin)
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	before := readFile(t, app.ConfigPath)
+	code, out, stderr = run(stale, "set", "auto", "--expected", "0", "--", plugin)
+	mustExit(t, constants.ExitConfigConflict, code, out+stderr)
+	if out != "" || stderr != "kae: Claude pin plugin policy changed; run kae pin-plugins status and try again\n" {
+		t.Fatalf("unexpected conflict response: stdout=%q stderr=%q", out, stderr)
+	}
+	if data := readFile(t, app.ConfigPath); data != before {
+		t.Fatal("stale save changed the persisted policy")
+	}
+
+	for _, tt := range []struct {
+		args     []string
+		want     constants.PinPluginMode
+		revision int64
+	}{
+		{[]string{"set", "auto", "--expected", "1", "--dry-run", "--", plugin}, constants.PinPluginsAsk, 1},
+		{[]string{"set", "off"}, constants.PinPluginsOff, 2},
+		{[]string{"set", "off", "--expected=2"}, constants.PinPluginsOff, 3},
+	} {
+		code, out, stderr = run(app, tt.args...)
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		code, out, stderr = run(app, "status", "--json")
+		mustExit(t, constants.ExitOK, code, out+stderr)
+		var report pinPluginsReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Revision != tt.revision || report.Mode != tt.want {
+			t.Fatalf("after %q got %s", tt.args, out)
+		}
+	}
+	for _, expected := range []string{"-1", "9007199254740992", ""} {
+		code, out, stderr = run(app, "set", "off", "--expected="+expected)
+		mustExit(t, constants.ExitUsage, code, out+stderr)
+	}
+	writeConfigFile(t, app, fmt.Sprintf("version = 1\npin_plugins_revision = %d\n", config.MaxPinPluginsRevision))
+	code, out, stderr = run(app, "set", "off", "--expected", "9007199254740991")
+	mustExit(t, constants.ExitUnsafeRefused, code, out+stderr)
+	if value := readFile(t, app.ConfigPath); !strings.Contains(value, "9007199254740991") {
+		t.Fatalf("revision limit changed the policy: %q", value)
+	}
+}
+
 func TestPinPluginsStatusRefusesUnverifiedFragments(t *testing.T) {
 	const claimed = "# kae: mode = tree\n# kae: account.claude = main\n"
 	for _, tt := range []struct {
@@ -102,9 +156,12 @@ func TestPinPluginsStatusRefusesUnverifiedFragments(t *testing.T) {
 
 func TestPinPluginsAutoFollowsPrivateStores(t *testing.T) {
 	app := testApp(t, nil)
-	app.Config.Profiles["main"] = config.Profile{Accounts: map[string]string{"claude": "main"}}
-	app.Config.PinPluginsMode = constants.PinPluginsAuto
-	app.Config.PinPluginID = "orch-hooks@dotfiles"
+	writeConfigFile(t, app, `version = 1
+pin_plugins_mode = "auto"
+pin_plugin = "orch-hooks@dotfiles"
+[profiles.main.accounts]
+claude = "main"
+`)
 	captureClaude(t, app, "main", mainToken)
 	captureClaude(t, app, "side", sideToken)
 	chdirTemp(t)
@@ -163,5 +220,28 @@ func TestPinPluginsAutoFollowsPrivateStores(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(mainStore, "plugins", "installed_plugins.json")); got != before {
 		t.Fatal("switch overwrote the old account's plugin registry")
+	}
+
+	// Simulate an ordinary pin that loaded auto before a different process disabled it.
+	writer := testAppAtHome(app.Env.Home, nil)
+	code, out, stderr = captureBoth(t, func() int {
+		return cmdPinPlugins([]string{"set", "off", "--expected", "0"}, func(string) *App { return writer })
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	chdirTemp(t)
+	freshDir, err := cwdAbs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr = captureBoth(t, func() int {
+		return runPin(t.Context(), app, opts, "main", modeIsolated, true)
+	})
+	mustExit(t, constants.ExitOK, code, out+stderr)
+	if !strings.Contains(stderr, "Claude pin plugin policy changed") {
+		t.Fatalf("stale auto consent was not detected: %q", stderr)
+	}
+	freshStore, _ := app.modeStoreDir(modeIsolated, paths.PinID(freshDir), constants.ToolClaude, "main")
+	if _, err := os.Stat(filepath.Join(freshStore, "plugins")); !os.IsNotExist(err) {
+		t.Fatalf("stale auto policy modified the pin plugin registry: %v", err)
 	}
 }

@@ -4,6 +4,10 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"pin_plugins_revision must be between 0 and %d":                                                                                    "pin_plugins_revision には 0 から %d までの整数を指定してください",
+	"expected revision must be between 0 and %d":                                                                                       "リビジョンには 0 から %d までの整数を指定してください",
+	"Claude pin plugin policy changed; run kae pin-plugins status and try again":                                                       "Claude の固定ディレクトリ用プラグインの設定が変更されました。kae pin-plugins status で確認してからやり直してください",
+	"Claude pin plugin policy revision is at its maximum":                                                                              "Claude の固定ディレクトリ用プラグイン設定のリビジョンが上限に達しています",
 	"pin_plugins_mode must be off, ask, or auto":                                                                                       "pin_plugins_mode には off、ask、auto のいずれかを指定してください",
 	"pin_plugin must be a valid plugin@marketplace":                                                                                    "pin_plugin には有効な plugin@marketplace を指定してください",
 	"choose off, ask, or auto and give a valid plugin@marketplace for ask or auto":                                                     "off、ask、auto のいずれかを選び、ask または auto のときは有効な plugin@marketplace を指定してください",

@@ -2663,6 +2663,7 @@
       "required": [
         "schema_version",
         "mode",
+        "revision",
         "plugin",
         "pins",
         "incomplete"
@@ -2671,6 +2672,11 @@
       "properties": {
         "schema_version": {
           "$ref": "#/$defs/schema_version"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "mode": {
           "type": "string",
@@ -4669,6 +4675,7 @@
         "secret_store",
         "unsafe_refused",
         "auth_unchanged",
+        "config_conflict",
         "usage",
         "cancelled"
       ]

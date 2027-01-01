@@ -612,20 +612,21 @@ const (
 
 // Exit codes and their stable error-code tokens.
 const (
-	ExitOK            = 0
-	ExitError         = 1
-	ExitInvalidConfig = 2
-	ExitAuthMissing   = 3
-	ExitLockBusy      = 4
-	ExitUnsupported   = 5
-	ExitCLIMissing    = 6
-	ExitNotFound      = 7
-	ExitPermission    = 8
-	ExitSecretStore   = 9
-	ExitUnsafeRefused = 10
-	ExitAuthUnchanged = 11
-	ExitUsage         = 64
-	ExitCancelled     = 130
+	ExitOK             = 0
+	ExitError          = 1
+	ExitInvalidConfig  = 2
+	ExitAuthMissing    = 3
+	ExitLockBusy       = 4
+	ExitUnsupported    = 5
+	ExitCLIMissing     = 6
+	ExitNotFound       = 7
+	ExitPermission     = 8
+	ExitSecretStore    = 9
+	ExitUnsafeRefused  = 10
+	ExitAuthUnchanged  = 11
+	ExitConfigConflict = 12
+	ExitUsage          = 64
+	ExitCancelled      = 130
 )
 
 // Error-code tokens used in JSON error reports.
@@ -634,24 +635,25 @@ type ReportErrorCode string
 
 func (ReportErrorCode) Tokens() []string {
 	return Strings[ReportErrorCode](CodeOK, CodeError, CodeInvalidConfig, CodeAuthMissing, CodeLockBusy, CodeUnsupported,
-		CodeCLIMissing, CodeNotFound, CodePermission, CodeSecretStore, CodeUnsafeRefused, CodeAuthUnchanged, CodeUsage, CodeCancelled)
+		CodeCLIMissing, CodeNotFound, CodePermission, CodeSecretStore, CodeUnsafeRefused, CodeAuthUnchanged, CodeConfigConflict, CodeUsage, CodeCancelled)
 }
 
 const (
-	CodeOK            ReportErrorCode = "ok"
-	CodeError         ReportErrorCode = "error"
-	CodeInvalidConfig ReportErrorCode = "invalid_config"
-	CodeAuthMissing   ReportErrorCode = "auth_missing"
-	CodeLockBusy      ReportErrorCode = "lock_busy"
-	CodeUnsupported   ReportErrorCode = "unsupported"
-	CodeCLIMissing    ReportErrorCode = "cli_missing"
-	CodeNotFound      ReportErrorCode = "not_found"
-	CodePermission    ReportErrorCode = "permission"
-	CodeSecretStore   ReportErrorCode = "secret_store"
-	CodeUnsafeRefused ReportErrorCode = "unsafe_refused"
-	CodeAuthUnchanged ReportErrorCode = "auth_unchanged"
-	CodeUsage         ReportErrorCode = "usage"
-	CodeCancelled     ReportErrorCode = "cancelled"
+	CodeOK             ReportErrorCode = "ok"
+	CodeError          ReportErrorCode = "error"
+	CodeInvalidConfig  ReportErrorCode = "invalid_config"
+	CodeAuthMissing    ReportErrorCode = "auth_missing"
+	CodeLockBusy       ReportErrorCode = "lock_busy"
+	CodeUnsupported    ReportErrorCode = "unsupported"
+	CodeCLIMissing     ReportErrorCode = "cli_missing"
+	CodeNotFound       ReportErrorCode = "not_found"
+	CodePermission     ReportErrorCode = "permission"
+	CodeSecretStore    ReportErrorCode = "secret_store"
+	CodeUnsafeRefused  ReportErrorCode = "unsafe_refused"
+	CodeAuthUnchanged  ReportErrorCode = "auth_unchanged"
+	CodeConfigConflict ReportErrorCode = "config_conflict"
+	CodeUsage          ReportErrorCode = "usage"
+	CodeCancelled      ReportErrorCode = "cancelled"
 )
 
 // LiveState is what a failed shared switch left, an error report's live_state.
@@ -691,6 +693,8 @@ func ErrorCode(exit int) ReportErrorCode {
 		return CodeUnsafeRefused
 	case ExitAuthUnchanged:
 		return CodeAuthUnchanged
+	case ExitConfigConflict:
+		return CodeConfigConflict
 	case ExitUsage:
 		return CodeUsage
 	case ExitCancelled:

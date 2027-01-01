@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"flag"
 	"io"
 	"os"
 	"slices"
@@ -14,9 +15,10 @@ import (
 	"github.com/webkaz-labs/kagikae/internal/reportschema"
 )
 
-const pinPluginsSynopsis = "pin-plugins status [--json] | " + toolName + " pin-plugins set <off|ask|auto> [<plugin@marketplace>] | " + toolName + " pin-plugins apply"
+const pinPluginsSynopsis = "pin-plugins status [--json] | " + toolName + " pin-plugins set <off|ask|auto> [--expected N] [<plugin@marketplace>] | " + toolName + " pin-plugins apply"
 
 type pinPluginsReport struct {
+	Revision      int64                              `json:"revision"`
 	SchemaVersion int                                `json:"schema_version"`
 	Mode          constants.PinPluginMode            `json:"mode"`
 	Plugin        string                             `json:"plugin"`
@@ -34,10 +36,16 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 	if end := slices.Index(args, "--"); end >= 0 {
 		literal, args = args[end+1:], args[:end]
 	}
-	flags, words := splitArgs(args)
+	flags, words := splitArgs(args, "expected")
 	words = append(words, literal...)
-	withDryRun := len(words) > 0 && (words[0] == "set" || words[0] == "apply")
-	opts, ok := parseCommon("pin-plugins", flags, withDryRun, nil)
+	set := len(words) > 0 && words[0] == "set"
+	withDryRun := set || len(words) > 0 && words[0] == "apply"
+	expected := int64(-1)
+	opts, ok := parseCommon("pin-plugins", flags, withDryRun, func(fs *flag.FlagSet) {
+		if set {
+			registerPinPluginFlags(fs, &expected)
+		}
+	})
 	if !ok {
 		return constants.ExitUsage
 	}
@@ -58,6 +66,7 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 			return encodeJSON(report)
 		}
 		reportf("Claude pin plugin policy: %s", report.Mode)
+		reportf("Policy revision: %d", report.Revision)
 		if report.Plugin != "" {
 			reportf("Plugin: %s", report.Plugin)
 		}
@@ -76,7 +85,7 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 		if len(words) == 3 {
 			plugin = words[2]
 		}
-		return finish(opts, app.setPinPluginPolicy(words[1], plugin, opts.DryRun))
+		return finish(opts, app.setPinPluginPolicy(words[1], plugin, expected, opts.DryRun))
 	case "apply":
 		if len(words) == 1 && opts.Format != formatJSON {
 			return finish(opts, app.applyCurrentPinPlugin(opts.DryRun))
@@ -85,7 +94,7 @@ func cmdPinPlugins(args []string, newApp func(string) *App) int {
 	return finish(opts, errf(constants.ExitUsage, "usage: %s", toolName+" "+pinPluginsSynopsis))
 }
 
-func (app *App) setPinPluginPolicy(rawMode, plugin string, dryRun bool) error {
+func (app *App) setPinPluginPolicy(rawMode, plugin string, expected int64, dryRun bool) error {
 	mode, valid := constants.Parse[constants.PinPluginMode](rawMode)
 	if !valid || (plugin == "" && mode != constants.PinPluginsOff) || (plugin != "" && !config.ValidPinPlugin(plugin)) {
 		return errf(constants.ExitUsage, "choose off, ask, or auto and give a valid plugin@marketplace for ask or auto")
@@ -96,7 +105,21 @@ func (app *App) setPinPluginPolicy(rawMode, plugin string, dryRun bool) error {
 	if err := app.requireConfigFile(); err != nil {
 		return err
 	}
+	var revision int64
+	check := func(cfg *config.Config) error {
+		if expected >= 0 && cfg.PinPluginsRevision != expected {
+			return errf(constants.ExitConfigConflict, "Claude pin plugin policy changed; run kae pin-plugins status and try again")
+		}
+		if cfg.PinPluginsRevision == config.MaxPinPluginsRevision {
+			return errf(constants.ExitUnsafeRefused, "Claude pin plugin policy revision is at its maximum")
+		}
+		revision = cfg.PinPluginsRevision + 1
+		return nil
+	}
 	if dryRun {
+		if err := check(app.Config); err != nil {
+			return err
+		}
 		reportf("Would set Claude pin plugin policy to %s", mode)
 		return nil
 	}
@@ -105,7 +128,8 @@ func (app *App) setPinPluginPolicy(rawMode, plugin string, dryRun bool) error {
 		return err
 	}
 	defer lock.Release()
-	if err := app.editConfigChecked(func(e *config.Editor) { e.SetPinPlugins(mode, plugin) }, func(*config.Config) error { return nil }); err != nil {
+	update := func(e *config.Editor) { e.SetPinPlugins(mode, plugin, revision) }
+	if err := app.editConfigChecked(update, check); err != nil {
 		return err
 	}
 	reportf("Set Claude pin plugin policy to %s", mode)
@@ -114,7 +138,7 @@ func (app *App) setPinPluginPolicy(rawMode, plugin string, dryRun bool) error {
 
 func (app *App) pinPluginsStatus() pinPluginsReport {
 	mode, plugin := app.Config.PinPlugins()
-	report := pinPluginsReport{SchemaVersion: constants.SchemaVersion, Mode: mode, Plugin: plugin}
+	report := pinPluginsReport{SchemaVersion: constants.SchemaVersion, Mode: mode, Plugin: plugin, Revision: app.Config.PinPluginsRevision}
 	var seed claudeadapter.PinPluginSeed
 	if mode != constants.PinPluginsOff {
 		seed = claudeadapter.NewPinPluginSeed(app.Env.Home, plugin)
@@ -164,7 +188,16 @@ func (app *App) applyCurrentPinPlugin(dryRun bool) error {
 }
 
 func (app *App) applyPinPluginPolicy(dir string, dryRun bool) error {
-	mode, plugin := app.Config.PinPlugins()
+	cfg := app.Config
+	if !dryRun {
+		current, release, err := app.lockPinPluginPolicy()
+		if err != nil {
+			return err
+		}
+		defer release()
+		cfg = current
+	}
+	mode, plugin := cfg.PinPlugins()
 	if mode == constants.PinPluginsOff {
 		return errf(constants.ExitUnsafeRefused, "Claude pin plugin policy is off; run: kae pin-plugins set ask <plugin@marketplace>")
 	}
@@ -238,6 +271,20 @@ func (app *App) pinPluginForBinding(dir string, binding fragmentInfo, seed claud
 	return state, nil
 }
 
+// lockPinPluginPolicy keeps a consenting policy stable across a plugin write.
+func (app *App) lockPinPluginPolicy() (*config.Config, func(), error) {
+	lock, err := app.acquireConfigLock()
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg, _, err := config.Load(app.ConfigPath)
+	if err != nil {
+		lock.Release()
+		return nil, nil, errInvalidConfig(app.ConfigPath, err)
+	}
+	return cfg, lock.Release, nil
+}
+
 // afterPinPlugins runs once the ordinary binding and credential leases have
 // finished, while the caller still holds the pin lock.
 func (app *App) afterPinPlugins(opts commonOpts, dir string, eligible bool) {
@@ -245,7 +292,21 @@ func (app *App) afterPinPlugins(opts commonOpts, dir string, eligible bool) {
 	if !eligible || opts.Format == formatJSON || opts.ConfigPath != "" || mode == constants.PinPluginsOff {
 		return
 	}
-	state, err := app.pinPluginAt(dir, claudeadapter.NewPinPluginSeed(app.Env.Home, plugin), mode == constants.PinPluginsAuto)
+	auto := mode == constants.PinPluginsAuto
+	if auto {
+		cfg, release, err := app.lockPinPluginPolicy()
+		if err != nil {
+			warnf("could not verify or update Claude plugin files; run: kae pin-plugins status")
+			return
+		}
+		defer release()
+		currentMode, currentPlugin := cfg.PinPlugins()
+		if currentMode != mode || currentPlugin != plugin || cfg.PinPluginsRevision != app.Config.PinPluginsRevision {
+			warnf("Claude pin plugin policy changed; run kae pin-plugins status and try again")
+			return
+		}
+	}
+	state, err := app.pinPluginAt(dir, claudeadapter.NewPinPluginSeed(app.Env.Home, plugin), auto)
 	if err != nil || state == constants.PinPluginUnsafe {
 		warnf("could not verify or update Claude plugin files; run: kae pin-plugins status")
 		return

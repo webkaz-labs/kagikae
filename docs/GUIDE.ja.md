@@ -412,6 +412,10 @@ Codex が含まれていても Codex は実ホームのまま残り、警告が�
 - `kae pin-plugins set auto orch-hooks@dotfiles` は今後の通常の固定時に自動で適用します。
   JSON 出力、`--config` や計画を指定した固定では別途確認してください。`kae pin-plugins set off` に戻しても導入済みのファイルは残ります。
 
+別の画面からの上書きを防ぐには、`kae pin-plugins status --json` の `revision` を確認し、
+例えば `kae pin-plugins set auto --expected 2 -- orch-hooks@dotfiles` と指定します。
+終了コード 12 は別の保存が先に済んだことを示します。設定を読み直し、変更内容を確認してください。
+
 共有リンク、無効化、競合があれば元の設定を確認します。更新後は対象のディレクトリで Claude を開き直し、
 `claude plugin list` とフックの動作を確かめます。[対応する構成](ADAPTERS.md#private-claude-pin-plugins)も参照してください。
 

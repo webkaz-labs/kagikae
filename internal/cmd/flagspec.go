@@ -2,6 +2,10 @@ package cmd
 
 import (
 	"flag"
+	"strconv"
+
+	"github.com/webkaz-labs/kagikae/internal/config"
+	"github.com/webkaz-labs/kagikae/internal/l10n"
 
 	"github.com/webkaz-labs/kagikae/internal/constants"
 )
@@ -253,6 +257,17 @@ func registerReloginFlags(fs *flag.FlagSet, scope, browserLogin, automatic **str
 	})
 }
 
+func registerPinPluginFlags(fs *flag.FlagSet, expected *int64) {
+	fs.Func("expected", "save only when the pin plugin policy revision matches", func(value string) error {
+		parsed, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || parsed < 0 || parsed > config.MaxPinPluginsRevision {
+			return l10n.Errorf("expected revision must be between 0 and %d", config.MaxPinPluginsRevision)
+		}
+		*expected = parsed
+		return nil
+	})
+}
+
 // commandFlagSpecs maps each public command (and its router aliases) to its flag
 // spec. A command with only the common flags is absent (the zero spec yields the
 // common set). Subcommand-only flags are attached to the parent command so
@@ -276,7 +291,7 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 		registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool))
 		registerPinReviewFlag(fs, new(string))
 	}},
-	"pin-plugins": {dryRun: true},
+	"pin-plugins": {dryRun: true, extra: func(fs *flag.FlagSet) { registerPinPluginFlags(fs, new(int64)) }},
 	"unpin":       {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
 	"run": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerRunFlags(fs, &runFlagValues{})

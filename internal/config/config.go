@@ -50,6 +50,9 @@ func ValidPinPlugin(id string) bool {
 	return found && ValidFileName(plugin) && ValidFileName(marketplace)
 }
 
+// MaxPinPluginsRevision is the highest policy revision JSON clients can represent exactly.
+const MaxPinPluginsRevision int64 = 1<<53 - 1
+
 // PinPlugins returns the effective opt-in policy.
 func (c *Config) PinPlugins() (constants.PinPluginMode, string) {
 	if c.PinPluginsMode == "" || c.PinPluginsMode == constants.PinPluginsOff {
@@ -61,6 +64,7 @@ func (c *Config) PinPlugins() (constants.PinPluginMode, string) {
 // Config is the parsed user policy.
 type Config struct {
 	PinPluginsMode                  constants.PinPluginMode `toml:"pin_plugins_mode,omitempty"`
+	PinPluginsRevision              int64                   `toml:"pin_plugins_revision,omitempty"`
 	PinPluginID                     string                  `toml:"pin_plugin,omitempty"`
 	Version                         int                     `toml:"version"`
 	AutomaticLoginMaintenance       *bool                   `toml:"automatic_login_maintenance"`
@@ -180,6 +184,9 @@ func Decode(data []byte) (*Config, []l10n.Msg, error) {
 }
 
 func (c *Config) validate() error {
+	if c.PinPluginsRevision < 0 || c.PinPluginsRevision > MaxPinPluginsRevision {
+		return l10n.Errorf("pin_plugins_revision must be between 0 and %d", MaxPinPluginsRevision)
+	}
 	if c.PinPluginsMode != "" {
 		if _, ok := constants.Parse[constants.PinPluginMode](string(c.PinPluginsMode)); !ok {
 			return l10n.Errorf("pin_plugins_mode must be off, ask, or auto")

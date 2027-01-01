@@ -134,6 +134,8 @@ func root(args []string, newApp func(string) *App) int {
 		return cmdApprove(ctx, args[1:], newApp)
 	case "pin", "p":
 		return cmdPin(ctx, args[1:], newApp)
+	case "pin-plugins":
+		return cmdPinPlugins(args[1:], newApp)
 	case "unpin":
 		return cmdUnpin(ctx, args[1:], newApp)
 	case "uninstall":
@@ -373,6 +375,10 @@ const helpUsage = `Usage:
                                        -t keeps one store for the directory's
                                        tree across account switches (claude only)
   kae pin <tool> <account>             re-bind one tool inside a bound dir
+  kae pin-plugins status [--json]     audit Claude plugins in private pins
+  kae pin-plugins set <off|ask|auto> [<plugin@marketplace>]
+                                      choose a private-pin plugin policy
+  kae pin-plugins apply              apply that policy in this directory
   kae pin --dry-run <tool> <account>   preview that re-bind without writing
   kae pin --json --expect-plan <digest> <tool> <account>
                                        apply one reviewed re-bind

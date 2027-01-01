@@ -22,6 +22,7 @@ var machineOutput = map[string]bool{
 // messages are composed"). Keyed "file" or "file:function", with the reason;
 // an entry that matches no `fmt.Errorf` or `errors.New` call fails the test.
 var notLocalized = map[string]string{
+	"internal/adapter/claude/pin_plugins.go": "pin plugin errors are replaced by cmd with a fixed message and can contain private config paths or content",
 	"internal/cmd/run_claude_managed_isolated.go": "errClaudeManagedCredentialUnreadable stays inside readCredential's caller: bind " +
 		"reports every read failure as the localized unverified-login error and never prints the sentinel; " +
 		"drop this entry if the sentinel is ever displayed",

@@ -4,8 +4,11 @@ package l10n
 // line that continues a warning, with the message values those lines embed (a
 // refusal reason, a remedy, a consequence). Keys are grouped by source file.
 var jaWarnings = map[string]string{
-	"%s switching is stopped, so kae cannot log account %s in again (see docs/ADAPTERS.md)":                    "%[1]s の切替は停止中のため、kae はアカウント %[2]s にログインし直せません（docs/ADAPTERS.md を参照）",
-	"%s switching is stopped, so kae captures no %s account; no command re-captures it (see docs/ADAPTERS.md)": "%[1]s の切替は停止中のため、kae は %[2]s のアカウントを取り込みません。取り込み直すコマンドはありません（docs/ADAPTERS.md を参照）",
+	"some directory bindings could not be inspected":                                                                "一部のディレクトリの固定設定を確認できませんでした",
+	"could not verify or update Claude plugin files; run: kae pin-plugins status":                                   "Claude のプラグインのファイルを確認または更新できませんでした。kae pin-plugins status を実行してください",
+	"Claude pin plugin %s is %s; check with kae pin-plugins status and run kae pin-plugins apply in this directory": "Claude の固定ディレクトリ用プラグイン %s の状態は %s です。kae pin-plugins status で確認し、このディレクトリで kae pin-plugins apply を実行してください",
+	"%s switching is stopped, so kae cannot log account %s in again (see docs/ADAPTERS.md)":                         "%[1]s の切替は停止中のため、kae はアカウント %[2]s にログインし直せません（docs/ADAPTERS.md を参照）",
+	"%s switching is stopped, so kae captures no %s account; no command re-captures it (see docs/ADAPTERS.md)":      "%[1]s の切替は停止中のため、kae は %[2]s のアカウントを取り込みません。取り込み直すコマンドはありません（docs/ADAPTERS.md を参照）",
 	// resume.go.
 	"This conversation belongs to another account, so kae continues it in a copy. The original conversation stays.": "別のアカウントの会話なので、コピーして続けます。元の会話は残ります。",
 	"Another Codex has this conversation open. Close it there, then run kae resume codex again.":                    "この会話はほかの Codex で開いています。そちらで閉じてから、kae resume codex をもう一度実行してください。",

@@ -2657,6 +2657,64 @@
         "tree"
       ]
     },
+    "pin_plugins_report": {
+      "type": "object",
+      "description": "kae pin-plugins status --json",
+      "required": [
+        "schema_version",
+        "mode",
+        "plugin",
+        "pins",
+        "incomplete"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "ask",
+            "auto"
+          ]
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "directory",
+              "state"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "directory": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "ready",
+                  "missing",
+                  "disabled",
+                  "stale",
+                  "unsafe"
+                ]
+              }
+            }
+          }
+        },
+        "incomplete": {
+          "type": "boolean"
+        }
+      }
+    },
     "pin_preview_report": {
       "description": "kae pin --dry-run --json <tool> <account>: a re-bind preview.",
       "type": "object",

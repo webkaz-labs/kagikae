@@ -172,6 +172,9 @@ owned regular file.
 ```toml
 version = 1
 default_profile = "side"   # optional
+# Optional private Claude pin policy (see CLI.md, kae pin-plugins).
+# pin_plugins_mode = "ask"   # off (default), ask, auto
+# pin_plugin = "orch-hooks@dotfiles"   # required for ask and auto
 
 [security]
 secret_backend = "auto"        # auto | keychain | libsecret | file

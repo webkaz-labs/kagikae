@@ -276,7 +276,8 @@ var commandFlagSpecs = map[string]commandFlagSpec{
 		registerPinFlags(fs, new(bool), new(bool), new(bool), new(bool))
 		registerPinReviewFlag(fs, new(string))
 	}},
-	"unpin": {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
+	"pin-plugins": {dryRun: true},
+	"unpin":       {extra: func(fs *flag.FlagSet) { registerUnpinFlags(fs, new(bool)) }},
 	"run": {dryRun: true, extra: func(fs *flag.FlagSet) {
 		registerRunFlags(fs, &runFlagValues{})
 	}},

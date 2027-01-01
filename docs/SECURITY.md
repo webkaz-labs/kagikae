@@ -17,6 +17,15 @@ here are part of the command contract.
   one, both `0600`. An MCP definition can hold a secret, so messages give only
   kinds and counts, never a name, value or workspace path. Trust and approvals
   that were withdrawn or deleted are not restored.
+- A [private Claude pin plugin](ADAPTERS.md#private-claude-pin-plugins)
+  runs code with the destination account's access when Claude loads it.
+  Select only a trusted plugin and local marketplace. Automatic mode trusts
+  future supported updates of that selection. Inspect the source package
+  before enabling it. Hold the pin lock for installation, refuse linked
+  targets and explicit disables, and preserve unrelated registry entries.
+  Individual file publication is atomic. Close Claude first to avoid
+  competing writes. Recheck status after interruption.
+
 - Never delete unknown keys; preserve everything outside the allowlist.
 - Preserve the live artifacts before a write. Global transactions use
   `kae rollback`; original-store preservation uses `kae preservation restore`

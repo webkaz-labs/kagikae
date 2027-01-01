@@ -173,6 +173,10 @@ func runPin(ctx context.Context, app *App, opts commonOpts, profileName, mode st
 		return finish(opts, err)
 	}
 	app.reportBind(profileName, mode, progress)
+	eligible := (mode == modeTree || mode == modeIsolated) && slices.ContainsFunc(progress.entries, func(e isolationEntry) bool {
+		return e.Tool == constants.ToolClaude && e.Warning == ""
+	})
+	app.afterPinPlugins(opts, absDir, eligible)
 	return constants.ExitOK
 }
 

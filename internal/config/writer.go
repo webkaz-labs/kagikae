@@ -8,6 +8,7 @@ import (
 	"github.com/creachadair/tomledit/parser"
 	"github.com/creachadair/tomledit/transform"
 
+	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/l10n"
 	"github.com/webkaz-labs/kagikae/internal/patch"
 )
@@ -180,8 +181,21 @@ func (e *Editor) SetClaudeOrdinaryLoginObservation(enabled bool) {
 	}
 }
 
+// SetPinPlugins records the Claude plugin opt-in for private directory pins.
+func (e *Editor) SetPinPlugins(mode constants.PinPluginMode, plugin string) {
+	e.setGlobalConfigValue("pin_plugins_mode", parser.MustValue(strconv.Quote(string(mode))))
+	if plugin == "" {
+		e.doc.First("pin_plugin").Remove()
+		return
+	}
+	e.setGlobalConfigValue("pin_plugin", parser.MustValue(strconv.Quote(plugin)))
+}
+
 func (e *Editor) setAutomaticLoginMaintenance(key string, enabled bool) {
-	val := parser.MustValue(strconv.FormatBool(enabled))
+	e.setGlobalConfigValue(key, parser.MustValue(strconv.FormatBool(enabled)))
+}
+
+func (e *Editor) setGlobalConfigValue(key string, val parser.Value) {
 	if cur := e.doc.First(key); cur != nil && cur.IsMapping() {
 		val.Trailer = cur.Value.Trailer
 		cur.Value = val

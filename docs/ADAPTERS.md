@@ -1942,6 +1942,25 @@ In each case the tool picks up the new account on next launch with no change
 to sessions or settings, and `KAE_PROFILE` is recomputed (ad-hoc when no
 profile matches).
 
+### Private Claude pin plugins
+
+The optional [pin plugin policy](CLI.md#kae-pin-plugins) reads a user-scope
+installation under the real `~/.claude/plugins`. The local directory
+marketplace and its selected source must resolve under the user's home.
+The supported package layout is `.claude-plugin/plugin.json`,
+`hooks/hooks.json` and direct shell or Python scripts in `scripts/`.
+Unsupported layouts require separate management. No marketplace download or
+Claude launch is part of this operation.
+
+Within the derived tree or isolated configuration, the write scope is the
+selected version's private plugin cache, its marketplace entry in
+`plugins/known_marketplaces.json`, its user registration in
+`plugins/installed_plugins.json` and its key under `enabledPlugins` in
+`settings.json`. Register files before enabling. Other plugins, login data,
+conversation history and the real home remain outside the write scope.
+The tree binding retains its plugin across account changes. An isolated
+binding checks the newly selected account's configuration.
+
 ### Per-directory tree bind (`kae pin -t`)
 
 One store for the bound directory's tree, whichever account the directory runs:

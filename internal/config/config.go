@@ -44,17 +44,33 @@ var knobNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 // validKnobName reports whether name is a safe companion knob name.
 func validKnobName(name string) bool { return knobNameRE.MatchString(name) }
 
+// ValidPinPlugin reports whether an ID consists of a plugin and marketplace name.
+func ValidPinPlugin(id string) bool {
+	plugin, marketplace, found := strings.Cut(id, "@")
+	return found && ValidFileName(plugin) && ValidFileName(marketplace)
+}
+
+// PinPlugins returns the effective opt-in policy.
+func (c *Config) PinPlugins() (constants.PinPluginMode, string) {
+	if c.PinPluginsMode == "" || c.PinPluginsMode == constants.PinPluginsOff {
+		return constants.PinPluginsOff, ""
+	}
+	return c.PinPluginsMode, c.PinPluginID
+}
+
 // Config is the parsed user policy.
 type Config struct {
-	Version                         int                `toml:"version"`
-	AutomaticLoginMaintenance       *bool              `toml:"automatic_login_maintenance"`
-	ClaudeOrdinaryLoginObservation  bool               `toml:"claude_ordinary_login_observation,omitempty"`
-	ClaudeAutomaticLoginMaintenance *bool              `toml:"claude_automatic_login_maintenance"`
-	DefaultProfile                  string             `toml:"default_profile"`
-	Security                        Security           `toml:"security"`
-	Tools                           map[string]Tool    `toml:"tools"`
-	Profiles                        map[string]Profile `toml:"profiles"`
-	Browser                         *Browser           `toml:"browser,omitempty"`
+	PinPluginsMode                  constants.PinPluginMode `toml:"pin_plugins_mode,omitempty"`
+	PinPluginID                     string                  `toml:"pin_plugin,omitempty"`
+	Version                         int                     `toml:"version"`
+	AutomaticLoginMaintenance       *bool                   `toml:"automatic_login_maintenance"`
+	ClaudeOrdinaryLoginObservation  bool                    `toml:"claude_ordinary_login_observation,omitempty"`
+	ClaudeAutomaticLoginMaintenance *bool                   `toml:"claude_automatic_login_maintenance"`
+	DefaultProfile                  string                  `toml:"default_profile"`
+	Security                        Security                `toml:"security"`
+	Tools                           map[string]Tool         `toml:"tools"`
+	Profiles                        map[string]Profile      `toml:"profiles"`
+	Browser                         *Browser                `toml:"browser,omitempty"`
 }
 
 // Security holds the secret backend and retention policy.
@@ -164,6 +180,15 @@ func Decode(data []byte) (*Config, []l10n.Msg, error) {
 }
 
 func (c *Config) validate() error {
+	if c.PinPluginsMode != "" {
+		if _, ok := constants.Parse[constants.PinPluginMode](string(c.PinPluginsMode)); !ok {
+			return l10n.Errorf("pin_plugins_mode must be off, ask, or auto")
+		}
+	}
+	mode, plugin := c.PinPlugins()
+	if mode != constants.PinPluginsOff && !ValidPinPlugin(plugin) {
+		return l10n.Errorf("pin_plugin must be a valid plugin@marketplace")
+	}
 	if c.Version > SupportedVersion {
 		return l10n.Errorf("config version %d is newer than supported %d", c.Version, SupportedVersion)
 	}

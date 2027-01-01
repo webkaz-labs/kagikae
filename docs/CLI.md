@@ -3480,6 +3480,35 @@ stdout, and after a real removal as a warning on stderr. Their JSON report
  "bound_directories": [{"directory": "/work/main-app", "mode": "isolated"}]}
 ```
 
+## kae pin-plugins
+
+For Claude tree and isolated bindings, select an enabled local user plugin to
+install separately in each private configuration. This works with kae alone.
+Initialize the configuration with `kae init` before saving a preference.
+Close Claude in the target before changing plugin files.
+
+- `kae pin-plugins set ask orch-hooks@dotfiles` saves a preference. Substitute
+  your trusted `plugin@marketplace`. A successful ordinary pin or Claude rebind
+  reports missing or stale files. Approve by running `kae pin-plugins apply`
+  in the directory with the binding. Use `apply --dry-run` to inspect it first.
+- `kae pin-plugins set auto orch-hooks@dotfiles` also applies the selection on
+  those future bindings, including repeat pins. A plugin warning leaves a
+  successful binding in place. Preview, guarded plan, custom `--config` and JSON binding paths
+  do not install plugins. Inspect those bindings separately.
+- `kae pin-plugins set off` clears the selection and leaves installed files in
+  place. The default is off. Use `set --dry-run` with the same arguments to
+  preview a preference change.
+- `kae pin-plugins status [--json]` reads the policy and indexed private
+  bindings. JSON includes `schema_version`, `mode`, `plugin`, `pins` (directory
+  and state) and `incomplete`. An incomplete scan can omit bindings. States
+  are `off`, `missing`, `disabled`, `stale`, `unsafe` and `ready`. Check the
+  source installation as well as the destination for missing or disabled
+  entries. Resolve conflicting or linked files manually. After an upstream
+  update, inspect status and apply in each affected directory.
+
+`ready` describes the files. Restart Claude and check `claude plugin list`
+and the hook's behavior in that directory. See [supported packages](ADAPTERS.md#private-claude-pin-plugins).
+
 ## kae pin and mise init Semantics
 
 `kae pin [-s|-i|-t] [<profile>]` binds the current directory to a profile by

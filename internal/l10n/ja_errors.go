@@ -4,6 +4,15 @@ package l10n
 // usage errors, with the fragments they embed (the did-you-mean suffix and the
 // verified-capture remedy). Keys are grouped by the command area that raises them.
 var jaErrors = map[string]string{
+	"pin_plugins_mode must be off, ask, or auto":                                                                                       "pin_plugins_mode には off、ask、auto のいずれかを指定してください",
+	"pin_plugin must be a valid plugin@marketplace":                                                                                    "pin_plugin には有効な plugin@marketplace を指定してください",
+	"choose off, ask, or auto and give a valid plugin@marketplace for ask or auto":                                                     "off、ask、auto のいずれかを選び、ask または auto のときは有効な plugin@marketplace を指定してください",
+	"Claude pin plugin policy is off; run: kae pin-plugins set ask <plugin@marketplace>":                                               "Claude の固定ディレクトリ用プラグインは無効です。kae pin-plugins set ask <plugin@marketplace> を実行してください",
+	"Claude pin plugin %s is %s; check the installed user plugin and the pin settings":                                                 "Claude の固定ディレクトリ用プラグイン %s の状態は %s です。ユーザーにインストール済みのプラグインと固定設定を確認してください",
+	"this directory has no private Claude pin":                                                                                         "このディレクトリには独立した Claude の固定設定がありません",
+	"could not verify the private Claude pin":                                                                                          "独立した Claude の固定設定を確認できませんでした",
+	"private Claude pin points outside its expected store":                                                                             "独立した Claude の固定設定が想定外の保存先を指しています",
+	"could not verify or update Claude plugin files":                                                                                   "Claude のプラグインのファイルを確認または更新できませんでした",
 	"run --switch-on-exit requires an interactive --resume with Claude or --terminal-local Codex":                                      "run --switch-on-exit には Claude または --terminal-local を指定した Codex の対話形式の --resume が必要です",
 	"run --headless requires non-terminal standard input and either --resume or --exec with a matching Claude or Codex resume command": "run --headless には端末以外の標準入力と、--resume または対象の Claude や Codex の再開命令を伴う --exec が必要です",
 	"the Claude conversation is already in a headless run":                                                                             "この Claude の会話はすでに端末なしで実行中です",

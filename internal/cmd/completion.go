@@ -13,7 +13,7 @@ import (
 // omitted to keep the list tidy). Surfaced through `kae __complete commands`.
 // Keep in lockstep with root().
 var completionCommands = []string{
-	"init", "edit", "doctor", "add", "use", "approve", "pin", "unpin", "uninstall", "relogin", "run", "env",
+	"init", "edit", "doctor", "add", "use", "approve", "pin", "pin-plugins", "unpin", "uninstall", "relogin", "run", "env",
 	"companion", "mise", "accounts", "ls", "open", "cd", "app", "account", "profile", "status",
 	"backup", "preservation", "resume", "sessions", "quota", "statusline", "rollback", "completion", "schema", "version", "help",
 }
@@ -400,6 +400,13 @@ _kae() {
         COMPREPLY=( $(compgen -W "$(kae __complete companion-knobs "${pos[2]}")" -- "$cur") )
       fi
       ;;
+    pin-plugins)
+      if [ "$np" -eq 0 ]; then
+        COMPREPLY=( $(compgen -W "status set apply" -- "$cur") )
+      elif [ "$np" -eq 1 ] && [ "${pos[0]}" = "set" ]; then
+        COMPREPLY=( $(compgen -W "off ask auto" -- "$cur") )
+      fi
+      ;;
     profile)
       if [ "$np" -eq 0 ]; then
         COMPREPLY=( $(compgen -W "list save set unset rm default" -- "$cur") )
@@ -652,6 +659,13 @@ _kae() {
         compadd -- ${(f)"$(kae __complete companions)"}
       else
         compadd -- ${(f)"$(kae __complete companion-knobs ${pos[3]})"}
+      fi
+      ;;
+    pin-plugins)
+      if (( np == 0 )); then
+        compadd -- status set apply
+      elif (( np == 1 )) && [[ "${pos[1]}" == set ]]; then
+        compadd -- off ask auto
       fi
       ;;
     profile)
@@ -932,6 +946,12 @@ function __kae_complete
                 kae __complete companions
             else
                 kae __complete companion-knobs $pos[3]
+            end
+        case pin-plugins
+            if test $np -eq 0
+                printf '%s\n' status set apply
+            else if test $np -eq 1; and test "$pos[1]" = set
+                printf '%s\n' off ask auto
             end
         case profile
             if test $np -eq 0

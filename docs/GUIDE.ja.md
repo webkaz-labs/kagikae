@@ -403,6 +403,18 @@ Codex が含まれていても Codex は実ホームのまま残り、警告が�
 [ADAPTERS.md](ADAPTERS.md) § Per-directory tree bind (`kae pin -t`) と
 [CLI.md](CLI.md#kae-pin-and-mise-init-semantics) です。
 
+**専用環境の Claude プラグイン**　kae 単独で使えます。初期設定は無効です。
+実ホームで有効な信頼済みのローカルプラグインを選びます。次の例の名前は利用するものに置き換えてください。
+
+- `kae pin-plugins set ask orch-hooks@dotfiles` で、独立環境やツリーモードの固定・再固定や口座変更の際に不足を知らせます。
+- `kae pin-plugins status` で既存の固定先を調べます。対象の Claude を閉じ、固定したディレクトリで
+  `kae pin-plugins apply --dry-run` を確認してから、`kae pin-plugins apply` で導入・更新します。
+- `kae pin-plugins set auto orch-hooks@dotfiles` は今後の通常の固定時に自動で適用します。
+  JSON 出力、`--config` や計画を指定した固定では別途確認してください。`kae pin-plugins set off` に戻しても導入済みのファイルは残ります。
+
+共有リンク、無効化、競合があれば元の設定を確認します。更新後は対象のディレクトリで Claude を開き直し、
+`claude plugin list` とフックの動作を確かめます。[対応する構成](ADAPTERS.md#private-claude-pin-plugins)も参照してください。
+
 同じディレクトリで `kae pin claude main` を実行すると、そのツールの固定先を
 変更します。`kae unpin` は固定を解除しますが、再固定に使う作業ストアは残ります
 （リンクは固定とともに削除します）。

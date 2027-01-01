@@ -3,6 +3,13 @@ package l10n
 // jaReports renders the human reports on stdout: tables, headers and summaries.
 // Keys are grouped by source file.
 var jaReports = map[string]string{
+	"Claude pin plugin policy: %s": "Claude の固定ディレクトリ用プラグインの設定: %s",
+	"Plugin: %s":                   "プラグイン: %s",
+	"  %q  %s":                     "  %q  %s",
+	"Would set Claude pin plugin policy to %s":                   "Claude の固定ディレクトリ用プラグインの設定を %s にします",
+	"Set Claude pin plugin policy to %s":                         "Claude の固定ディレクトリ用プラグインの設定を %s にしました",
+	"Claude pin plugin %s: %s":                                   "Claude の固定ディレクトリ用プラグイン %s: %s",
+	"Claude pin plugin %s is ready":                              "Claude の固定ディレクトリ用プラグイン %s を使用できます",
 	"Waiting for active Codex turns to finish before switching.": "アカウントを切り替える前に、実行中の Codex ターンが終わるのを待っています。",
 	"Could not verify Codex turn status yet; checking again.":    "Codex のターンの状態をまだ確認できないため、確認し直しています。",
 

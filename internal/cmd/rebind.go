@@ -46,11 +46,18 @@ func runRebind(ctx context.Context, app *App, opts commonOpts, tool, accountName
 	if err != nil {
 		return finish(opts, err)
 	}
-	defer release()
-	if err := app.recordPinnedDir(paths.PinID(absDir), absDir); err != nil {
+	err = func() error {
+		defer release()
+		if err := app.recordPinnedDir(paths.PinID(absDir), absDir); err != nil {
+			return err
+		}
+		return app.applyRebind(ctx, tool, accountName, absDir, loginDir, info, noLink, nil)
+	}()
+	if err != nil {
 		return finish(opts, err)
 	}
-	return finish(opts, app.applyRebind(ctx, tool, accountName, absDir, loginDir, info, noLink, nil))
+	app.afterPinPlugins(opts, absDir, tool == constants.ToolClaude && privateClaudePin(info))
+	return constants.ExitOK
 }
 
 // applyRebind requires the directory's pin lock and the leases of acquirePinLogin, whose

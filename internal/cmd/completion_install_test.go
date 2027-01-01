@@ -236,6 +236,7 @@ var positionalCommands = map[string]bool{
 	"add":          true, // <tool> [<account>]
 	"use":          true, // [<profile> | <tool> <account>]
 	"pin":          true, // [<profile> | <tool> <account>]
+	"pin-plugins":  true, // <status|set|apply>
 	"unpin":        false,
 	"uninstall":    false,
 	"relogin":      true, // [<tool>]
@@ -394,6 +395,7 @@ func completionCaseBlocks(t *testing.T, shell, script string) map[string]string 
 var subcommandVerbs = map[string][]string{
 	"account":      {"rm", "rename", "set-identity"},
 	"profile":      {"list", "save", "set", "unset", "rm", "default"},
+	"pin-plugins":  {"status", "set", "apply"},
 	"companion":    {"add", "rm", "list", "show"},
 	"env":          {"set", "unset", "list"},
 	"app":          {"open", "list", "rm"},

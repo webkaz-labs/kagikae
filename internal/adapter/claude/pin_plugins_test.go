@@ -74,6 +74,40 @@ func (f pinPluginFixture) state(t *testing.T, apply bool, want constants.PinPlug
 	}
 }
 
+func TestPinPluginProcessMarkers(t *testing.T) {
+	f := newPinPluginFixture(t)
+	const cache = "plugins/cache/dotfiles/orch-hooks/aaaa-hash"
+	src := filepath.Join(f.src, cache, ".in_use")
+	if err := os.Rename(src, filepath.Join(f.home, "marker")); err != nil {
+		t.Fatal(err)
+	}
+	writePinPluginFixture(t, src, "78208", "source")
+	f.state(t, true, constants.PinPluginReady)
+	dst := filepath.Join(f.store, cache, ".in_use")
+	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+		t.Fatalf("copied usage directory: %v", err)
+	}
+	writePinPluginFixture(t, dst, "28125", "target")
+	f.state(t, true, constants.PinPluginReady)
+	if data, err := os.ReadFile(filepath.Join(dst, "28125")); err != nil || string(data) != "target" {
+		t.Fatalf("changed local marker: %q %v", data, err)
+	}
+	if err := os.Rename(src, filepath.Join(f.home, "markers")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(f.home, "marker"), src); err != nil {
+		t.Fatal(err)
+	}
+	f.state(t, false, constants.PinPluginUnsafe)
+	if err := os.Remove(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	f.state(t, false, constants.PinPluginUnsafe)
+}
+
 func TestPinPluginLocalSnapshot(t *testing.T) {
 	f := newPinPluginFixture(t)
 	writePinPluginFixture(t, f.store, "settings.json", "{/*keep-comment*/ \"theme\": \"dark\",}\n")

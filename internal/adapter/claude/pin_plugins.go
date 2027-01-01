@@ -278,6 +278,18 @@ func validateGitSubdirSource(user *os.Root, source json.RawMessage) error {
 	return local.Close()
 }
 
+// Claude owns this process marker. Never traverse or copy its contents.
+func skipPluginUseMarker(entry fs.DirEntry) error {
+	info, err := entry.Info()
+	if err != nil || !trustedPluginNode(info, entry.IsDir()) {
+		return errPluginLayout
+	}
+	if entry.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+}
+
 func (p pinPluginSource) readCache(reg *os.Root) ([]pinPluginFile, error) {
 	root, err := openPluginDirs(reg, p.cachePath())
 	if err != nil {
@@ -297,10 +309,7 @@ func (p pinPluginSource) readCache(reg *os.Root) ([]pinPluginFile, error) {
 			return errPluginLayout
 		}
 		if path == ".in_use" {
-			if entry.IsDir() {
-				return errPluginLayout
-			}
-			return nil
+			return skipPluginUseMarker(entry)
 		}
 		if !validPluginPayload(path, entry.IsDir()) {
 			return errPluginLayout
@@ -612,20 +621,17 @@ func (p pinPluginSource) cacheAdditions(reg *os.Root) ([]pinPluginFile, error) {
 		if err != nil {
 			return err
 		}
-		if !validPluginPayload(path, entry.IsDir()) && path != ".in_use" {
+		if path == ".in_use" {
+			return skipPluginUseMarker(entry)
+		}
+		if !validPluginPayload(path, entry.IsDir()) {
 			return errPluginLayout
 		}
 		if entry.IsDir() {
-			if path == ".in_use" {
-				return errPluginLayout
-			}
 			info, err := cache.Lstat(path)
 			if err != nil || !trustedPluginNode(info, true) {
 				return errPluginLayout
 			}
-			return nil
-		}
-		if path == ".in_use" && entry.Type().IsRegular() {
 			return nil
 		}
 		want, ok := have[path]

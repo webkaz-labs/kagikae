@@ -1951,6 +1951,8 @@ marketplace and the repository of its local `file:` Git subdirectory
 sources because they can load code from the shared directory at startup.
 The supported package layout is `.claude-plugin/plugin.json`,
 `hooks/hooks.json` and direct shell or Python scripts in `scripts/`.
+Claude's cache-root `.in_use` marker can be a regular file or a directory.
+Skip it on both sides without traversing or copying it. Reject linked markers.
 Unsupported layouts require separate management. No marketplace download or
 Claude launch is part of this operation.
 

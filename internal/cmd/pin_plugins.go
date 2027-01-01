@@ -1,10 +1,11 @@
 package cmd
 
 import (
+	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"sort"
+	"syscall"
 
 	claudeadapter "github.com/webkaz-labs/kagikae/internal/adapter/claude"
 	"github.com/webkaz-labs/kagikae/internal/config"
@@ -124,17 +125,17 @@ func (app *App) pinPluginsStatus() pinPluginsReport {
 		if !pin.directoryExists() {
 			continue
 		}
-		info, exists, err := pin.readFragment()
+		info, err := readPinPluginBinding(pin.Dir)
 		if err != nil {
-			report.Incomplete = true
+			report.Incomplete = report.Incomplete || !os.IsNotExist(err)
 			continue
 		}
-		if !exists || !privateClaudePin(info) {
+		if !privateClaudePin(info) {
 			continue
 		}
 		state := constants.PinPluginOff
 		if mode != constants.PinPluginsOff {
-			state, _ = app.pinPluginAt(pin.Dir, seed, false)
+			state, _ = app.pinPluginForBinding(pin.Dir, info, seed, false)
 		}
 		report.Pins = append(report.Pins, pinPluginStatus{Directory: pin.Dir, State: state})
 	}
@@ -185,21 +186,47 @@ func (app *App) applyPinPluginPolicy(dir string, dryRun bool) error {
 // pinPluginAt checks the fragment's configuration export against the pin's
 // derived store before the adapter can mutate it. Apply callers hold the pin lock.
 func (app *App) pinPluginAt(dir string, seed claudeadapter.PinPluginSeed, apply bool) (constants.PinPluginState, error) {
-	name := filepath.Join(dir, fragmentRelPath)
-	fi, err := os.Lstat(name)
-	if os.IsNotExist(err) {
+	binding, err := readPinPluginBinding(dir)
+	if os.IsNotExist(err) || err == nil && !privateClaudePin(binding) {
 		return constants.PinPluginMissing, errf(constants.ExitNotFound, "this directory has no private Claude pin")
 	}
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
-		return constants.PinPluginUnsafe, errf(constants.ExitUnsafeRefused, "could not verify the private Claude pin")
-	}
-	binding, exists, err := readFragmentWith(dir, parseRebindPreviewBinding)
 	if err != nil {
 		return constants.PinPluginUnsafe, errf(constants.ExitUnsafeRefused, "could not verify the private Claude pin")
 	}
-	if !exists || !privateClaudePin(binding) {
-		return constants.PinPluginMissing, errf(constants.ExitNotFound, "this directory has no private Claude pin")
+	return app.pinPluginForBinding(dir, binding, seed, apply)
+}
+
+func readPinPluginBinding(dir string) (fragmentInfo, error) {
+	const limit = 1 << 20
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fragmentInfo{}, err
 	}
+	defer root.Close()
+	listed, err := root.Lstat(fragmentRelPath)
+	if err != nil {
+		return fragmentInfo{}, err
+	}
+	if !listed.Mode().IsRegular() || listed.Size() > limit {
+		return fragmentInfo{}, os.ErrInvalid
+	}
+	file, err := root.OpenFile(fragmentRelPath, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return fragmentInfo{}, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(listed, opened) || opened.Size() > limit {
+		return fragmentInfo{}, os.ErrInvalid
+	}
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || len(data) > limit {
+		return fragmentInfo{}, os.ErrInvalid
+	}
+	return parseRebindPreviewBinding(string(data))
+}
+
+func (app *App) pinPluginForBinding(dir string, binding fragmentInfo, seed claudeadapter.PinPluginSeed, apply bool) (constants.PinPluginState, error) {
 	store, ok := app.boundStoreDir(paths.PinID(dir), constants.ToolClaude, binding)
 	if !ok || store != binding.HomeDirs[constants.ToolClaude] {
 		return constants.PinPluginUnsafe, errf(constants.ExitUnsafeRefused, "private Claude pin points outside its expected store")

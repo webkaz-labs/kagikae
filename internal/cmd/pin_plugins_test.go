@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/webkaz-labs/kagikae/internal/config"
 	"github.com/webkaz-labs/kagikae/internal/constants"
 	"github.com/webkaz-labs/kagikae/internal/paths"
@@ -54,6 +56,47 @@ func TestPinPluginsPolicyAndAudit(t *testing.T) {
 	mustExit(t, constants.ExitOK, code, out)
 	if mode, plugin := app.Config.PinPlugins(); mode != constants.PinPluginsOff || plugin != "" {
 		t.Fatalf("off policy=%s %q", mode, plugin)
+	}
+}
+
+func TestPinPluginsStatusRefusesUnverifiedFragments(t *testing.T) {
+	const claimed = "# kae: mode = tree\n# kae: account.claude = main\n"
+	for _, tt := range []struct {
+		name   string
+		create func(t *testing.T, name string)
+	}{
+		{"symlink", func(t *testing.T, name string) {
+			target := filepath.Join(t.TempDir(), "other.toml")
+			writeFile(t, target, claimed)
+			if err := os.Symlink(target, name); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"oversize", func(t *testing.T, name string) {
+			writeFile(t, name, claimed+strings.Repeat("#", 1<<20))
+		}},
+		{"fifo", func(t *testing.T, name string) {
+			if err := unix.Mkfifo(name, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			app := testApp(t, nil)
+			dir := t.TempDir()
+			if err := app.recordPinnedDir(paths.PinID(dir), dir); err != nil {
+				t.Fatal(err)
+			}
+			name := filepath.Join(dir, fragmentRelPath)
+			if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			tt.create(t, name)
+			report := app.pinPluginsStatus()
+			if !report.Incomplete || len(report.Pins) != 0 || report.Mode != constants.PinPluginsOff {
+				t.Fatalf("audit accepted an unverified fragment: %+v", report)
+			}
+		})
 	}
 }
 

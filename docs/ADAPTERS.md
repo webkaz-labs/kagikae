@@ -1946,7 +1946,9 @@ profile matches).
 
 The optional [pin plugin policy](CLI.md#kae-pin-plugins) reads a user-scope
 installation under the real `~/.claude/plugins`. The local directory
-marketplace and its selected source must resolve under the user's home.
+marketplace and the repository of its local `file:` Git subdirectory
+(`git-subdir`) must resolve under the user's home. Reject relative package
+sources because they can load code from the shared directory at startup.
 The supported package layout is `.claude-plugin/plugin.json`,
 `hooks/hooks.json` and direct shell or Python scripts in `scripts/`.
 Unsupported layouts require separate management. No marketplace download or

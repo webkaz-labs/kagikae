@@ -110,9 +110,29 @@ func TestPinPluginLocalSnapshot(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(versionRoot, ".in_use")); !os.IsNotExist(err) {
 		t.Fatalf("runtime marker copied: %v", err)
 	}
+	var extensions struct {
+		Plugins map[string][]map[string]json.RawMessage `json:"plugins"`
+	}
+	if err := json.Unmarshal(installed, &extensions); err != nil {
+		t.Fatal(err)
+	}
+	const unknown = `{"notes":["keep"],"priority":9007199254740993}`
+	extensions.Plugins[testPinPlugin][0]["futureMetadata"] = json.RawMessage(unknown)
+	extended, err := json.Marshal(extensions.Plugins[testPinPlugin])
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePinPluginFixture(t, f.store, "plugins/installed_plugins.json", fmt.Sprintf(
+		`{"version":2,"plugins":{%q:%s,"other@market":[{"unknown":"untouched"}]}}`, testPinPlugin, extended))
 	f.version(t, "bbbb-hash")
 	f.state(t, false, constants.PinPluginStale)
 	f.state(t, true, constants.PinPluginReady)
+	got, err := os.ReadFile(filepath.Join(f.store, "plugins", "installed_plugins.json"))
+	if err != nil || !strings.Contains(string(got), unknown) ||
+		!strings.Contains(string(got), `"other@market":[{"unknown":"untouched"}]`) ||
+		!strings.Contains(string(got), "bbbb-hash") {
+		t.Fatalf("upgrade lost private metadata or version: %q, %v", got, err)
+	}
 	f.state(t, false, constants.PinPluginReady)
 }
 
@@ -147,6 +167,11 @@ func TestPinPluginRefusesMixedOrUnsafeInputs(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, constants.PinPluginUnsafe},
+		{"relative marketplace package", func(t *testing.T, f pinPluginFixture) {
+			writePinPluginFixture(t, f.market, ".claude-plugin/marketplace.json",
+				`{"name":"dotfiles","plugins":[{"name":"orch-hooks","source":"./orch-hooks"}]}`)
+			writePinPluginFixture(t, f.market, "orch-hooks/.claude-plugin/plugin.json", `{"name":"orch-hooks"}`)
+		}, constants.PinPluginUnsafe},
 		{"unexpected cache payload", func(t *testing.T, f pinPluginFixture) {
 			writePinPluginFixture(t, f.src, "plugins/cache/dotfiles/orch-hooks/aaaa-hash/.credentials.json", "never-copy-this")
 		}, constants.PinPluginUnsafe},
@@ -166,6 +191,26 @@ func TestPinPluginRefusesMixedOrUnsafeInputs(t *testing.T) {
 				t.Fatal("refused application populated the pin cache")
 			}
 		})
+	}
+}
+
+func TestPinPluginRefusesInterruptedCacheWithUnknownFile(t *testing.T) {
+	f := newPinPluginFixture(t)
+	cache := "plugins/cache/dotfiles/orch-hooks/aaaa-hash"
+	writePinPluginFixture(t, f.store, cache+"/.claude-plugin/plugin.json", `{"name":"orch-hooks"}`)
+	const marker = ".kae-secret-INTERRUPTED"
+	const payload = "unpublished bytes"
+	writePinPluginFixture(t, f.store, cache+"/hooks/"+marker, payload)
+	f.state(t, false, constants.PinPluginUnsafe)
+	f.state(t, true, constants.PinPluginUnsafe)
+	cacheDir := filepath.Join(f.store, cache)
+	if got, err := os.ReadFile(filepath.Join(cacheDir, "hooks", marker)); err != nil || string(got) != payload {
+		t.Fatalf("temp artifact changed: %q, %v", got, err)
+	}
+	for _, path := range []string{filepath.Join(cacheDir, "hooks", "hooks.json"), filepath.Join(f.store, "plugins", pluginInstalled)} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("refusal published %s: %v", path, err)
+		}
 	}
 }
 

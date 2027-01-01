@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -256,21 +257,10 @@ func (p pinPluginSource) validateMarketplace(user *os.Root, settings []byte) err
 			source = entry.Source
 		}
 	}
-	return validateLocalPluginSource(user, marketplace, source)
+	return validateGitSubdirSource(user, source)
 }
 
-func validateLocalPluginSource(user, marketplace *os.Root, source json.RawMessage) error {
-	var relative string
-	if json.Unmarshal(source, &relative) == nil {
-		if !strings.HasPrefix(relative, "./") {
-			return errPluginLayout
-		}
-		local, err := openPluginDirs(marketplace, strings.TrimPrefix(relative, "./"))
-		if err != nil {
-			return err
-		}
-		return local.Close()
-	}
+func validateGitSubdirSource(user *os.Root, source json.RawMessage) error {
 	var git struct{ Source, URL, Path string }
 	if err := json.Unmarshal(source, &git); err != nil || git.Source != "git-subdir" ||
 		!filepath.IsLocal(git.Path) || git.Path == "." || filepath.Clean(git.Path) != git.Path {
@@ -416,7 +406,8 @@ func pluginMember(data []byte, pointer string, out any) (json.RawMessage, error)
 }
 
 // reconcile validates all selected records before publishing additions. Files
-// and registration come before enabling, so a partial write can be retried.
+// and registration come before enabling. A retry can resume from known files.
+// Unrecognized cache entries, including leftover temporary files, cause refusal.
 func (p pinPluginSource) reconcile(dst *os.Root, settings pinPluginFile, enabled, apply bool) (constants.PinPluginState, error) {
 	reg, err := openPluginDir(dst, "plugins")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -539,7 +530,8 @@ func (p pinPluginSource) planRegistry(dst, reg *os.Root, settings pinPluginFile,
 
 	var selected []pluginInstallRecord
 	pointer := "/plugins/" + p.plugin
-	if _, err := pluginMember(installed.data, pointer, &selected); err == nil {
+	current, err := pluginMember(installed.data, pointer, &selected)
+	if err == nil {
 		if len(selected) != 1 || selected[0].Scope != "user" || !pluginSegment(selected[0].Version) ||
 			selected[0].InstallPath != filepath.Join(dst.Name(), "plugins", "cache", p.marketplace, p.name, selected[0].Version) {
 			return state, nil, errPluginLayout
@@ -548,13 +540,13 @@ func (p pinPluginSource) planRegistry(dst, reg *os.Root, settings pinPluginFile,
 		return state, nil, err
 	}
 	wantPath := filepath.Join(dst.Name(), "plugins", p.cachePath())
-	record := p.install
-	record.InstallPath = wantPath
-	want, err := json.Marshal([]pluginInstallRecord{record})
-	if err != nil {
-		return state, nil, err
-	}
 	if len(selected) == 0 || selected[0].InstallPath != wantPath || selected[0].GitCommitSHA != p.install.GitCommitSHA {
+		record := p.install
+		record.InstallPath = wantPath
+		want, err := pluginInstallUpdate(current, record)
+		if err != nil {
+			return state, nil, err
+		}
 		if err := add(installed, pointer, want); err != nil {
 			return state, nil, err
 		}
@@ -571,6 +563,32 @@ func (p pinPluginSource) planRegistry(dst, reg *os.Root, settings pinPluginFile,
 		}
 	}
 	return state, updates, nil
+}
+
+// pluginInstallUpdate updates the recognized fields in a verified user-scope
+// record and carries forward fields that a newer Claude may have written.
+func pluginInstallUpdate(current json.RawMessage, record pluginInstallRecord) (json.RawMessage, error) {
+	if current == nil {
+		return json.Marshal([]pluginInstallRecord{record})
+	}
+	data, err := json.Marshal(record)
+	if err != nil {
+		return nil, err
+	}
+	var chosen []map[string]json.RawMessage
+	if err := json.Unmarshal(current, &chosen); err != nil {
+		return nil, err
+	}
+	var managed map[string]json.RawMessage
+	if err := json.Unmarshal(data, &managed); err != nil {
+		return nil, err
+	}
+	// A version without a recorded commit must not retain the previous SHA.
+	if record.GitCommitSHA == "" && chosen[0]["gitCommitSha"] != nil {
+		managed["gitCommitSha"] = json.RawMessage(`""`)
+	}
+	maps.Copy(chosen[0], managed)
+	return json.Marshal(chosen)
 }
 
 func (p pinPluginSource) cacheAdditions(reg *os.Root) ([]pinPluginFile, error) {
